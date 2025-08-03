@@ -1,0 +1,95 @@
+{
+  "name": "Local Ollama",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "fcac1612-04ce-4dfe-9309-98437115ef48",
+      "name": "Ollama Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "position": [
+        608,
+        336
+      ],
+      "typeVersion": 1,
+      "credentials": {
+        "ollamaApi": {
+          "id": "HXmJoIQTbwJ2ql3k",
+          "name": "Ollama account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.body.text }}"
+      },
+      "id": "550eb38e-2d7e-4b3e-85cc-7e21ea62e1a5",
+      "name": "Chat LLM Chain",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "position": [
+        608,
+        144
+      ],
+      "typeVersion": 1.4
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "save-to-md",
+        "options": {}
+      },
+      "id": "2b678a21-843f-430f-8065-4db5558bdcb4",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        384,
+        144
+      ],
+      "webhookId": "c542a8c4-f9e1-483e-a54e-cd320c4cb631"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Ollama Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Chat LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Chat LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chat LLM Chain": {
+      "main": [
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "c3430cd3-caa2-4cdc-bddf-4d21e86b8f77",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "1361fd81a81fd930b9119abacd10fff14715c798e63137b249791ed4b25a29dd"
+  },
+  "id": "5Xysz8QrfHeyTzyg",
+  "tags": []
+}

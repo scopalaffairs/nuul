@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Agentic Knowledge Interface</title>
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>🧠 Agentic Knowledge System</h1>
+      <p>Intelligent conversation and knowledge management</p>
+    </div>
+
+    <div class="conversation-area" id="conversationArea">
+      <div class="message system">
+        Willkommen! Teilen Sie Ihre Gedanken, Träume, Ideen oder Fragen mit mir.
+        Alles wird intelligent klassifiziert und in Ihre Wissensbasis integriert.
+      </div>
+    </div>
+
+    <div class="input-area">
+      <div class="status">
+        <div class="status-dot"></div>
+        <span>System bereit - Session: <span id="sessionId"></span></span>
+      </div>
+      <div class="input-container">
+        <textarea id="messageInput" class="text-input"
+          placeholder="Beschreiben Sie Ihren Traum, eine Idee, oder stellen Sie eine Frage..." rows="1"></textarea>
+        <button id="sendBtn" class="send-btn">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+
+</html>

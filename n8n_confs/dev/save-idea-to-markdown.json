@@ -1,0 +1,175 @@
+{
+  "name": "save-idea-to-markdown",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "save-to-md",
+        "options": {}
+      },
+      "id": "27863cf0-a12a-4e6a-8150-76f9c3419fd6",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "c542a8c4-f9e1-483e-a54e-cd320c4cb631"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4.1-mini",
+          "mode": "list",
+          "cachedResultName": "GPT-4.1-MINI"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Fasse diesen Text in strukturierte Bulletpoints zusammen. Nutze präzise, klare Sprache. Erzeuge ein JSON-Objekt Dokument mit den Kategorien: Idee, Emotion, Handlung, offene Fragen.\nText: {{ $json.body.text }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        224,
+        0
+      ],
+      "id": "a7bbbbc5-60c1-46f8-8daf-ba690bf0330a",
+      "name": "Message a model",
+      "credentials": {
+        "openAiApi": {
+          "id": "dPkLh33zSrqsujPe",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "functionCode": "\nconst raw = $json.message.content;\nconst clean = raw.replace(/```(json)?/g, '').trim();\nreturn [{ structured: JSON.parse(clean) }];\n"
+      },
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        624,
+        0
+      ],
+      "id": "603d305e-e54c-4617-a33f-737d0f6b7cfb",
+      "name": "Parse JSON"
+    },
+    {
+      "parameters": {
+        "functionCode": ""
+      },
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        1072,
+        0
+      ],
+      "id": "6cedd48f-9033-4a52-8d43-8b16233cc3c7",
+      "name": "Build Markdown"
+    },
+    {
+      "parameters": {
+        "fileName": "=~/projects/obsidian/n8n_tests/{{ $binary.data.fileName }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.writeBinaryFile",
+      "typeVersion": 1,
+      "position": [
+        1296,
+        0
+      ],
+      "id": "e15b4c7c-812b-4aae-b660-e166fb0783d9",
+      "name": "Write Markdown File"
+    },
+    {
+      "parameters": {
+        "jsCode": "const s = $input.first().json.structured\n\nconst md = `# Zusammenfassung\n\n## 🧠 Idee\n${s.Idee.map(x => `- ${x}`).join('\\n')}\n\n## ❤️ Emotion\n${s.Emotion.map(x => `- ${x}`).join('\\n')}\n\n## 🔄 Handlung\n${s.Handlung.map(x => `- ${x}`).join('\\n')}\n\n## ❓ Offene Fragen\n${s[\"offene Fragen\"].map(x => `- ${x}`).join('\\n')}\n`;\n\nreturn [\n  {\n    json: {},\n    binary: {\n      data: {\n        data: Buffer.from(md).toString('base64'),\n        mimeType: 'text/markdown',\n        fileName: `zusammenfassung_${new Date().toISOString().split('T')[0]}.md`\n      }\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        848,
+        0
+      ],
+      "id": "ca85b359-fcda-44b4-bc4e-0640ccf14233",
+      "name": "Code"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model": {
+      "main": [
+        [
+          {
+            "node": "Parse JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse JSON": {
+      "main": [
+        [
+          {
+            "node": "Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Markdown": {
+      "main": [
+        [
+          {
+            "node": "Write Markdown File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code": {
+      "main": [
+        [
+          {
+            "node": "Build Markdown",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "eefe91cc-9e5c-4930-b379-b589e4e8d112",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "1361fd81a81fd930b9119abacd10fff14715c798e63137b249791ed4b25a29dd"
+  },
+  "id": "cX4oOujK8jTvZTgZ",
+  "tags": []
+}

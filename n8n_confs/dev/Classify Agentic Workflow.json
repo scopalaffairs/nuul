@@ -1,0 +1,160 @@
+{
+    "name": "Agentic Klassifikation mit Markdown Export",
+    "nodes": [
+        {
+            "parameters": {
+                "httpMethod": "POST",
+                "path": "classify",
+                "options": {}
+            },
+            "id": "Webhook",
+            "name": "Webhook",
+            "type": "n8n-nodes-base.webhook",
+            "typeVersion": 1,
+            "position": [
+                100,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "modelId": "gpt-3.5-turbo",
+                "messages": {
+                    "values": [
+                        {
+                            "content": "Du bist ein kluger Klassifikationsagent.\n\nAnalysiere den folgenden Text und gib eine strukturierte JSON-Antwort zurück. Nutze dieses Basisschema, wenn es passt:\n\n{\n  \"intent\": \"brief | journal | kunst | frage | idee\",\n  \"subtype\": \"...\",\n  \"tags\": [\"...\"],\n  \"summary\": \"...\",\n  \"notes\": \"...\",\n  \"confidence\": 0-100\n}\n\nWenn der Text nicht zu diesem Schema passt, erfinde sinnvolle Schlüssel.\nAntwort nur im JSON-Format, keine Erklärungen.",
+                            "role": "system"
+                        },
+                        {
+                            "content": "={{ $json.body.text }}",
+                            "role": "user"
+                        }
+                    ]
+                }
+            },
+            "id": "OpenAI",
+            "name": "Message a model",
+            "type": "@n8n/n8n-nodes-langchain.openAi",
+            "typeVersion": 1,
+            "position": [
+                300,
+                300
+            ],
+            "credentials": {
+                "openAiApi": {
+                    "id": "your-creds-id",
+                    "name": "OpenAI"
+                }
+            }
+        },
+        {
+            "parameters": {
+                "jsCode": "const raw = $json.message.content;\nconst clean = raw.replace(/```json|```/g, '').trim();\nconst parsed = JSON.parse(clean);\nreturn [{ json: parsed }];"
+            },
+            "id": "ParseJSON",
+            "name": "Parse JSON",
+            "type": "n8n-nodes-base.code",
+            "typeVersion": 2,
+            "position": [
+                500,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "jsCode": "const timestamp = new Date().toISOString().replace(/[:.]/g, '-');\nconst filename = `entry-${timestamp}.md`;\n\nconst item = items[0].json;\n\nlet md = `# 🧠 Agentic Klassifikation\\n\\n`;\n\nfor (const [key, value] of Object.entries(item)) {\n  if (key === 'originalText') continue;\n  const label = key.charAt(0).toUpperCase() + key.slice(1);\n  const content = Array.isArray(value) ? value.join(', ') : JSON.stringify(value);\n  md += `## ${label}\\n${content}\\n\\n`;\n}\n\nmd += `---\\n_Generiert: ${timestamp}_\\n`;\n\nreturn [{ json: { filename, content: md } }];"
+            },
+            "id": "BuildMarkdown",
+            "name": "Build Markdown",
+            "type": "n8n-nodes-base.code",
+            "typeVersion": 2,
+            "position": [
+                700,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "fileName": "/data/obsidian-dump/{{ $json.filename }}",
+                "dataPropertyName": "={{ $json.content }}",
+                "options": {}
+            },
+            "id": "WriteFile",
+            "name": "Write Markdown File",
+            "type": "n8n-nodes-base.writeBinaryFile",
+            "typeVersion": 1,
+            "position": [
+                900,
+                300
+            ]
+        },
+        {
+            "parameters": {},
+            "id": "WebhookResponse",
+            "name": "Respond to Webhook",
+            "type": "n8n-nodes-base.respondToWebhook",
+            "typeVersion": 1,
+            "position": [
+                1100,
+                300
+            ]
+        }
+    ],
+    "connections": {
+        "Webhook": {
+            "main": [
+                [
+                    {
+                        "node": "Message a model",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Message a model": {
+            "main": [
+                [
+                    {
+                        "node": "Parse JSON",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Parse JSON": {
+            "main": [
+                [
+                    {
+                        "node": "Build Markdown",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Build Markdown": {
+            "main": [
+                [
+                    {
+                        "node": "Write Markdown File",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Write Markdown File": {
+            "main": [
+                [
+                    {
+                        "node": "Respond to Webhook",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        }
+    }
+}

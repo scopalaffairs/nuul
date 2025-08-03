@@ -1,0 +1,19 @@
+# Development Dockerfile mit Vite Hot-Reloading
+FROM node:18-alpine
+
+WORKDIR /app
+
+# Package files kopieren
+COPY package*.json ./
+
+# Dependencies installieren
+RUN npm install
+
+# Source code kopieren
+COPY . .
+
+# Vite dev server port
+EXPOSE 5173
+
+# Development server starten mit Hot-Reloading
+CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0"]

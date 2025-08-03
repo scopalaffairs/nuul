@@ -1,0 +1,200 @@
+{
+  "name": "Classify",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "classify",
+        "options": {}
+      },
+      "id": "4b807f4a-6319-4c6f-83d2-7833c408ab42",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        48,
+        144
+      ],
+      "webhookId": "c542a8c4-f9e1-483e-a54e-cd320c4cb631"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-3.5-turbo",
+          "mode": "list",
+          "cachedResultName": "GPT-3.5-TURBO"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Du bist ein kluger Klassifikationsagent.\n\nAnalysiere den folgenden Text und gib eine strukturierte JSON-Antwort zurück. Nutze dieses Basisschema, wenn es passt:\n\n{\n  \"intent\": \"brief | journal | kunst | frage | idee\",\n  \"subtype\": \"...\",\n  \"tags\": [\"...\"],\n  \"summary\": \"...\",\n  \"notes\": \"...\",\n  \"confidence\": 0-100\n}\n\nWenn der Text nicht zu diesem Schema passt, erfinde sinnvolle Schlüssel, die die Struktur trotzdem sinnvoll beschreiben.\n\nAntwort nur im JSON-Format, keine Erklärungen.",
+              "role": "system"
+            },
+            {
+              "content": "={{$json.body.text }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        272,
+        144
+      ],
+      "id": "c68de12f-214f-42cc-a59c-02ee85ffec12",
+      "name": "Message a model",
+      "credentials": {
+        "openAiApi": {
+          "id": "f1UgzI7fXmMAcO6D",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        2096,
+        144
+      ],
+      "id": "1ea9455c-836d-4c07-bbb6-3268ef30dbac",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "const timestamp = new Date().toISOString().replace(/[:.]/g, '-');\nconst filename = `entry-${timestamp}.md`;\n\nconst item = items[0].json;\n\nlet md = `# 🧠 Agentic Klassifikation\\n\\n`;\n\nfor (const [key, value] of Object.entries(item)) {\n  if (key === 'originalText') continue;\n\n  const label = key.charAt(0).toUpperCase() + key.slice(1);\n  const content = Array.isArray(value)\n    ? value.map(String).join(', ')\n    : (typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value));\n\n  md += `## ${label}\\n${content}\\n\\n`;\n}\n\nmd += `---\\n_Generiert: ${timestamp}_\\n`;\n\nreturn {\n  filename,\n  content: md\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        144
+      ],
+      "id": "08bda943-2f76-4a60-9b5e-289b3e1808fc",
+      "name": "Build Markdown"
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json.message.content;\nconst clean = raw.replace(/```json|```/g, '').trim();\nconst parsed = JSON.parse(clean);\nreturn [ { json: parsed } ];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        144
+      ],
+      "id": "bd76c07c-4a63-4697-909e-062f2085f52f",
+      "name": "Parse JSON"
+    },
+    {
+      "parameters": {
+        "fileName": "=~/projects/obsidian/n8n_tests/{{ $json.filename }}",
+        "dataPropertyName": "={{ $json.content }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.writeBinaryFile",
+      "typeVersion": 1,
+      "position": [
+        1504,
+        304
+      ],
+      "id": "e67b1727-205a-4a17-b198-0b6fdac1889a",
+      "name": "Write Markdown File1"
+    },
+    {
+      "parameters": {
+        "operation": "toBinary",
+        "sourceProperty": "content",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1104,
+        144
+      ],
+      "id": "2cd025fa-0afe-46c1-bb37-73f38708f055",
+      "name": "Convert to File"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model": {
+      "main": [
+        [
+          {
+            "node": "Parse JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Markdown": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Convert to File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse JSON": {
+      "main": [
+        [
+          {
+            "node": "Build Markdown",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert to File": {
+      "main": [
+        [
+          {
+            "node": "Write Markdown File1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "77d6957e-5caa-4ea2-bd5d-2a64960126b3",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "8470df2f830ad8e58bcee51c5289af33eed8dcaf8c9eb65937bcc09b39212af9"
+  },
+  "id": "bzuMT66RxCnXXSvj",
+  "tags": []
+}

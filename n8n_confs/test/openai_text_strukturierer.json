@@ -1,0 +1,80 @@
+{
+  "name": "OpenAI Text Strukturierer",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "webhook-test",
+        "responseMode": "onReceived"
+      },
+      "id": "1",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        250,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "credentials": {
+          "openAIApi": {
+            "id": "openai-credentials-placeholder"
+          }
+        },
+        "model": "gpt-4",
+        "prompt": "Fasse diesen Text in strukturierte Bulletpoints zusammen. Nutze pr\u00e4zise, klare Sprache. Erzeuge ein JSON-Objekt mit den Kategorien: Idee, Emotion, Handlung, offene Fragen.\n\nText: {{$json[\"text\"]}}",
+        "temperature": 0.7,
+        "maxTokens": 800
+      },
+      "id": "2",
+      "name": "OpenAI GPT",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1,
+      "position": [
+        450,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "3",
+      "name": "Respond to Request",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        650,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "OpenAI GPT",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI GPT": {
+      "main": [
+        [
+          {
+            "node": "Respond to Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false
+}

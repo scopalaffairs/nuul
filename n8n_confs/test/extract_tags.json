@@ -1,0 +1,64 @@
+{
+  "name": "extract_tags",
+  "nodes": [
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4.1-mini",
+          "mode": "list",
+          "cachedResultName": "GPT-4.1-MINI"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Extrahiere aus folgendem Text maximal 5 sinnvolle Tags. Gib die Antwort als JSON-Array zur\u00fcck: {{ $json.text }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        300,
+        300
+      ],
+      "id": "1",
+      "name": "Extract Tags",
+      "credentials": {
+        "openAiApi": {
+          "id": "openai-credentials-placeholder",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "functionCode": "\nconst raw = $json.message.content;\nconst clean = raw.replace(/```(json)?/g, '').trim();\nreturn [{ tags: JSON.parse(clean) }];\n"
+      },
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        550,
+        300
+      ],
+      "id": "2",
+      "name": "Parse Tags"
+    }
+  ],
+  "connections": {
+    "Extract Tags": {
+      "main": [
+        [
+          {
+            "node": "Parse Tags",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false
+}

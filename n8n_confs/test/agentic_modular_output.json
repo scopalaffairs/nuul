@@ -1,0 +1,144 @@
+{
+  "name": "agentic_modular_output",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "agentic-modular",
+        "options": {}
+      },
+      "id": "1",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4.1-mini",
+          "mode": "list",
+          "cachedResultName": "GPT-4.1-MINI"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Du bist ein Agentic Output Composer. Erstelle eine strukturierte JSON-Antwort mit folgenden Feldern: intent, subtype, title, tags, summary, content (als Markdown-Codeblock), filename, actions (z.B. followup: true/false, ask_user: null). Analysiere den bereitgestellten Text und liefere eine passende, kompakte Verarbeitung."
+            },
+            {
+              "content": "=INTENT: ideendump\nSUBTYPE: struktur\nTEXT: {{$json.text}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        450,
+        300
+      ],
+      "id": "2",
+      "name": "Compose Output",
+      "credentials": {
+        "openAiApi": {
+          "id": "openai-credentials-placeholder",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "functionCode": "\nconst raw = $json.message.content;\nconst clean = raw.replace(/```(json)?/g, '').trim();\nreturn [JSON.parse(clean)];\n"
+      },
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        700,
+        300
+      ],
+      "id": "3",
+      "name": "Parse Output"
+    },
+    {
+      "parameters": {
+        "options": {},
+        "fileName": "={{ $json.filename }}",
+        "dataPropertyName": "content",
+        "fileExtension": "md"
+      },
+      "type": "n8n-nodes-base.writeBinaryFile",
+      "typeVersion": 1,
+      "position": [
+        950,
+        300
+      ],
+      "id": "4",
+      "name": "Save Markdown"
+    },
+    {
+      "parameters": {
+        "responseMode": "lastNode"
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        1150,
+        300
+      ],
+      "id": "5",
+      "name": "Respond"
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Compose Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compose Output": {
+      "main": [
+        [
+          {
+            "node": "Parse Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Output": {
+      "main": [
+        [
+          {
+            "node": "Save Markdown",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Markdown": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false
+}

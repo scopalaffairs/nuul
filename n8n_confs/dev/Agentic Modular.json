@@ -1,0 +1,155 @@
+{
+  "name": "Agentic Modular",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "agentic-modular",
+        "options": {}
+      },
+      "id": "c47c277a-74b7-4dd8-83fb-cc42aa0c9b32",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "278e8943-32b8-4230-8cdd-718654234f59"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4.1-mini",
+          "mode": "list",
+          "cachedResultName": "GPT-4.1-MINI"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Du bist ein Agentic Output Composer. Erstelle eine strukturierte JSON-Antwort mit folgenden Feldern: intent, subtype, title, tags, summary, content (als Markdown-Codeblock), filename, actions (z.B. followup: true/false, ask_user: null). Analysiere den bereitgestellten Text und liefere eine passende, kompakte Verarbeitung."
+            },
+            {
+              "content": "=INTENT: ideendump\nSUBTYPE: struktur\nTEXT: {{$json.text}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        224,
+        0
+      ],
+      "id": "5f9f8a30-d1ec-41e2-9c0f-355e916a68a0",
+      "name": "Compose Output",
+      "credentials": {
+        "openAiApi": {
+          "id": "dPkLh33zSrqsujPe",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fileName": "=~/projects/obsidian/n8n_tests/{{ $json.filename }}",
+        "dataPropertyName": "content",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.writeBinaryFile",
+      "typeVersion": 1,
+      "position": [
+        1264,
+        0
+      ],
+      "id": "4c06e5d8-445c-4e76-9697-ae1805b3a755",
+      "name": "Save Markdown"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        1488,
+        0
+      ],
+      "id": "0cd4774d-7cec-4928-b6bb-e1de72c48578",
+      "name": "Respond"
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json.message.content;\nconst clean = raw.replace(/```(json)?/g, '').trim();\nreturn [JSON.parse(clean)];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        624,
+        0
+      ],
+      "id": "58a8476b-f631-48b2-a5c5-29503aae05c0",
+      "name": "Code"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Compose Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compose Output": {
+      "main": [
+        [
+          {
+            "node": "Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Markdown": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code": {
+      "main": [
+        [
+          {
+            "node": "Save Markdown",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "c2184d8f-a229-4b67-b1e6-e5da44b8fbc8",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "1361fd81a81fd930b9119abacd10fff14715c798e63137b249791ed4b25a29dd"
+  },
+  "id": "7ms05h9sRy1DK2TN",
+  "tags": []
+}
