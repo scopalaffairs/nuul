@@ -1,0 +1,128 @@
+{
+    "name": "Conversation Retrieval",
+    "nodes": [
+        {
+            "parameters": {
+                "httpMethod": "GET",
+                "path": "conversation/={{ $parameter.conversationId }}",
+                "responseMode": "responseNode",
+                "options": {}
+            },
+            "id": "webhook-get-conversation",
+            "name": "Webhook Get Conversation",
+            "type": "n8n-nodes-base.webhook",
+            "typeVersion": 1,
+            "position": [
+                180,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "operation": "executeQuery",
+                "query": "SELECT * FROM conversations WHERE id = $1 OR session_id = $1",
+                "additionalFields": {
+                    "queryParameters": "={{ [$parameter.conversationId] }}"
+                }
+            },
+            "id": "get-conversation",
+            "name": "Get Conversation",
+            "type": "n8n-nodes-base.postgres",
+            "typeVersion": 1,
+            "position": [
+                360,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "operation": "executeQuery",
+                "query": "SELECT m.*, c.intent, c.confidence, c.summary, array_agg(ct.tag) as tags FROM messages m LEFT JOIN classifications c ON m.id = c.message_id LEFT JOIN classification_tags ct ON c.id = ct.classification_id WHERE m.conversation_id = $1 GROUP BY m.id, c.id ORDER BY m.created_at",
+                "additionalFields": {
+                    "queryParameters": "={{ [$('Get Conversation').item.json.id] }}"
+                }
+            },
+            "id": "get-messages",
+            "name": "Get Messages",
+            "type": "n8n-nodes-base.postgres",
+            "typeVersion": 1,
+            "position": [
+                540,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "jsCode": "// Formatiere die Conversation Response\nconst conversation = $('Get Conversation').item.json;\nconst messages = $('Get Messages').all();\n\nconst formattedMessages = messages.map(msg => ({\n  id: msg.json.id,\n  role: msg.json.role,\n  content: msg.json.content,\n  message_type: msg.json.message_type,\n  created_at: msg.json.created_at,\n  classification: msg.json.intent ? {\n    intent: msg.json.intent,\n    confidence: msg.json.confidence,\n    summary: msg.json.summary,\n    tags: msg.json.tags ? msg.json.tags.filter(tag => tag !== null) : []\n  } : null\n}));\n\nreturn {\n  conversation: {\n    id: conversation.id,\n    session_id: conversation.session_id,\n    title: conversation.title,\n    created_at: conversation.created_at,\n    updated_at: conversation.updated_at\n  },\n  messages: formattedMessages,\n  message_count: formattedMessages.length\n};"
+            },
+            "id": "format-response",
+            "name": "Format Response",
+            "type": "n8n-nodes-base.code",
+            "typeVersion": 1,
+            "position": [
+                720,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "respondWith": "json",
+                "responseBody": "={{ $json }}"
+            },
+            "id": "respond-conversation",
+            "name": "Respond Conversation",
+            "type": "n8n-nodes-base.respondToWebhook",
+            "typeVersion": 1,
+            "position": [
+                900,
+                300
+            ]
+        }
+    ],
+    "connections": {
+        "Webhook Get Conversation": {
+            "main": [
+                [
+                    {
+                        "node": "Get Conversation",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Get Conversation": {
+            "main": [
+                [
+                    {
+                        "node": "Get Messages",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Get Messages": {
+            "main": [
+                [
+                    {
+                        "node": "Format Response",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Format Response": {
+            "main": [
+                [
+                    {
+                        "node": "Respond Conversation",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        }
+    }
+}
