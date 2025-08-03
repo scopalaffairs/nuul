@@ -11,6 +11,7 @@ class AgenticInterface {
 
     this.initializeInterface();
     this.setupEventListeners();
+    this.loadExistingConversation();
   }
 
   generateSessionId() {
@@ -187,6 +188,143 @@ class AgenticInterface {
 
   scrollToBottom() {
     this.conversationArea.scrollTop = this.conversationArea.scrollHeight;
+  }
+
+  async sendMessage() {
+    const text = this.messageInput.value.trim();
+    if (!text) return;
+
+    // Add user message to UI
+    this.addMessage(text, "user");
+    this.messageInput.value = "";
+    this.autoResize();
+
+    // Show loading
+    const loadingElement = this.showLoading();
+    this.sendBtn.disabled = true;
+
+    try {
+      // Send message to new API
+      const messageResponse = await fetch(
+        "http://localhost:5678/webhook-test/message",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            session_id: this.sessionId,
+            content: text,
+            role: "user",
+            message_type: "text",
+          }),
+        }
+      );
+
+      if (!messageResponse.ok) {
+        throw new Error("Message konnte nicht gesendet werden");
+      }
+
+      const messageResult = await messageResponse.json();
+      console.log("Message stored:", messageResult);
+
+      // Setze conversation_id wenn noch nicht vorhanden
+      if (!this.conversationId) {
+        this.conversationId = messageResult.conversation_id;
+      }
+
+      // Warte kurz auf Classification (wird async verarbeitet)
+      await this.waitForClassification(messageResult.message_id);
+    } catch (error) {
+      this.removeLoading(loadingElement);
+      this.addMessage(
+        "Fehler beim Verarbeiten der Nachricht: " + error.message,
+        "system"
+      );
+    } finally {
+      this.sendBtn.disabled = false;
+      this.messageInput.focus();
+    }
+  }
+
+  async waitForClassification(messageId, maxAttempts = 10) {
+    for (let i = 0; i < maxAttempts; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 500)); // 500ms warten
+
+      try {
+        // Lade aktuelle Conversation um neue Classification zu bekommen
+        const response = await fetch(
+          `http://localhost:5678/webhook/conversation/${this.conversationId}`
+        );
+        if (response.ok) {
+          const data = await response.json();
+          const message = data.messages.find((m) => m.id === messageId);
+
+          if (message && message.classification) {
+            this.removeLoading();
+            this.addClassificationResult(message.classification);
+            return;
+          }
+        }
+      } catch (error) {
+        console.log("Waiting for classification...", i + 1);
+      }
+    }
+
+    // Fallback wenn Classification nicht kommt
+    this.removeLoading();
+    this.addMessage(
+      "Classification wird im Hintergrund verarbeitet...",
+      "system"
+    );
+  }
+
+  removeLoading() {
+    const loadingElements = document.querySelectorAll(".loading");
+    loadingElements.forEach((el) => el.remove());
+  }
+
+  // Aktualisierte addClassificationResult für neue Datenstruktur
+  addClassificationResult(classification) {
+    const resultDiv = document.createElement("div");
+    resultDiv.className = "message assistant";
+
+    let resultText = `✨ Klassifiziert als: ${classification.intent}`;
+    if (classification.confidence)
+      resultText += ` (${classification.confidence}% Sicherheit)`;
+
+    resultDiv.innerHTML = `
+      <strong>${resultText}</strong><br>
+      ${classification.summary ? `📝 ${classification.summary}<br>` : ""}
+      ${
+        classification.tags && classification.tags.length > 0
+          ? `🏷️ ${classification.tags.join(", ")}<br>`
+          : ""
+      }
+    `;
+
+    this.conversationArea.appendChild(resultDiv);
+    this.scrollToBottom();
+  }
+
+  // Neue Methode: Conversation Title aktualisieren
+  async updateConversationTitle(title) {
+    if (!this.conversationId) return;
+
+    try {
+      await fetch(
+        `http://localhost:5678/webhook/conversation/${this.conversationId}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ title }),
+        }
+      );
+    } catch (error) {
+      console.error("Could not update conversation title:", error);
+    }
   }
 }
 
