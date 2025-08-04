@@ -6,9 +6,6 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from apps.classifier import classify_text
-
-# Import unserer Analytics Modules
-# Import unserer Analytics Modules
 from apps.dynamic_clustering import (
     DynamicClusteringSystem,
     auto_cluster_update,
@@ -315,21 +312,64 @@ async def run_knowledge_analysis(background_tasks: BackgroundTasks):
 
 
 @app.get("/api/analytics/search")
-async def semantic_search(query: str, limit: int = 10):
-    """Semantische Suche in der Knowledge Base"""
-
-    analyzer = MainKnowledgeAnalyzer()
+async def semantic_search(
+    query: str = Query(..., description="Search query"),
+    limit: int = Query(10, ge=1, le=50, description="Maximum number of results"),
+    search_type: str = Query(
+        "quick", regex="^(quick|dynamic)$", description="Search method"
+    ),
+):
+    """Semantic search through knowledge base"""
 
     try:
-        # Quick setup ohne full analysis
-        await analyzer.load_data_from_db()
-        analyzer.setup_qdrant_collection()
+        if search_type == "dynamic":
+            # Use dynamic clustering search
+            from apps.dynamic_clustering import DynamicClusteringSystem
 
-        results = analyzer.semantic_search(query, limit=limit)
+            system = DynamicClusteringSystem()
 
-        return {"query": query, "results": results, "count": len(results)}
+            # Load current clustering state if available
+            if os.path.exists("/tmp/clustering_state.json"):
+                with open("/tmp/clustering_state.json", "r") as f:
+                    state = json.load(f)
+                    system.current_clusters = {
+                        int(k): v for k, v in state["clusters"].items()
+                    }
+                    system.last_update = datetime.fromisoformat(state["last_update"])
+
+            # Run search
+            results = await system.smart_search_with_clusters(query, limit)
+            search_method = "dynamic"
+
+        else:  # quick (default)
+            # Use quick analyzer
+            from apps.quick_analyzer_qdrant import QuickAnalyzerWithQdrant
+
+            analyzer = QuickAnalyzerWithQdrant()
+
+            # Load data and search
+            await analyzer.load_data_from_db()
+            results = analyzer.find_similar_messages(query, limit)
+            search_method = "quick"
+
+        # Ensure results is a list
+        if results is None:
+            results = []
+
+        # Format response
+        return {
+            "query": query,
+            "results": results,
+            "result_count": len(results),
+            "search_type": search_method,
+            "timestamp": datetime.utcnow().isoformat(),
+        }
 
     except Exception as e:
+        import traceback
+
+        print(f"Search error: {e}")
+        print(traceback.format_exc())
         raise HTTPException(status_code=500, detail=f"Search error: {str(e)}")
 
 
@@ -340,8 +380,8 @@ async def suggest_tags(content: str, n_suggestions: int = 5):
     analyzer = MainKnowledgeAnalyzer()
 
     try:
-        await analyzer.load_data_from_db()
-        analyzer.setup_qdrant_collection()
+        # await analyzer.load_data_from_db()
+        # analyzer.setup_qdrant_collection()
 
         suggestions = analyzer.suggest_tags_for_content(content, n_suggestions)
 
@@ -395,8 +435,8 @@ async def find_duplicates(threshold: float = 0.95):
     analyzer = MainKnowledgeAnalyzer()
 
     try:
-        await analyzer.load_data_from_db()
-        analyzer.setup_qdrant_collection()
+        # await analyzer.load_data_from_db()
+        # analyzer.setup_qdrant_collection()
 
         duplicates = analyzer.detect_duplicates(similarity_threshold=threshold)
 
@@ -780,7 +820,7 @@ async def suggest_tags_for_content(
     try:
         # Use quick analyzer for tag suggestions
         analyzer = QuickAnalyzerWithQdrant()
-        await analyzer.load_data_from_db()
+        # await analyzer.load_data_from_db()
 
         # Simple TF-IDF based suggestions
         if len(analyzer.tags_df) > 0:
