@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional
 from apps.classifier import classify_text
 
 # Import unserer Analytics Modules
+# Import unserer Analytics Modules
 from apps.dynamic_clustering import (
     DynamicClusteringSystem,
     auto_cluster_update,
@@ -22,9 +23,6 @@ from sqlalchemy import JSON, Column, DateTime, Integer, String, Text, create_eng
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import Session, sessionmaker
-
-# Analytics Endpoints - Füge diese zu deiner main.py hinzu
-
 
 # Database setup
 DATABASE_URL = os.getenv(
@@ -676,44 +674,50 @@ async def semantic_search(
             search_method = "dynamic"
 
         elif search_type == "quick":
-            # Use quick TF-IDF search
-            analyzer = QuickAnalyzerWithQdrant()
-            await analyzer.load_data_from_db()
+            # Use MainKnowledgeAnalyzer with quick mode
+            from apps.main_analyzer import MainKnowledgeAnalyzer
 
-            if analyzer.vectorizer is None:
-                # Need to create vectorizer first
-                if len(analyzer.messages_df) > 0:
-                    analyzer.vectorizer = analyzer.__class__.vectorizer
-                    analyzer.vectorizer.fit(analyzer.messages_df["content"].tolist())
-
-            results = analyzer.semantic_search_qdrant(query, limit)
+            analyzer = MainKnowledgeAnalyzer(use_premium=False)
+            results = await analyzer.semantic_search(query, limit)
             search_method = "quick"
 
         else:  # auto
-            # Try dynamic first, fallback to quick
-            try:
-                system = DynamicClusteringSystem()
-                results = await system.smart_search_with_clusters(query, limit)
-                search_method = "dynamic"
-            except:
-                analyzer = QuickAnalyzerWithQdrant()
-                await analyzer.load_data_from_db()
-                results = analyzer.semantic_search_qdrant(query, limit)
-                search_method = "quick"
+            # Use MainKnowledgeAnalyzer with auto-detection
+            from apps.main_analyzer import MainKnowledgeAnalyzer
+
+            analyzer = MainKnowledgeAnalyzer(use_premium=True)
+            results = await analyzer.semantic_search(query, limit)
+            search_method = "auto"
 
         # Convert results to response format
         search_results = []
-        for result in results:
-            search_results.append(
-                SearchResult(
-                    rank=result.get("rank", 0),
-                    score=result.get("score", 0.0),
-                    type=result.get("type", "unknown"),
-                    content=result.get("content", ""),
-                    tags=result.get("tags", []),
-                    clusters=result.get("clusters", []),
-                )
-            )
+
+        # Handle different result formats
+        if isinstance(results, list):
+            for i, result in enumerate(results):
+                if isinstance(result, dict):
+                    search_results.append(
+                        SearchResult(
+                            rank=result.get("rank", i + 1),
+                            score=result.get("score", result.get("similarity", 0.0)),
+                            type=result.get("type", "message"),
+                            content=result.get("content", ""),
+                            tags=result.get("tags", []),
+                            clusters=result.get("clusters", []),
+                        )
+                    )
+                else:
+                    # Handle simple result format
+                    search_results.append(
+                        SearchResult(
+                            rank=i + 1,
+                            score=0.0,
+                            type="message",
+                            content=str(result)[:200],
+                            tags=[],
+                            clusters=[],
+                        )
+                    )
 
         return SearchResponse(
             query=query,
