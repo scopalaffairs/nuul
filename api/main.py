@@ -5,7 +5,8 @@ from datetime import datetime
 from typing import List, Optional
 
 from apps.classifier import classify_text
-from fastapi import Depends, FastAPI, HTTPException
+from apps.knowledge_analyzer import AgenticKnowledgeGraphAnalyzer
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from sqlalchemy import JSON, Column, DateTime, Integer, String, Text, create_engine
@@ -278,6 +279,176 @@ async def get_conversation(conversation_id: str, db: Session = Depends(get_db)):
 @app.get("/health")
 async def health_check():
     return {"status": "healthy", "timestamp": datetime.utcnow()}
+
+
+# Analytics endpoints
+@app.post("/api/analytics/run-analysis")
+async def run_knowledge_analysis(background_tasks: BackgroundTasks):
+    """Trigger vollständige Knowledge Graph Analyse"""
+
+    def run_analysis():
+        import asyncio
+
+        async def analyze():
+            analyzer = AgenticKnowledgeGraphAnalyzer()
+            return await analyzer.run_full_analysis()
+
+        return asyncio.run(analyze())
+
+    # Als Background Task ausführen
+    background_tasks.add_task(run_analysis)
+
+    return {
+        "status": "started",
+        "message": "Knowledge graph analysis started in background",
+    }
+
+
+@app.get("/api/analytics/search")
+async def semantic_search(query: str, limit: int = 10):
+    """Semantische Suche in der Knowledge Base"""
+
+    analyzer = AgenticKnowledgeGraphAnalyzer()
+
+    try:
+        # Quick setup ohne full analysis
+        await analyzer.load_data_from_db()
+        analyzer.setup_qdrant_collection()
+
+        results = analyzer.semantic_search(query, limit=limit)
+
+        return {"query": query, "results": results, "count": len(results)}
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Search error: {str(e)}")
+
+
+@app.get("/api/analytics/suggest-tags")
+async def suggest_tags(content: str, n_suggestions: int = 5):
+    """Tag-Vorschläge für neuen Content"""
+
+    analyzer = AgenticKnowledgeGraphAnalyzer()
+
+    try:
+        await analyzer.load_data_from_db()
+        analyzer.setup_qdrant_collection()
+
+        suggestions = analyzer.suggest_tags_for_content(content, n_suggestions)
+
+        return {
+            "content": content[:100] + "..." if len(content) > 100 else content,
+            "suggestions": suggestions,
+        }
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Tag suggestion error: {str(e)}")
+
+
+@app.get("/api/analytics/clusters")
+async def get_clusters():
+    """Aktuelle Cluster-Informationen abrufen"""
+
+    try:
+        # Read from saved analysis report
+        import json
+        import os
+
+        report_path = "knowledge_analysis_report.json"
+        if os.path.exists(report_path):
+            with open(report_path, "r", encoding="utf-8") as f:
+                report = json.load(f)
+
+            return {
+                "tag_clusters": report.get("tag_clusters", {}),
+                "content_clusters": report.get("content_clusters", {}),
+                "statistics": report.get("cluster_statistics", {}),
+                "last_updated": report.get("timestamp"),
+            }
+        else:
+            return {
+                "message": "No analysis report found. Run analysis first.",
+                "tag_clusters": {},
+                "content_clusters": {},
+                "statistics": {},
+            }
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500, detail=f"Cluster retrieval error: {str(e)}"
+        )
+
+
+@app.get("/api/analytics/duplicates")
+async def find_duplicates(threshold: float = 0.95):
+    """Finde potentielle Duplikate"""
+
+    analyzer = AgenticKnowledgeGraphAnalyzer()
+
+    try:
+        await analyzer.load_data_from_db()
+        analyzer.setup_qdrant_collection()
+
+        duplicates = analyzer.detect_duplicates(similarity_threshold=threshold)
+
+        return {
+            "threshold": threshold,
+            "duplicates": duplicates,
+            "count": len(duplicates),
+        }
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500, detail=f"Duplicate detection error: {str(e)}"
+        )
+
+
+@app.get("/api/analytics/stats")
+async def get_analytics_stats():
+    """Grundlegende Analytics Statistiken"""
+
+    try:
+        with engine.connect() as conn:
+            # Basic counts
+            conv_count = conn.execute(
+                text("SELECT COUNT(*) FROM conversations")
+            ).scalar()
+            msg_count = conn.execute(
+                text("SELECT COUNT(*) FROM messages WHERE role = 'user'")
+            ).scalar()
+            class_count = conn.execute(
+                text("SELECT COUNT(*) FROM classifications")
+            ).scalar()
+            tag_count = conn.execute(
+                text("SELECT COUNT(*) FROM classification_tags WHERE tag != 'error'")
+            ).scalar()
+            unique_tags = conn.execute(
+                text(
+                    "SELECT COUNT(DISTINCT tag) FROM classification_tags WHERE tag != 'error'"
+                )
+            ).scalar()
+
+            # Recent activity
+            recent_messages = conn.execute(
+                text(
+                    """
+                SELECT COUNT(*) FROM messages 
+                WHERE created_at > NOW() - INTERVAL '7 days' AND role = 'user'
+            """
+                )
+            ).scalar()
+
+            return {
+                "conversations": conv_count,
+                "messages": msg_count,
+                "classifications": class_count,
+                "tags": tag_count,
+                "unique_tags": unique_tags,
+                "recent_messages_7d": recent_messages,
+                "timestamp": datetime.utcnow(),
+            }
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Stats error: {str(e)}")
 
 
 if __name__ == "__main__":
