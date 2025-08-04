@@ -39,7 +39,7 @@ class MainKnowledgeAnalyzer:
                 print(f"⚠️  Premium analyzer failed to load: {e}")
                 print("📊 Falling back to TF-IDF analyzer")
 
-    async def run_analysis(self, mode: str = "auto"):
+    async def run_full_analysis(self, mode: str = "auto"):
         """
         Run analysis with fallback strategy
 
