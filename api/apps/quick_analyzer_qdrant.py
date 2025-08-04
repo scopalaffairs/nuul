@@ -328,7 +328,7 @@ class QuickAnalyzerWithQdrant:
 
         return tag_clusters
 
-    async def run_full_analysis(self):
+    async def run_analysis(self):
         """Run complete analysis with Qdrant storage"""
         print("🚀 Quick TF-IDF Analysis with Qdrant Storage")
         print("=" * 60)
