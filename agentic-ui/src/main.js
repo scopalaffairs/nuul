@@ -83,44 +83,70 @@ class AgenticInterface {
     }
   }
 
-  async classifyMessage(text) {
-    const response = await fetch("http://localhost:5678/webhook/classify", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ text }),
-    });
+  async loadExistingConversation() {
+    try {
+      const response = await fetch(
+        `http://localhost:8000/api/conversations/${this.sessionId}`
+      );
+      if (response.ok) {
+        const data = await response.json();
+        this.conversationId = data.id;
 
-    if (!response.ok) {
-      throw new Error("Klassifikation fehlgeschlagen");
+        // Lade Messages in UI
+        data.messages.forEach((message) => {
+          this.addMessage(message.content, message.role);
+          if (message.classification) {
+            this.addClassificationResult(message.classification);
+          }
+        });
+
+        console.log(
+          `✅ Loaded ${data.message_count} messages from existing conversation`
+        );
+      }
+    } catch (error) {
+      console.log("ℹ️ No existing conversation found, will create new one");
     }
-
-    const result = await response.json();
-
-    // Webhook gibt Array zurück, wir nehmen das erste Element
-    return Array.isArray(result) ? result[0] : result;
   }
 
-  async saveConversation(text, messageType) {
-    const response = await fetch("http://localhost:5678/webhook/classify", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        session_id: this.sessionId,
-        message_text: text,
-        message_type: messageType,
-        metadata: {
-          timestamp: new Date().toISOString(),
-          user_agent: navigator.userAgent,
-        },
-      }),
-    });
+  //   async classifyMessage(text) {
+  //     const response = await fetch("http://localhost:5678/webhook/classify", {
+  //       method: "POST",
+  //       headers: {
+  //         "Content-Type": "application/json",
+  //       },
+  //       body: JSON.stringify({ text }),
+  //     });
 
-    return response.ok;
-  }
+  //     if (!response.ok) {
+  //       throw new Error("Klassifikation fehlgeschlagen");
+  //     }
+
+  //     const result = await response.json();
+
+  //     // Webhook gibt Array zurück, wir nehmen das erste Element
+  //     return Array.isArray(result) ? result[0] : result;
+  //   }
+
+  //   async saveConversation(text, messageType) {
+  //     const response = await fetch("http://localhost:5678/webhook/classify", {
+  //       method: "POST",
+  //       headers: {
+  //         "Content-Type": "application/json",
+  //       },
+  //       body: JSON.stringify({
+  //         session_id: this.sessionId,
+  //         message_text: text,
+  //         message_type: messageType,
+  //         metadata: {
+  //           timestamp: new Date().toISOString(),
+  //           user_agent: navigator.userAgent,
+  //         },
+  //       }),
+  //     });
+
+  //     return response.ok;
+  //   }
 
   addMessage(text, type, metadata = null) {
     const messageDiv = document.createElement("div");
@@ -204,43 +230,38 @@ class AgenticInterface {
     this.sendBtn.disabled = true;
 
     try {
-      // Send message to new API
-      const messageResponse = await fetch(
-        "http://localhost:5678/webhook-test/message",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            session_id: this.sessionId,
-            content: text,
-            role: "user",
-            message_type: "text",
-          }),
-        }
-      );
+      // Send message to FastAPI
+      const response = await fetch("http://localhost:8000/api/messages", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          session_id: this.sessionId,
+          content: text,
+          role: "user",
+          message_type: "text",
+        }),
+      });
 
-      if (!messageResponse.ok) {
-        throw new Error("Message konnte nicht gesendet werden");
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
       }
 
-      const messageResult = await messageResponse.json();
-      console.log("Message stored:", messageResult);
+      const result = await response.json();
+      console.log("✅ Message stored:", result);
 
-      // Setze conversation_id wenn noch nicht vorhanden
+      // Set conversation_id wenn noch nicht vorhanden
       if (!this.conversationId) {
-        this.conversationId = messageResult.conversation_id;
+        this.conversationId = result.conversation_id;
       }
 
-      // Warte kurz auf Classification (wird async verarbeitet)
-      await this.waitForClassification(messageResult.message_id);
+      // Warte auf Classification (wird async verarbeitet)
+      await this.waitForClassification(result.message_id);
     } catch (error) {
       this.removeLoading(loadingElement);
-      this.addMessage(
-        "Fehler beim Verarbeiten der Nachricht: " + error.message,
-        "system"
-      );
+      this.addMessage(`❌ Fehler: ${error.message}`, "system");
+      console.error("Send message error:", error);
     } finally {
       this.sendBtn.disabled = false;
       this.messageInput.focus();
@@ -249,12 +270,12 @@ class AgenticInterface {
 
   async waitForClassification(messageId, maxAttempts = 10) {
     for (let i = 0; i < maxAttempts; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 500)); // 500ms warten
+      await new Promise((resolve) => setTimeout(resolve, 500));
 
       try {
-        // Lade aktuelle Conversation um neue Classification zu bekommen
+        // Lade aktuelle Conversation
         const response = await fetch(
-          `http://localhost:5678/webhook/conversation/${this.conversationId}`
+          `http://localhost:8000/api/conversations/${this.conversationId}`
         );
         if (response.ok) {
           const data = await response.json();
@@ -263,18 +284,19 @@ class AgenticInterface {
           if (message && message.classification) {
             this.removeLoading();
             this.addClassificationResult(message.classification);
+            console.log("✅ Classification received:", message.classification);
             return;
           }
         }
       } catch (error) {
-        console.log("Waiting for classification...", i + 1);
+        console.log(`⏳ Waiting for classification... attempt ${i + 1}`);
       }
     }
 
-    // Fallback wenn Classification nicht kommt
+    // Fallback
     this.removeLoading();
     this.addMessage(
-      "Classification wird im Hintergrund verarbeitet...",
+      "⚠️ Classification wird im Hintergrund verarbeitet...",
       "system"
     );
   }
@@ -284,7 +306,6 @@ class AgenticInterface {
     loadingElements.forEach((el) => el.remove());
   }
 
-  // Aktualisierte addClassificationResult für neue Datenstruktur
   addClassificationResult(classification) {
     const resultDiv = document.createElement("div");
     resultDiv.className = "message assistant";
@@ -307,23 +328,13 @@ class AgenticInterface {
     this.scrollToBottom();
   }
 
-  // Neue Methode: Conversation Title aktualisieren
-  async updateConversationTitle(title) {
-    if (!this.conversationId) return;
-
+  async debugApiStatus() {
     try {
-      await fetch(
-        `http://localhost:5678/webhook/conversation/${this.conversationId}`,
-        {
-          method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ title }),
-        }
-      );
+      const response = await fetch("http://localhost:8000/health");
+      const data = await response.json();
+      console.log("🔍 API Status:", data);
     } catch (error) {
-      console.error("Could not update conversation title:", error);
+      console.error("❌ API not reachable:", error);
     }
   }
 }
