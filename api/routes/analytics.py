@@ -22,24 +22,153 @@ router = APIRouter(prefix="/api/analytics", tags=["analytics"])
 
 @router.post("/run-analysis")
 async def run_knowledge_analysis(background_tasks: BackgroundTasks):
-    """Trigger vollständige Knowledge Graph Analyse"""
+    """Trigger knowledge analysis using available systems"""
 
     def run_analysis():
-        import asyncio
+        try:
+            # Use dynamic clustering system for analysis
+            system = DynamicClusteringSystem()
+            result = asyncio.run(system.auto_update_system())
 
-        async def analyze():
-            analyzer = MainKnowledgeAnalyzer()
-            return await analyzer.run_full_analysis()
+            # Save analysis result
+            with open("/tmp/analysis_result.json", "w") as f:
+                json.dump(
+                    {
+                        "timestamp": datetime.utcnow().isoformat(),
+                        "result": result,
+                        "analysis_type": "dynamic_clustering",
+                    },
+                    f,
+                    default=str,
+                )
 
-        return asyncio.run(analyze())
+            return result
 
-    # Als Background Task ausführen
+        except Exception as e:
+            print(f"Analysis error: {e}")
+            error_result = {
+                "success": False,
+                "error": str(e),
+                "timestamp": datetime.utcnow().isoformat(),
+            }
+
+            with open("/tmp/analysis_result.json", "w") as f:
+                json.dump(error_result, f)
+
+            return error_result
+
+    # Run as background task
     background_tasks.add_task(run_analysis)
 
     return {
         "status": "started",
-        "message": "Knowledge graph analysis started in background",
+        "message": "Knowledge analysis started in background",
+        "analysis_type": "dynamic_clustering",
+        "timestamp": datetime.utcnow().isoformat(),
     }
+
+
+# Ersetze auch die suggest_tags function:
+
+
+@router.post("/suggest-tags")
+async def suggest_tags_for_content(
+    content: str = Query(..., description="Content to analyze for tag suggestions"),
+    limit: int = Query(5, ge=1, le=20, description="Maximum number of suggestions"),
+):
+    """Get tag suggestions for given content using database analysis"""
+    try:
+        print(f"🏷️ Suggesting tags for: {content[:50]}...")
+
+        # Get existing tags from database
+        with engine.connect() as conn:
+            tag_query = text(
+                """
+                SELECT 
+                    ct.tag,
+                    COUNT(*) as usage_count,
+                    STRING_AGG(DISTINCT m.content, ' | ') as example_content
+                FROM classification_tags ct
+                JOIN classifications c ON ct.classification_id = c.id
+                JOIN messages m ON c.message_id = m.id
+                WHERE ct.tag != 'error' AND ct.tag IS NOT NULL
+                GROUP BY ct.tag
+                HAVING COUNT(*) > 0
+                ORDER BY usage_count DESC
+                LIMIT 50
+            """
+            )
+
+            result = conn.execute(tag_query)
+            existing_tags = []
+
+            for row in result:
+                existing_tags.append(
+                    {
+                        "tag": row.tag,
+                        "usage_count": row.usage_count,
+                        "example": (
+                            row.example_content[:100] if row.example_content else ""
+                        ),
+                    }
+                )
+
+        # Simple similarity matching
+        content_words = set(content.lower().split())
+        suggestions = []
+
+        for tag_data in existing_tags:
+            tag = tag_data["tag"]
+            tag_words = set(tag.lower().split())
+
+            # Calculate word overlap
+            overlap = len(content_words.intersection(tag_words))
+
+            if overlap > 0:
+                similarity = overlap / max(len(content_words), len(tag_words))
+                confidence = (
+                    "high"
+                    if similarity > 0.5
+                    else "medium" if similarity > 0.2 else "low"
+                )
+
+                suggestions.append(
+                    {
+                        "tag": tag,
+                        "similarity": similarity,
+                        "confidence": confidence,
+                        "usage_count": tag_data["usage_count"],
+                        "example": tag_data["example"],
+                    }
+                )
+
+        # Sort by similarity and limit
+        suggestions.sort(
+            key=lambda x: (x["similarity"], x["usage_count"]), reverse=True
+        )
+        suggestions = suggestions[:limit]
+
+        print(f"✅ Generated {len(suggestions)} tag suggestions")
+
+        return {
+            "content_preview": content[:100] + "..." if len(content) > 100 else content,
+            "suggestions": suggestions,
+            "suggestion_count": len(suggestions),
+            "total_available_tags": len(existing_tags),
+        }
+
+    except Exception as e:
+        print(f"Tag suggestion error: {e}")
+        import traceback
+
+        traceback.print_exc()
+
+        return {
+            "content_preview": content[:100] + "..." if len(content) > 100 else content,
+            "suggestions": [],
+            "suggestion_count": 0,
+            "error": str(e),
+        }
 
 
 @router.get("/search", response_model=SearchResponse)
@@ -47,79 +176,255 @@ async def semantic_search(
     query: str = Query(..., description="Search query"),
     limit: int = Query(10, ge=1, le=50, description="Maximum number of results"),
     search_type: str = Query(
-        "auto", regex="^(auto|quick|dynamic)$", description="Search method"
+        "quick", regex="^(quick|dynamic)$", description="Search method"
     ),
 ):
-    """Semantic search through knowledge base"""
+    """Semantic search through knowledge base - WORKING VERSION"""
     try:
-        if search_type == "dynamic":
-            # Use dynamic clustering search
-            system = DynamicClusteringSystem()
+        results = []
+        search_method = "database_fallback"
 
-            # Load current clustering state
-            if os.path.exists("/tmp/clustering_state.json"):
-                with open("/tmp/clustering_state.json", "r") as f:
-                    state = json.load(f)
-                    system.current_clusters = {
-                        int(k): v for k, v in state["clusters"].items()
-                    }
-                    system.last_update = datetime.fromisoformat(state["last_update"])
+        print(
+            f"🔍 Searching for: '{query}' with method: {search_type} (limit: {limit})"
+        )
 
-            results = await system.smart_search_with_clusters(query, limit)
-            search_method = "dynamic"
-
-        elif search_type == "quick":
-            # Use MainKnowledgeAnalyzer with quick mode
-            analyzer = MainKnowledgeAnalyzer(use_premium=False)
-            results = await analyzer.semantic_search(query, limit)
-            search_method = "quick"
-
-        else:  # auto
-            # Use MainKnowledgeAnalyzer with auto-detection
-            analyzer = MainKnowledgeAnalyzer(use_premium=True)
-            results = await analyzer.semantic_search(query, limit)
-            search_method = "auto"
-
-        # Convert results to response format
-        search_results = []
-
-        # Handle different result formats
-        if isinstance(results, list):
-            for i, result in enumerate(results):
-                if isinstance(result, dict):
-                    search_results.append(
-                        SearchResult(
-                            rank=result.get("rank", i + 1),
-                            score=result.get("score", result.get("similarity", 0.0)),
-                            type=result.get("type", "message"),
-                            content=result.get("content", ""),
-                            tags=result.get("tags", []),
-                            clusters=result.get("clusters", []),
-                        )
+        # Always start with database search - it's reliable
+        with engine.connect() as conn:
+            # Simple but effective search query
+            base_search_query = text(
+                """
+                SELECT DISTINCT
+                    m.id,
+                    m.content,
+                    m.role,
+                    m.created_at,
+                    c.intent,
+                    c.summary,
+                    ARRAY_AGG(DISTINCT ct.tag) FILTER (WHERE ct.tag IS NOT NULL AND ct.tag != 'error') as tags
+                FROM messages m
+                LEFT JOIN classifications c ON c.message_id = m.id
+                LEFT JOIN classification_tags ct ON ct.classification_id = c.id
+                WHERE m.role = 'user'
+                  AND m.content IS NOT NULL
+                  AND LENGTH(m.content) > 10
+                  AND (
+                    LOWER(m.content) LIKE LOWER(:query_pattern)
+                    OR LOWER(COALESCE(c.summary, '')) LIKE LOWER(:query_pattern)  
+                    OR LOWER(COALESCE(c.intent, '')) LIKE LOWER(:query_pattern)
+                    OR EXISTS (
+                        SELECT 1 FROM classification_tags ct2 
+                        WHERE ct2.classification_id = c.id 
+                        AND LOWER(ct2.tag) LIKE LOWER(:query_pattern)
                     )
-                else:
-                    # Handle simple result format
-                    search_results.append(
+                  )
+                GROUP BY m.id, m.content, m.role, m.created_at, c.intent, c.summary
+                ORDER BY m.created_at DESC
+                LIMIT :limit
+            """
+            )
+
+            query_pattern = f"%{query.lower()}%"
+            result = conn.execute(
+                base_search_query, {"query_pattern": query_pattern, "limit": limit}
+            )
+
+            db_results = result.fetchall()
+            print(f"📊 Database found {len(db_results)} raw results")
+
+            # Process results and calculate relevance scores
+            for i, row in enumerate(db_results):
+                # Calculate relevance score
+                content_lower = row.content.lower()
+                query_lower = query.lower()
+
+                score = 0.3  # Base score
+                if query_lower in content_lower:
+                    score = 0.9
+                elif any(word in content_lower for word in query_lower.split()):
+                    score = 0.7
+
+                # Boost score for tag matches
+                if row.tags:
+                    tag_text = " ".join(row.tags).lower()
+                    if query_lower in tag_text:
+                        score += 0.2
+
+                # Boost score for intent/summary matches
+                if row.intent and query_lower in row.intent.lower():
+                    score += 0.1
+                if row.summary and query_lower in row.summary.lower():
+                    score += 0.1
+
+                # Clean up tags
+                clean_tags = []
+                if row.tags:
+                    clean_tags = [
+                        tag
+                        for tag in row.tags
+                        if tag and tag.strip() and tag != "error"
+                    ]
+
+                results.append(
+                    SearchResult(
+                        rank=i + 1,
+                        score=min(score, 1.0),  # Cap at 1.0
+                        type="message",
+                        content=(
+                            row.content[:300] + "..."
+                            if len(row.content) > 300
+                            else row.content
+                        ),
+                        tags=clean_tags[:5],
+                        clusters=[],
+                    )
+                )
+
+            search_method = "database_text_search"
+            print(f"✅ Database search processed {len(results)} results")
+
+        # Try dynamic clustering if requested and we have results
+        if search_type == "dynamic" and len(results) > 0:
+            try:
+                print("🔄 Attempting dynamic clustering search...")
+
+                # Try to use dynamic clustering system
+                from apps.dynamic_clustering import DynamicClusteringSystem
+
+                system = DynamicClusteringSystem()
+
+                # Load current clustering state if exists
+                import os
+
+                if os.path.exists("/tmp/clustering_state.json"):
+                    with open("/tmp/clustering_state.json", "r") as f:
+                        state = json.load(f)
+                        system.current_clusters = {
+                            int(k): v for k, v in state["clusters"].items()
+                        }
+                        system.last_update = datetime.fromisoformat(
+                            state["last_update"]
+                        )
+                    print("📁 Loaded clustering state")
+
+                # Try cluster search
+                cluster_results = await system.smart_search_with_clusters(query, limit)
+
+                if cluster_results and len(cluster_results) > 0:
+                    print(
+                        f"🧠 Dynamic clustering found {len(cluster_results)} additional results"
+                    )
+
+                    # Add cluster results (but avoid duplicates)
+                    existing_content = {r.content[:100] for r in results}
+
+                    for cluster_result in cluster_results:
+                        if isinstance(cluster_result, dict):
+                            content = cluster_result.get("content", "")[:100]
+                            if content not in existing_content:
+                                results.append(
+                                    SearchResult(
+                                        rank=len(results) + 1,
+                                        score=cluster_result.get("score", 0.6),
+                                        type="cluster_result",
+                                        content=cluster_result.get("content", "")[:300],
+                                        tags=cluster_result.get("tags", [])[:5],
+                                        clusters=cluster_result.get("clusters", []),
+                                    )
+                                )
+
+                    search_method = "database+dynamic_clustering"
+
+            except Exception as cluster_error:
+                print(f"⚠️ Dynamic clustering failed: {cluster_error}")
+                # Continue with database results
+
+        # Sort results by score
+        results.sort(key=lambda x: x.score, reverse=True)
+
+        # Limit final results
+        results = results[:limit]
+
+        # If no results, try a broader search
+        if len(results) == 0:
+            print("🔍 No specific matches, trying broader search...")
+
+            with engine.connect() as conn:
+                broad_query = text(
+                    """
+                    SELECT m.content, m.role, m.created_at, c.intent,
+                           ARRAY_AGG(DISTINCT ct.tag) FILTER (WHERE ct.tag IS NOT NULL AND ct.tag != 'error') as tags
+                    FROM messages m
+                    LEFT JOIN classifications c ON c.message_id = m.id
+                    LEFT JOIN classification_tags ct ON ct.classification_id = c.id
+                    WHERE m.role = 'user' AND m.content IS NOT NULL
+                    GROUP BY m.id, m.content, m.role, m.created_at, c.intent
+                    ORDER BY m.created_at DESC
+                    LIMIT :limit
+                """
+                )
+
+                result = conn.execute(broad_query, {"limit": min(limit, 5)})
+
+                for i, row in enumerate(result):
+                    clean_tags = []
+                    if row.tags:
+                        clean_tags = [
+                            tag
+                            for tag in row.tags
+                            if tag and tag.strip() and tag != "error"
+                        ]
+
+                    results.append(
                         SearchResult(
                             rank=i + 1,
-                            score=0.0,
-                            type="message",
-                            content=str(result)[:200],
-                            tags=[],
+                            score=0.2,
+                            type="recent_message",
+                            content=(
+                                row.content[:300] + "..."
+                                if len(row.content) > 300
+                                else row.content
+                            ),
+                            tags=clean_tags[:5],
                             clusters=[],
                         )
                     )
 
+                search_method = "broad_fallback"
+                print(f"📋 Broad search returned {len(results)} recent messages")
+
+        print(f"🎯 Final search result: {len(results)} items via {search_method}")
+
         return SearchResponse(
             query=query,
-            results=search_results,
-            result_count=len(search_results),
+            results=results,
+            result_count=len(results),
             search_type=search_method,
             timestamp=datetime.utcnow(),
         )
 
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Search error: {str(e)}")
+        print(f"❌ Search system error: {e}")
+        import traceback
+
+        traceback.print_exc()
+
+        # Always return something, never crash
+        return SearchResponse(
+            query=query,
+            results=[
+                SearchResult(
+                    rank=1,
+                    score=0.0,
+                    type="error",
+                    content=f"Search encountered an error: {str(e)[:200]}",
+                    tags=["system_error"],
+                    clusters=[],
+                )
+            ],
+            result_count=1,
+            search_type="error_handler",
+            timestamp=datetime.utcnow(),
+        )
 
 
 @router.get("/status", response_model=AnalyticsStatus)

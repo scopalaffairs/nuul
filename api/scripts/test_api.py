@@ -200,23 +200,34 @@ class AgenticAPITester:
                 return False
 
     async def test_search(self):
-        """Test search functionality"""
+        """Test search functionality with correct modes"""
         print("\n🔍 Testing search...")
 
-        search_queries = ["machine learning", "database", "startup", "dreams"]
+        search_queries = [
+            ("machine learning", "quick"),
+            ("database", "dynamic"),
+            ("startup", "quick"),
+            ("dreams", "dynamic"),
+        ]
 
         async with httpx.AsyncClient() as client:
-            for query in search_queries:
-                print(f"  🔎 Searching for: '{query}'")
+            for query, search_mode in search_queries:
+                print(f"  🔎 Searching for: '{query}' (mode: {search_mode})")
 
                 response = await client.get(
                     f"{self.base_url}/api/analytics/search",
-                    params={"query": query, "limit": 3},
+                    params={
+                        "query": query,
+                        "limit": 3,
+                        "search_type": search_mode,  # Use specific modes
+                    },
                 )
 
                 if response.status_code == 200:
                     data = response.json()
-                    print(f"    ✅ Found {data['result_count']} results")
+                    print(
+                        f"    ✅ Found {data['result_count']} results ({data['search_type']})"
+                    )
 
                     for result in data["results"][:2]:
                         print(
@@ -225,6 +236,8 @@ class AgenticAPITester:
                         )
                 else:
                     print(f"    ❌ Search failed: {response.status_code}")
+                    print(f"    Response: {response.text[:200]}")
+                    return False
 
         return True
 
