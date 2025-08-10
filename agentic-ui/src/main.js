@@ -464,42 +464,59 @@ class EnhancedAgenticInterface {
       const response = await fetch(
         `http://localhost:8000/api/conversations/${this.sessionId}`
       );
+
       if (response.ok) {
         const data = await response.json();
         this.conversationId = data.id;
 
-        // Load messages with enhanced display
-        data.messages.forEach((message) => {
-          if (message.role === "user") {
-            this.addMessage(message.content, "user");
-          } else if (message.role === "assistant") {
-            const metadata = message.meta || {};
-            this.addMessage(message.content, "assistant", metadata);
+        // Only load messages if conversation actually has messages
+        if (data.messages && data.messages.length > 0) {
+          // Clear the system welcome message first
+          this.conversationArea.innerHTML = "";
+
+          // Load messages with enhanced display
+          data.messages.forEach((message) => {
+            if (message.role === "user") {
+              this.addMessage(message.content, "user");
+            } else if (message.role === "assistant") {
+              const metadata = message.meta || {};
+              this.addMessage(message.content, "assistant", metadata);
+            }
+
+            // Show classification if available
+            if (message.classification && message.role === "user") {
+              this.addClassificationResult(message.classification);
+            }
+          });
+
+          console.log(
+            `✅ Loaded conversation with ${data.message_count} messages`
+          );
+
+          // Update context indicators
+          if (data.messages.length > 0) {
+            const lastAIMessage = data.messages
+              .filter((m) => m.role === "assistant" && m.meta?.context_used)
+              .pop();
+
+            if (lastAIMessage?.meta?.context_used) {
+              this.updateContextIndicators(lastAIMessage.meta.context_used);
+            }
           }
-
-          // Show classification if available
-          if (message.classification && message.role === "user") {
-            this.addClassificationResult(message.classification);
-          }
-        });
-
-        console.log(
-          `✅ Loaded conversation with ${data.message_count} messages`
-        );
-
-        // Update context
-        if (data.messages.length > 0) {
-          const lastAIMessage = data.messages
-            .filter((m) => m.role === "assistant" && m.meta?.context_used)
-            .pop();
-
-          if (lastAIMessage?.meta?.context_used) {
-            this.updateContextIndicators(lastAIMessage.meta.context_used);
-          }
+        } else {
+          console.log("ℹ️ Conversation exists but has no messages yet");
         }
+      } else if (response.status === 404) {
+        // This is expected for new conversations - not an error
+        console.log("ℹ️ New conversation - no history to load");
+      } else {
+        // Other errors (500, etc.) are actual problems
+        console.warn(`⚠️ Error loading conversation: HTTP ${response.status}`);
       }
     } catch (error) {
-      console.log("ℹ️ No existing conversation found, starting fresh");
+      // Network errors, etc.
+      console.log("ℹ️ Could not load conversation history, starting fresh");
+      console.log("Error details:", error.message);
     }
   }
 

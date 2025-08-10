@@ -19,6 +19,7 @@ from models import (
     get_db,
 )
 from schemas import ConversationResponse, MessageCreate, MessageResponse
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/api/messages", tags=["messages"])
