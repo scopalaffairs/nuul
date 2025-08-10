@@ -1,10 +1,14 @@
 import asyncio
+import json
 import uuid
 from datetime import datetime
+from typing import Any, Dict, List
 
+import httpx
 from apps.classifier import classify_text
 from apps.conversational_agent import get_ai_response, get_user_insights
 from apps.dynamic_clustering import auto_cluster_update
+from decouple import config
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from models import (
     Classification,
@@ -55,703 +59,227 @@ async def process_classification(message_id: str, content: str):
         db.close()
 
 
-@router.post("", response_model=dict)
-async def create_message(message: MessageCreate, db: Session = Depends(get_db)):
-    """Create new message and trigger classification"""
+async def extract_insights_with_gpt(
+    messages_data: List[Dict], all_tags: List[str]
+) -> List[Dict]:
+    """
+    GPT-powered insight extraction - much more flexible than hard-coded patterns
+    """
 
-    # Find or create conversation
-    conversation = (
-        db.query(Conversation)
-        .filter(Conversation.session_id == message.session_id)
-        .first()
-    )
+    if not messages_data:
+        return []
 
-    if not conversation:
-        conversation = Conversation(
-            session_id=message.session_id, title="New Conversation"
-        )
-        db.add(conversation)
-        db.commit()
-        db.refresh(conversation)
+    # Prepare data for GPT analysis
+    conversation_summary = prepare_conversation_for_analysis(messages_data, all_tags)
 
-    # Create message
-    db_message = Message(
-        conversation_id=conversation.id,
-        role=message.role,
-        content=message.content,
-        message_type=message.message_type,
-        meta=message.meta,
-    )
-    db.add(db_message)
-    db.commit()
-    db.refresh(db_message)
+    try:
+        insights = await call_gpt_for_insights(conversation_summary)
+        return format_insights(insights)
+    except Exception as e:
+        print(f"❌ GPT insight extraction failed: {e}")
+        # Fallback to basic pattern recognition
+        return extract_basic_insights(messages_data, all_tags)
 
-    # Trigger async classification
-    asyncio.create_task(process_classification(str(db_message.id), message.content))
+
+def prepare_conversation_for_analysis(
+    messages_data: List[Dict], all_tags: List[str]
+) -> Dict:
+    """Prepare conversation data for GPT analysis"""
+
+    # Get recent messages (last 10)
+    recent_messages = messages_data[:10]
+
+    # Extract key themes from content
+    content_themes = []
+    for msg in recent_messages:
+        content = msg.get("content", "")
+        intent = msg.get("intent", "")
+
+        if content and len(content) > 20:
+            content_themes.append(
+                {
+                    "content": content[:200],  # Truncate for token efficiency
+                    "intent": intent,
+                    "tags": msg.get("tags", [])[:5],  # Limit tags
+                }
+            )
+
+    # Frequency analysis of tags
+    from collections import Counter
+
+    tag_frequency = Counter(all_tags)
+    top_tags = [
+        {"tag": tag, "count": count} for tag, count in tag_frequency.most_common(15)
+    ]
 
     return {
-        "success": True,
-        "message_id": str(db_message.id),
-        "conversation_id": str(conversation.id),
-        "content": db_message.content,
-        "created_at": db_message.created_at,
+        "message_count": len(messages_data),
+        "content_themes": content_themes,
+        "top_tags": top_tags,
+        "unique_tag_count": len(set(all_tags)),
     }
 
 
-@router.post("/enhanced", response_model=dict)
-async def create_message_with_analytics(
-    message: MessageCreate,
-    background_tasks: BackgroundTasks,
-    db: Session = Depends(get_db),
-):
-    """Enhanced message creation with automatic analytics updates"""
+async def call_gpt_for_insights(conversation_summary: Dict) -> List[Dict]:
+    """Call GPT to extract insights from conversation data"""
 
-    # Call existing message creation logic
-    result = await create_message(message, db)
+    api_key = config("OPENAI_API_KEY")
+    if not api_key:
+        raise ValueError("OPENAI_API_KEY not found")
 
-    # Trigger analytics update in background
-    background_tasks.add_task(lambda: asyncio.run(auto_cluster_update()))
+    # Build intelligent prompt
+    prompt = build_insight_prompt(conversation_summary)
 
-    return {**result, "analytics_update": "triggered"}
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+    }
 
+    payload = {
+        "model": "gpt-4",  # Use GPT-4 for better reasoning
+        "messages": [
+            {"role": "system", "content": get_insight_system_prompt()},
+            {"role": "user", "content": prompt},
+        ],
+        "temperature": 0.7,  # Creative but focused
+        "max_tokens": 1000,
+    }
 
-# Add these new endpoints to your messages.py
-
-
-@router.post("/chat", response_model=dict)
-async def chat_with_ai(
-    message: MessageCreate,
-    background_tasks: BackgroundTasks,
-    db: Session = Depends(get_db),
-):
-    """
-    Enhanced chat endpoint with AI responses, memory, and RAG
-    """
-
-    # 1. Store user message (same as before)
-    conversation = (
-        db.query(Conversation)
-        .filter(Conversation.session_id == message.session_id)
-        .first()
-    )
-
-    if not conversation:
-        conversation = Conversation(
-            session_id=message.session_id,
-            title=(
-                message.content[:50] + "..."
-                if len(message.content) > 50
-                else message.content
-            ),
-        )
-        db.add(conversation)
-        db.commit()
-        db.refresh(conversation)
-
-    # Store user message
-    user_message = Message(
-        conversation_id=conversation.id,
-        role=message.role,
-        content=message.content,
-        message_type=message.message_type,
-        meta=message.meta,
-    )
-    db.add(user_message)
-    db.commit()
-    db.refresh(user_message)
-
-    # 2. Get AI response with memory and RAG
-    try:
-        ai_response_data = await get_ai_response(message.session_id, message.content)
-
-        # Store AI response
-        ai_message = Message(
-            conversation_id=conversation.id,
-            role="assistant",
-            content=ai_response_data["response"],
-            message_type="ai_response",
-            meta={
-                "context_used": ai_response_data.get("context_used", {}),
-                "insights_extracted": ai_response_data.get("insights_extracted", []),
-                "model": "gpt-4",
-                "has_memory": True,
-            },
-        )
-        db.add(ai_message)
-        db.commit()
-        db.refresh(ai_message)
-
-        # 3. Trigger background classification and clustering
-        background_tasks.add_task(
-            process_classification, str(user_message.id), message.content
-        )
-        background_tasks.add_task(lambda: asyncio.run(auto_cluster_update()))
-
-        return {
-            "success": True,
-            "user_message": {
-                "id": str(user_message.id),
-                "content": user_message.content,
-                "created_at": user_message.created_at.isoformat(),
-            },
-            "ai_response": {
-                "id": str(ai_message.id),
-                "content": ai_message.content,
-                "created_at": ai_message.created_at.isoformat(),
-                "context_used": ai_response_data.get("context_used", {}),
-                "insights_extracted": len(
-                    ai_response_data.get("insights_extracted", [])
-                ),
-            },
-            "conversation_id": str(conversation.id),
-        }
-
-    except Exception as e:
-        # Fallback: store user message but return error for AI response
-        return {
-            "success": False,
-            "user_message": {
-                "id": str(user_message.id),
-                "content": user_message.content,
-                "created_at": user_message.created_at.isoformat(),
-            },
-            "ai_response": {
-                "content": f"Entschuldigung, ich hatte ein technisches Problem: {str(e)}",
-                "error": True,
-            },
-            "conversation_id": str(conversation.id),
-        }
-
-
-@router.get("/insights/{session_id}")
-async def get_session_insights(session_id: str, limit: int = Query(10, ge=1, le=50)):
-    """
-    Get extracted insights and non-linear connections for a session
-    """
-    try:
-        insights = await get_user_insights(session_id, limit)
-
-        return {
-            "session_id": session_id,
-            "insights": insights,
-            "insight_count": len(insights),
-            "timestamp": datetime.utcnow().isoformat(),
-        }
-
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to get insights: {str(e)}")
-
-
-@router.post("/extract-knowledge")
-async def extract_knowledge_from_conversation(
-    session_id: str = Query(..., description="Session to extract knowledge from"),
-    format_type: str = Query("markdown", regex="^(markdown|json|pdf)$"),
-):
-    """
-    Extract knowledge and insights from a conversation as a standalone document
-    This is the "non-linear mapping" feature you wanted!
-    """
-    try:
-        # Get conversation with all messages
-        with engine.connect() as conn:
-            conv_query = text(
-                """
-                SELECT m.content, m.role, m.created_at, m.meta,
-                       c.intent, c.summary,
-                       ARRAY_AGG(ct.tag) as tags
-                FROM messages m
-                LEFT JOIN conversations conv ON m.conversation_id = conv.id
-                LEFT JOIN classifications c ON c.message_id = m.id
-                LEFT JOIN classification_tags ct ON ct.classification_id = c.id
-                WHERE conv.session_id = :session_id
-                GROUP BY m.id, m.content, m.role, m.created_at, m.meta, c.intent, c.summary
-                ORDER BY m.created_at ASC
-            """
-            )
-
-            result = conn.execute(conv_query, {"session_id": session_id})
-            messages = []
-
-            for row in result:
-                messages.append(
-                    {
-                        "content": row.content,
-                        "role": row.role,
-                        "created_at": row.created_at,
-                        "meta": row.meta or {},
-                        "intent": row.intent,
-                        "summary": row.summary,
-                        "tags": [tag for tag in (row.tags or []) if tag],
-                    }
-                )
-
-        if not messages:
-            raise HTTPException(status_code=404, detail="No conversation found")
-
-        # Get insights
-        insights = await get_user_insights(session_id, 50)
-
-        # Generate knowledge document
-        if format_type == "markdown":
-            knowledge_doc = _generate_markdown_knowledge_doc(
-                messages, insights, session_id
-            )
-        elif format_type == "json":
-            knowledge_doc = _generate_json_knowledge_doc(messages, insights, session_id)
-        else:
-            raise HTTPException(
-                status_code=400, detail="PDF format not yet implemented"
-            )
-
-        return {
-            "session_id": session_id,
-            "format": format_type,
-            "document": knowledge_doc,
-            "extracted_at": datetime.utcnow().isoformat(),
-            "message_count": len(messages),
-            "insight_count": len(insights),
-        }
-
-    except Exception as e:
-        raise HTTPException(
-            status_code=500, detail=f"Knowledge extraction failed: {str(e)}"
+    async with httpx.AsyncClient() as client:
+        response = await client.post(
+            "https://api.openai.com/v1/chat/completions",
+            headers=headers,
+            json=payload,
+            timeout=30.0,
         )
 
-
-def _generate_markdown_knowledge_doc(messages, insights, session_id):
-    """Generate a markdown document with extracted knowledge"""
-
-    doc_lines = [
-        f"# Knowledge Extract: Session {session_id[-8:]}",
-        f"*Generated: {datetime.utcnow().strftime('%Y-%m-%d %H:%M')}*",
-        "",
-        "## 🧠 Key Insights & Connections",
-        "",
-    ]
-
-    # Add insights
-    for insight in insights[:10]:
-        if insight.get("type") == "cross_domain_connection":
-            concepts = insight.get("concepts", [])
-            connection = insight.get("connection_type", "")
-            doc_lines.extend(
-                [
-                    f"### 🔗 {concepts[0].title()} ↔ {concepts[1].title()}",
-                    f"**Connection Type**: {connection}",
-                    f"**Context**: {insight.get('context', '')[:200]}...",
-                    "",
-                ]
-            )
-        elif insight.get("type") == "project_idea":
-            doc_lines.extend(
-                [
-                    f"### 💡 Project Idea",
-                    f"**Description**: {insight.get('description', '')[:200]}...",
-                    f"**AI Suggestion**: {insight.get('ai_suggestion', '')[:200]}...",
-                    f"**Tags**: {', '.join(insight.get('tags', []))}",
-                    "",
-                ]
+        if response.status_code != 200:
+            raise Exception(
+                f"OpenAI API error: {response.status_code} - {response.text}"
             )
 
-    # Add conversation themes
-    doc_lines.extend(["## 🎯 Conversation Themes", ""])
+        result = response.json()
+        content = result["choices"][0]["message"]["content"]
 
-    # Group messages by intent/theme
-    themes = {}
-    for msg in messages:
-        if msg["role"] == "user" and msg.get("intent"):
-            intent = msg["intent"]
-            if intent not in themes:
-                themes[intent] = []
-            themes[intent].append(msg)
-
-    for theme, theme_messages in themes.items():
-        doc_lines.extend([f"### {theme.title()}", ""])
-
-        for msg in theme_messages[:3]:  # Top 3 messages per theme
-            doc_lines.extend(
-                [
-                    f"- **{msg['created_at'].strftime('%H:%M')}**: {msg['content'][:150]}...",
-                    f"  *Tags: {', '.join(msg.get('tags', [])[:5])}*",
-                    "",
-                ]
+        # Parse JSON response
+        try:
+            insights = json.loads(content)
+            return (
+                insights if isinstance(insights, list) else insights.get("insights", [])
             )
+        except json.JSONDecodeError:
+            print(f"⚠️ Could not parse GPT response as JSON: {content[:200]}")
+            return []
 
-        if len(theme_messages) > 3:
-            doc_lines.append(f"  *... and {len(theme_messages) - 3} more messages*")
-            doc_lines.append("")
 
-    # Add actionable items
-    doc_lines.extend(["## ✅ Actionable Items", ""])
+def get_insight_system_prompt() -> str:
+    """System prompt for insight extraction"""
+    return """Du bist ein intelligenter Knowledge-Analyst, der überraschende Verbindungen und tiefe Einsichten in Gesprächen findet.
 
-    # Extract action items from AI responses
-    action_items = []
-    for msg in messages:
-        if msg["role"] == "assistant" and msg.get("meta", {}).get("has_memory"):
-            content = msg["content"].lower()
-            if any(
-                word in content
-                for word in [
-                    "sollte",
-                    "könnte",
-                    "empfehle",
-                    "vorschlag",
-                    "nächste schritte",
-                ]
-            ):
-                action_items.append(msg["content"][:200] + "...")
+Deine Aufgaben:
+1. Finde unerwartete Verbindungen zwischen scheinbar unzusammenhängenden Konzepten
+2. Erkenne wiederkehrende Themen und Muster
+3. Identifiziere tiefere Bedeutungsebenen und Metaphern
+4. Entdecke potentielle Erkenntnisse und Aha-Momente
 
-    for i, item in enumerate(action_items[:5], 1):
-        doc_lines.append(f"{i}. {item}")
-        doc_lines.append("")
+Antworte IMMER als valides JSON Array mit Objekten im Format:
+{
+  "type": "cross_domain_connection" | "recurring_theme" | "deep_insight" | "metaphorical_connection",
+  "concepts": ["konzept1", "konzept2"],
+  "connection_type": "kurze beschreibung der verbindung",
+  "description": "detaillierte erklärung der erkenntnis",
+  "confidence": 0.1-1.0,
+  "evidence": "textuelle belege aus dem gespräch"
+}
 
-    # Add knowledge graph connections
-    doc_lines.extend(["## 🕸️ Knowledge Graph", "", "### Connected Concepts"])
+Sei kreativ aber präzise. Finde auch subtile Verbindungen!"""
 
-    # Extract concept connections
-    all_tags = []
-    for msg in messages:
-        if msg.get("tags"):
-            all_tags.extend(msg["tags"])
 
-    from collections import Counter
+def build_insight_prompt(conversation_summary: Dict) -> str:
+    """Build the analysis prompt for GPT"""
 
-    tag_counts = Counter(all_tags)
-
-    for tag, count in tag_counts.most_common(10):
-        doc_lines.append(f"- **{tag}** ({count} mentions)")
-
-    doc_lines.extend(
+    themes_text = "\n".join(
         [
-            "",
-            "---",
-            f"*This knowledge extract was automatically generated from {len(messages)} messages.*",
-            f"*Non-linear connections identified: {len(insights)}*",
-            f"*Session: {session_id}*",
+            f"- {theme['intent']}: {theme['content'][:100]}... (Tags: {', '.join(theme['tags'][:3])})"
+            for theme in conversation_summary["content_themes"][:5]
         ]
     )
 
-    return "\n".join(doc_lines)
+    tags_text = ", ".join(
+        [
+            f"{tag['tag']}({tag['count']})"
+            for tag in conversation_summary["top_tags"][:10]
+        ]
+    )
+
+    prompt = f"""Analysiere diese Gesprächsdaten und finde interessante Einsichten:
+
+📊 Übersicht:
+- {conversation_summary['message_count']} Nachrichten
+- {conversation_summary['unique_tag_count']} einzigartige Tags
+
+🎯 Hauptthemen:
+{themes_text}
+
+🏷️ Häufige Tags:
+{tags_text}
+
+Finde besonders:
+1. Überraschende Verbindungen zwischen verschiedenen Domänen
+2. Wiederkehrende Muster die nicht offensichtlich sind  
+3. Tiefere psychologische/philosophische Bedeutungen
+4. Metaphorische Verbindungen zwischen Konzepten
+5. Potentielle Erkenntnisse für persönliche Entwicklung
+
+Antworte als JSON Array mit mindestens 3-7 Insights."""
+
+    return prompt
 
 
-def _generate_json_knowledge_doc(messages, insights, session_id):
-    """Generate a structured JSON knowledge document"""
+def format_insights(raw_insights: List[Dict]) -> List[Dict]:
+    """Format and validate insights from GPT"""
 
-    # Process themes
-    themes = {}
-    for msg in messages:
-        if msg["role"] == "user" and msg.get("intent"):
-            intent = msg["intent"]
-            if intent not in themes:
-                themes[intent] = {
-                    "messages": [],
-                    "tag_frequency": {},
-                    "message_count": 0,
-                }
+    formatted_insights = []
 
-            themes[intent]["messages"].append(
-                {
-                    "content": msg["content"],
-                    "timestamp": msg["created_at"].isoformat(),
-                    "tags": msg.get("tags", []),
-                    "summary": msg.get("summary"),
-                }
-            )
-            themes[intent]["message_count"] += 1
-
-            # Count tags
-            for tag in msg.get("tags", []):
-                themes[intent]["tag_frequency"][tag] = (
-                    themes[intent]["tag_frequency"].get(tag, 0) + 1
-                )
-
-    # Extract concept network
-    from collections import Counter
-
-    all_tags = []
-    for msg in messages:
-        if msg.get("tags"):
-            all_tags.extend(msg["tags"])
-
-    concept_network = {
-        "nodes": [
-            {"id": tag, "weight": count}
-            for tag, count in Counter(all_tags).most_common(20)
-        ],
-        "connections": [],  # Could be enhanced with co-occurrence analysis
-    }
-
-    # Build knowledge document
-    knowledge_doc = {
-        "metadata": {
-            "session_id": session_id,
-            "generated_at": datetime.utcnow().isoformat(),
-            "message_count": len(messages),
-            "insight_count": len(insights),
-            "theme_count": len(themes),
-        },
-        "insights": {
-            "cross_domain_connections": [
-                insight
-                for insight in insights
-                if insight.get("type") == "cross_domain_connection"
-            ],
-            "project_ideas": [
-                insight for insight in insights if insight.get("type") == "project_idea"
-            ],
-            "other_insights": [
-                insight
-                for insight in insights
-                if insight.get("type")
-                not in ["cross_domain_connection", "project_idea"]
-            ],
-        },
-        "themes": themes,
-        "concept_network": concept_network,
-        "timeline": [
-            {
-                "timestamp": msg["created_at"].isoformat(),
-                "role": msg["role"],
-                "content_preview": msg["content"][:100],
-                "intent": msg.get("intent"),
-                "tags": msg.get("tags", []),
+    for insight in raw_insights:
+        try:
+            # Validate and format insight
+            formatted_insight = {
+                "type": insight.get("type", "unknown_insight"),
+                "concepts": insight.get("concepts", [])[:2],  # Limit to 2 concepts
+                "connection_type": insight.get("connection_type", "")[
+                    :100
+                ],  # Limit length
+                "description": insight.get("description", "")[:500],  # Limit length
+                "confidence": float(insight.get("confidence", 0.5)),
+                "evidence": insight.get("evidence", "")[:200],  # Limit length
+                "extracted_at": datetime.utcnow().isoformat(),
+                "method": "gpt_powered",
             }
-            for msg in messages
-        ],
-        "actionable_items": [
-            {
-                "extracted_from": msg["content"][:50] + "...",
-                "action": msg["content"],
-                "timestamp": msg["created_at"].isoformat(),
-            }
-            for msg in messages
-            if msg["role"] == "assistant"
-            and any(
-                word in msg["content"].lower()
-                for word in ["sollte", "könnte", "empfehle", "vorschlag"]
-            )
-        ][:10],
-    }
 
-    return knowledge_doc
+            # Only include insights with meaningful content
+            if (
+                formatted_insight["concepts"]
+                and len(formatted_insight["concepts"]) >= 2
+                and formatted_insight["connection_type"]
+            ):
+                formatted_insights.append(formatted_insight)
+
+        except Exception as e:
+            print(f"⚠️ Error formatting insight: {e}")
+            continue
+
+    return formatted_insights
 
 
-@router.get("/insights/{session_id}")
-async def get_session_insights(
-    session_id: str,
-    limit: int = Query(10, ge=1, le=50, description="Maximum number of insights"),
-):
-    """
-    Get extracted insights and non-linear connections for a session
-    """
-    try:
-        insights = []
+def extract_basic_insights(
+    messages_data: List[Dict], all_tags: List[str]
+) -> List[Dict]:
+    """Fallback: Basic insight extraction when GPT fails"""
 
-        # Get conversation data
-        with engine.connect() as conn:
-            # Get all messages with classifications for this session
-            insight_query = text(
-                """
-                SELECT 
-                    m.content,
-                    m.role,
-                    m.created_at,
-                    c.intent,
-                    c.summary,
-                    ARRAY_AGG(DISTINCT ct.tag) FILTER (WHERE ct.tag IS NOT NULL AND ct.tag != 'error') as tags
-                FROM messages m
-                LEFT JOIN conversations conv ON m.conversation_id = conv.id
-                LEFT JOIN classifications c ON c.message_id = m.id
-                LEFT JOIN classification_tags ct ON ct.classification_id = c.id
-                WHERE conv.session_id = :session_id
-                  AND m.role = 'user'
-                  AND m.content IS NOT NULL
-                GROUP BY m.id, m.content, m.role, m.created_at, c.intent, c.summary
-                ORDER BY m.created_at DESC
-                LIMIT :limit
-            """
-            )
-
-            result = conn.execute(
-                insight_query,
-                {"session_id": session_id, "limit": limit * 2},  # Get more to analyze
-            )
-
-            messages_data = []
-            all_tags = []
-
-            for row in result:
-                tags = [tag for tag in (row.tags or []) if tag and tag.strip()]
-                all_tags.extend(tags)
-
-                messages_data.append(
-                    {
-                        "content": row.content,
-                        "intent": row.intent,
-                        "summary": row.summary,
-                        "tags": tags,
-                        "created_at": row.created_at,
-                    }
-                )
-
-        # Generate insights from the data
-        insights = extract_insights_from_messages(messages_data, all_tags)
-
-        return {
-            "session_id": session_id,
-            "insights": insights[:limit],
-            "insight_count": len(insights),
-            "timestamp": datetime.utcnow().isoformat(),
-            "total_messages_analyzed": len(messages_data),
-        }
-
-    except Exception as e:
-        print(f"Insight extraction error: {e}")
-        import traceback
-
-        traceback.print_exc()
-
-        return {
-            "session_id": session_id,
-            "insights": [],
-            "insight_count": 0,
-            "timestamp": datetime.utcnow().isoformat(),
-            "error": str(e),
-        }
-
-
-def extract_insights_from_messages(messages_data, all_tags):
-    """
-    Extract insights from message data - simplified version for Phase 1
-    """
     insights = []
 
-    # 1. Cross-domain connections (non-linear mappings!)
-    cross_domain_patterns = [
-        (
-            ["traum", "träume", "dream"],
-            ["machine learning", "ai", "algorithm"],
-            "subconscious pattern recognition",
-        ),
-        (
-            ["yoga", "meditation"],
-            ["programming", "code", "software"],
-            "mindful coding practices",
-        ),
-        (
-            ["art", "kunst", "creative"],
-            ["algorithm", "data", "tech"],
-            "creative computational methods",
-        ),
-        (["musik", "music"], ["data", "pattern"], "algorithmic composition"),
-        (
-            ["philosophy", "philosophie"],
-            ["ai", "intelligence"],
-            "consciousness modeling",
-        ),
-        (["nature", "natur"], ["network", "system"], "biomimetic computing"),
-        (["startup", "business"], ["ml", "machine learning"], "ai entrepreneurship"),
-    ]
-
-    content_text = " ".join([msg["content"].lower() for msg in messages_data])
-    tag_text = " ".join(all_tags).lower()
-    combined_text = f"{content_text} {tag_text}"
-
-    for domain1_words, domain2_words, connection_type in cross_domain_patterns:
-        domain1_found = any(word in combined_text for word in domain1_words)
-        domain2_found = any(word in combined_text for word in domain2_words)
-
-        if domain1_found and domain2_found:
-            # Find which specific words were found
-            found_d1 = [w for w in domain1_words if w in combined_text]
-            found_d2 = [w for w in domain2_words if w in combined_text]
-
-            insights.append(
-                {
-                    "type": "cross_domain_connection",
-                    "concepts": [found_d1[0], found_d2[0]],
-                    "connection_type": connection_type,
-                    "context": next(
-                        (
-                            msg["content"]
-                            for msg in messages_data
-                            if any(
-                                w in msg["content"].lower() for w in found_d1 + found_d2
-                            )
-                        ),
-                        "Found in conversation context",
-                    ),
-                    "confidence": 0.8,
-                    "extracted_at": datetime.utcnow().isoformat(),
-                }
-            )
-
-    # 2. Project ideas
-    project_indicators = [
-        "projekt",
-        "project",
-        "bauen",
-        "build",
-        "entwickeln",
-        "develop",
-        "idee",
-        "idea",
-        "startup",
-    ]
-
-    for msg in messages_data:
-        content_lower = msg["content"].lower()
-        if any(indicator in content_lower for indicator in project_indicators):
-            insights.append(
-                {
-                    "type": "project_idea",
-                    "description": msg["content"],
-                    "intent": msg["intent"],
-                    "tags": msg["tags"][:5],
-                    "extracted_at": (
-                        msg["created_at"].isoformat()
-                        if msg["created_at"]
-                        else datetime.utcnow().isoformat()
-                    ),
-                    "confidence": 0.9,
-                }
-            )
-
-    # 3. Learning patterns
-    learning_words = [
-        "lernen",
-        "learn",
-        "verstehen",
-        "understand",
-        "wissen",
-        "knowledge",
-    ]
-    tech_words = ["ai", "ml", "machine learning", "programming", "code", "algorithm"]
-
-    learning_messages = [
-        msg
-        for msg in messages_data
-        if any(word in msg["content"].lower() for word in learning_words)
-    ]
-    tech_messages = [
-        msg
-        for msg in messages_data
-        if any(word in msg["content"].lower() for word in tech_words)
-    ]
-
-    if learning_messages and tech_messages:
-        insights.append(
-            {
-                "type": "learning_pattern",
-                "pattern": "technical_learning_focus",
-                "description": f"User shows consistent learning interest in technical topics",
-                "evidence_count": len(learning_messages) + len(tech_messages),
-                "extracted_at": datetime.utcnow().isoformat(),
-                "confidence": 0.7,
-            }
-        )
-
-    # 4. Topic evolution
+    # Basic theme detection
     from collections import Counter
 
     tag_counter = Counter(all_tags)
@@ -760,99 +288,67 @@ def extract_insights_from_messages(messages_data, all_tags):
         top_topics = tag_counter.most_common(5)
         insights.append(
             {
-                "type": "topic_evolution",
-                "dominant_topics": [
-                    {"topic": topic, "frequency": freq} for topic, freq in top_topics
-                ],
-                "topic_diversity": len(tag_counter),
-                "extracted_at": datetime.utcnow().isoformat(),
+                "type": "topic_frequency",
+                "concepts": [topic for topic, _ in top_topics[:2]],
+                "connection_type": "recurring themes",
+                "description": f"Diese Themen kommen häufig vor: {', '.join([t[0] for t in top_topics[:3]])}",
                 "confidence": 0.6,
+                "evidence": f"Basiert auf {len(all_tags)} Tags",
+                "extracted_at": datetime.utcnow().isoformat(),
+                "method": "fallback",
             }
         )
+
+    # Basic project detection
+    project_keywords = [
+        "projekt",
+        "project",
+        "bauen",
+        "build",
+        "entwickeln",
+        "develop",
+        "idee",
+        "idea",
+    ]
+
+    for msg in messages_data[:5]:  # Check recent messages
+        content_lower = msg.get("content", "").lower()
+        if any(keyword in content_lower for keyword in project_keywords):
+            insights.append(
+                {
+                    "type": "project_idea",
+                    "concepts": ["project", msg.get("intent", "unknown")],
+                    "connection_type": "actionable idea",
+                    "description": msg.get("content", "")[:200],
+                    "confidence": 0.7,
+                    "evidence": "Projekt-Sprache erkannt",
+                    "extracted_at": datetime.utcnow().isoformat(),
+                    "method": "fallback",
+                }
+            )
+            break  # Only one project insight in fallback
 
     return insights
 
 
-@router.post("/extract-knowledge")
-async def extract_knowledge_from_conversation(
-    session_id: str = Query(..., description="Session to extract knowledge from"),
-    format_type: str = Query(
-        "markdown", regex="^(markdown|json)$", description="Output format"
-    ),
-):
+def extract_insights_from_messages(
+    messages_data: List[Dict], all_tags: List[str]
+) -> List[Dict]:
     """
-    Extract knowledge and insights from a conversation as a standalone document
+    Main insight extraction function - now GPT-powered!
     """
+    import asyncio
+
     try:
-        # Get conversation with all messages
-        with engine.connect() as conn:
-            conv_query = text(
-                """
-                SELECT m.content, m.role, m.created_at, m.meta,
-                       c.intent, c.summary,
-                       ARRAY_AGG(DISTINCT ct.tag) FILTER (WHERE ct.tag IS NOT NULL AND ct.tag != 'error') as tags
-                FROM messages m
-                LEFT JOIN conversations conv ON m.conversation_id = conv.id
-                LEFT JOIN classifications c ON c.message_id = m.id
-                LEFT JOIN classification_tags ct ON ct.classification_id = c.id
-                WHERE conv.session_id = :session_id
-                GROUP BY m.id, m.content, m.role, m.created_at, m.meta, c.intent, c.summary
-                ORDER BY m.created_at ASC
-            """
-            )
-
-            result = conn.execute(conv_query, {"session_id": session_id})
-            messages = []
-
-            for row in result:
-                messages.append(
-                    {
-                        "content": row.content,
-                        "role": row.role,
-                        "created_at": row.created_at,
-                        "meta": row.meta or {},
-                        "intent": row.intent,
-                        "summary": row.summary,
-                        "tags": [tag for tag in (row.tags or []) if tag],
-                    }
-                )
-
-        if not messages:
-            raise HTTPException(status_code=404, detail="No conversation found")
-
-        # Get insights
-        user_messages = [msg for msg in messages if msg["role"] == "user"]
-        all_tags = []
-        for msg in user_messages:
-            all_tags.extend(msg.get("tags", []))
-
-        insights = extract_insights_from_messages(user_messages, all_tags)
-
-        # Generate knowledge document
-        if format_type == "markdown":
-            knowledge_doc = generate_markdown_knowledge_doc(
-                messages, insights, session_id
-            )
-        else:  # json
-            knowledge_doc = generate_json_knowledge_doc(messages, insights, session_id)
-
-        return {
-            "session_id": session_id,
-            "format": format_type,
-            "document": knowledge_doc,
-            "extracted_at": datetime.utcnow().isoformat(),
-            "message_count": len(messages),
-            "insight_count": len(insights),
-        }
-
-    except Exception as e:
-        print(f"Knowledge extraction error: {e}")
-        import traceback
-
-        traceback.print_exc()
-        raise HTTPException(
-            status_code=500, detail=f"Knowledge extraction failed: {str(e)}"
+        # Use GPT for intelligent insight extraction
+        loop = asyncio.get_event_loop()
+        return loop.run_until_complete(
+            extract_insights_with_gpt(messages_data, all_tags)
         )
+    except Exception as e:
+        print(f"❌ GPT insight extraction failed: {e}")
+        # Fallback to basic pattern recognition
+        return extract_basic_insights(messages_data, all_tags)
 
 
 def generate_markdown_knowledge_doc(messages, insights, session_id):
@@ -976,3 +472,325 @@ def generate_json_knowledge_doc(messages, insights, session_id):
             for msg in messages
         ],
     }
+
+
+@router.post("", response_model=dict)
+async def create_message(
+    message: MessageCreate,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    """Create new message and trigger classification"""
+
+    # Find or create conversation
+    conversation = (
+        db.query(Conversation)
+        .filter(Conversation.session_id == message.session_id)
+        .first()
+    )
+
+    if not conversation:
+        conversation = Conversation(
+            session_id=message.session_id, title="New Conversation"
+        )
+        db.add(conversation)
+        db.commit()
+        db.refresh(conversation)
+
+    # Create message
+    db_message = Message(
+        conversation_id=conversation.id,
+        role=message.role,
+        content=message.content,
+        message_type=message.message_type,
+        meta=message.meta,
+    )
+    db.add(db_message)
+    db.commit()
+    db.refresh(db_message)
+
+    # Trigger async classification
+    asyncio.create_task(process_classification(str(db_message.id), message.content))
+
+    # Trigger analytics update in background
+    background_tasks.add_task(lambda: asyncio.run(auto_cluster_update()))
+
+    return {
+        "success": True,
+        "message_id": str(db_message.id),
+        "conversation_id": str(conversation.id),
+        "content": db_message.content,
+        "created_at": db_message.created_at,
+        "analytics_update": "triggered",
+    }
+
+
+@router.post("/chat", response_model=dict)
+async def chat_with_ai(
+    message: MessageCreate,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    """
+    Enhanced chat endpoint with AI responses, memory, and RAG
+    """
+
+    # 1. Store user message (same as before)
+    conversation = (
+        db.query(Conversation)
+        .filter(Conversation.session_id == message.session_id)
+        .first()
+    )
+
+    if not conversation:
+        conversation = Conversation(
+            session_id=message.session_id,
+            title=(
+                message.content[:50] + "..."
+                if len(message.content) > 50
+                else message.content
+            ),
+        )
+        db.add(conversation)
+        db.commit()
+        db.refresh(conversation)
+
+    # Store user message
+    user_message = Message(
+        conversation_id=conversation.id,
+        role=message.role,
+        content=message.content,
+        message_type=message.message_type,
+        meta=message.meta,
+    )
+    db.add(user_message)
+    db.commit()
+    db.refresh(user_message)
+
+    # 2. Get AI response with memory and RAG
+    try:
+        ai_response_data = await get_ai_response(message.session_id, message.content)
+
+        # Store AI response
+        ai_message = Message(
+            conversation_id=conversation.id,
+            role="assistant",
+            content=ai_response_data["response"],
+            message_type="ai_response",
+            meta={
+                "context_used": ai_response_data.get("context_used", {}),
+                "insights_extracted": ai_response_data.get("insights_extracted", []),
+                "model": "gpt-4",
+                "has_memory": True,
+            },
+        )
+        db.add(ai_message)
+        db.commit()
+        db.refresh(ai_message)
+
+        # 3. Trigger background classification and clustering
+        background_tasks.add_task(
+            process_classification, str(user_message.id), message.content
+        )
+        background_tasks.add_task(lambda: asyncio.run(auto_cluster_update()))
+
+        return {
+            "success": True,
+            "user_message": {
+                "id": str(user_message.id),
+                "content": user_message.content,
+                "created_at": user_message.created_at.isoformat(),
+            },
+            "ai_response": {
+                "id": str(ai_message.id),
+                "content": ai_message.content,
+                "created_at": ai_message.created_at.isoformat(),
+                "context_used": ai_response_data.get("context_used", {}),
+                "insights_extracted": len(
+                    ai_response_data.get("insights_extracted", [])
+                ),
+            },
+            "conversation_id": str(conversation.id),
+        }
+
+    except Exception as e:
+        # Fallback: store user message but return error for AI response
+        return {
+            "success": False,
+            "user_message": {
+                "id": str(user_message.id),
+                "content": user_message.content,
+                "created_at": user_message.created_at.isoformat(),
+            },
+            "ai_response": {
+                "content": f"Entschuldigung, ich hatte ein technisches Problem: {str(e)}",
+                "error": True,
+            },
+            "conversation_id": str(conversation.id),
+        }
+
+
+@router.post("/extract-knowledge")
+async def extract_knowledge_from_conversation(
+    session_id: str = Query(..., description="Session to extract knowledge from"),
+    format_type: str = Query(
+        "markdown", regex="^(markdown|json)$", description="Output format"
+    ),
+):
+    """
+    Extract knowledge and insights from a conversation as a standalone document
+    """
+    try:
+        # Get conversation with all messages
+        with engine.connect() as conn:
+            conv_query = text(
+                """
+                SELECT m.content, m.role, m.created_at, m.meta,
+                       c.intent, c.summary,
+                       ARRAY_AGG(DISTINCT ct.tag) FILTER (WHERE ct.tag IS NOT NULL AND ct.tag != 'error') as tags
+                FROM messages m
+                LEFT JOIN conversations conv ON m.conversation_id = conv.id
+                LEFT JOIN classifications c ON c.message_id = m.id
+                LEFT JOIN classification_tags ct ON ct.classification_id = c.id
+                WHERE conv.session_id = :session_id
+                GROUP BY m.id, m.content, m.role, m.created_at, m.meta, c.intent, c.summary
+                ORDER BY m.created_at ASC
+            """
+            )
+
+            result = conn.execute(conv_query, {"session_id": session_id})
+            messages = []
+
+            for row in result:
+                messages.append(
+                    {
+                        "content": row.content,
+                        "role": row.role,
+                        "created_at": row.created_at,
+                        "meta": row.meta or {},
+                        "intent": row.intent,
+                        "summary": row.summary,
+                        "tags": [tag for tag in (row.tags or []) if tag],
+                    }
+                )
+
+        if not messages:
+            raise HTTPException(status_code=404, detail="No conversation found")
+
+        # Get insights
+        user_messages = [msg for msg in messages if msg["role"] == "user"]
+        all_tags = []
+        for msg in user_messages:
+            all_tags.extend(msg.get("tags", []))
+
+        insights = extract_insights_from_messages(user_messages, all_tags)
+
+        # Generate knowledge document
+        if format_type == "markdown":
+            knowledge_doc = generate_markdown_knowledge_doc(
+                messages, insights, session_id
+            )
+        else:  # json
+            knowledge_doc = generate_json_knowledge_doc(messages, insights, session_id)
+
+        return {
+            "session_id": session_id,
+            "format": format_type,
+            "document": knowledge_doc,
+            "extracted_at": datetime.utcnow().isoformat(),
+            "message_count": len(messages),
+            "insight_count": len(insights),
+        }
+
+    except Exception as e:
+        print(f"Knowledge extraction error: {e}")
+        import traceback
+
+        traceback.print_exc()
+        raise HTTPException(
+            status_code=500, detail=f"Knowledge extraction failed: {str(e)}"
+        )
+
+
+@router.get("/insights/{session_id}")
+async def get_session_insights(
+    session_id: str,
+    limit: int = Query(10, ge=1, le=50, description="Maximum number of insights"),
+):
+    """
+    Get extracted insights and non-linear connections for a session
+    """
+    try:
+        insights = []
+
+        # Get conversation data
+        with engine.connect() as conn:
+            # Get all messages with classifications for this session
+            insight_query = text(
+                """
+                SELECT 
+                    m.content,
+                    m.role,
+                    m.created_at,
+                    c.intent,
+                    c.summary,
+                    ARRAY_AGG(DISTINCT ct.tag) FILTER (WHERE ct.tag IS NOT NULL AND ct.tag != 'error') as tags
+                FROM messages m
+                LEFT JOIN conversations conv ON m.conversation_id = conv.id
+                LEFT JOIN classifications c ON c.message_id = m.id
+                LEFT JOIN classification_tags ct ON ct.classification_id = c.id
+                WHERE conv.session_id = :session_id
+                  AND m.role = 'user'
+                  AND m.content IS NOT NULL
+                GROUP BY m.id, m.content, m.role, m.created_at, c.intent, c.summary
+                ORDER BY m.created_at DESC
+                LIMIT :limit
+            """
+            )
+
+            result = conn.execute(
+                insight_query,
+                {"session_id": session_id, "limit": limit * 2},  # Get more to analyze
+            )
+
+            messages_data = []
+            all_tags = []
+
+            for row in result:
+                tags = [tag for tag in (row.tags or []) if tag and tag.strip()]
+                all_tags.extend(tags)
+
+                messages_data.append(
+                    {
+                        "content": row.content,
+                        "intent": row.intent,
+                        "summary": row.summary,
+                        "tags": tags,
+                        "created_at": row.created_at,
+                    }
+                )
+
+        # Generate insights from the data
+        insights = extract_insights_from_messages(messages_data, all_tags)
+
+        return {
+            "session_id": session_id,
+            "insights": insights[:limit],
+            "insight_count": len(insights),
+            "timestamp": datetime.utcnow().isoformat(),
+            "total_messages_analyzed": len(messages_data),
+        }
+
+    except Exception as e:
+        print(f"Insight extraction error: {e}")
+        import traceback
+
+        traceback.print_exc()
+
+        return {
+            "session_id": session_id,
+            "insights": [],
+            "insight_count": 0,
+            "timestamp": datetime.utcnow().isoformat(),
+            "error": str(e),
+        }
