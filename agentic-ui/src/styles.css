@@ -702,3 +702,66 @@ body {
     color: #d1d5db;
   }
 }
+
+/* Add this to agentic-ui/src/styles.css */
+
+/* Dashboard Button Styles */
+.dashboard-btn {
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  color: white;
+  border: none;
+  padding: 8px 16px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  margin-bottom: 10px;
+  margin-right: 10px;
+  transition: all 0.2s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dashboard-btn:hover {
+  transform: scale(1.05);
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
+}
+
+.dashboard-btn:active {
+  transform: scale(0.98);
+}
+
+/* Input Area Button Layout */
+.input-area {
+  background: linear-gradient(135deg, #ffffff, #f8fafc);
+  border-top: 2px solid #e2e8f0;
+}
+
+.input-area .dashboard-btn,
+.input-area .insight-btn {
+  margin-bottom: 10px;
+}
+
+/* Enhanced button group layout */
+.button-group {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+/* Responsive adjustments for buttons */
+@media (max-width: 768px) {
+  .dashboard-btn,
+  .insight-btn {
+    font-size: 11px;
+    padding: 6px 12px;
+  }
+  
+  .button-group {
+    gap: 6px;
+  }
+}
+
+/* Dashboard modal overlay styles are handled by the dashboard module */

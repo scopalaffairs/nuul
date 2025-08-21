@@ -1,6 +1,7 @@
 // Enhanced main.js with conversational AI features
 
 import "./styles.css";
+import { DashboardModule } from "./dashboard.js";
 
 class EnhancedAgenticInterface {
   constructor() {
@@ -13,6 +14,8 @@ class EnhancedAgenticInterface {
     this.conversationMemory = [];
     this.userInsights = [];
     this.isAITyping = false;
+
+    this.dashboard = new DashboardModule();
 
     this.initializeInterface();
     this.setupEventListeners();
@@ -55,8 +58,22 @@ class EnhancedAgenticInterface {
 
     // Add insight extraction button
     this.addInsightExtractionButton();
+    this.addDashboardButton();
   }
 
+  addDashboardButton() {
+    const dashboardBtn = document.createElement("button");
+    dashboardBtn.innerHTML = "📊 Dashboard";
+    dashboardBtn.className = "dashboard-btn";
+    dashboardBtn.onclick = () => this.showDashboard();
+
+    const inputArea = document.querySelector(".input-area");
+    inputArea.insertBefore(dashboardBtn, inputArea.firstChild);
+  }
+
+  showDashboard() {
+    this.dashboard.show();
+  }
   addInsightExtractionButton() {
     const insightBtn = document.createElement("button");
     insightBtn.innerHTML = "🧠 Erkenntnisse Extrahieren";
