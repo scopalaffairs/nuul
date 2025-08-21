@@ -8,6 +8,7 @@ from middleware.error_handlers import setup_error_handlers
 
 # Import route modules
 from routes import analytics_router, conversations_router, messages_router
+from routes.bulk_import import router as bulk_import_router
 
 # Get settings
 settings = get_environment_settings()
@@ -23,6 +24,7 @@ app = FastAPI(
 # Setup error handling
 app = setup_error_handlers(app)
 
+
 # CORS Middleware
 app.add_middleware(
     CORSMiddleware,
@@ -36,6 +38,7 @@ app.add_middleware(
 app.include_router(messages_router)
 app.include_router(conversations_router)
 app.include_router(analytics_router)
+app.include_router(bulk_import_router)
 
 
 # Health check endpoint
