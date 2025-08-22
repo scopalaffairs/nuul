@@ -1,44 +1,1168 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="de">
 
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Agentic Knowledge Interface</title>
+  <title>Agentic Knowledge Portal</title>
+  <style>
+    :root {
+      /* Minimalist Color Palette inspired by Midnight */
+      --primary-dark: #0a0b0d;
+      --primary-medium: #1a1d21;
+      --primary-light: #2a2f35;
+      --accent-blue: #3b82f6;
+      --accent-purple: #8b5cf6;
+      --accent-cyan: #06b6d4;
+      --text-primary: #f8fafc;
+      --text-secondary: #cbd5e1;
+      --text-muted: #64748b;
+      --surface-glass: rgba(255, 255, 255, 0.05);
+      --surface-glass-hover: rgba(255, 255, 255, 0.1);
+      --border-subtle: rgba(255, 255, 255, 0.1);
+      --shadow-subtle: 0 4px 20px rgba(0, 0, 0, 0.3);
+      --shadow-medium: 0 8px 32px rgba(0, 0, 0, 0.4);
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: linear-gradient(135deg, var(--primary-dark) 0%, var(--primary-medium) 50%, var(--primary-light) 100%);
+      color: var(--text-primary);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Geometric Background Pattern */
+    body::before {
+      content: '';
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background-image:
+        radial-gradient(circle at 25% 25%, rgba(59, 130, 246, 0.05) 0%, transparent 50%),
+        radial-gradient(circle at 75% 75%, rgba(139, 92, 246, 0.05) 0%, transparent 50%),
+        linear-gradient(45deg, transparent 30%, rgba(6, 182, 212, 0.02) 50%, transparent 70%);
+      pointer-events: none;
+      z-index: -1;
+    }
+
+    /* Main Container */
+    .portal-container {
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 2rem;
+      gap: 2rem;
+    }
+
+    /* Header */
+    .portal-header {
+      text-align: center;
+      padding: 2rem 0;
+    }
+
+    .portal-title {
+      font-size: clamp(2rem, 4vw, 3rem);
+      font-weight: 200;
+      letter-spacing: -0.02em;
+      margin-bottom: 0.5rem;
+      background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple), var(--accent-cyan));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .portal-subtitle {
+      font-size: 1rem;
+      color: var(--text-secondary);
+      font-weight: 300;
+      max-width: 500px;
+      margin: 0 auto;
+      line-height: 1.6;
+    }
+
+    .session-indicator {
+      margin-top: 1rem;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent-cyan);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+
+      0%,
+      100% {
+        opacity: 1;
+      }
+
+      50% {
+        opacity: 0.5;
+      }
+    }
+
+    /* Main Content Area */
+    .content-grid {
+      display: grid;
+      grid-template-columns: 1fr 380px;
+      gap: 2rem;
+      align-items: start;
+      flex: 1;
+    }
+
+    /* Conversation Panel */
+    .conversation-panel {
+      background: var(--surface-glass);
+      backdrop-filter: blur(20px);
+      border: 1px solid var(--border-subtle);
+      border-radius: 24px;
+      padding: 2rem;
+      min-height: 600px;
+      display: flex;
+      flex-direction: column;
+      box-shadow: var(--shadow-medium);
+    }
+
+    .conversation-area {
+      flex: 1;
+      overflow-y: auto;
+      margin-bottom: 2rem;
+      padding-right: 0.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .conversation-area::-webkit-scrollbar {
+      width: 2px;
+    }
+
+    .conversation-area::-webkit-scrollbar-thumb {
+      background: var(--accent-blue);
+      border-radius: 1px;
+    }
+
+    /* Messages */
+    .message {
+      animation: messageSlideIn 0.4s ease-out;
+    }
+
+    .message-content {
+      max-width: 85%;
+      padding: 1rem 1.5rem;
+      border-radius: 16px;
+      font-size: 0.95rem;
+      line-height: 1.6;
+      position: relative;
+    }
+
+    .message.user .message-content {
+      background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple));
+      margin-left: auto;
+      color: white;
+    }
+
+    .message.assistant .message-content {
+      background: var(--surface-glass-hover);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+    }
+
+    .message.system .message-content {
+      background: linear-gradient(135deg, rgba(139, 92, 246, 0.1), rgba(6, 182, 212, 0.1));
+      border: 1px solid rgba(139, 92, 246, 0.2);
+      color: var(--text-secondary);
+      font-size: 0.85rem;
+      margin: 0 auto;
+      text-align: center;
+      max-width: 70%;
+    }
+
+    .message.classification {
+      max-width: 75%;
+      margin: 0 auto;
+    }
+
+    .message.classification .message-content {
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.1), rgba(251, 191, 36, 0.1));
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      color: var(--text-secondary);
+      font-size: 0.85rem;
+      text-align: center;
+    }
+
+    /* AI Thinking Animation */
+    .ai-thinking {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 1rem 1.5rem;
+      background: var(--surface-glass);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      max-width: 200px;
+      margin-bottom: 1rem;
+      color: var(--text-muted);
+      font-style: italic;
+    }
+
+    .ai-avatar {
+      font-size: 1.2rem;
+    }
+
+    .thinking-dots {
+      display: flex;
+      gap: 0.25rem;
+    }
+
+    .thinking-dot {
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: var(--accent-blue);
+      animation: thinkingPulse 1.4s infinite ease-in-out;
+    }
+
+    .thinking-dot:nth-child(1) {
+      animation-delay: -0.32s;
+    }
+
+    .thinking-dot:nth-child(2) {
+      animation-delay: -0.16s;
+    }
+
+    /* Input Area */
+    .input-container {
+      display: flex;
+      gap: 1rem;
+      align-items: flex-end;
+    }
+
+    .message-input {
+      flex: 1;
+      background: var(--surface-glass);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 1rem 1.5rem;
+      color: var(--text-primary);
+      font-size: 0.95rem;
+      resize: none;
+      min-height: 50px;
+      max-height: 120px;
+      transition: all 0.3s ease;
+      outline: none;
+    }
+
+    .message-input:focus {
+      border-color: var(--accent-blue);
+      box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+    }
+
+    .message-input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .send-button {
+      background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple));
+      border: none;
+      border-radius: 12px;
+      width: 50px;
+      height: 50px;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: white;
+    }
+
+    .send-button:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 24px rgba(59, 130, 246, 0.3);
+    }
+
+    .send-button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .send-button svg {
+      width: 20px;
+      height: 20px;
+      fill: currentColor;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+
+    /* Control Panels */
+    .control-panel {
+      background: var(--surface-glass);
+      backdrop-filter: blur(20px);
+      border: 1px solid var(--border-subtle);
+      border-radius: 20px;
+      padding: 1.5rem;
+      box-shadow: var(--shadow-subtle);
+    }
+
+    .panel-title {
+      font-size: 1rem;
+      font-weight: 500;
+      margin-bottom: 1rem;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .panel-icon {
+      font-size: 1.2rem;
+    }
+
+    /* Status Grid */
+    .status-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.75rem;
+    }
+
+    .status-item {
+      background: var(--surface-glass-hover);
+      border-radius: 12px;
+      padding: 0.75rem;
+      text-align: center;
+      border: 1px solid var(--border-subtle);
+      transition: transform 0.2s ease;
+    }
+
+    .status-item:hover {
+      transform: translateY(-1px);
+    }
+
+    .status-value {
+      font-size: 1.5rem;
+      font-weight: 600;
+      color: var(--accent-blue);
+      margin-bottom: 0.25rem;
+      display: block;
+    }
+
+    .status-label {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    /* Action Buttons */
+    .action-buttons {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+
+    .action-button {
+      background: var(--surface-glass);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 0.75rem 1rem;
+      color: var(--text-primary);
+      cursor: pointer;
+      transition: all 0.3s ease;
+      font-size: 0.9rem;
+      text-align: left;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      text-decoration: none;
+    }
+
+    .action-button:hover {
+      background: var(--surface-glass-hover);
+      transform: translateY(-1px);
+      border-color: var(--accent-blue);
+    }
+
+    .action-button.primary {
+      background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple));
+      border-color: transparent;
+      color: white;
+    }
+
+    .action-button.primary:hover {
+      background: linear-gradient(135deg, var(--accent-purple), var(--accent-cyan));
+    }
+
+    .action-button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    /* Context Awareness Panel */
+    .context-awareness {
+      background: linear-gradient(135deg, rgba(139, 92, 246, 0.1), rgba(6, 182, 212, 0.1));
+      border: 1px solid rgba(139, 92, 246, 0.3);
+    }
+
+    /* Animations */
+    @keyframes messageSlideIn {
+      from {
+        opacity: 0;
+        transform: translateY(20px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @keyframes thinkingPulse {
+
+      0%,
+      80%,
+      100% {
+        opacity: 0.3;
+        transform: scale(0.8);
+      }
+
+      40% {
+        opacity: 1;
+        transform: scale(1);
+      }
+    }
+
+    /* Loading states */
+    .loading-dots::after {
+      content: '';
+      animation: loadingDots 1.5s infinite;
+    }
+
+    @keyframes loadingDots {
+
+      0%,
+      20% {
+        content: '.';
+      }
+
+      40% {
+        content: '..';
+      }
+
+      60%,
+      80% {
+        content: '...';
+      }
+
+      100% {
+        content: '';
+      }
+    }
+
+    /* Responsive Design */
+    @media (max-width: 1024px) {
+      .content-grid {
+        grid-template-columns: 1fr;
+        gap: 1rem;
+      }
+
+      .sidebar {
+        order: -1;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        gap: 1rem;
+      }
+
+      .status-grid {
+        grid-template-columns: repeat(4, 1fr);
+      }
+    }
+
+    @media (max-width: 768px) {
+      .portal-container {
+        padding: 1rem;
+        gap: 1rem;
+      }
+
+      .conversation-panel {
+        padding: 1.5rem;
+        min-height: 500px;
+      }
+
+      .sidebar {
+        grid-template-columns: 1fr;
+      }
+
+      .status-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      .portal-title {
+        font-size: 2rem;
+      }
+
+      .message-content {
+        max-width: 95%;
+        padding: 0.75rem 1rem;
+      }
+    }
+
+    /* Focus States for Accessibility */
+    .action-button:focus-visible,
+    .send-button:focus-visible {
+      outline: 2px solid var(--accent-blue);
+      outline-offset: 2px;
+    }
+
+    .message-input:focus-visible {
+      outline: none;
+      border-color: var(--accent-blue);
+      box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+    }
+
+    /* Enhanced message formatting */
+    .message-content strong {
+      color: inherit;
+      font-weight: 600;
+    }
+
+    .message-content em {
+      font-style: italic;
+    }
+
+    .message-content code {
+      background: rgba(0, 0, 0, 0.2);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-family: 'SF Mono', Monaco, monospace;
+      font-size: 0.85em;
+    }
+
+    /* Context Badge in messages */
+    .context-badge {
+      display: flex;
+      gap: 0.5rem;
+      margin-top: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .badge-item {
+      background: rgba(255, 255, 255, 0.1);
+      color: var(--text-secondary);
+      padding: 2px 8px;
+      border-radius: 8px;
+      font-size: 0.7rem;
+      font-weight: 500;
+    }
+
+    /* Success/Error states */
+    .message.success .message-content {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.1), rgba(6, 182, 212, 0.1));
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      color: var(--text-secondary);
+    }
+
+    .message.error .message-content {
+      background: linear-gradient(135deg, rgba(239, 68, 68, 0.1), rgba(248, 113, 113, 0.1));
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      color: var(--text-secondary);
+    }
+  </style>
 </head>
 
 <body>
-  <div class="container">
-    <div class="header">
-      <h1>🧠 Agentic Knowledge System</h1>
-      <p>Intelligent conversation and knowledge management</p>
-    </div>
-
-    <div class="conversation-area" id="conversationArea">
-      <div class="message system">
-        Willkommen! Teilen Sie Ihre Gedanken, Träume, Ideen oder Fragen mit mir.
-        Alles wird intelligent klassifiziert und in Ihre Wissensbasis integriert.
-      </div>
-    </div>
-
-    <div class="input-area">
-      <div class="status">
+  <div class="portal-container">
+    <!-- Header -->
+    <header class="portal-header">
+      <h1 class="portal-title">Agentic Knowledge</h1>
+      <p class="portal-subtitle">
+        Ein minimalistischer Raum für Denken, Erschaffen und Verstehen.
+        Wo Kunst, Wissenschaft und Heilung zusammenfließen.
+      </p>
+      <div class="session-indicator">
         <div class="status-dot"></div>
-        <span>System bereit - Session: <span id="sessionId"></span></span>
+        <span>System bereit - Session: <span id="sessionId">loading...</span></span>
       </div>
-      <div class="input-container">
-        <textarea id="messageInput" class="text-input"
-          placeholder="Beschreiben Sie Ihren Traum, eine Idee, oder stellen Sie eine Frage..." rows="1"></textarea>
-        <button id="sendBtn" class="send-btn">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
-          </svg>
-        </button>
-      </div>
-    </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="content-grid">
+      <!-- Conversation Panel -->
+      <section class="conversation-panel">
+        <div class="conversation-area" id="conversationArea">
+          <div class="message system">
+            <div class="message-content">
+              Willkommen in deinem Raum der Erkenntnis. Teile deine Gedanken, Träume oder Fragen –
+              ich bin hier, um zu verstehen und zu unterstützen.
+            </div>
+          </div>
+        </div>
+
+        <!-- AI Thinking Indicator -->
+        <div class="ai-thinking" id="aiThinking" style="display: none;">
+          <span class="ai-avatar">🤖</span>
+          <span>denkt nach</span>
+          <div class="thinking-dots">
+            <div class="thinking-dot"></div>
+            <div class="thinking-dot"></div>
+            <div class="thinking-dot"></div>
+          </div>
+        </div>
+
+        <!-- Input Area -->
+        <div class="input-container">
+          <textarea class="message-input" id="messageInput"
+            placeholder="Teile deine Gedanken, eine Idee oder stelle eine Frage..." rows="1"></textarea>
+          <button class="send-button" id="sendButton">
+            <svg viewBox="0 0 24 24">
+              <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
+            </svg>
+          </button>
+        </div>
+      </section>
+
+      <!-- Sidebar -->
+      <aside class="sidebar">
+        <!-- Session Status -->
+        <div class="control-panel">
+          <h3 class="panel-title">
+            <span class="panel-icon">⚡</span>
+            Session Status
+          </h3>
+          <div class="status-grid">
+            <div class="status-item">
+              <span class="status-value" id="messageCount">0</span>
+              <div class="status-label">Nachrichten</div>
+            </div>
+            <div class="status-item">
+              <span class="status-value" id="insightCount">0</span>
+              <div class="status-label">Erkenntnisse</div>
+            </div>
+            <div class="status-item">
+              <span class="status-value" id="connectionCount">0</span>
+              <div class="status-label">Verbindungen</div>
+            </div>
+            <div class="status-item">
+              <span class="status-value" id="memoryCount">0</span>
+              <div class="status-label">Erinnerungen</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tools -->
+        <div class="control-panel">
+          <h3 class="panel-title">
+            <span class="panel-icon">🧠</span>
+            Werkzeuge
+          </h3>
+          <div class="action-buttons">
+            <button class="action-button primary" id="extractInsights">
+              <span>✨</span>
+              Erkenntnisse extrahieren
+            </button>
+            <button class="action-button" id="openDashboard">
+              <span>📊</span>
+              Analytics Dashboard
+            </button>
+            <button class="action-button" id="exportKnowledge">
+              <span>📄</span>
+              Wissen exportieren
+            </button>
+            <button class="action-button" id="clearSession">
+              <span>🗑️</span>
+              Session zurücksetzen
+            </button>
+          </div>
+        </div>
+
+        <!-- Context Awareness -->
+        <div class="control-panel context-awareness">
+          <h3 class="panel-title">
+            <span class="panel-icon">🕸️</span>
+            Kontext
+          </h3>
+          <div class="action-buttons">
+            <button class="action-button" id="showConnections">
+              <span>🔗</span>
+              Verbindungen anzeigen
+            </button>
+            <button class="action-button" id="exploreMemory">
+              <span>🧭</span>
+              Gedächtnis erkunden
+            </button>
+          </div>
+        </div>
+      </aside>
+    </main>
   </div>
 
-  <script type="module" src="/src/main.js"></script>
+  <script type="module">
+    // Import the enhanced interface from the existing codebase
+    import { DashboardModule } from './src/dashboard.js';
+
+    class IntegratedMinimalistPortal {
+      constructor() {
+        this.sessionId = this.generateSessionId();
+        this.messageCount = 0;
+        this.insightCount = 0;
+        this.connectionCount = 0;
+        this.memoryCount = 0;
+        this.isAITyping = false;
+
+        // Initialize with existing dashboard module
+        this.dashboard = new DashboardModule();
+
+        this.initializeElements();
+        this.setupEventListeners();
+        this.loadExistingConversation();
+        this.updateStatus();
+
+        console.log('🌟 Integrated Minimalist Agentic Portal initialized');
+      }
+
+      generateSessionId() {
+        return 'session_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+      }
+
+      initializeElements() {
+        this.conversationArea = document.getElementById('conversationArea');
+        this.messageInput = document.getElementById('messageInput');
+        this.sendButton = document.getElementById('sendButton');
+        this.aiThinking = document.getElementById('aiThinking');
+
+        // Status elements
+        this.messageCountEl = document.getElementById('messageCount');
+        this.insightCountEl = document.getElementById('insightCount');
+        this.connectionCountEl = document.getElementById('connectionCount');
+        this.memoryCountEl = document.getElementById('memoryCount');
+
+        // Session indicator
+        document.getElementById('sessionId').textContent = this.sessionId.substr(-8);
+      }
+
+      setupEventListeners() {
+        // Send message
+        this.sendButton.addEventListener('click', () => this.sendMessage());
+
+        // Enter key to send
+        this.messageInput.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            this.sendMessage();
+          }
+        });
+
+        // Auto-resize textarea
+        this.messageInput.addEventListener('input', () => this.autoResize());
+
+        // Tool buttons - integrate with existing functionality
+        document.getElementById('extractInsights').addEventListener('click', () => this.extractInsights());
+        document.getElementById('openDashboard').addEventListener('click', () => this.openDashboard());
+        document.getElementById('exportKnowledge').addEventListener('click', () => this.exportKnowledge());
+        document.getElementById('clearSession').addEventListener('click', () => this.clearSession());
+        document.getElementById('showConnections').addEventListener('click', () => this.showConnections());
+        document.getElementById('exploreMemory').addEventListener('click', () => this.exploreMemory());
+      }
+
+      async sendMessage() {
+        const text = this.messageInput.value.trim();
+        if (!text || this.isAITyping) return;
+
+        // Add user message to UI
+        this.addMessage(text, 'user');
+        this.messageInput.value = '';
+        this.autoResize();
+        this.messageCount++;
+        this.updateStatus();
+
+        // Show AI thinking
+        this.showAIThinking();
+
+        try {
+          // Use the existing chat endpoint with enhanced functionality
+          const response = await fetch('http://localhost:8000/api/messages/chat', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              session_id: this.sessionId,
+              content: text,
+              role: 'user',
+              message_type: 'text',
+            }),
+          });
+
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+          }
+
+          const result = await response.json();
+          this.hideAIThinking();
+
+          if (result.success && result.ai_response) {
+            // Add AI response with enhanced formatting
+            this.addMessage(result.ai_response.content, 'assistant', {
+              contextUsed: result.ai_response.context_used,
+              insightsExtracted: result.ai_response.insights_extracted
+            });
+
+            // Update context indicators from real data
+            if (result.ai_response.context_used) {
+              this.updateContextFromAPI(result.ai_response.context_used);
+            }
+
+            console.log('✅ AI Response received with context:', result.ai_response.context_used);
+          } else {
+            this.addMessage(result.ai_response?.content || 'Fehler beim Generieren der Antwort', 'error');
+          }
+
+        } catch (error) {
+          this.hideAIThinking();
+          this.addMessage(`Entschuldigung, es gab einen Fehler: ${error.message}`, 'error');
+          console.error('Send message error:', error);
+        } finally {
+          this.sendButton.disabled = false;
+          this.messageInput.focus();
+        }
+      }
+
+      addMessage(text, type, metadata = null) {
+        const messageDiv = document.createElement('div');
+        messageDiv.className = `message ${type}`;
+
+        const contentDiv = document.createElement('div');
+        contentDiv.className = 'message-content';
+
+        // Enhanced formatting for AI responses
+        if (type === 'assistant') {
+          contentDiv.innerHTML = this.formatAIResponse(text);
+
+          // Add context badge if available
+          if (metadata?.contextUsed) {
+            const contextBadge = this.createContextBadge(metadata);
+            contentDiv.appendChild(contextBadge);
+          }
+        } else {
+          contentDiv.textContent = text;
+        }
+
+        messageDiv.appendChild(contentDiv);
+        this.conversationArea.appendChild(messageDiv);
+        this.scrollToBottom();
+      }
+
+      formatAIResponse(text) {
+        return text
+          .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+          .replace(/\*(.*?)\*/g, '<em>$1</em>')
+          .replace(/`(.*?)`/g, '<code>$1</code>')
+          .replace(/\n/g, '<br>');
+      }
+
+      createContextBadge(metadata) {
+        const badge = document.createElement('div');
+        badge.className = 'context-badge';
+
+        const contextUsed = metadata.contextUsed;
+        badge.innerHTML = `
+                    <span class="badge-item">💬 ${contextUsed.recent_messages || 0}</span>
+                    <span class="badge-item">🧠 ${contextUsed.relevant_memories || 0}</span>
+                    <span class="badge-item">🔗 ${contextUsed.related_topics || 0}</span>
+                    ${metadata.insightsExtracted > 0 ?
+            `<span class="badge-item">✨ ${metadata.insightsExtracted} Erkenntnisse</span>` : ''
+          }
+                `;
+
+        return badge;
+      }
+
+      showAIThinking() {
+        this.isAITyping = true;
+        this.aiThinking.style.display = 'flex';
+        this.sendButton.disabled = true;
+      }
+
+      hideAIThinking() {
+        this.isAITyping = false;
+        this.aiThinking.style.display = 'none';
+        this.sendButton.disabled = false;
+      }
+
+      updateContextFromAPI(contextUsed) {
+        // Update counters based on real API data
+        this.memoryCount = contextUsed.recent_messages || 0;
+        this.connectionCount = contextUsed.related_topics || 0;
+        // Simulate insight extraction
+        if (contextUsed.relevant_memories > 0) {
+          this.insightCount += 1;
+        }
+        this.updateStatus();
+      }
+
+      updateStatus() {
+        this.messageCountEl.textContent = this.messageCount;
+        this.insightCountEl.textContent = this.insightCount;
+        this.connectionCountEl.textContent = this.connectionCount;
+        this.memoryCountEl.textContent = this.memoryCount;
+      }
+
+      autoResize() {
+        this.messageInput.style.height = 'auto';
+        this.messageInput.style.height = Math.min(this.messageInput.scrollHeight, 120) + 'px';
+      }
+
+      scrollToBottom() {
+        this.conversationArea.scrollTop = this.conversationArea.scrollHeight;
+      }
+
+      // Integration with existing functionality
+      async loadExistingConversation() {
+        try {
+          const response = await fetch(`http://localhost:8000/api/conversations/${this.sessionId}`);
+
+          if (response.ok) {
+            const data = await response.json();
+
+            if (data.messages && data.messages.length > 0) {
+              // Clear system welcome message
+              this.conversationArea.innerHTML = '';
+
+              // Load existing messages with enhanced display
+              data.messages.forEach((message) => {
+                if (message.role === 'user') {
+                  this.addMessage(message.content, 'user');
+                  this.messageCount++;
+                } else if (message.role === 'assistant') {
+                  const metadata = message.meta || {};
+                  this.addMessage(message.content, 'assistant', metadata);
+                }
+
+                // Show classification if available
+                if (message.classification && message.role === 'user') {
+                  this.addClassificationResult(message.classification);
+                }
+              });
+
+              this.updateStatus();
+              console.log(`✅ Loaded conversation with ${data.message_count} messages`);
+            }
+          }
+        } catch (error) {
+          console.log('ℹ️ Could not load conversation history, starting fresh');
+        }
+      }
+
+      addClassificationResult(classification) {
+        const messageDiv = document.createElement('div');
+        messageDiv.className = 'message classification';
+
+        const contentDiv = document.createElement('div');
+        contentDiv.className = 'message-content';
+
+        let resultText = `🏷️ Klassifiziert als: ${classification.intent}`;
+        if (classification.confidence) {
+          resultText += ` (${classification.confidence}% Sicherheit)`;
+        }
+
+        contentDiv.innerHTML = `
+                    <strong>${resultText}</strong><br>
+                    ${classification.summary ? `📝 ${classification.summary}<br>` : ''}
+                    ${classification.tags && classification.tags.length > 0 ?
+            `🏷️ ${classification.tags.join(', ')}` : ''
+          }
+                `;
+
+        messageDiv.appendChild(contentDiv);
+        this.conversationArea.appendChild(messageDiv);
+        this.scrollToBottom();
+      }
+
+      // Tool Methods - integrating with existing backend
+      async extractInsights() {
+        this.addMessage('🧠 Extrahiere Erkenntnisse aus unserem Gespräch...', 'system');
+
+        try {
+          const response = await fetch(
+            `http://localhost:8000/api/messages/insights/${this.sessionId}?limit=20`
+          );
+
+          if (response.ok) {
+            const data = await response.json();
+            if (data.insights && data.insights.length > 0) {
+              this.insightCount += data.insights.length;
+              this.updateStatus();
+              this.addMessage(
+                `✨ ${data.insights.length} neue Erkenntnisse extrahiert! Verbindungen zwischen deinen Gedanken wurden entdeckt.`,
+                'success'
+              );
+
+              // Show sample insights
+              const sampleInsights = data.insights.slice(0, 2);
+              sampleInsights.forEach(insight => {
+                if (insight.type === 'cross_domain_connection') {
+                  this.addMessage(
+                    `🔗 Verbindung entdeckt: ${insight.concepts?.join(' ↔ ')} - ${insight.connection_type}`,
+                    'system'
+                  );
+                }
+              });
+            } else {
+              this.addMessage('💭 Noch keine Erkenntnisse gefunden. Führe mehr Gespräche für tiefere Einsichten!', 'system');
+            }
+          }
+        } catch (error) {
+          this.addMessage('❌ Konnte Erkenntnisse nicht extrahieren', 'error');
+        }
+      }
+
+      openDashboard() {
+        // Use existing dashboard module
+        window.dashboard = this.dashboard;
+        window.clusterExplorer = this.dashboard.clusterExplorer;
+        this.dashboard.show();
+      }
+
+      async exportKnowledge() {
+        this.addMessage('📄 Erstelle Wissens-Dokument...', 'system');
+
+        try {
+          const response = await fetch(
+            `http://localhost:8000/api/messages/extract-knowledge?session_id=${this.sessionId}&format_type=markdown`,
+            { method: 'POST' }
+          );
+
+          if (response.ok) {
+            const data = await response.json();
+            this.downloadMarkdownFile(
+              data.document,
+              `knowledge_${this.sessionId.substr(-8)}.md`
+            );
+
+            this.addMessage(
+              `✅ Wissens-Dokument erstellt! ${data.message_count} Nachrichten und ${data.insight_count} Erkenntnisse wurden extrahiert.`,
+              'success'
+            );
+          }
+        } catch (error) {
+          this.addMessage('❌ Konnte Wissens-Dokument nicht erstellen', 'error');
+        }
+      }
+
+      downloadMarkdownFile(content, filename) {
+        const blob = new Blob([content], { type: 'text/markdown' });
+        const url = URL.createObjectURL(blob);
+
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        a.click();
+
+        URL.revokeObjectURL(url);
+      }
+
+      clearSession() {
+        if (confirm('Möchtest du wirklich die aktuelle Session zurücksetzen?')) {
+          this.conversationArea.innerHTML = `
+                        <div class="message system">
+                            <div class="message-content">
+                                Session wurde zurückgesetzt. Bereit für neue Erkenntnisse.
+                            </div>
+                        </div>
+                    `;
+          this.messageCount = 0;
+          this.insightCount = 0;
+          this.connectionCount = 0;
+          this.memoryCount = 0;
+          this.updateStatus();
+
+          // Generate new session ID
+          this.sessionId = this.generateSessionId();
+          document.getElementById('sessionId').textContent = this.sessionId.substr(-8);
+        }
+      }
+
+      async showConnections() {
+        this.addMessage('🔗 Analysiere Verbindungen zwischen deinen Gedanken...', 'system');
+
+        try {
+          const response = await fetch(
+            `http://localhost:8000/api/analytics/search?query=*&limit=5&search_type=dynamic`
+          );
+
+          if (response.ok) {
+            const data = await response.json();
+            if (data.results && data.results.length > 0) {
+              this.connectionCount += data.results.length;
+              this.updateStatus();
+              this.addMessage(
+                `🕸️ ${data.results.length} thematische Verbindungen in deinem Wissensnetzwerk gefunden.`,
+                'success'
+              );
+            }
+          }
+        } catch (error) {
+          this.addMessage('❌ Konnte Verbindungen nicht laden', 'error');
+        }
+      }
+
+      async exploreMemory() {
+        this.addMessage('🧭 Durchsuche dein Gedächtnis nach relevanten Erinnerungen...', 'system');
+
+        // Simulate memory exploration with recent messages
+        try {
+          const response = await fetch(`http://localhost:8000/api/conversations/${this.sessionId}`);
+
+          if (response.ok) {
+            const data = await response.json();
+            const memoryItems = data.messages?.length || 0;
+
+            this.memoryCount = memoryItems;
+            this.updateStatus();
+
+            this.addMessage(
+              `💡 ${memoryItems} Erinnerungen in deinem Wissensspeicher gefunden und mit dem aktuellen Kontext verknüpft.`,
+              'success'
+            );
+          }
+        } catch (error) {
+          this.addMessage('❌ Konnte Gedächtnis nicht erkunden', 'error');
+        }
+      }
+    }
+
+    // Initialize when DOM is loaded
+    document.addEventListener('DOMContentLoaded', () => {
+      window.portal = new IntegratedMinimalistPortal();
+      console.log('🚀 Integrated Minimalist Agentic Portal loaded - connecting to existing backend! 🧠✨');
+    });
+  </script>
 </body>
 
 </html>
