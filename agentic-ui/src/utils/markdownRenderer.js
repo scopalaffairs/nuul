@@ -1,9 +1,10 @@
+// utils/markdownRenderer.js
 import { marked } from "marked";
+import DOMPurify from "dompurify";
 import hljs from "highlight.js";
 
 // CSS für Syntax Highlighting importieren
 import "highlight.js/styles/github-dark.css";
-import DOMPurify from "dompurify";
 
 /**
  * Produktionsreifer Markdown Renderer mit Syntax Highlighting
@@ -201,14 +202,22 @@ class MarkdownRenderer {
 
     // Custom link renderer (sicherheit)
     renderer.link = (href, title, text) => {
+      // Input validation - href kann null/undefined sein
+      if (!href || typeof href !== "string") {
+        console.warn("Invalid href in link:", { href, title, text });
+        return text || "Invalid Link";
+      }
+
       // Nur sichere Protokolle erlauben
       const safeProtocols = ["http:", "https:", "mailto:", "tel:"];
       try {
         const url = new URL(href, window.location.origin);
         if (!safeProtocols.includes(url.protocol)) {
+          console.warn("Unsafe protocol in link:", url.protocol);
           return text;
         }
       } catch (e) {
+        console.warn("Invalid URL in link:", href, e.message);
         return text;
       }
 
@@ -283,7 +292,10 @@ class MarkdownRenderer {
   render(markdownText) {
     // Input validation
     if (typeof markdownText !== "string") {
-      console.error("MarkdownRenderer: Input must be a string");
+      console.error(
+        "MarkdownRenderer: Input must be a string, got:",
+        typeof markdownText
+      );
       return "";
     }
 
@@ -305,8 +317,17 @@ class MarkdownRenderer {
     }
 
     try {
+      // Pre-process: Content säubern falls notwendig
+      let processedContent = markdownText;
+
+      // Problematische Zeichen ersetzen
+      processedContent = processedContent.replace(
+        /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g,
+        ""
+      );
+
       // Markdown zu HTML konvertieren
-      const html = marked(markdownText);
+      const html = marked(processedContent);
 
       // HTML sanitisieren
       const cleanHtml = DOMPurify.sanitize(html, {
@@ -328,7 +349,23 @@ class MarkdownRenderer {
       return cleanHtml;
     } catch (error) {
       console.error("MarkdownRenderer: Rendering failed", error);
-      return `<p class="markdown-error">Error rendering markdown content</p>`;
+      console.error(
+        "Content that failed:",
+        markdownText.substring(0, 200) + "..."
+      );
+
+      // Fallback: Einfacher Text ohne Markdown
+      const fallbackHtml = `<div class="markdown-error">
+        <p><strong>Rendering Error:</strong> ${error.message}</p>
+        <details>
+          <summary>Raw Content (first 500 chars)</summary>
+          <pre style="white-space: pre-wrap; font-size: 12px;">${this.escapeHtml(
+            markdownText.substring(0, 500)
+          )}</pre>
+        </details>
+      </div>`;
+
+      return fallbackHtml;
     }
   }
 
@@ -427,5 +464,12 @@ const markdownRenderer = new MarkdownRenderer();
 // Als globale Variable für onclick Handler verfügbar machen
 window.markdownRenderer = markdownRenderer;
 
+// KORREKTER EXPORT - sowohl Instanz als auch Klasse
 export default markdownRenderer;
 export { MarkdownRenderer };
+
+// Für debugging
+console.log("MarkdownRenderer module loaded:", {
+  markdownRenderer,
+  MarkdownRenderer,
+});
