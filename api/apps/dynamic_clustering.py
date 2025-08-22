@@ -100,15 +100,23 @@ class DynamicClusteringSystem:
         """
         print("🧠 Running intelligent clustering...")
 
-        # Load current data
         await self.load_current_data()
+        unique_tags_list = self.tags_df["tag"].unique().tolist()
 
-        if len(self.messages_df) == 0:
-            print("No data to cluster")
-            return {}
+        # Hybrid approach: TF-IDF + AI refinement
+        if len(unique_tags_list) > 100:
+            print("🤖 Large dataset - using AI clustering pipeline")
+            ai_pipeline = AIClusteringPipeline()
+            self.current_clusters = await ai_pipeline.intelligent_clustering(
+                unique_tags_list
+            )
+        else:
+            print("📊 Small dataset - using enhanced traditional clustering")
+            self.current_clusters = await self.enhanced_traditional_clustering(
+                unique_tags_list
+            )
 
-        # Bestimme optimale Cluster-Anzahl basierend auf Daten
-        unique_tags = len(self.tags_df["tag"].unique()) if len(self.tags_df) > 0 else 0
+        await self.update_qdrant_collection()
         message_count = len(self.messages_df)
 
         # Adaptive Cluster-Anzahl
@@ -119,7 +127,7 @@ class DynamicClusteringSystem:
         elif unique_tags <= 50:
             n_clusters = min(8, unique_tags // 5)
         else:
-            n_clusters = min(12, unique_tags // 6)
+            n_clusters = min(250, max(8, unique_tags // 3))
 
         # Minimum 2 clusters
         n_clusters = max(2, n_clusters)
