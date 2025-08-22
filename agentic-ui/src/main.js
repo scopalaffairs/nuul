@@ -15,6 +15,7 @@ class EnhancedAgenticInterface {
     this.userInsights = [];
     this.isAITyping = false;
 
+    // Initialize Dashboard
     this.dashboard = new DashboardModule();
 
     this.initializeInterface();
@@ -58,6 +59,8 @@ class EnhancedAgenticInterface {
 
     // Add insight extraction button
     this.addInsightExtractionButton();
+
+    // Add dashboard button
     this.addDashboardButton();
   }
 
@@ -72,8 +75,12 @@ class EnhancedAgenticInterface {
   }
 
   showDashboard() {
+    window.dashboard = this.dashboard;
+    window.clusterExplorer = this.dashboard.clusterExplorer;
+
     this.dashboard.show();
   }
+
   addInsightExtractionButton() {
     const insightBtn = document.createElement("button");
     insightBtn.innerHTML = "🧠 Erkenntnisse Extrahieren";

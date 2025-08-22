@@ -5,7 +5,7 @@
 }
 
 body {
-  font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: "SF Pro Display", -apple-system, BlinkMacSystemFont, sans-serif;
   background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
   min-height: 100vh;
   display: flex;
@@ -197,7 +197,8 @@ body {
 }
 
 @keyframes pulse {
-  0%, 100% {
+  0%,
+  100% {
     opacity: 1;
   }
 
@@ -207,7 +208,9 @@ body {
 }
 
 @keyframes bounce {
-  0%, 80%, 100% {
+  0%,
+  80%,
+  100% {
     transform: scale(0);
   }
 
@@ -258,7 +261,8 @@ body {
   width: 100%;
 }
 
-.ai-avatar, .user-avatar {
+.ai-avatar,
+.user-avatar {
   font-size: 20px;
   flex-shrink: 0;
   margin-top: 2px;
@@ -302,8 +306,13 @@ body {
 }
 
 @keyframes pulse-insight {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.7; }
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.7;
+  }
 }
 
 /* AI Typing Animation */
@@ -333,11 +342,17 @@ body {
   animation: typing-bounce 1.4s infinite ease-in-out;
 }
 
-.typing-dots .dot:nth-child(1) { animation-delay: -0.32s; }
-.typing-dots .dot:nth-child(2) { animation-delay: -0.16s; }
+.typing-dots .dot:nth-child(1) {
+  animation-delay: -0.32s;
+}
+.typing-dots .dot:nth-child(2) {
+  animation-delay: -0.16s;
+}
 
 @keyframes typing-bounce {
-  0%, 80%, 100% {
+  0%,
+  80%,
+  100% {
     transform: scale(0);
   }
   40% {
@@ -531,7 +546,7 @@ body {
   color: #374151;
   padding: 2px 6px;
   border-radius: 4px;
-  font-family: 'SF Mono', Monaco, monospace;
+  font-family: "SF Mono", Monaco, monospace;
   font-size: 12px;
 }
 
@@ -541,17 +556,17 @@ body {
     width: 100vw;
     right: 0;
   }
-  
+
   .context-indicator {
     flex-wrap: wrap;
     gap: 8px;
   }
-  
+
   .context-item {
     font-size: 10px;
     padding: 2px 6px;
   }
-  
+
   .message.assistant,
   .message.user {
     max-width: 95%;
@@ -583,7 +598,8 @@ body {
 }
 
 @keyframes connection-pulse {
-  0%, 100% {
+  0%,
+  100% {
     opacity: 0.3;
     transform: scaleX(1);
   }
@@ -640,7 +656,7 @@ body {
 }
 
 .loading-insights::after {
-  content: '';
+  content: "";
   width: 20px;
   height: 20px;
   border: 2px solid #e5e7eb;
@@ -651,8 +667,12 @@ body {
 }
 
 @keyframes spin {
-  0% { transform: rotate(0deg); }
-  100% { transform: rotate(360deg); }
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
 }
 
 /* Success/Error States */
@@ -686,17 +706,17 @@ body {
     background: #1f2937;
     color: #f9fafb;
   }
-  
+
   .insight-item {
     background: #374151;
     border-color: #4b5563;
     color: #e5e7eb;
   }
-  
+
   .context-indicator {
     color: #d1d5db;
   }
-  
+
   .context-item {
     background: rgba(0, 0, 0, 0.3);
     color: #d1d5db;
@@ -758,7 +778,7 @@ body {
     font-size: 11px;
     padding: 6px 12px;
   }
-  
+
   .button-group {
     gap: 6px;
   }
