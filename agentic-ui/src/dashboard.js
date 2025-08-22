@@ -1,5 +1,5 @@
 import { ClusterExplorer } from "./cluster-explorer.js";
-import "./dashboard.css";
+import "./styles/dashboard.css";
 
 export class DashboardModule {
   constructor(apiBaseUrl = "http://localhost:8000") {

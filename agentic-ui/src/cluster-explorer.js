@@ -1,4 +1,5 @@
 // agentic-ui/src/cluster-explorer.js
+import markdownRenderer from "./utils/markdownRenderer.js";
 
 export class ClusterExplorer {
   constructor(apiBaseUrl = "http://localhost:8000") {
@@ -100,15 +101,7 @@ export class ClusterExplorer {
                   <button id="deleteDocument" class="viewer-btn delete">🗑️ Delete</button>
                 </div>
               </div>
-              <div class="document-viewer-content">
-                <div class="document-metadata"> 
-                  <div class="metadata-grid"> 
-                    <div class="metadata-item">
-                      <div class="metadata-content" id="documentContent"></div>
-                    </div>
-                  </div>
-                </div>
-              </div>
+              
               <div class="document-viewer-content">
                 <div class="document-metadata">
                   <div class="metadata-grid">
@@ -144,7 +137,6 @@ export class ClusterExplorer {
                     <div class="loading-placeholder">Loading document content...</div>
                   </div>
                 </div>
-
                 <!-- Classification Details -->
                 <div class="classification-details" id="classificationDetails">
                   <h4>🧠 Classification Analysis</h4>
@@ -614,10 +606,10 @@ export class ClusterExplorer {
       }
 
       .document-content-wrapper {
-        background: white;
+        background: red;
         border: 1px solid #e2e8f0;
         border-radius: 8px;
-        overflow: hidden;
+        // overflow: hidden;
         flex: 1;
       }
 
@@ -1233,7 +1225,6 @@ export class ClusterExplorer {
     }
 
     console.log("This is the doc:" + doc.content);
-
     this.currentDocument = doc;
 
     // Update header
@@ -1266,16 +1257,22 @@ export class ClusterExplorer {
       tagsContainer.innerHTML = '<span class="tag">No tags</span>';
     }
 
-    // Update content
+    // Update content - HIER IST DIE ÄNDERUNG
     const contentDisplay = document.getElementById("documentContent");
-    contentDisplay.textContent = doc.content;
+    markdownRenderer(doc.content, contentDisplay);
 
     // Update classification details
     if (doc.classification) {
       document.getElementById("classIntent").textContent =
         doc.classification.intent || "Unknown";
-      document.getElementById("classSummary").textContent =
-        doc.classification.summary || "No summary available";
+
+      // Summary könnte auch Markdown enthalten
+      const summaryElement = document.getElementById("classSummary");
+      if (doc.classification.summary) {
+        markdownRenderer(doc.classification.summary, summaryElement);
+      } else {
+        summaryElement.textContent = "No summary available";
+      }
     } else {
       document.getElementById("classIntent").textContent = "Unclassified";
       document.getElementById("classSummary").textContent =
@@ -1288,7 +1285,6 @@ export class ClusterExplorer {
     // Show viewer, hide document list
     document.getElementById("documentsSection").style.display = "none";
     document.getElementById("documentViewer").style.display = "flex";
-
     console.log(`📄 Showing document viewer for: ${doc.id}`);
   }
 
