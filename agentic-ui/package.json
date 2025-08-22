@@ -12,5 +12,9 @@
     "devDependencies": {
         "vite": "^5.0.0"
     },
-    "dependencies": {}
+    "dependencies": {
+        "dompurify": "^3.2.6",
+        "highlight.js": "^11.11.1",
+        "marked": "^16.2.0"
+    }
 }

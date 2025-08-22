@@ -1,6 +1,6 @@
 // Enhanced main.js mit minimalistischem Design und bestehender Funktionalität
 
-import "./styles.css";
+import "./styles/styles.css";
 import { DashboardModule } from "./dashboard.js";
 
 class MinimalistAgenticInterface {

@@ -1,4 +1,13 @@
 // agentic-ui/src/cluster-explorer.js
+import markdownRenderer from "./utils/markdownRenderer.js";
+
+// Debug log am Anfang der Datei
+console.log("Imported markdownRenderer:", markdownRenderer);
+console.log("Type:", typeof markdownRenderer);
+console.log(
+  "Methods:",
+  Object.getOwnPropertyNames(Object.getPrototypeOf(markdownRenderer))
+);
 
 export class ClusterExplorer {
   constructor(apiBaseUrl = "http://localhost:8000") {
@@ -16,64 +25,100 @@ export class ClusterExplorer {
     this.createExplorerHTML();
     this.setupEventListeners();
   }
-
   createExplorerHTML() {
     const explorerHTML = `
       <div id="clusterExplorer" class="cluster-explorer hidden">
         <div class="explorer-container">
-          <!-- Header -->
+          <!-- Minimal Header -->
           <div class="explorer-header">
-            <div class="explorer-title">
-              <button id="backToOverview" class="back-btn">← Back</button>
+            <div class="header-left">
+              <button id="backToOverview" class="back-btn">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="m12 19-7-7 7-7"/>
+                  <path d="M19 12H5"/>
+                </svg>
+                Back
+              </button>
               <h2 id="clusterTitle">Cluster Explorer</h2>
-              <div class="cluster-meta" id="clusterMeta">
-                <span class="cluster-badge" id="clusterBadge">Cluster 0</span>
-                <span class="doc-count" id="docCount">0 documents</span>
+              <div class="cluster-meta">
+                <span class="cluster-id" id="clusterBadge">Cluster 0</span>
+                <span class="doc-count" id="docCount">0 docs</span>
               </div>
             </div>
-            <div class="explorer-controls">
-              <input type="search" id="clusterSearch" class="cluster-search" placeholder="Search in cluster...">
+            <div class="header-controls">
+              <div class="search-container">
+                <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="11" cy="11" r="8"/>
+                  <path d="m21 21-4.35-4.35"/>
+                </svg>
+                <input type="search" id="clusterSearch" placeholder="Search documents..." />
+              </div>
               <select id="sortBy" class="sort-select">
-                <option value="date">Sort by Date</option>
-                <option value="relevance">Sort by Relevance</option>
-                <option value="length">Sort by Length</option>
+                <option value="date">By Date</option>
+                <option value="relevance">By Relevance</option>
+                <option value="length">By Length</option>
               </select>
-              <button id="bulkActions" class="bulk-btn" disabled>Actions (<span id="selectedCount">0</span>)</button>
-              <button id="closeExplorer" class="close-btn">✕</button>
+              <button id="bulkActions" class="bulk-btn" disabled>
+                Actions (<span id="selectedCount">0</span>)
+              </button>
+              <button id="closeExplorer" class="close-btn">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M18 6L6 18M6 6l12 12"/>
+                </svg>
+              </button>
             </div>
           </div>
 
-          <!-- Cluster Insights -->
-          <div class="cluster-insights">
-            <div class="insight-card">
-              <h3>📊 Cluster Overview</h3>
-              <div class="insight-stats" id="clusterStats">
-                <div class="stat-item">
-                  <span class="stat-label">Most common tags:</span>
-                  <div class="tag-list" id="commonTags"></div>
-                </div>
-                <div class="stat-item">
-                  <span class="stat-label">Date range:</span>
-                  <span class="stat-value" id="dateRange">-</span>
-                </div>
-                <div class="stat-item">
-                  <span class="stat-label">Avg. document length:</span>
-                  <span class="stat-value" id="avgLength">-</span>
-                </div>
-              </div>
+          <!-- Compact Metrics Bar -->
+          <div class="metrics-bar">
+            <div class="metric-group">
+              <span class="metric-label">Tags</span>
+              <div class="tag-list" id="commonTags"></div>
+            </div>
+            <div class="metric-item">
+              <span class="metric-label">Range</span>
+              <span class="metric-value" id="dateRange">-</span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-label">Avg Length</span>
+              <span class="metric-value" id="avgLength">-</span>
             </div>
           </div>
 
           <!-- Main Content Area -->
           <div class="explorer-main">
-            <!-- Document List -->
+            <!-- Document List Section -->
             <div class="documents-section" id="documentsSection">
               <div class="documents-header">
-                <h3>📄 Documents in this Cluster</h3>
                 <div class="view-controls">
-                  <button class="view-btn active" data-view="list">📋 List</button>
-                  <button class="view-btn" data-view="cards">🗃️ Cards</button>
-                  <button class="view-btn" data-view="timeline">📅 Timeline</button>
+                  <button class="view-btn active" data-view="list">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <line x1="8" y1="6" x2="21" y2="6"/>
+                      <line x1="8" y1="12" x2="21" y2="12"/>
+                      <line x1="8" y1="18" x2="21" y2="18"/>
+                      <line x1="3" y1="6" x2="3.01" y2="6"/>
+                      <line x1="3" y1="12" x2="3.01" y2="12"/>
+                      <line x1="3" y1="18" x2="3.01" y2="18"/>
+                    </svg>
+                    List
+                  </button>
+                  <button class="view-btn" data-view="cards">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <rect x="3" y="3" width="7" height="7"/>
+                      <rect x="14" y="3" width="7" height="7"/>
+                      <rect x="14" y="14" width="7" height="7"/>
+                      <rect x="3" y="14" width="7" height="7"/>
+                    </svg>
+                    Cards
+                  </button>
+                  <button class="view-btn" data-view="timeline">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <line x1="12" y1="2" x2="12" y2="22"/>
+                      <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7H17"/>
+                      <path d="M17 12H9.5a3.5 3.5 0 0 1 0 7H17"/>
+                    </svg>
+                    Timeline
+                  </button>
                 </div>
               </div>
               
@@ -84,87 +129,123 @@ export class ClusterExplorer {
 
             <!-- Document Viewer -->
             <div class="document-viewer" id="documentViewer" style="display: none;">
-              <div class="document-viewer-header">
-                <div class="viewer-navigation">
-                  <button id="backToDocuments" class="nav-btn">← Back to List</button>
-                  <div class="viewer-breadcrumb">
-                    <span class="breadcrumb-item">Cluster <span id="viewerClusterId">0</span></span>
-                    <span class="breadcrumb-separator">›</span>
-                    <span class="breadcrumb-item" id="viewerDocumentTitle">Document</span>
+              <div class="viewer-header">
+                <div class="viewer-nav">
+                  <button id="backToDocuments" class="nav-btn">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="m12 19-7-7 7-7"/>
+                      <path d="M19 12H5"/>
+                    </svg>
+                    Back to List
+                  </button>
+                  <div class="breadcrumb">
+                    <span>Cluster <span id="viewerClusterId">0</span></span>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="m9 18 6-6-6-6"/>
+                    </svg>
+                    <span id="viewerDocumentTitle">Document</span>
                   </div>
                 </div>
-                <div class="viewer-controls">
-                  <button id="editDocument" class="viewer-btn edit">✏️ Edit</button>
-                  <button id="copyDocument" class="viewer-btn copy">📋 Copy</button>
-                  <button id="exportDocument" class="viewer-btn export">📥 Export</button>
-                  <button id="deleteDocument" class="viewer-btn delete">🗑️ Delete</button>
+                <div class="viewer-actions">
+                  <button id="editDocument" class="action-btn edit">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>
+                    </svg>
+                    Edit
+                  </button>
+                  <button id="copyDocument" class="action-btn copy">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                    </svg>
+                    Copy
+                  </button>
+                  <button id="exportDocument" class="action-btn export">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                      <polyline points="7,10 12,15 17,10"/>
+                      <line x1="12" y1="15" x2="12" y2="3"/>
+                    </svg>
+                    Export
+                  </button>
+                  <button id="deleteDocument" class="action-btn delete">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
+                    </svg>
+                    Delete
+                  </button>
                 </div>
               </div>
-              <div class="document-viewer-content">
-                <div class="document-metadata"> 
-                  <div class="metadata-grid"> 
-                    <div class="metadata-item">
-                      <div class="metadata-content" id="documentContent"></div>
+              
+              <div class="viewer-content">
+                <!-- Document Metadata -->
+                <div class="document-meta-card">
+                  <div class="meta-row">
+                    <div class="meta-group">
+                      <span class="meta-label">Type</span>
+                      <span class="meta-value" id="docType">-</span>
                     </div>
-                  </div>
-                </div>
-              </div>
-              <div class="document-viewer-content">
-                <div class="document-metadata">
-                  <div class="metadata-grid">
-                    <div class="metadata-item">
-                      <span class="metadata-label">Type:</span>
-                      <span class="metadata-value" id="docType">-</span>
+                    <div class="meta-group">
+                      <span class="meta-label">Created</span>
+                      <span class="meta-value" id="docDate">-</span>
                     </div>
-                    <div class="metadata-item">
-                      <span class="metadata-label">Created:</span>
-                      <span class="metadata-value" id="docDate">-</span>
+                    <div class="meta-group">
+                      <span class="meta-label">Length</span>
+                      <span class="meta-value" id="docLength">-</span>
                     </div>
-                    <div class="metadata-item">
-                      <span class="metadata-label">Length:</span>
-                      <span class="metadata-value" id="docLength">-</span>
-                    </div>
-                    <div class="metadata-item">
-                      <span class="metadata-label">Confidence:</span>
-                      <span class="metadata-value" id="docConfidence">-</span>
+                    <div class="meta-group">
+                      <span class="meta-label">Confidence</span>
+                      <span class="meta-value confidence" id="docConfidence">-</span>
                     </div>
                   </div>
                   <div class="document-tags" id="docTags"></div>
                 </div>
 
-                <div class="document-content-wrapper">
+                <!-- Document Content - Main Focus -->
+                <div class="content-viewer">
                   <div class="content-header">
-                    <h4>📄 Document Content</h4>
-                    <div class="content-controls">
-                      <button id="toggleWordWrap" class="toggle-btn">📝 Word Wrap</button>
-                      <button id="toggleFullscreen" class="toggle-btn">⛶ Fullscreen</button>
+                    <h3>Document Content</h3>
+                    <div class="content-actions">
+                      <button id="toggleWordWrap" class="toggle-btn">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                          <path d="M3 7h3m0 0l-3-3m3 3l-3 3m18 4h-3m0 0l3-3m-3 3l3 3"/>
+                        </svg>
+                        Wrap
+                      </button>
+                      <button id="toggleFullscreen" class="toggle-btn">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                          <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
+                        </svg>
+                        Fullscreen
+                      </button>
                     </div>
                   </div>
-                  <div class="document-content-display" id="documentContent">
-                    <div class="loading-placeholder">Loading document content...</div>
-                  </div>
-                </div>
-
-                <!-- Classification Details -->
-                <div class="classification-details" id="classificationDetails">
-                  <h4>🧠 Classification Analysis</h4>
-                  <div class="classification-grid">
-                    <div class="classification-item">
-                      <span class="classification-label">Intent:</span>
-                      <span class="classification-value" id="classIntent">-</span>
-                    </div>
-                    <div class="classification-item">
-                      <span class="classification-label">Summary:</span>
-                      <span class="classification-value" id="classSummary">-</span>
-                    </div>
+                  <div class="content-display" id="documentContent">
+                    <div class="loading-placeholder">Loading content...</div>
                   </div>
                 </div>
 
-                <!-- Related Documents -->
-                <div class="related-documents" id="relatedDocuments">
-                  <h4>🔗 Related Documents</h4>
-                  <div class="related-list" id="relatedList">
-                    <div class="loading-placeholder">Finding related documents...</div>
+                <!-- Compact Sidebars -->
+                <div class="sidebar-content">
+                  <div class="sidebar-section">
+                    <h4>Classification</h4>
+                    <div class="classification-info">
+                      <div class="classification-item">
+                        <span class="class-label">Intent</span>
+                        <span class="class-value" id="classIntent">-</span>
+                      </div>
+                      <div class="classification-item">
+                        <span class="class-label">Summary</span>
+                        <span class="class-value summary" id="classSummary">-</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="sidebar-section">
+                    <h4>Related Documents</h4>
+                    <div class="related-list" id="relatedList">
+                      <div class="loading-placeholder">Finding related...</div>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -174,37 +255,43 @@ export class ClusterExplorer {
       </div>
 
       <!-- Document Editor Modal -->
-      <div id="documentEditor" class="document-editor-modal hidden">
-        <div class="editor-overlay">
-          <div class="editor-container">
-            <div class="editor-header">
-              <h3>✏️ Edit Document</h3>
-              <button id="closeEditor" class="close-btn">✕</button>
-            </div>
-            <div class="editor-content">
-              <div class="editor-metadata">
-                <div class="metadata-row">
-                  <label for="editDocType">Type:</label>
-                  <select id="editDocType" class="metadata-input">
-                    <option value="text">Text</option>
-                    <option value="bulk_import">Bulk Import</option>
-                    <option value="note">Note</option>
-                  </select>
-                </div>
-                <div class="metadata-row">
-                  <label for="editDocTags">Tags (comma-separated):</label>
-                  <input type="text" id="editDocTags" class="metadata-input" placeholder="tag1, tag2, tag3">
-                </div>
+      <div id="documentEditor" class="editor-modal hidden">
+        <div class="editor-backdrop"></div>
+        <div class="editor-container">
+          <div class="editor-header">
+            <h3>Edit Document</h3>
+            <button id="closeEditor" class="close-btn">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M18 6L6 18M6 6l12 12"/>
+              </svg>
+            </button>
+          </div>
+          
+          <div class="editor-content">
+            <div class="editor-fields">
+              <div class="field-group">
+                <label for="editDocType">Type</label>
+                <select id="editDocType" class="field-input">
+                  <option value="text">Text</option>
+                  <option value="bulk_import">Bulk Import</option>
+                  <option value="note">Note</option>
+                </select>
               </div>
-              <div class="editor-textarea-container">
-                <label for="editDocContent">Content:</label>
-                <textarea id="editDocContent" class="editor-textarea" placeholder="Edit document content..."></textarea>
+              <div class="field-group">
+                <label for="editDocTags">Tags</label>
+                <input type="text" id="editDocTags" class="field-input" placeholder="tag1, tag2, tag3" />
               </div>
             </div>
-            <div class="editor-footer">
-              <button id="cancelEdit" class="editor-btn secondary">Cancel</button>
-              <button id="saveEdit" class="editor-btn primary">Save Changes</button>
+            
+            <div class="content-field">
+              <label for="editDocContent">Content</label>
+              <textarea id="editDocContent" class="content-textarea" placeholder="Edit document content..."></textarea>
             </div>
+          </div>
+          
+          <div class="editor-footer">
+            <button id="cancelEdit" class="btn-secondary">Cancel</button>
+            <button id="saveEdit" class="btn-primary">Save Changes</button>
           </div>
         </div>
       </div>
@@ -216,17 +303,40 @@ export class ClusterExplorer {
 
   addExplorerCSS() {
     const css = `
+      /* Base Variables - Midnight Web3 Theme */
+      :root {
+        --midnight-bg: #0a0b0f;
+        --midnight-surface: #1a1b23;
+        --midnight-surface-hover: #252731;
+        --midnight-border: #2a2d3d;
+        --midnight-border-active: #4c5270;
+        --midnight-text: #e4e4e7;
+        --midnight-text-dim: #a1a1aa;
+        --midnight-text-muted: #71717a;
+        --midnight-accent: #8b5cf6;
+        --midnight-accent-dim: #7c3aed;
+        --midnight-success: #10b981;
+        --midnight-warning: #f59e0b;
+        --midnight-danger: #ef4444;
+        --glass-bg: rgba(26, 27, 35, 0.8);
+        --glass-border: rgba(255, 255, 255, 0.1);
+        --glow-accent: 0 0 20px rgba(139, 92, 246, 0.3);
+        --glow-subtle: 0 0 10px rgba(139, 92, 246, 0.1);
+      }
+
+      /* Main Explorer Container */
       .cluster-explorer {
         position: fixed;
         top: 0;
         left: 0;
         width: 100vw;
         height: 100vh;
-        background: rgba(0, 0, 0, 0.9);
-        backdrop-filter: blur(8px);
+        background: var(--midnight-bg);
+        backdrop-filter: blur(20px);
         z-index: 10000;
         opacity: 0;
-        transition: opacity 0.3s ease;
+        transition: opacity 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        font-family: -apple-system, BlinkMacSystemFont, 'Inter', sans-serif;
       }
 
       .cluster-explorer:not(.hidden) {
@@ -240,181 +350,231 @@ export class ClusterExplorer {
       .explorer-container {
         width: 100%;
         height: 100%;
-        background: white;
         display: flex;
         flex-direction: column;
         overflow: hidden;
+        background: linear-gradient(135deg, var(--midnight-bg) 0%, #0f1019 100%);
       }
 
+      /* Minimal Header */
       .explorer-header {
-        background: linear-gradient(135deg, #4f46e5, #7c3aed);
-        color: white;
-        padding: 20px 30px;
+        background: var(--glass-bg);
+        border-bottom: 1px solid var(--midnight-border);
+        padding: 16px 24px;
         display: flex;
         justify-content: space-between;
         align-items: center;
-        flex-shrink: 0;
+        backdrop-filter: blur(20px);
+        position: relative;
       }
 
-      .explorer-title {
+      .explorer-header::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 1px;
+        background: linear-gradient(90deg, transparent, var(--midnight-accent), transparent);
+        opacity: 0.5;
+      }
+
+      .header-left {
         display: flex;
         align-items: center;
         gap: 20px;
       }
 
-      .back-btn, .nav-btn {
-        background: rgba(255, 255, 255, 0.2);
-        border: none;
-        color: white;
+      .back-btn {
+        background: var(--midnight-surface);
+        border: 1px solid var(--midnight-border);
+        color: var(--midnight-text);
         padding: 8px 12px;
-        border-radius: 6px;
+        border-radius: 8px;
         cursor: pointer;
-        transition: background 0.2s;
+        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        display: flex;
+        align-items: center;
+        gap: 6px;
         font-size: 14px;
+        font-weight: 500;
       }
 
-      .back-btn:hover, .nav-btn:hover {
-        background: rgba(255, 255, 255, 0.3);
-      }
-
-      .explorer-title h2 {
-        margin: 0;
-        font-size: 24px;
-        font-weight: 600;
+      .back-btn:hover {
+        background: var(--midnight-surface-hover);
+        border-color: var(--midnight-border-active);
+        transform: translateX(-2px);
       }
 
       .cluster-meta {
         display: flex;
         align-items: center;
-        gap: 12px;
+        gap: 16px;
       }
 
-      .cluster-badge {
-        background: rgba(255, 255, 255, 0.2);
+      .cluster-id {
+        background: linear-gradient(135deg, var(--midnight-accent), var(--midnight-accent-dim));
+        color: white;
         padding: 4px 12px;
-        border-radius: 12px;
+        border-radius: 16px;
         font-size: 12px;
-        font-weight: 500;
+        font-weight: 600;
+        letter-spacing: 0.5px;
+        text-transform: uppercase;
+        box-shadow: var(--glow-subtle);
       }
 
       .doc-count {
+        color: var(--midnight-text-dim);
         font-size: 14px;
-        opacity: 0.9;
+        font-weight: 500;
       }
 
-      .explorer-controls {
+      .header-controls {
         display: flex;
         align-items: center;
         gap: 12px;
       }
 
-      .cluster-search {
-        padding: 8px 12px;
-        border: none;
-        border-radius: 6px;
-        background: rgba(255, 255, 255, 0.2);
-        color: white;
-        width: 200px;
-        font-size: 14px;
+      .search-container {
+        position: relative;
+        display: flex;
+        align-items: center;
       }
 
-      .cluster-search::placeholder {
-        color: rgba(255, 255, 255, 0.7);
+      .search-icon {
+        position: absolute;
+        left: 12px;
+        color: var(--midnight-text-muted);
+        z-index: 1;
+      }
+
+      .search-container input {
+        background: var(--midnight-surface);
+        border: 1px solid var(--midnight-border);
+        color: var(--midnight-text);
+        padding: 8px 12px 8px 40px;
+        border-radius: 8px;
+        width: 240px;
+        font-size: 14px;
+        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+      }
+
+      .search-container input:focus {
+        outline: none;
+        border-color: var(--midnight-accent);
+        box-shadow: var(--glow-subtle);
+        background: var(--midnight-surface-hover);
+      }
+
+      .search-container input::placeholder {
+        color: var(--midnight-text-muted);
       }
 
       .sort-select {
+        background: var(--midnight-surface);
+        border: 1px solid var(--midnight-border);
+        color: var(--midnight-text);
         padding: 8px 12px;
-        border: none;
-        border-radius: 6px;
-        background: rgba(255, 255, 255, 0.2);
-        color: white;
+        border-radius: 8px;
         font-size: 14px;
         cursor: pointer;
+        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+      }
+
+      .sort-select:hover {
+        background: var(--midnight-surface-hover);
+        border-color: var(--midnight-border-active);
       }
 
       .bulk-btn {
-        background: rgba(16, 185, 129, 0.9);
+        background: var(--midnight-success);
         border: none;
         color: white;
         padding: 8px 12px;
-        border-radius: 6px;
-        cursor: pointer;
+        border-radius: 8px;
         font-size: 14px;
-        transition: background 0.2s;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
       }
 
       .bulk-btn:disabled {
-        background: rgba(255, 255, 255, 0.2);
+        background: var(--midnight-surface);
+        color: var(--midnight-text-muted);
         cursor: not-allowed;
       }
 
       .close-btn {
-        background: rgba(239, 68, 68, 0.9);
+        background: var(--midnight-danger);
         border: none;
         color: white;
-        padding: 8px 12px;
-        border-radius: 6px;
-        cursor: pointer;
-        font-size: 14px;
-      }
-
-      .cluster-insights {
-        background: #f8fafc;
-        padding: 20px 30px;
-        border-bottom: 1px solid #e2e8f0;
-        flex-shrink: 0;
-      }
-
-      .insight-card {
-        background: white;
+        padding: 8px;
         border-radius: 8px;
-        padding: 16px;
-        border: 1px solid #e2e8f0;
-      }
-
-      .insight-card h3 {
-        margin: 0 0 12px 0;
-        font-size: 16px;
-        color: #374151;
-      }
-
-      .insight-stats {
-        display: grid;
-        grid-template-columns: 2fr 1fr 1fr;
-        gap: 20px;
-      }
-
-      .stat-item {
+        cursor: pointer;
+        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
         display: flex;
-        flex-direction: column;
-        gap: 4px;
+        align-items: center;
+        justify-content: center;
       }
 
-      .stat-label {
+      .close-btn:hover {
+        background: #dc2626;
+        transform: scale(1.05);
+      }
+
+      /* Compact Metrics Bar */
+      .metrics-bar {
+        background: var(--midnight-surface);
+        border-bottom: 1px solid var(--midnight-border);
+        padding: 12px 24px;
+        display: flex;
+        align-items: center;
+        gap: 32px;
+      }
+
+      .metric-group {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex: 1;
+      }
+
+      .metric-item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .metric-label {
         font-size: 12px;
-        color: #6b7280;
+        color: var(--midnight-text-muted);
         font-weight: 500;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
       }
 
-      .stat-value {
+      .metric-value {
         font-size: 14px;
-        color: #374151;
+        color: var(--midnight-text);
         font-weight: 600;
       }
 
       .tag-list {
         display: flex;
+        gap: 6px;
         flex-wrap: wrap;
-        gap: 4px;
       }
 
       .tag {
-        background: rgba(79, 70, 229, 0.1);
-        color: #4f46e5;
-        padding: 2px 6px;
-        border-radius: 4px;
+        background: rgba(139, 92, 246, 0.2);
+        color: var(--midnight-accent);
+        border: 1px solid rgba(139, 92, 246, 0.3);
+        padding: 2px 8px;
+        border-radius: 12px;
         font-size: 10px;
         font-weight: 500;
+        letter-spacing: 0.3px;
       }
 
       /* Main Content Area */
@@ -433,506 +593,68 @@ export class ClusterExplorer {
       }
 
       .documents-header {
-        padding: 20px 30px 0 30px;
+        padding: 20px 24px 0;
         display: flex;
-        justify-content: space-between;
+        justify-content: flex-end;
         align-items: center;
-      }
-
-      .documents-header h3 {
-        margin: 0;
-        font-size: 18px;
-        color: #374151;
       }
 
       .view-controls {
         display: flex;
-        gap: 4px;
+        background: var(--midnight-surface);
+        border: 1px solid var(--midnight-border);
+        border-radius: 10px;
+        padding: 2px;
       }
 
       .view-btn {
-        background: #f3f4f6;
+        background: transparent;
         border: none;
-        padding: 6px 12px;
-        border-radius: 6px;
+        color: var(--midnight-text-dim);
+        padding: 8px 12px;
+        border-radius: 8px;
         font-size: 12px;
+        font-weight: 500;
         cursor: pointer;
-        transition: all 0.2s;
+        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        display: flex;
+        align-items: center;
+        gap: 6px;
       }
 
       .view-btn.active {
-        background: #4f46e5;
+        background: var(--midnight-accent);
         color: white;
+        box-shadow: var(--glow-subtle);
+      }
+
+      .view-btn:not(.active):hover {
+        background: var(--midnight-surface-hover);
+        color: var(--midnight-text);
       }
 
       .documents-container {
         flex: 1;
-        padding: 20px 30px;
+        padding: 20px 24px;
         overflow-y: auto;
+        scrollbar-width: thin;
+        scrollbar-color: var(--midnight-border) transparent;
       }
 
-      /* Document Viewer Styles */
-      .document-viewer {
-        flex: 1;
-        display: flex;
-        flex-direction: column;
-        background: #f8fafc;
-        overflow: hidden;
+      .documents-container::-webkit-scrollbar {
+        width: 6px;
       }
 
-      .document-viewer-header {
-        background: white;
-        border-bottom: 1px solid #e2e8f0;
-        padding: 20px 30px;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        flex-shrink: 0;
+      .documents-container::-webkit-scrollbar-track {
+        background: transparent;
       }
 
-      .viewer-navigation {
-        display: flex;
-        align-items: center;
-        gap: 15px;
+      .documents-container::-webkit-scrollbar-thumb {
+        background: var(--midnight-border);
+        border-radius: 3px;
       }
 
-      .viewer-breadcrumb {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        color: #6b7280;
-        font-size: 14px;
-      }
-
-      .breadcrumb-item {
-        color: #374151;
-        font-weight: 500;
-      }
-
-      .breadcrumb-separator {
-        color: #9ca3af;
-      }
-
-      .viewer-controls {
-        display: flex;
-        gap: 8px;
-      }
-
-      .viewer-btn {
-        background: #f3f4f6;
-        border: none;
-        padding: 8px 12px;
-        border-radius: 6px;
-        font-size: 12px;
-        cursor: pointer;
-        transition: all 0.2s;
-        display: flex;
-        align-items: center;
-        gap: 4px;
-      }
-
-      .viewer-btn:hover {
-        background: #e5e7eb;
-      }
-
-      .viewer-btn.edit {
-        background: #dbeafe;
-        color: #1d4ed8;
-      }
-
-      .viewer-btn.copy {
-        background: #ecfdf5;
-        color: #065f46;
-      }
-
-      .viewer-btn.export {
-        background: #fef3c7;
-        color: #92400e;
-      }
-
-      .viewer-btn.delete {
-        background: #fee2e2;
-        color: #dc2626;
-      }
-
-      .document-viewer-content {
-        flex: 1;
-        padding: 30px;
-        overflow-y: auto;
-        display: flex;
-        flex-direction: column;
-        gap: 24px;
-      }
-
-      .document-metadata {
-        background: white;
-        border: 1px solid #e2e8f0;
-        border-radius: 8px;
-        padding: 20px;
-      }
-
-      .metadata-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-        gap: 16px;
-        margin-bottom: 16px;
-      }
-
-      .metadata-item {
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-      }
-
-      .metadata-label {
-        font-size: 12px;
-        color: #6b7280;
-        font-weight: 500;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-      }
-
-      .metadata-content {
-        font-size: 12px;
-        color: #232323ff;
-        font-weight: 500;
-      }
-
-      .metadata-value {
-        font-size: 14px;
-        color: #374151;
-        font-weight: 600;
-      }
-
-      .document-tags {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-        margin-top: 16px;
-        padding-top: 16px;
-        border-top: 1px solid #f3f4f6;
-      }
-
-      .document-content-wrapper {
-        background: white;
-        border: 1px solid #e2e8f0;
-        border-radius: 8px;
-        overflow: hidden;
-        flex: 1;
-      }
-
-      .content-header {
-        padding: 16px 20px;
-        border-bottom: 1px solid #e2e8f0;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        background: #f8fafc;
-      }
-
-      .content-header h4 {
-        margin: 0;
-        font-size: 14px;
-        color: #374151;
-        font-weight: 600;
-      }
-
-      .content-controls {
-        display: flex;
-        gap: 8px;
-      }
-
-      .toggle-btn {
-        background: #f3f4f6;
-        border: none;
-        padding: 4px 8px;
-        border-radius: 4px;
-        font-size: 11px;
-        cursor: pointer;
-        transition: background 0.2s;
-      }
-
-      .toggle-btn:hover {
-        background: #e5e7eb;
-      }
-
-      .toggle-btn.active {
-        background: #dbeafe;
-        color: #1d4ed8;
-      }
-
-      .document-content-display {
-        padding: 20px;
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-        line-height: 1.6;
-        color: #374151;
-        white-space: pre-wrap;
-        max-height: 400px;
-        overflow-y: auto;
-        background: white;
-      }
-
-      .document-content-display.word-wrap {
-        white-space: pre-wrap;
-        word-wrap: break-word;
-      }
-
-      .document-content-display.fullscreen {
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 100vw;
-        height: 100vh;
-        z-index: 20000;
-        max-height: none;
-        padding: 40px;
-        background: white;
-      }
-
-      .classification-details {
-        background: white;
-        border: 1px solid #e2e8f0;
-        border-radius: 8px;
-        padding: 20px;
-      }
-
-      .classification-details h4 {
-        margin: 0 0 16px 0;
-        font-size: 14px;
-        color: #374151;
-        font-weight: 600;
-      }
-
-      .classification-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-        gap: 16px;
-      }
-
-      .classification-item {
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-      }
-
-      .classification-label {
-        font-size: 12px;
-        color: #6b7280;
-        font-weight: 500;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-      }
-
-      .classification-value {
-        font-size: 14px;
-        color: #374151;
-        font-weight: 600;
-      }
-
-      .related-documents {
-        background: white;
-        border: 1px solid #e2e8f0;
-        border-radius: 8px;
-        padding: 20px;
-      }
-
-      .related-documents h4 {
-        margin: 0 0 16px 0;
-        font-size: 14px;
-        color: #374151;
-        font-weight: 600;
-      }
-
-      .related-list {
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-      }
-
-      .related-item {
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
-        border-radius: 6px;
-        padding: 12px;
-        cursor: pointer;
-        transition: all 0.2s;
-      }
-
-      .related-item:hover {
-        border-color: #4f46e5;
-        background: #f0f0ff;
-      }
-
-      .related-item-title {
-        font-size: 13px;
-        font-weight: 500;
-        color: #374151;
-        margin-bottom: 4px;
-      }
-
-      .related-item-preview {
-        font-size: 12px;
-        color: #6b7280;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-
-      /* Document Editor Modal */
-      .document-editor-modal {
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 100vw;
-        height: 100vh;
-        background: rgba(0, 0, 0, 0.5);
-        backdrop-filter: blur(4px);
-        z-index: 15000;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 20px;
-        opacity: 0;
-        transition: opacity 0.3s ease;
-      }
-
-      .document-editor-modal:not(.hidden) {
-        opacity: 1;
-      }
-
-      .document-editor-modal.hidden {
-        display: none;
-      }
-
-      .editor-overlay {
-        background: white;
-        border-radius: 12px;
-        max-width: 800px;
-        width: 100%;
-        max-height: 90vh;
-        overflow: hidden;
-        box-shadow: 0 25px 50px rgba(0, 0, 0, 0.3);
-      }
-
-      .editor-header {
-        background: linear-gradient(135deg, #4f46e5, #7c3aed);
-        color: white;
-        padding: 20px 30px;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-      }
-
-      .editor-header h3 {
-        margin: 0;
-        font-size: 18px;
-        font-weight: 600;
-      }
-
-      .editor-content {
-        padding: 30px;
-        max-height: calc(90vh - 140px);
-        overflow-y: auto;
-        display: flex;
-        flex-direction: column;
-        gap: 20px;
-      }
-
-      .editor-metadata {
-        display: flex;
-        flex-direction: column;
-        gap: 16px;
-      }
-
-      .metadata-row {
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-      }
-
-      .metadata-row label {
-        font-size: 14px;
-        font-weight: 500;
-        color: #374151;
-      }
-
-      .metadata-input {
-        padding: 8px 12px;
-        border: 1px solid #d1d5db;
-        border-radius: 6px;
-        font-size: 14px;
-        transition: border-color 0.2s;
-      }
-
-      .metadata-input:focus {
-        outline: none;
-        border-color: #4f46e5;
-        box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.1);
-      }
-
-      .editor-textarea-container {
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-        flex: 1;
-      }
-
-      .editor-textarea {
-        min-height: 300px;
-        padding: 12px;
-        border: 1px solid #d1d5db;
-        border-radius: 6px;
-        font-size: 14px;
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-        line-height: 1.5;
-        resize: vertical;
-        transition: border-color 0.2s;
-      }
-
-      .editor-textarea:focus {
-        outline: none;
-        border-color: #4f46e5;
-        box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.1);
-      }
-
-      .editor-footer {
-        padding: 20px 30px;
-        border-top: 1px solid #e2e8f0;
-        display: flex;
-        justify-content: flex-end;
-        gap: 12px;
-      }
-
-      .editor-btn {
-        padding: 8px 16px;
-        border: none;
-        border-radius: 6px;
-        font-size: 14px;
-        font-weight: 500;
-        cursor: pointer;
-        transition: all 0.2s;
-      }
-
-      .editor-btn.secondary {
-        background: #f3f4f6;
-        color: #374151;
-      }
-
-      .editor-btn.secondary:hover {
-        background: #e5e7eb;
-      }
-
-      .editor-btn.primary {
-        background: linear-gradient(135deg, #4f46e5, #7c3aed);
-        color: white;
-      }
-
-      .editor-btn.primary:hover {
-        transform: translateY(-1px);
-        box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);
-      }
-
-      /* List View Styles (existing) */
+      /* Document List Styles */
       .document-list {
         display: flex;
         flex-direction: column;
@@ -940,29 +662,50 @@ export class ClusterExplorer {
       }
 
       .document-item {
-        background: white;
-        border: 1px solid #e2e8f0;
-        border-radius: 8px;
+        background: var(--midnight-surface);
+        border: 1px solid var(--midnight-border);
+        border-radius: 12px;
         padding: 16px;
-        transition: all 0.2s;
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
         cursor: pointer;
+        position: relative;
+        overflow: hidden;
+      }
+
+      .document-item::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 2px;
+        background: linear-gradient(90deg, var(--midnight-accent), var(--midnight-accent-dim));
+        transform: scaleX(0);
+        transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
       }
 
       .document-item:hover {
-        border-color: #4f46e5;
-        box-shadow: 0 2px 8px rgba(79, 70, 229, 0.1);
+        background: var(--midnight-surface-hover);
+        border-color: var(--midnight-border-active);
+        transform: translateY(-2px);
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+      }
+
+      .document-item:hover::before {
+        transform: scaleX(1);
       }
 
       .document-item.selected {
-        border-color: #4f46e5;
-        background: rgba(79, 70, 229, 0.05);
+        border-color: var(--midnight-accent);
+        background: rgba(139, 92, 246, 0.1);
+        box-shadow: var(--glow-accent);
       }
 
       .document-header {
         display: flex;
         justify-content: space-between;
         align-items: flex-start;
-        margin-bottom: 8px;
+        margin-bottom: 12px;
       }
 
       .document-meta {
@@ -972,47 +715,81 @@ export class ClusterExplorer {
       }
 
       .document-type {
-        background: #10b981;
+        background: var(--midnight-success);
         color: white;
         padding: 2px 8px;
-        border-radius: 12px;
+        border-radius: 10px;
         font-size: 10px;
-        font-weight: 500;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.3px;
       }
 
       .document-type.bulk_import {
-        background: #f59e0b;
+        background: var(--midnight-warning);
+      }
+
+      .document-type.note {
+        background: var(--midnight-accent);
       }
 
       .document-date {
         font-size: 12px;
-        color: #6b7280;
+        color: var(--midnight-text-muted);
+        font-weight: 500;
       }
 
       .document-actions {
         display: flex;
-        gap: 8px;
+        gap: 6px;
       }
 
       .action-btn {
-        background: #f3f4f6;
-        border: none;
-        padding: 4px 8px;
-        border-radius: 4px;
-        font-size: 12px;
+        background: var(--midnight-surface);
+        border: 1px solid var(--midnight-border);
+        color: var(--midnight-text-dim);
+        padding: 6px;
+        border-radius: 6px;
         cursor: pointer;
-        transition: background 0.2s;
+        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 11px;
+        font-weight: 500;
       }
 
       .action-btn:hover {
-        background: #e5e7eb;
+        background: var(--midnight-surface-hover);
+        color: var(--midnight-text);
+        transform: scale(1.05);
+      }
+
+      .action-btn.edit {
+        border-color: rgba(59, 130, 246, 0.3);
+        color: #60a5fa;
+      }
+
+      .action-btn.copy {
+        border-color: rgba(16, 185, 129, 0.3);
+        color: var(--midnight-success);
+      }
+
+      .action-btn.export {
+        border-color: rgba(245, 158, 11, 0.3);
+        color: var(--midnight-warning);
+      }
+
+      .action-btn.delete {
+        border-color: rgba(239, 68, 68, 0.3);
+        color: var(--midnight-danger);
       }
 
       .document-content {
-        color: #374151;
+        color: var(--midnight-text);
         font-size: 14px;
-        line-height: 1.5;
-        margin-bottom: 8px;
+        line-height: 1.6;
+        margin-bottom: 12px;
       }
 
       .document-content.truncated {
@@ -1026,47 +803,618 @@ export class ClusterExplorer {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        padding-top: 8px;
-        border-top: 1px solid #f3f4f6;
+        padding-top: 12px;
+        border-top: 1px solid var(--midnight-border);
       }
 
       .document-stats {
         display: flex;
-        gap: 12px;
+        gap: 16px;
         font-size: 12px;
-        color: #6b7280;
+        color: var(--midnight-text-muted);
       }
 
-      /* Selection checkbox */
+      /* Document Viewer Styles */
+      .document-viewer {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        background: var(--midnight-bg);
+        overflow: hidden;
+      }
+
+      .viewer-header {
+        background: var(--glass-bg);
+        border-bottom: 1px solid var(--midnight-border);
+        padding: 16px 24px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        backdrop-filter: blur(20px);
+      }
+
+      .viewer-nav {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+
+      .nav-btn {
+        background: var(--midnight-surface);
+        border: 1px solid var(--midnight-border);
+        color: var(--midnight-text);
+        padding: 8px 12px;
+        border-radius: 8px;
+        cursor: pointer;
+        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 14px;
+        font-weight: 500;
+      }
+
+      .nav-btn:hover {
+        background: var(--midnight-surface-hover);
+        border-color: var(--midnight-border-active);
+        transform: translateX(-2px);
+      }
+
+      .breadcrumb {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--midnight-text-dim);
+        font-size: 14px;
+      }
+
+      .breadcrumb span {
+        color: var(--midnight-text);
+        font-weight: 500;
+      }
+
+      .viewer-actions {
+        display: flex;
+        gap: 8px;
+      }
+
+      .viewer-content {
+        flex: 1;
+        padding: 24px;
+        overflow-y: auto;
+        display: grid;
+        grid-template-columns: 1fr 300px;
+        gap: 24px;
+        scrollbar-width: thin;
+        scrollbar-color: var(--midnight-border) transparent;
+      }
+
+      .viewer-content::-webkit-scrollbar {
+        width: 6px;
+      }
+
+      .viewer-content::-webkit-scrollbar-track {
+        background: transparent;
+      }
+
+      .viewer-content::-webkit-scrollbar-thumb {
+        background: var(--midnight-border);
+        border-radius: 3px;
+      }
+
+      /* Document Metadata Card */
+      .document-meta-card {
+        background: var(--midnight-surface);
+        border: 1px solid var(--midnight-border);
+        border-radius: 12px;
+        padding: 16px;
+        margin-bottom: 16px;
+        grid-column: 1 / -1;
+      }
+
+      .meta-row {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 16px;
+        margin-bottom: 16px;
+      }
+
+      .meta-group {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .meta-label {
+        font-size: 11px;
+        color: var(--midnight-text-muted);
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+      }
+
+      .meta-value {
+        font-size: 14px;
+        color: var(--midnight-text);
+        font-weight: 500;
+      }
+
+      .meta-value.confidence {
+        color: var(--midnight-success);
+        font-weight: 600;
+      }
+
+      .document-tags {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding-top: 16px;
+        border-top: 1px solid var(--midnight-border);
+      }
+
+      /* Content Viewer - Main Focus */
+      .content-viewer {
+        background: var(--midnight-surface);
+        border: 1px solid var(--midnight-border);
+        border-radius: 12px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        min-height: 600px;
+      }
+
+      .content-header {
+        background: var(--glass-bg);
+        border-bottom: 1px solid var(--midnight-border);
+        padding: 16px 20px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        backdrop-filter: blur(10px);
+      }
+
+      .content-header h3 {
+        margin: 0;
+        font-size: 16px;
+        color: var(--midnight-text);
+        font-weight: 600;
+      }
+
+      .content-actions {
+        display: flex;
+        gap: 8px;
+      }
+
+      .toggle-btn {
+        background: var(--midnight-surface);
+        border: 1px solid var(--midnight-border);
+        color: var(--midnight-text-dim);
+        padding: 6px 8px;
+        border-radius: 6px;
+        cursor: pointer;
+        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 11px;
+        font-weight: 500;
+      }
+
+      .toggle-btn:hover {
+        background: var(--midnight-surface-hover);
+        color: var(--midnight-text);
+      }
+
+      .toggle-btn.active {
+        background: var(--midnight-accent);
+        color: white;
+        border-color: var(--midnight-accent);
+      }
+
+      .content-display {
+        flex: 1;
+        padding: 24px;
+        font-family: 'SF Mono', Monaco, 'Cascadia Code', 'Roboto Mono', Consolas, 'Courier New', monospace;
+        font-size: 14px;
+        line-height: 1.7;
+        color: var(--midnight-text);
+        white-space: pre-wrap;
+        overflow-y: auto;
+        background: var(--midnight-bg);
+        scrollbar-width: thin;
+        scrollbar-color: var(--midnight-border) transparent;
+      }
+
+      .content-display::-webkit-scrollbar {
+        width: 8px;
+      }
+
+      .content-display::-webkit-scrollbar-track {
+        background: transparent;
+      }
+
+      .content-display::-webkit-scrollbar-thumb {
+        background: var(--midnight-border);
+        border-radius: 4px;
+      }
+
+      .content-display.word-wrap {
+        white-space: pre-wrap;
+        word-wrap: break-word;
+      }
+
+      .content-display.fullscreen {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100vw;
+        height: 100vh;
+        z-index: 20000;
+        border-radius: 0;
+        border: none;
+        padding: 40px;
+        background: var(--midnight-bg);
+      }
+
+      /* Sidebar Content */
+      .sidebar-content {
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+
+      .sidebar-section {
+        background: var(--midnight-surface);
+        border: 1px solid var(--midnight-border);
+        border-radius: 12px;
+        padding: 16px;
+      }
+
+      .sidebar-section h4 {
+        margin: 0 0 12px 0;
+        font-size: 14px;
+        color: var(--midnight-text);
+        font-weight: 600;
+      }
+
+      .classification-info {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .classification-item {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .class-label {
+        font-size: 11px;
+        color: var(--midnight-text-muted);
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+      }
+
+      .class-value {
+        font-size: 13px;
+        color: var(--midnight-text);
+        font-weight: 500;
+      }
+
+      .class-value.summary {
+        line-height: 1.4;
+        color: var(--midnight-text-dim);
+      }
+
+      .related-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .related-item {
+        background: var(--midnight-bg);
+        border: 1px solid var(--midnight-border);
+        border-radius: 8px;
+        padding: 12px;
+        cursor: pointer;
+        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+      }
+
+      .related-item:hover {
+        border-color: var(--midnight-accent);
+        background: rgba(139, 92, 246, 0.1);
+        transform: translateY(-1px);
+      }
+
+      .related-item-title {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--midnight-text);
+        margin-bottom: 4px;
+      }
+
+      .related-item-preview {
+        font-size: 11px;
+        color: var(--midnight-text-muted);
+        line-height: 1.3;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      /* Document Editor Modal */
+      .editor-modal {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100vw;
+        height: 100vh;
+        z-index: 15000;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        opacity: 0;
+        transition: opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      }
+
+      .editor-modal:not(.hidden) {
+        opacity: 1;
+      }
+
+      .editor-modal.hidden {
+        display: none;
+      }
+
+      .editor-backdrop {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(10, 11, 15, 0.8);
+        backdrop-filter: blur(20px);
+      }
+
+      .editor-container {
+        background: var(--midnight-surface);
+        border: 1px solid var(--midnight-border);
+        border-radius: 16px;
+        max-width: 800px;
+        width: 100%;
+        max-height: 90vh;
+        overflow: hidden;
+        box-shadow: 0 25px 50px rgba(0, 0, 0, 0.5), var(--glow-accent);
+        position: relative;
+        z-index: 1;
+      }
+
+      .editor-header {
+        background: linear-gradient(135deg, var(--midnight-accent), var(--midnight-accent-dim));
+        color: white;
+        padding: 20px 24px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      .editor-header h3 {
+        margin: 0;
+        font-size: 18px;
+        font-weight: 600;
+      }
+
+      .editor-content {
+        padding: 24px;
+        max-height: calc(90vh - 140px);
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+        scrollbar-width: thin;
+        scrollbar-color: var(--midnight-border) transparent;
+      }
+
+      .editor-content::-webkit-scrollbar {
+        width: 6px;
+      }
+
+      .editor-content::-webkit-scrollbar-track {
+        background: transparent;
+      }
+
+      .editor-content::-webkit-scrollbar-thumb {
+        background: var(--midnight-border);
+        border-radius: 3px;
+      }
+
+      .editor-fields {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+      }
+
+      .field-group {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .field-group label {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--midnight-text);
+        text-transform: uppercase;
+        letter-spacing: 0.3px;
+      }
+
+      .field-input {
+        background: var(--midnight-bg);
+        border: 1px solid var(--midnight-border);
+        color: var(--midnight-text);
+        padding: 10px 12px;
+        border-radius: 8px;
+        font-size: 14px;
+        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+      }
+
+      .field-input:focus {
+        outline: none;
+        border-color: var(--midnight-accent);
+        box-shadow: var(--glow-subtle);
+        background: var(--midnight-surface);
+      }
+
+      .field-input::placeholder {
+        color: var(--midnight-text-muted);
+      }
+
+      .content-field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        flex: 1;
+      }
+
+      .content-field label {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--midnight-text);
+        text-transform: uppercase;
+        letter-spacing: 0.3px;
+      }
+
+      .content-textarea {
+        background: var(--midnight-bg);
+        border: 1px solid var(--midnight-border);
+        color: var(--midnight-text);
+        padding: 16px;
+        border-radius: 8px;
+        font-size: 14px;
+        font-family: 'SF Mono', Monaco, 'Cascadia Code', 'Roboto Mono', Consolas, 'Courier New', monospace;
+        line-height: 1.6;
+        min-height: 300px;
+        resize: vertical;
+        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+      }
+
+      .content-textarea:focus {
+        outline: none;
+        border-color: var(--midnight-accent);
+        box-shadow: var(--glow-subtle);
+        background: var(--midnight-surface);
+      }
+
+      .content-textarea::placeholder {
+        color: var(--midnight-text-muted);
+      }
+
+      .editor-footer {
+        padding: 20px 24px;
+        border-top: 1px solid var(--midnight-border);
+        display: flex;
+        justify-content: flex-end;
+        gap: 12px;
+        background: var(--glass-bg);
+        backdrop-filter: blur(10px);
+      }
+
+      .btn-secondary {
+        background: var(--midnight-surface);
+        border: 1px solid var(--midnight-border);
+        color: var(--midnight-text);
+        padding: 10px 20px;
+        border-radius: 8px;
+        font-size: 14px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+      }
+
+      .btn-secondary:hover {
+        background: var(--midnight-surface-hover);
+        border-color: var(--midnight-border-active);
+      }
+
+      .btn-primary {
+        background: linear-gradient(135deg, var(--midnight-accent), var(--midnight-accent-dim));
+        border: none;
+        color: white;
+        padding: 10px 20px;
+        border-radius: 8px;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        box-shadow: var(--glow-subtle);
+      }
+
+      .btn-primary:hover {
+        transform: translateY(-1px);
+        box-shadow: var(--glow-accent);
+      }
+
+      /* Loading States */
+      .loading-placeholder {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        padding: 40px;
+        color: var(--midnight-text-muted);
+        font-style: italic;
+      }
+
+      .loading-state {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        padding: 40px;
+        color: var(--midnight-text-muted);
+      }
+
+      .loading-spinner {
+        width: 24px;
+        height: 24px;
+        border: 2px solid var(--midnight-border);
+        border-top: 2px solid var(--midnight-accent);
+        border-radius: 50%;
+        animation: spin 1s linear infinite;
+      }
+
+      @keyframes spin {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+      }
+
+      /* Selection Styles */
       .document-select {
         position: absolute;
         top: 12px;
         left: 12px;
         width: 16px;
         height: 16px;
+        accent-color: var(--midnight-accent);
         cursor: pointer;
       }
 
-      .loading-placeholder {
-        text-align: center;
-        color: #6b7280;
-        font-style: italic;
-        padding: 40px;
-      }
-
       /* Responsive Design */
-      @media (max-width: 1024px) {
-        .insight-stats {
+      @media (max-width: 1200px) {
+        .viewer-content {
           grid-template-columns: 1fr;
-          gap: 12px;
+          grid-template-rows: auto auto 1fr auto;
         }
 
-        .metadata-grid {
-          grid-template-columns: 1fr;
-        }
-
-        .classification-grid {
-          grid-template-columns: 1fr;
+        .sidebar-content {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 16px;
         }
       }
 
@@ -1075,10 +1423,28 @@ export class ClusterExplorer {
           flex-direction: column;
           gap: 16px;
           align-items: stretch;
+          padding: 16px;
         }
 
-        .explorer-controls {
+        .header-controls {
           justify-content: space-between;
+          flex-wrap: wrap;
+          gap: 8px;
+        }
+
+        .search-container input {
+          width: 180px;
+        }
+
+        .metrics-bar {
+          flex-direction: column;
+          gap: 16px;
+          align-items: stretch;
+        }
+
+        .metric-group {
+          flex-direction: column;
+          gap: 8px;
         }
 
         .documents-header {
@@ -1087,40 +1453,69 @@ export class ClusterExplorer {
           align-items: stretch;
         }
 
-        .viewer-controls {
-          flex-wrap: wrap;
-          gap: 4px;
+        .viewer-content {
+          padding: 16px;
+          gap: 16px;
         }
 
-        .viewer-btn {
-          font-size: 11px;
-          padding: 6px 8px;
+        .sidebar-content {
+          grid-template-columns: 1fr;
         }
 
-        .document-viewer-content {
-          padding: 20px;
-        }
-
-        .editor-overlay {
-          margin: 10px;
-          max-height: 95vh;
-        }
-
-        .editor-content {
-          padding: 20px;
+        .editor-fields {
+          grid-template-columns: 1fr;
         }
 
         .editor-footer {
-          padding: 15px 20px;
           flex-direction: column;
           gap: 8px;
         }
 
-        .editor-btn {
+        .btn-secondary,
+        .btn-primary {
           width: 100%;
           justify-content: center;
         }
       }
+
+      /* Custom Scrollbars for Firefox */
+      * {
+        scrollbar-width: thin;
+        scrollbar-color: var(--midnight-border) transparent;
+      }
+
+      /* Focus and Selection States */
+      *:focus-visible {
+        outline: 2px solid var(--midnight-accent);
+        outline-offset: 2px;
+      }
+
+      ::selection {
+        background: rgba(139, 92, 246, 0.3);
+        color: var(--midnight-text);
+      }
+
+      /* Animations */
+      @keyframes slideInUp {
+        from {
+          opacity: 0;
+          transform: translateY(20px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      .document-item {
+        animation: slideInUp 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      }
+
+      .document-item:nth-child(1) { animation-delay: 0ms; }
+      .document-item:nth-child(2) { animation-delay: 50ms; }
+      .document-item:nth-child(3) { animation-delay: 100ms; }
+      .document-item:nth-child(4) { animation-delay: 150ms; }
+      .document-item:nth-child(5) { animation-delay: 200ms; }
     `;
 
     const style = document.createElement("style");
@@ -1224,6 +1619,59 @@ export class ClusterExplorer {
     });
   }
 
+  renderDocumentContent(content, elementId) {
+    const element = document.getElementById(elementId);
+    if (!element) {
+      console.error("Element not found:", elementId);
+      return false;
+    }
+
+    // Content validieren
+    if (!content || typeof content !== "string") {
+      console.warn("Invalid content for rendering:", typeof content);
+      element.innerHTML = '<p class="error">No content available</p>';
+      return false;
+    }
+
+    // CSS-Klasse hinzufügen
+    element.classList.add("markdown-content");
+
+    try {
+      // Debug info
+      console.log("Rendering content length:", content.length);
+      console.log("Content preview:", content.substring(0, 100));
+
+      // Markdown rendern
+      const success = markdownRenderer.renderToElement(content, element);
+
+      if (!success) {
+        throw new Error("renderToElement returned false");
+      }
+
+      console.log("✅ Markdown rendering successful");
+      return true;
+    } catch (error) {
+      console.error("❌ Markdown rendering failed:", error);
+
+      // Fallback: Plain text mit einfacher Formatierung
+      const fallbackHtml = content
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/\n\n/g, "</p><p>")
+        .replace(/\n/g, "<br>");
+
+      element.innerHTML = `
+      <div class="fallback-content">
+        <p><em>Markdown rendering failed, showing plain text:</em></p>
+        <p>${fallbackHtml}</p>
+      </div>
+    `;
+
+      return false;
+    }
+  }
+
   // Document Viewer Methods
   showDocumentViewer(docId) {
     const doc = this.documents.find((d) => d.id == docId);
@@ -1231,8 +1679,6 @@ export class ClusterExplorer {
       console.error("Document not found:", docId);
       return;
     }
-
-    console.log("This is the doc:" + doc.content);
 
     this.currentDocument = doc;
 
@@ -1266,16 +1712,34 @@ export class ClusterExplorer {
       tagsContainer.innerHTML = '<span class="tag">No tags</span>';
     }
 
-    // Update content
+    // Update content - HIER IST DIE ÄNDERUNG
     const contentDisplay = document.getElementById("documentContent");
-    contentDisplay.textContent = doc.content;
+    contentDisplay.classList.add("markdown-content");
+
+    // Das sollte funktionieren:
+    console.log("About to render with:", markdownRenderer);
+    const success = markdownRenderer.renderToElement(
+      doc.content,
+      contentDisplay
+    );
+
+    if (!success) {
+      console.error("Markdown rendering failed");
+      contentDisplay.innerHTML = '<p class="error">Rendering failed</p>';
+    }
 
     // Update classification details
     if (doc.classification) {
       document.getElementById("classIntent").textContent =
         doc.classification.intent || "Unknown";
-      document.getElementById("classSummary").textContent =
-        doc.classification.summary || "No summary available";
+
+      // Summary könnte auch Markdown enthalten
+      const summaryElement = document.getElementById("classSummary");
+      if (doc.classification.summary) {
+        markdownRenderer(doc.classification.summary, summaryElement);
+      } else {
+        summaryElement.textContent = "No summary available";
+      }
     } else {
       document.getElementById("classIntent").textContent = "Unclassified";
       document.getElementById("classSummary").textContent =
@@ -1288,7 +1752,6 @@ export class ClusterExplorer {
     // Show viewer, hide document list
     document.getElementById("documentsSection").style.display = "none";
     document.getElementById("documentViewer").style.display = "flex";
-
     console.log(`📄 Showing document viewer for: ${doc.id}`);
   }
 
@@ -2073,33 +2536,6 @@ export class ClusterExplorer {
       } documents:\n${actions.join("\n")}`
     );
   }
-
-  // Document actions
-  // viewDocument(docId) {
-  //   const doc = this.documents.find((d) => d.id == docId);
-  //   if (doc) {
-  //     console.log("View document:", doc);
-  //     // Open document viewer modal
-  //     alert(
-  //       `Document Viewer\n\nContent: ${doc.content}\n\nTags: ${(
-  //         doc.tags || []
-  //       ).join(", ")}`
-  //     );
-  //   }
-  // }
-
-  // editDocument(docId) {
-  //   const doc = this.documents.find((d) => d.id == docId);
-  //   if (doc) {
-  //     console.log("Edit document:", doc);
-
-  //     // Create inline editor or modal
-  //     const newContent = prompt("Edit document content:", doc.content);
-  //     if (newContent && newContent !== doc.content) {
-  //       this.updateDocument(docId, { content: newContent });
-  //     }
-  //   }
-  // }
 
   async updateDocument(docId, updates) {
     try {
