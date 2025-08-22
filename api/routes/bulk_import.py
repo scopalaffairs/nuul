@@ -8,11 +8,20 @@ import uuid
 import zipfile
 from datetime import datetime
 from pathlib import Path
+from pydoc import text
 from typing import Any, Dict, List, Optional
 
 from apps.classifier import classify_text
 from apps.dynamic_clustering import auto_cluster_update
-from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, UploadFile
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    UploadFile,
+)
 from models import Classification, ClassificationTag, Conversation, Message, get_db
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -545,7 +554,7 @@ async def bulk_upload_files(
     return BulkImportResponse(
         job_id=job_id,
         status="processing",
-        message=f"Bulk import started for {len(processed_files)} files",
+        message=f"Bulk import started for {len(processed_files)} files (auto-tag: {auto_tag})",
         timestamp=datetime.utcnow(),
         estimated_processing_time=f"{len(processed_files) * 2}-{len(processed_files) * 5} seconds",
     )
@@ -722,6 +731,7 @@ async def import_chatgpt_production(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     enable_clustering: bool = Form(True),
+    auto_classify: bool = Form(True),
 ):
     """
     Production-grade ChatGPT import endpoint
@@ -744,12 +754,16 @@ async def import_chatgpt_production(
         try:
             from apps.chatgpt_parser import ProductionChatGPTParser
 
-            async with ProductionChatGPTParser() as parser:
+            #: Parser mit Classification konfigurieren
+            async with ProductionChatGPTParser(
+                enable_classification=auto_classify
+            ) as parser:
 
                 final_result = None
 
+                #: auto_classify Parameter durchreichen
                 async for progress in parser.parse_conversations_production(
-                    file, session_id
+                    file, session_id, auto_classify=auto_classify
                 ):
 
                     # Update job progress
@@ -763,8 +777,22 @@ async def import_chatgpt_production(
                             )
                             job.progress["total"] = 100
 
+                    #: Classification Progress tracking
+                    elif progress.get("phase") == "classification":
+                        job.progress["classification_started"] = True
+                        print(f"🏷️ {progress['message']}")
+
+                    elif progress.get("phase") == "classification_completed":
+                        job.progress["classification_completed"] = True
+                        classification_results = progress.get(
+                            "classification_results", {}
+                        )
+                        print(
+                            f"✅ Classification: {classification_results.get('total_messages_classified', 0)} messages"
+                        )
+
                     # Store final result
-                    if progress.get("phase") == "completed":
+                    elif progress.get("phase") == "completed":
                         final_result = progress
                         break
                     elif progress.get("phase") == "error":
@@ -778,6 +806,7 @@ async def import_chatgpt_production(
                         **final_result["metrics"],
                         "chatgpt_production_import": True,
                         "processing_strategy": final_result.get("strategy", "unknown"),
+                        "auto_classify_enabled": auto_classify,  #
                     }
 
                     # Trigger clustering if enabled
@@ -812,6 +841,7 @@ async def import_chatgpt_production(
         "status": "processing",
         "message": "Production ChatGPT import started with adaptive processing",
         "session_id": session_id,
+        "auto_classify_enabled": auto_classify,  #
         "features": [
             "Adaptive batch processing",
             "Memory-efficient streaming",
@@ -819,5 +849,292 @@ async def import_chatgpt_production(
             "Comprehensive error handling",
             "Connection pooling",
             "Performance metrics",
+            (
+                "Automatic classification"
+                if auto_classify
+                else "Classification disabled"
+            ),
         ],
     }
+
+
+# Neue Route in routes/messages.py hinzufügen:
+
+
+@router.post("/classify-bulk/{session_prefix}")
+async def classify_bulk_session(
+    session_prefix: str,
+    background_tasks: BackgroundTasks,
+    limit: int = Query(100, description="Maximum messages to classify"),
+    force: bool = Query(False, description="Force re-classification of existing"),
+):
+    """
+    Classify all unclassified messages for sessions with given prefix
+    Perfect for ChatGPT bulk imports that missed classification
+    """
+
+    async def run_bulk_classification():
+        import uuid
+
+        from apps.classifier import classify_text
+        from sqlalchemy import create_engine, text
+
+        engine = create_engine("postgresql://agent:secret@postgres:5432/agentic")
+        classified_count = 0
+        error_count = 0
+
+        try:
+            with engine.connect() as conn:
+                # Get unclassified messages
+                if force:
+                    # Re-classify existing
+                    query = text(
+                        """
+                        SELECT m.id, m.content, conv.session_id
+                        FROM messages m
+                        JOIN conversations conv ON m.conversation_id = conv.id
+                        WHERE conv.session_id LIKE :session_pattern
+                          AND m.role = 'user'
+                          AND LENGTH(m.content) > 20
+                        ORDER BY m.created_at DESC
+                        LIMIT :limit
+                    """
+                    )
+                else:
+                    # Only unclassified
+                    query = text(
+                        """
+                        SELECT m.id, m.content, conv.session_id
+                        FROM messages m
+                        JOIN conversations conv ON m.conversation_id = conv.id
+                        LEFT JOIN classifications c ON c.message_id = m.id
+                        WHERE conv.session_id LIKE :session_pattern
+                          AND m.role = 'user'
+                          AND c.id IS NULL
+                          AND LENGTH(m.content) > 20
+                        ORDER BY m.created_at DESC
+                        LIMIT :limit
+                    """
+                    )
+
+                result = conn.execute(
+                    query, {"session_pattern": f"{session_prefix}%", "limit": limit}
+                )
+
+                messages = result.fetchall()
+                print(
+                    f"🏷️ Found {len(messages)} messages to classify for '{session_prefix}'"
+                )
+
+                for i, row in enumerate(messages, 1):
+                    try:
+                        print(
+                            f"📝 Classifying {i}/{len(messages)}: {str(row.id)[:8]} ({row.session_id})"
+                        )
+
+                        # Delete existing classification if force mode
+                        if force:
+                            conn.execute(
+                                text(
+                                    """
+                                DELETE FROM classification_tags 
+                                WHERE classification_id IN (
+                                    SELECT id FROM classifications WHERE message_id = :msg_id
+                                )
+                            """
+                                ),
+                                {"msg_id": row.id},
+                            )
+
+                            conn.execute(
+                                text(
+                                    """
+                                DELETE FROM classifications WHERE message_id = :msg_id
+                            """
+                                ),
+                                {"msg_id": row.id},
+                            )
+
+                        # Get AI classification
+                        classification_data = await classify_text(row.content)
+
+                        # Store classification
+                        class_id = uuid.uuid4()
+                        conn.execute(
+                            text(
+                                """
+                            INSERT INTO classifications (id, message_id, intent, confidence, summary, created_at)
+                            VALUES (:id, :message_id, :intent, :confidence, :summary, NOW())
+                        """
+                            ),
+                            {
+                                "id": class_id,
+                                "message_id": row.id,
+                                "intent": classification_data.get("intent", "unknown"),
+                                "confidence": classification_data.get("confidence", 0),
+                                "summary": classification_data.get("summary", ""),
+                            },
+                        )
+
+                        # Store tags
+                        tag_count = 0
+                        for tag in classification_data.get("tags", []):
+                            if tag and tag.strip() and tag != "error":
+                                conn.execute(
+                                    text(
+                                        """
+                                    INSERT INTO classification_tags (id, classification_id, tag)
+                                    VALUES (:id, :classification_id, :tag)
+                                """
+                                    ),
+                                    {
+                                        "id": uuid.uuid4(),
+                                        "classification_id": class_id,
+                                        "tag": tag.strip(),
+                                    },
+                                )
+                                tag_count += 1
+
+                        conn.commit()
+                        classified_count += 1
+
+                        intent = classification_data.get("intent", "unknown")
+                        print(f"✅ {intent} + {tag_count} tags")
+
+                        # Small delay to avoid rate limits
+                        await asyncio.sleep(0.5)
+
+                    except Exception as e:
+                        error_count += 1
+                        print(f"❌ Error classifying {str(row.id)[:8]}: {e}")
+                        conn.rollback()
+                        continue
+
+                print(f"\n🎯 Bulk classification completed!")
+                print(f"✅ Classified: {classified_count}")
+                print(f"❌ Errors: {error_count}")
+
+                # Save result for retrieval
+                result_data = {
+                    "session_prefix": session_prefix,
+                    "classified_count": classified_count,
+                    "error_count": error_count,
+                    "total_processed": len(messages),
+                    "timestamp": datetime.utcnow().isoformat(),
+                    "force_mode": force,
+                }
+
+                with open(
+                    f"/tmp/classification_result_{session_prefix}.json", "w"
+                ) as f:
+                    json.dump(result_data, f)
+
+        except Exception as e:
+            print(f"❌ Bulk classification failed: {e}")
+            import traceback
+
+            traceback.print_exc()
+
+    # Start background task
+    background_tasks.add_task(run_bulk_classification)
+
+    return {
+        "status": "started",
+        "message": f"Bulk classification started for sessions matching '{session_prefix}'",
+        "estimated_time": f"{limit * 2} seconds",
+        "session_prefix": session_prefix,
+        "limit": limit,
+        "force_mode": force,
+        "timestamp": datetime.utcnow(),
+    }
+
+
+@router.get("/classify-status/{session_prefix}")
+async def get_classification_status(session_prefix: str):
+    """Get status of bulk classification job"""
+
+    try:
+        result_file = f"/tmp/classification_result_{session_prefix}.json"
+
+        if os.path.exists(result_file):
+            with open(result_file, "r") as f:
+                result = json.load(f)
+
+            return {"status": "completed", "result": result, "found_result_file": True}
+        else:
+            # Check if job is still running
+            return {
+                "status": "running_or_not_started",
+                "message": "No result file found - job may still be running",
+                "found_result_file": False,
+            }
+
+    except Exception as e:
+        return {"status": "error", "error": str(e), "found_result_file": False}
+
+
+# Zusätzlicher Helper Endpoint:
+@router.get("/unclassified-stats")
+async def get_unclassified_stats():
+    """Get statistics about unclassified messages"""
+
+    try:
+        with engine.connect() as conn:
+            # Count unclassified messages by session prefix
+            stats_query = text(
+                """
+                SELECT 
+                    CASE 
+                        WHEN conv.session_id LIKE 'chatgpt_prod_%' THEN 'chatgpt_imports'
+                        WHEN conv.session_id LIKE 'bulk_import_%' THEN 'bulk_imports'
+                        ELSE 'regular_sessions'
+                    END as session_type,
+                    COUNT(*) as unclassified_count,
+                    COUNT(DISTINCT conv.session_id) as session_count
+                FROM messages m
+                JOIN conversations conv ON m.conversation_id = conv.id
+                LEFT JOIN classifications c ON c.message_id = m.id
+                WHERE m.role = 'user'
+                  AND c.id IS NULL
+                  AND LENGTH(m.content) > 20
+                GROUP BY 1
+                ORDER BY unclassified_count DESC
+            """
+            )
+
+            result = conn.execute(stats_query)
+            stats = [
+                {
+                    "session_type": row.session_type,
+                    "unclassified_count": row.unclassified_count,
+                    "session_count": row.session_count,
+                }
+                for row in result
+            ]
+
+            # Total stats
+            total_query = text(
+                """
+                SELECT 
+                    COUNT(*) as total_unclassified,
+                    COUNT(DISTINCT conv.session_id) as affected_sessions
+                FROM messages m
+                JOIN conversations conv ON m.conversation_id = conv.id
+                LEFT JOIN classifications c ON c.message_id = m.id
+                WHERE m.role = 'user'
+                  AND c.id IS NULL
+                  AND LENGTH(m.content) > 20
+            """
+            )
+
+            total_result = conn.execute(total_query).fetchone()
+
+            return {
+                "total_unclassified": total_result.total_unclassified,
+                "affected_sessions": total_result.affected_sessions,
+                "by_type": stats,
+                "timestamp": datetime.utcnow(),
+            }
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Stats error: {str(e)}")

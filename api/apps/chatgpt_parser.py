@@ -73,11 +73,13 @@ class ProductionChatGPTParser:
         batch_size: int = 50,
         max_retries: int = 3,
         enable_metrics: bool = True,
+        enable_classification: bool = True,
     ):
         self.db_url = db_url
         self.batch_size = batch_size
         self.max_retries = max_retries
         self.enable_metrics = enable_metrics
+        self.enable_classification = enable_classification
 
         # Connection management
         self.db_pool: Optional[asyncpg.Pool] = None
@@ -150,12 +152,15 @@ class ProductionChatGPTParser:
         json_file: UploadFile,
         session_id: str,
         progress_callback: Optional[callable] = None,
+        auto_classify: bool = True,
     ) -> AsyncGenerator[Dict, None]:
         """
         Production-grade parsing with adaptive strategies and real-time progress
         """
 
         metrics = ProcessingMetrics(start_time=time.time())
+
+        conversation_ids_for_classification = []
 
         try:
             # === PHASE 1: Data Loading & Analysis ===
@@ -205,7 +210,31 @@ class ProductionChatGPTParser:
                 ):
                     yield progress
 
-            # === PHASE 3: Final Results ===
+            # === PHASE 3: Classification (NEU!) ===
+            if (
+                auto_classify
+                and self.enable_classification
+                and conversation_ids_for_classification
+            ):
+                yield {
+                    "phase": "classification",
+                    "message": f"Starting classification for {len(conversation_ids_for_classification)} conversations...",
+                    "conversations_to_classify": len(
+                        conversation_ids_for_classification
+                    ),
+                }
+
+                classification_results = await self._classify_conversations(
+                    conversation_ids_for_classification, progress_callback
+                )
+
+                yield {
+                    "phase": "classification_completed",
+                    "message": "Classification completed",
+                    "classification_results": classification_results,
+                }
+
+            # === PHASE 4: Final Results === (erweitert)
             yield {
                 "phase": "completed",
                 "message": "Processing completed successfully",
@@ -219,6 +248,11 @@ class ProductionChatGPTParser:
                     "success_rate_percent": metrics.success_rate,
                     "processing_rate_conv_per_sec": metrics.processing_rate,
                     "file_size_mb": file_size_mb,
+                    "classification_enabled": auto_classify
+                    and self.enable_classification,
+                    "conversations_classified": (
+                        len(conversation_ids_for_classification) if auto_classify else 0
+                    ),
                 },
                 "session_id": session_id,
             }
@@ -232,7 +266,11 @@ class ProductionChatGPTParser:
             }
 
     async def _process_small_batch(
-        self, conversations: List[Dict], session_id: str, metrics: ProcessingMetrics
+        self,
+        conversations: List[Dict],
+        session_id: str,
+        metrics: ProcessingMetrics,
+        conversation_ids_for_classification: List[str],
     ) -> AsyncGenerator[Dict, None]:
         """Optimized processing for small datasets (< 100 conversations)"""
 
@@ -254,6 +292,11 @@ class ProductionChatGPTParser:
                         if result["success"]:
                             metrics.conversations_processed += 1
                             metrics.messages_stored += result["message_count"]
+
+                            if result.get("conversation_id"):
+                                conversation_ids_for_classification.append(
+                                    result["conversation_id"]
+                                )
                         else:
                             metrics.conversations_failed += 1
 
@@ -278,7 +321,11 @@ class ProductionChatGPTParser:
                         print(f"❌ Conversation {i} failed: {e}")
 
     async def _process_medium_batch(
-        self, conversations: List[Dict], session_id: str, metrics: ProcessingMetrics
+        self,
+        conversations: List[Dict],
+        session_id: str,
+        metrics: ProcessingMetrics,
+        conversation_ids_for_classification: List[str],
     ) -> AsyncGenerator[Dict, None]:
         """Batch processing for medium datasets (100-1000 conversations)"""
 
@@ -304,6 +351,11 @@ class ProductionChatGPTParser:
                     if result["success"]:
                         metrics.conversations_processed += 1
                         metrics.messages_stored += result["message_count"]
+
+                        if result.get("conversation_id"):
+                            conversation_ids_for_classification.append(
+                                result["conversation_id"]
+                            )
                     else:
                         metrics.conversations_failed += 1
 
@@ -322,7 +374,11 @@ class ProductionChatGPTParser:
                 }
 
     async def _process_large_streaming(
-        self, conversations: List[Dict], session_id: str, metrics: ProcessingMetrics
+        self,
+        conversations: List[Dict],
+        session_id: str,
+        metrics: ProcessingMetrics,
+        conversation_ids_for_classification: List[str],
     ) -> AsyncGenerator[Dict, None]:
         """Memory-efficient streaming processing for large datasets (1000+ conversations)"""
 
@@ -360,6 +416,11 @@ class ProductionChatGPTParser:
                         if result["success"]:
                             metrics.conversations_processed += 1
                             metrics.messages_stored += result["message_count"]
+
+                            if result.get("conversation_id"):
+                                conversation_ids_for_classification.append(
+                                    result["conversation_id"]
+                                )
                         else:
                             metrics.conversations_failed += 1
 
@@ -445,11 +506,16 @@ class ProductionChatGPTParser:
             title = self._extract_title_optimized(conv_data, index)
 
             # Single-shot database insertion
-            stored_count = await self._store_conversation_optimized(
+            stored_count, conversation_id = await self._store_conversation_optimized(
                 title, messages, session_id, index, conn
             )
 
-            return {"success": True, "message_count": stored_count, "title": title}
+            return {
+                "success": True,
+                "message_count": stored_count,
+                "title": title,
+                "conversation_id": conversation_id,
+            }
 
         except Exception as e:
             return {"success": False, "error": str(e), "message_count": 0}
@@ -553,7 +619,7 @@ class ProductionChatGPTParser:
         session_id: str,
         index: int,
         conn: asyncpg.Connection,
-    ) -> int:
+    ) -> Tuple[int, str]:
         """Optimized database storage with prepared statements"""
 
         try:
@@ -579,6 +645,7 @@ class ProductionChatGPTParser:
                         "source_index": index,
                         "total_messages": len(messages),
                         "import_timestamp": now.isoformat(),
+                        "classification_pending": True,
                     }
                 ),
             )
@@ -599,6 +666,7 @@ class ProductionChatGPTParser:
                                 {  # meta
                                     "order": msg["order"],
                                     "source": "chatgpt_production",
+                                    "classification_pending": True,
                                 }
                             ),
                         )
@@ -613,7 +681,7 @@ class ProductionChatGPTParser:
                     message_records,
                 )
 
-            return len(messages)
+            return len(messages), conv_id
 
         except Exception as e:
             print(f"❌ Storage error: {e}")
