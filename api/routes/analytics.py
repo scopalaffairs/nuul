@@ -270,9 +270,10 @@ async def semantic_search(
                         score=min(score, 1.0),  # Cap at 1.0
                         type="message",
                         content=(
-                            row.content[:300] + "..."
-                            if len(row.content) > 300
-                            else row.content
+                            row.content
+                            # [:300] + "..."
+                            # if len(row.content) > 300
+                            # else row.content
                         ),
                         tags=clean_tags[:5],
                         clusters=[],
