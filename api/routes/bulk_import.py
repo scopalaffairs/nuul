@@ -717,128 +717,107 @@ async def cleanup_job(job_id: str):
     return {"message": f"Job {job_id} cleaned up successfully"}
 
 
-@router.post("/chatgpt-json")
-async def import_chatgpt_json(
+@router.post("/chatgpt-production")
+async def import_chatgpt_production(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
-    auto_tag: bool = Form(True),
-    cluster: bool = Form(True),
+    enable_clustering: bool = Form(True),
 ):
     """
-    Import ChatGPT conversations.json - Intelligenter Parser
+    Production-grade ChatGPT import endpoint
+    Handles datasets of any size with adaptive processing
     """
 
     if not file.filename or not file.filename.endswith(".json"):
         raise HTTPException(status_code=400, detail="Must upload a JSON file")
 
-    # Create job
     job_id = bulk_manager.create_job(1)
-    session_id = f"chatgpt_json_{job_id}"
+    session_id = f"chatgpt_prod_{job_id}"
 
-    async def process_json_smart():
-        """Background processing with smart parser"""
+    async def production_process():
+        """Production background processing with comprehensive error handling"""
 
         job = bulk_manager.get_job_status(job_id)
         if not job:
             return
 
         try:
-            from apps.chatgpt_json_parser import SmartChatGPTJSONParser
+            from apps.chatgpt_parser import ProductionChatGPTParser
 
-            parser = SmartChatGPTJSONParser()
+            async with ProductionChatGPTParser() as parser:
 
-            # Process file
-            result = await parser.parse_json_file(file, session_id)
+                final_result = None
 
-            if result["success"]:
-                job.status = "completed"
-                job.progress["processed"] = 1
-                job.progress["total"] = 1
-                job.results = {
-                    "session_id": result["session_id"],
-                    "conversations_processed": result["total_conversations"],
-                    "messages_extracted": result["total_messages"],
-                    "file_size_mb": result["file_size_mb"],
-                    "chatgpt_json_import": True,
-                    "errors": len(result["errors"]),
-                }
+                async for progress in parser.parse_conversations_production(
+                    file, session_id
+                ):
 
-                print(
-                    f"🎉 JSON import completed: {result['total_conversations']} conversations"
-                )
+                    # Update job progress
+                    if (
+                        progress.get("phase") == "processing"
+                        or progress.get("phase") == "streaming"
+                    ):
+                        if "progress_percent" in progress:
+                            job.progress["processed"] = int(
+                                progress["progress_percent"]
+                            )
+                            job.progress["total"] = 100
 
-                # Clustering
-                if cluster and result["total_conversations"] > 0:
-                    try:
-                        await auto_cluster_update()
-                        job.results["clustering_triggered"] = True
-                    except Exception as e:
-                        job.error_log.append(f"Clustering failed: {str(e)}")
+                    # Store final result
+                    if progress.get("phase") == "completed":
+                        final_result = progress
+                        break
+                    elif progress.get("phase") == "error":
+                        raise Exception(progress.get("error", "Unknown error"))
 
-            else:
-                job.status = "failed"
-                job.error_log.append(
-                    f"Import failed: {result.get('error', 'Unknown error')}"
-                )
+                # Finalize job
+                if final_result:
+                    job.status = "completed"
+                    job.results = {
+                        "session_id": session_id,
+                        **final_result["metrics"],
+                        "chatgpt_production_import": True,
+                        "processing_strategy": final_result.get("strategy", "unknown"),
+                    }
 
-            job.completed_at = datetime.utcnow()
+                    # Trigger clustering if enabled
+                    if (
+                        enable_clustering
+                        and final_result["metrics"]["conversations_processed"] > 0
+                    ):
+                        try:
+                            await auto_cluster_update()
+                            job.results["clustering_triggered"] = True
+                        except Exception as e:
+                            job.error_log.append(f"Clustering failed: {str(e)}")
+                else:
+                    job.status = "failed"
+                    job.error_log.append("No final result received")
+
+                job.completed_at = datetime.utcnow()
 
         except Exception as e:
             job.status = "failed"
-            job.error_log.append(f"Processing error: {str(e)}")
+            job.error_log.append(f"Production processing error: {str(e)}")
             job.completed_at = datetime.utcnow()
+            print(f"❌ Production process exception: {e}")
+            import traceback
 
-    background_tasks.add_task(process_json_smart)
+            traceback.print_exc()
+
+    background_tasks.add_task(production_process)
 
     return {
         "job_id": job_id,
         "status": "processing",
-        "message": f"Smart ChatGPT JSON import started for {file.filename}",
+        "message": "Production ChatGPT import started with adaptive processing",
         "session_id": session_id,
-        "timestamp": datetime.utcnow(),
-    }
-
-
-@router.post("/chatgpt-json-fixed")
-async def import_chatgpt_json_fixed(
-    background_tasks: BackgroundTasks, file: UploadFile = File(...)
-):
-    """Fixed version that should work with your data"""
-
-    if not file.filename or not file.filename.endswith(".json"):
-        raise HTTPException(status_code=400, detail="Must upload a JSON file")
-
-    job_id = bulk_manager.create_job(1)
-    session_id = f"chatgpt_fixed_{job_id}"
-
-    async def process_fixed():
-        job = bulk_manager.get_job_status(job_id)
-        if not job:
-            return
-
-        try:
-            from apps.chatgpt_parser import FixedChatGPTJSONParser
-
-            parser = FixedChatGPTJSONParser()
-            result = await parser.parse_json_file(file, session_id)
-
-            job.results = result
-            job.status = "completed" if result["success"] else "failed"
-            if not result["success"]:
-                job.error_log.append(result.get("error", "Unknown error"))
-            job.completed_at = datetime.utcnow()
-
-        except Exception as e:
-            job.status = "failed"
-            job.error_log.append(f"Fixed processing error: {str(e)}")
-            job.completed_at = datetime.utcnow()
-            print(f"❌ Fixed process exception: {e}")
-
-    background_tasks.add_task(process_fixed)
-
-    return {
-        "job_id": job_id,
-        "status": "processing",
-        "message": "Fixed ChatGPT JSON import started",
-        "session_id": session_id,
+        "features": [
+            "Adaptive batch processing",
+            "Memory-efficient streaming",
+            "Real-time progress tracking",
+            "Comprehensive error handling",
+            "Connection pooling",
+            "Performance metrics",
+        ],
     }

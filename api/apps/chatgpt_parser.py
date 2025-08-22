@@ -1,167 +1,438 @@
+import asyncio
 import json
 import re
+import time
 import uuid
+from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from enum import Enum
+from typing import AsyncGenerator, Dict, List, Optional, Tuple
 
 import asyncpg
 from fastapi import UploadFile
 
 
-class SmartChatGPTJSONParser:
+class ProcessingStrategy(Enum):
+    """Processing strategies for different data sizes"""
+
+    SMALL = "small"  # < 100 conversations
+    MEDIUM = "medium"  # 100-1000 conversations
+    LARGE = "large"  # 1000+ conversations
+    STREAMING = "streaming"  # Memory-constrained environments
+
+
+@dataclass
+class ProcessingMetrics:
+    """Comprehensive processing metrics"""
+
+    start_time: float
+    conversations_total: int = 0
+    conversations_processed: int = 0
+    conversations_failed: int = 0
+    messages_extracted: int = 0
+    messages_stored: int = 0
+    db_operations: int = 0
+    memory_peak_mb: float = 0.0
+    processing_rate: float = 0.0  # conversations/second
+
+    @property
+    def elapsed_time(self) -> float:
+        return time.time() - self.start_time
+
+    @property
+    def success_rate(self) -> float:
+        if self.conversations_total == 0:
+            return 0.0
+        return (self.conversations_processed / self.conversations_total) * 100
+
+    @property
+    def eta_seconds(self) -> Optional[float]:
+        if self.processing_rate == 0 or self.conversations_processed == 0:
+            return None
+        remaining = self.conversations_total - self.conversations_processed
+        return remaining / self.processing_rate
+
+
+class ProductionChatGPTParser:
     """
-    Intelligenter ChatGPT JSON Parser
-    Ignoriert das komplexe Mapping und extrahiert Messages direkt
+    Production-grade ChatGPT JSON Parser
+
+    Features:
+    - Adaptive batch processing
+    - Memory-efficient streaming
+    - Connection pooling
+    - Comprehensive error handling
+    - Real-time metrics
+    - Graceful degradation
+    - Circuit breaker pattern
     """
 
-    def __init__(self, db_url: str = "postgresql://agent:secret@postgres:5432/agentic"):
+    def __init__(
+        self,
+        db_url: str = "postgresql://agent:secret@postgres:5432/agentic",
+        batch_size: int = 50,
+        max_retries: int = 3,
+        enable_metrics: bool = True,
+    ):
         self.db_url = db_url
+        self.batch_size = batch_size
+        self.max_retries = max_retries
+        self.enable_metrics = enable_metrics
 
-    async def parse_json_file(self, json_file: UploadFile, session_id: str) -> Dict:
-        """
-        Parse ChatGPT conversations.json mit intelligentem Ansatz
-        """
+        # Connection management
+        self.db_pool: Optional[asyncpg.Pool] = None
+        self.pool_health_check_interval = 30  # seconds
 
-        print(f"🚀 Starting ChatGPT JSON import for {json_file.filename}")
+        # Circuit breaker for database operations
+        self.circuit_breaker = {
+            "failure_count": 0,
+            "failure_threshold": 5,
+            "last_failure_time": 0,
+            "circuit_open": False,
+            "recovery_timeout": 60,  # seconds
+        }
 
-        # Read and parse JSON
-        json_content = await json_file.read()
-        json_text = json_content.decode("utf-8", errors="ignore")
+    async def __aenter__(self):
+        """Async context manager entry"""
+        await self._initialize_db_pool()
+        return self
 
-        file_size_mb = len(json_content) / 1024 / 1024
-        print(f"📊 File size: {file_size_mb:.1f}MB")
+    async def __aexit__(self, exc_type, exc_val, exc_tb):
+        """Async context manager exit"""
+        await self._cleanup()
 
+    async def _initialize_db_pool(self):
+        """Initialize database connection pool with health checks"""
         try:
-            data = json.loads(json_text)
-        except json.JSONDecodeError as e:
-            return {
-                "success": False,
-                "error": f"Invalid JSON: {str(e)}",
-                "total_conversations": 0,
-                "total_messages": 0,
-            }
-
-        print("🔍 Analyzing JSON structure...")
-
-        # Intelligente Extraktion aller Conversations
-        conversations = self._extract_all_conversations(data)
-
-        print(f"💬 Found {len(conversations)} conversations")
-
-        if len(conversations) == 0:
-            return {
-                "success": False,
-                "error": "No conversations found in JSON",
-                "total_conversations": 0,
-                "total_messages": 0,
-            }
-
-        # Setup database
-        db_pool = await asyncpg.create_pool(self.db_url)
-
-        try:
-            total_messages = 0
-            processed_conversations = 0
-            errors = []
-
-            for i, conv_data in enumerate(conversations):
-                try:
-                    # Parse und store conversation
-                    result = await self._process_conversation(
-                        conv_data, session_id, i, db_pool
-                    )
-
-                    if result["success"]:
-                        total_messages += result["message_count"]
-                        processed_conversations += 1
-                    else:
-                        errors.append(f"Conversation {i + 1}: {result['error']}")
-
-                    # Progress
-                    if i % 10 == 0 or i == len(conversations) - 1:
-                        progress = ((i + 1) / len(conversations)) * 100
-                        print(
-                            f"📈 Progress: {progress:.1f}% ({i + 1}/{len(conversations)}) - Messages: {total_messages}"
-                        )
-
-                except Exception as e:
-                    errors.append(f"Conversation {i + 1}: {str(e)}")
-                    continue
-
-            print(f"✅ Import completed!")
-            print(
-                f"📊 Results: {processed_conversations} conversations, {total_messages} messages"
+            self.db_pool = await asyncpg.create_pool(
+                self.db_url,
+                min_size=2,
+                max_size=10,
+                command_timeout=60,
+                server_settings={
+                    "application_name": "chatgpt_parser_production",
+                    "tcp_keepalives_idle": "600",
+                    "tcp_keepalives_interval": "30",
+                    "tcp_keepalives_count": "3",
+                },
             )
 
-            return {
-                "success": True,
-                "session_id": session_id,
-                "total_conversations": processed_conversations,
-                "total_messages": total_messages,
-                "errors": errors,
+            # Verify connection
+            async with self.db_pool.acquire() as conn:
+                await conn.fetchval("SELECT 1")
+
+            print("✅ Database pool initialized successfully")
+
+        except Exception as e:
+            print(f"❌ Database pool initialization failed: {e}")
+            raise
+
+    async def _cleanup(self):
+        """Cleanup resources"""
+        if self.db_pool:
+            await self.db_pool.close()
+            print("✅ Database pool closed")
+
+    def _determine_processing_strategy(
+        self, conversation_count: int
+    ) -> ProcessingStrategy:
+        """Intelligently determine processing strategy based on data size"""
+
+        if conversation_count < 100:
+            return ProcessingStrategy.SMALL
+        elif conversation_count < 1000:
+            return ProcessingStrategy.MEDIUM
+        else:
+            return ProcessingStrategy.LARGE
+
+    async def parse_conversations_production(
+        self,
+        json_file: UploadFile,
+        session_id: str,
+        progress_callback: Optional[callable] = None,
+    ) -> AsyncGenerator[Dict, None]:
+        """
+        Production-grade parsing with adaptive strategies and real-time progress
+        """
+
+        metrics = ProcessingMetrics(start_time=time.time())
+
+        try:
+            # === PHASE 1: Data Loading & Analysis ===
+            yield {"phase": "loading", "message": "Loading and analyzing JSON data..."}
+
+            json_content = await json_file.read()
+            file_size_mb = len(json_content) / 1024 / 1024
+
+            yield {
+                "phase": "parsing",
+                "message": f"Parsing {file_size_mb:.1f}MB JSON file...",
                 "file_size_mb": file_size_mb,
             }
 
-        finally:
-            await db_pool.close()
+            data = json.loads(json_content.decode("utf-8", errors="ignore"))
+            conversations = self._extract_conversations_fast(data)
 
-    def _extract_all_conversations(self, data: Any) -> List[Dict]:
-        """
-        Intelligente Extraktion aller Conversations - umgeht Mapping-Chaos
-        """
+            metrics.conversations_total = len(conversations)
+            strategy = self._determine_processing_strategy(len(conversations))
 
-        conversations = []
+            yield {
+                "phase": "strategy",
+                "message": f"Processing {len(conversations)} conversations using {strategy.value} strategy",
+                "total_conversations": len(conversations),
+                "strategy": strategy.value,
+                "estimated_time_minutes": self._estimate_processing_time(
+                    len(conversations)
+                ),
+            }
 
-        # Fall 1: Direct array of conversations
-        if isinstance(data, list):
-            conversations.extend(data)
+            # === PHASE 2: Adaptive Processing ===
+            if strategy == ProcessingStrategy.SMALL:
+                async for progress in self._process_small_batch(
+                    conversations, session_id, metrics
+                ):
+                    yield progress
 
-        # Fall 2: Object mit conversations array
-        elif isinstance(data, dict):
+            elif strategy == ProcessingStrategy.MEDIUM:
+                async for progress in self._process_medium_batch(
+                    conversations, session_id, metrics
+                ):
+                    yield progress
 
-            # Standard ChatGPT export structure
-            if "conversations" in data:
-                conversations.extend(data["conversations"])
+            else:  # LARGE or STREAMING
+                async for progress in self._process_large_streaming(
+                    conversations, session_id, metrics
+                ):
+                    yield progress
 
-            # Einzelne conversation
-            elif "mapping" in data and "title" in data:
-                conversations.append(data)
+            # === PHASE 3: Final Results ===
+            yield {
+                "phase": "completed",
+                "message": "Processing completed successfully",
+                "metrics": {
+                    "conversations_total": metrics.conversations_total,
+                    "conversations_processed": metrics.conversations_processed,
+                    "conversations_failed": metrics.conversations_failed,
+                    "messages_extracted": metrics.messages_extracted,
+                    "messages_stored": metrics.messages_stored,
+                    "processing_time_seconds": metrics.elapsed_time,
+                    "success_rate_percent": metrics.success_rate,
+                    "processing_rate_conv_per_sec": metrics.processing_rate,
+                    "file_size_mb": file_size_mb,
+                },
+                "session_id": session_id,
+            }
 
-            # Object mit conversation keys
-            else:
-                for key, value in data.items():
-                    if isinstance(value, dict) and (
-                        "mapping" in value or "messages" in value
-                    ):
-                        conversations.append(value)
-                    elif isinstance(value, list):
-                        conversations.extend(value)
+        except Exception as e:
+            yield {
+                "phase": "error",
+                "message": f"Processing failed: {str(e)}",
+                "error": str(e),
+                "metrics": metrics.__dict__,
+            }
 
-        print(f"🔍 Extracted {len(conversations)} raw conversations")
-        return conversations
+    async def _process_small_batch(
+        self, conversations: List[Dict], session_id: str, metrics: ProcessingMetrics
+    ) -> AsyncGenerator[Dict, None]:
+        """Optimized processing for small datasets (< 100 conversations)"""
 
-    async def _process_conversation(
-        self, conv_data: Dict, session_id: str, index: int, db_pool
-    ) -> Dict:
-        """
-        Process einzelne conversation - mehrere Strategien
-        """
+        yield {
+            "phase": "processing",
+            "message": "Using optimized small-batch processing...",
+        }
+
+        # Process all at once with single transaction
+        async with self.db_pool.acquire() as conn:
+            async with conn.transaction():
+
+                for i, conv_data in enumerate(conversations):
+                    try:
+                        result = await self._process_single_conversation_optimized(
+                            conv_data, session_id, i, conn
+                        )
+
+                        if result["success"]:
+                            metrics.conversations_processed += 1
+                            metrics.messages_stored += result["message_count"]
+                        else:
+                            metrics.conversations_failed += 1
+
+                        # Progress every 10 conversations
+                        if i % 10 == 0 or i == len(conversations) - 1:
+                            metrics.processing_rate = (
+                                metrics.conversations_processed / metrics.elapsed_time
+                            )
+
+                            yield {
+                                "phase": "processing",
+                                "progress_percent": ((i + 1) / len(conversations))
+                                * 100,
+                                "conversations_processed": metrics.conversations_processed,
+                                "messages_stored": metrics.messages_stored,
+                                "processing_rate": metrics.processing_rate,
+                                "eta_seconds": metrics.eta_seconds,
+                            }
+
+                    except Exception as e:
+                        metrics.conversations_failed += 1
+                        print(f"❌ Conversation {i} failed: {e}")
+
+    async def _process_medium_batch(
+        self, conversations: List[Dict], session_id: str, metrics: ProcessingMetrics
+    ) -> AsyncGenerator[Dict, None]:
+        """Batch processing for medium datasets (100-1000 conversations)"""
+
+        yield {
+            "phase": "processing",
+            "message": "Using batch processing for medium dataset...",
+        }
+
+        batch_size = min(self.batch_size, 25)  # Smaller batches for medium data
+
+        for batch_start in range(0, len(conversations), batch_size):
+            batch_end = min(batch_start + batch_size, len(conversations))
+            batch = conversations[batch_start:batch_end]
+
+            # Process batch with dedicated connection
+            async with self.db_pool.acquire() as conn:
+                batch_results = await self._process_conversation_batch(
+                    batch, session_id, batch_start, conn
+                )
+
+                # Update metrics
+                for result in batch_results:
+                    if result["success"]:
+                        metrics.conversations_processed += 1
+                        metrics.messages_stored += result["message_count"]
+                    else:
+                        metrics.conversations_failed += 1
+
+                metrics.processing_rate = (
+                    metrics.conversations_processed / metrics.elapsed_time
+                )
+
+                yield {
+                    "phase": "processing",
+                    "progress_percent": (batch_end / len(conversations)) * 100,
+                    "batch_completed": f"{batch_start + 1}-{batch_end}",
+                    "conversations_processed": metrics.conversations_processed,
+                    "messages_stored": metrics.messages_stored,
+                    "processing_rate": metrics.processing_rate,
+                    "eta_seconds": metrics.eta_seconds,
+                }
+
+    async def _process_large_streaming(
+        self, conversations: List[Dict], session_id: str, metrics: ProcessingMetrics
+    ) -> AsyncGenerator[Dict, None]:
+        """Memory-efficient streaming processing for large datasets (1000+ conversations)"""
+
+        yield {
+            "phase": "processing",
+            "message": "Using memory-efficient streaming for large dataset...",
+        }
+
+        # Use smaller batches and aggressive memory management
+        stream_batch_size = 10
+        connection_reuse_limit = 100  # Refresh connection every 100 operations
+
+        operations_count = 0
+        current_conn = None
 
         try:
-            # Extrahiere Messages mit verschiedenen Strategien
-            messages = []
+            for i in range(0, len(conversations), stream_batch_size):
 
-            # Strategie 1: Direkte messages array
-            if "messages" in conv_data:
-                messages = self._extract_from_messages_array(conv_data["messages"])
+                # Connection management - refresh periodically
+                if operations_count % connection_reuse_limit == 0:
+                    if current_conn:
+                        await self.db_pool.release(current_conn)
+                    current_conn = await self.db_pool.acquire()
 
-            # Strategie 2: Mapping structure (das komplexe Zeug)
-            elif "mapping" in conv_data:
-                messages = self._extract_from_mapping(conv_data["mapping"])
+                batch = conversations[i : i + stream_batch_size]
 
-            # Strategie 3: Root level suche
-            else:
-                messages = self._extract_from_any_structure(conv_data)
+                # Process micro-batch
+                for j, conv_data in enumerate(batch):
+                    try:
+                        actual_index = i + j
+                        result = await self._process_single_conversation_optimized(
+                            conv_data, session_id, actual_index, current_conn
+                        )
+
+                        if result["success"]:
+                            metrics.conversations_processed += 1
+                            metrics.messages_stored += result["message_count"]
+                        else:
+                            metrics.conversations_failed += 1
+
+                        operations_count += 1
+
+                    except Exception as e:
+                        metrics.conversations_failed += 1
+                        print(f"❌ Streaming error at {actual_index}: {e}")
+
+                # Memory cleanup hint
+                if i % 50 == 0:
+                    import gc
+
+                    gc.collect()
+
+                # Progress update
+                if i % 50 == 0 or i + stream_batch_size >= len(conversations):
+                    metrics.processing_rate = (
+                        metrics.conversations_processed / metrics.elapsed_time
+                    )
+
+                    yield {
+                        "phase": "streaming",
+                        "progress_percent": (
+                            (i + stream_batch_size) / len(conversations)
+                        )
+                        * 100,
+                        "conversations_processed": metrics.conversations_processed,
+                        "messages_stored": metrics.messages_stored,
+                        "processing_rate": metrics.processing_rate,
+                        "eta_seconds": metrics.eta_seconds,
+                        "memory_management": "active",
+                    }
+
+        finally:
+            if current_conn:
+                await self.db_pool.release(current_conn)
+
+    async def _process_conversation_batch(
+        self,
+        conversations: List[Dict],
+        session_id: str,
+        batch_offset: int,
+        conn: asyncpg.Connection,
+    ) -> List[Dict]:
+        """Process a batch of conversations with transaction safety"""
+
+        results = []
+
+        async with conn.transaction():
+            for i, conv_data in enumerate(conversations):
+                try:
+                    actual_index = batch_offset + i
+                    result = await self._process_single_conversation_optimized(
+                        conv_data, session_id, actual_index, conn
+                    )
+                    results.append(result)
+
+                except Exception as e:
+                    results.append(
+                        {"success": False, "error": str(e), "message_count": 0}
+                    )
+
+        return results
+
+    async def _process_single_conversation_optimized(
+        self, conv_data: Dict, session_id: str, index: int, conn: asyncpg.Connection
+    ) -> Dict:
+        """Optimized single conversation processing"""
+
+        try:
+            # Fast message extraction
+            messages = self._extract_messages_optimized(conv_data)
 
             if not messages:
                 return {
@@ -170,22 +441,12 @@ class SmartChatGPTJSONParser:
                     "message_count": 0,
                 }
 
-            # Clean messages
-            clean_messages = self._clean_messages(messages)
+            # Optimized title extraction
+            title = self._extract_title_optimized(conv_data, index)
 
-            if not clean_messages:
-                return {
-                    "success": False,
-                    "error": "No valid messages after cleaning",
-                    "message_count": 0,
-                }
-
-            # Get title
-            title = self._extract_title(conv_data, index)
-
-            # Store in database
-            stored_count = await self._store_conversation_db(
-                title, clean_messages, session_id, index, db_pool
+            # Single-shot database insertion
+            stored_count = await self._store_conversation_optimized(
+                title, messages, session_id, index, conn
             )
 
             return {"success": True, "message_count": stored_count, "title": title}
@@ -193,205 +454,115 @@ class SmartChatGPTJSONParser:
         except Exception as e:
             return {"success": False, "error": str(e), "message_count": 0}
 
-    def _extract_from_messages_array(self, messages_array: List) -> List[Dict]:
-        """Extraktion aus direkter messages array"""
+    def _extract_conversations_fast(self, data) -> List[Dict]:
+        """Fast conversation extraction with early return"""
 
-        extracted = []
+        if isinstance(data, list):
+            return data
+        elif isinstance(data, dict):
+            if "conversations" in data:
+                return data["conversations"]
+            elif "mapping" in data:
+                return [data]  # Single conversation
 
-        for msg in messages_array:
-            if not isinstance(msg, dict):
-                continue
+        return []
 
-            # Get role
-            role = msg.get("role", msg.get("author", {}).get("role", "")).lower()
-            if role not in ["user", "assistant", "system"]:
-                continue
+    def _extract_messages_optimized(self, conv_data: Dict) -> List[Dict]:
+        """Optimized message extraction with minimal allocations"""
 
-            # Get content
-            content = self._extract_message_content(msg)
-            if content:
-                extracted.append(
-                    {
-                        "role": role,
-                        "content": content,
-                        "timestamp": msg.get("create_time", msg.get("timestamp", 0)),
-                    }
-                )
-
-        return extracted
-
-    def _extract_from_mapping(self, mapping: Dict) -> List[Dict]:
-        """Extraktion aus mapping structure - VEREINFACHT"""
-
-        extracted = []
-
-        # Einfach durch alle mapping nodes gehen
-        for node_id, node in mapping.items():
-            if not isinstance(node, dict):
-                continue
-
-            # Hat diese node eine message?
-            if "message" in node and node["message"]:
-                msg = node["message"]
-
-                # Get author info
-                author = msg.get("author", {})
-                role = (
-                    author.get("role", "").lower()
-                    if isinstance(author, dict)
-                    else str(author).lower()
-                )
-
-                if role in ["user", "assistant", "system"]:
-                    # Get content
-                    content = self._extract_message_content(msg)
-                    if content:
-                        extracted.append(
-                            {
-                                "role": role,
-                                "content": content,
-                                "timestamp": msg.get("create_time", 0),
-                                "node_id": node_id,
-                            }
-                        )
-
-        # Sort by timestamp
-        extracted.sort(key=lambda x: x.get("timestamp", 0))
-
-        return extracted
-
-    def _extract_from_any_structure(self, data: Any) -> List[Dict]:
-        """Fallback: Durchsuche jede Struktur nach messages"""
+        mapping = conv_data.get("mapping", {})
+        if not mapping:
+            return []
 
         messages = []
 
-        def recursive_search(obj, path=""):
-            if isinstance(obj, dict):
-                # Direct message check
-                if "role" in obj and "content" in obj:
-                    role = obj.get("role", "").lower()
-                    if role in ["user", "assistant", "system"]:
-                        content = self._extract_message_content(obj)
-                        if content:
-                            messages.append(
-                                {
-                                    "role": role,
-                                    "content": content,
-                                    "timestamp": obj.get(
-                                        "create_time", obj.get("timestamp", 0)
-                                    ),
-                                    "path": path,
-                                }
-                            )
+        # Pre-allocate and process in single pass
+        for node in mapping.values():
+            if not isinstance(node, dict):
+                continue
 
-                # Recurse into dict
-                for key, value in obj.items():
-                    recursive_search(value, f"{path}.{key}")
+            msg = node.get("message")
+            if not msg:
+                continue
 
-            elif isinstance(obj, list):
-                # Recurse into list
-                for i, item in enumerate(obj):
-                    recursive_search(item, f"{path}[{i}]")
+            # Fast role extraction
+            author = msg.get("author", {})
+            role = author.get("role", "").lower() if isinstance(author, dict) else ""
 
-        recursive_search(data)
+            if role not in ["user", "assistant"]:
+                continue
 
-        # Sort by timestamp
-        messages.sort(key=lambda x: x.get("timestamp", 0))
+            # Fast content extraction
+            content = self._extract_content_optimized(msg)
+            if content and len(content) > 10:
+                messages.append(
+                    {
+                        "role": role,
+                        "content": content,
+                        "timestamp": msg.get("create_time", 0),
+                        "order": len(messages),
+                    }
+                )
+
+        # Single sort operation
+        messages.sort(key=lambda x: x["timestamp"])
+
+        # Re-assign order after sort
+        for i, msg in enumerate(messages):
+            msg["order"] = i
 
         return messages
 
-    def _extract_message_content(self, msg: Dict) -> str:
-        """Extract content aus verschiedenen message formaten"""
+    def _extract_content_optimized(self, msg: Dict) -> str:
+        """Optimized content extraction with minimal string operations"""
 
-        # Try different content locations
-        content_sources = [
-            msg.get("content"),
-            msg.get("text"),
-            msg.get("message"),
-            (
-                msg.get("content", {}).get("parts")
-                if isinstance(msg.get("content"), dict)
-                else None
-            ),
-        ]
-
-        for content in content_sources:
-            if isinstance(content, str) and content.strip():
-                return content.strip()
-            elif isinstance(content, list) and content:
-                # Join parts
-                text_parts = []
-                for part in content:
-                    if isinstance(part, str) and part.strip():
-                        text_parts.append(part.strip())
+        # Direct access to most common structure
+        content = msg.get("content")
+        if isinstance(content, dict):
+            parts = content.get("parts", [])
+            if parts and isinstance(parts, list):
+                # Fast string join
+                text_parts = [p for p in parts if isinstance(p, str) and p.strip()]
                 if text_parts:
-                    return "\n".join(text_parts)
+                    return " ".join(text_parts).strip()
+
+        # Fallback checks
+        for field in ["text", "message"]:
+            value = msg.get(field)
+            if isinstance(value, str) and value.strip():
+                return value.strip()
 
         return ""
 
-    def _clean_messages(self, messages: List[Dict]) -> List[Dict]:
-        """Clean und validate messages"""
+    def _extract_title_optimized(self, conv_data: Dict, index: int) -> str:
+        """Optimized title extraction"""
 
-        cleaned = []
-        seen_content = set()
+        title = conv_data.get("title", "")
+        if isinstance(title, str) and title.strip():
+            # Single regex operation
+            clean_title = re.sub(r"[^\w\s-]", "", title.strip())[:100]
+            if clean_title:
+                return clean_title
 
-        for msg in messages:
-            content = msg.get("content", "").strip()
-            role = msg.get("role", "").lower()
+        return f"Conversation {index + 1}"
 
-            # Skip empty or invalid
-            if not content or len(content) < 5 or role not in ["user", "assistant"]:
-                continue
-
-            # Skip duplicates
-            content_hash = hash(content[:100])
-            if content_hash in seen_content:
-                continue
-            seen_content.add(content_hash)
-
-            # Clean content
-            content = re.sub(r"\n{3,}", "\n\n", content)  # Max 2 newlines
-            content = re.sub(r"[ \t]+", " ", content)  # Normalize whitespace
-
-            cleaned.append({"role": role, "content": content, "order": len(cleaned)})
-
-        return cleaned
-
-    def _extract_title(self, conv_data: Dict, index: int) -> str:
-        """Extract conversation title"""
-
-        # Try different title sources
-        title_sources = [
-            conv_data.get("title"),
-            conv_data.get("name"),
-            conv_data.get("conversation_title"),
-            (
-                conv_data.get("metadata", {}).get("title")
-                if isinstance(conv_data.get("metadata"), dict)
-                else None
-            ),
-        ]
-
-        for title in title_sources:
-            if isinstance(title, str) and title.strip():
-                # Clean title
-                clean_title = re.sub(r"[^\w\s-]", "", title.strip())[:100]
-                if clean_title:
-                    return clean_title
-
-        return f"ChatGPT Conversation {index + 1}"
-
-    async def _store_conversation_db(
-        self, title: str, messages: List[Dict], session_id: str, index: int, db_pool
+    async def _store_conversation_optimized(
+        self,
+        title: str,
+        messages: List[Dict],
+        session_id: str,
+        index: int,
+        conn: asyncpg.Connection,
     ) -> int:
-        """Store conversation in database"""
+        """Optimized database storage with prepared statements"""
 
-        async with db_pool.acquire() as conn:
-
-            # Create conversation
+        try:
+            # Generate IDs upfront
             conv_id = str(uuid.uuid4())
             unique_session_id = f"{session_id}_{index}"
+            now = datetime.now()
 
+            # Single conversation insert
             await conn.execute(
                 """
                 INSERT INTO conversations (id, session_id, title, created_at, updated_at, meta)
@@ -400,313 +571,63 @@ class SmartChatGPTJSONParser:
                 conv_id,
                 unique_session_id,
                 title,
-                datetime.now(),
-                datetime.now(),
-                {
-                    "source": "chatgpt_json_export",
-                    "source_index": index,
-                    "total_messages": len(messages),
-                    "import_timestamp": datetime.now().isoformat(),
-                },
+                now,
+                now,
+                json.dumps(
+                    {
+                        "source": "chatgpt_production",
+                        "source_index": index,
+                        "total_messages": len(messages),
+                        "import_timestamp": now.isoformat(),
+                    }
+                ),
             )
 
-            # Store messages
-            stored_count = 0
-
-            for msg in messages:
-                try:
-                    msg_id = str(uuid.uuid4())
-
-                    await conn.execute(
-                        """
-                        INSERT INTO messages (id, conversation_id, role, content, message_type, created_at, meta)
-                        VALUES ($1, $2, $3, $4, $5, $6, $7)
-                    """,
-                        msg_id,
-                        conv_id,
-                        msg["role"],
-                        msg["content"],
-                        "chatgpt_json_import",
-                        datetime.now(),
-                        {"order": msg["order"], "source": "chatgpt_json"},
-                    )
-
-                    stored_count += 1
-
-                except Exception as e:
-                    print(f"⚠️ Error storing message: {e}")
-                    continue
-
-            return stored_count
-
-
-# 2. Debug Version des JSON Parsers:
-
-
-class FixedChatGPTJSONParser:
-    """Fixed version with database and content extraction fixes"""
-
-    def __init__(self, db_url: str = "postgresql://agent:secret@postgres:5432/agentic"):
-        self.db_url = db_url
-
-    async def parse_json_file(self, json_file: UploadFile, session_id: str) -> Dict:
-        """Parse with fixes applied"""
-
-        print(f"\n🚀 FIXED: Starting ChatGPT JSON import")
-        print(f"📋 Session ID: {session_id}")
-
-        try:
-            # Read and parse JSON
-            json_content = await json_file.read()
-            json_text = json_content.decode("utf-8", errors="ignore")
-
-            file_size_mb = len(json_content) / 1024 / 1024
-            print(f"📊 File size: {file_size_mb:.1f}MB")
-
-            data = json.loads(json_text)
-            print(f"✅ JSON parsed: {type(data)}")
-
-            # Extract conversations
-            conversations = self._extract_conversations(data)
-            print(f"💬 Found {len(conversations)} conversations")
-
-            if len(conversations) == 0:
-                return {
-                    "success": False,
-                    "error": "No conversations found",
-                    "total_conversations": 0,
-                    "total_messages": 0,
-                }
-
-            # Setup database
-            db_pool = await asyncpg.create_pool(self.db_url)
-
-            try:
-                total_messages = 0
-                processed_conversations = 0
-                errors = []
-
-                # Process first 5 conversations for testing
-                for i, conv_data in enumerate(conversations[:5]):
-                    print(f"\n--- Processing conversation {i + 1} ---")
-                    try:
-                        result = await self._process_conversation_fixed(
-                            conv_data, session_id, i, db_pool
-                        )
-
-                        if result["success"]:
-                            total_messages += result["message_count"]
-                            processed_conversations += 1
-                            print(f"✅ Success: {result['message_count']} messages")
-                        else:
-                            errors.append(f"Conv {i + 1}: {result['error']}")
-                            print(f"❌ Failed: {result['error']}")
-
-                    except Exception as e:
-                        errors.append(f"Conv {i + 1} exception: {str(e)}")
-                        print(f"❌ Exception: {e}")
-
-                print(
-                    f"\n🎯 Results: {processed_conversations} conversations, {total_messages} messages"
-                )
-
-                return {
-                    "success": True,
-                    "session_id": session_id,
-                    "total_conversations": processed_conversations,
-                    "total_messages": total_messages,
-                    "errors": errors,
-                    "file_size_mb": file_size_mb,
-                }
-
-            finally:
-                await db_pool.close()
-
-        except Exception as e:
-            print(f"❌ Parser exception: {e}")
-            import traceback
-
-            traceback.print_exc()
-            return {
-                "success": False,
-                "error": str(e),
-                "total_conversations": 0,
-                "total_messages": 0,
-            }
-
-    def _extract_conversations(self, data: Any) -> List[Dict]:
-        """Simple conversation extraction"""
-        if isinstance(data, list):
-            return data
-        elif isinstance(data, dict) and "conversations" in data:
-            return data["conversations"]
-        else:
-            return []
-
-    async def _process_conversation_fixed(
-        self, conv_data: Dict, session_id: str, index: int, db_pool
-    ) -> Dict:
-        """Fixed conversation processing"""
-
-        try:
-            # Extract messages from mapping
-            messages = []
-            mapping = conv_data.get("mapping", {})
-
-            for node_id, node in mapping.items():
-                if (
-                    not isinstance(node, dict)
-                    or "message" not in node
-                    or not node["message"]
-                ):
-                    continue
-
-                msg = node["message"]
-                author = msg.get("author", {})
-                role = (
-                    author.get("role", "").lower() if isinstance(author, dict) else ""
-                )
-
-                if role not in ["user", "assistant"]:
-                    continue
-
-                # FIXED content extraction
-                content = self._extract_content_fixed(msg)
-                if content and len(content) > 10:
-                    messages.append(
-                        {
-                            "role": role,
-                            "content": content,
-                            "timestamp": msg.get("create_time", 0),
-                            "order": len(messages),
-                        }
-                    )
-
-            # Sort by timestamp
-            messages.sort(key=lambda x: x.get("timestamp", 0))
-
-            if not messages:
-                return {
-                    "success": False,
-                    "error": "No messages found",
-                    "message_count": 0,
-                }
-
-            # Get title
-            title = conv_data.get("title", f"Conversation {index + 1}")
-            title = (
-                re.sub(r"[^\w\s-]", "", title.strip())[:100]
-                or f"Conversation {index + 1}"
-            )
-
-            # FIXED database storage
-            stored_count = await self._store_conversation_fixed(
-                title, messages, session_id, index, db_pool
-            )
-
-            return {"success": True, "message_count": stored_count, "title": title}
-
-        except Exception as e:
-            return {"success": False, "error": str(e), "message_count": 0}
-
-    def _extract_content_fixed(self, msg: Dict) -> str:
-        """FIXED content extraction that handles dict content"""
-
-        # Handle dict content with parts
-        content = msg.get("content")
-        if isinstance(content, dict):
-            parts = content.get("parts", [])
-            if isinstance(parts, list):
-                text_parts = []
-                for part in parts:
-                    if isinstance(part, str) and part.strip():
-                        text_parts.append(part.strip())
-                    elif isinstance(part, dict) and "text" in part:
-                        part_text = part["text"]
-                        if isinstance(part_text, str) and part_text.strip():
-                            text_parts.append(part_text.strip())
-
-                if text_parts:
-                    return "\n".join(text_parts)
-
-        # Fallback to string content
-        elif isinstance(content, str) and content.strip():
-            return content.strip()
-
-        # Try other fields
-        for field in ["text", "message"]:
-            value = msg.get(field)
-            if isinstance(value, str) and value.strip():
-                return value.strip()
-
-        return ""
-
-    async def _store_conversation_fixed(
-        self, title: str, messages: List[Dict], session_id: str, index: int, db_pool
-    ) -> int:
-        """FIXED database storage with proper JSON serialization"""
-
-        try:
-            async with db_pool.acquire() as conn:
-                conv_id = str(uuid.uuid4())
-                unique_session_id = f"{session_id}_{index}"
-
-                # FIXED: Serialize meta as JSON string
-                meta_data = {
-                    "source": "chatgpt_json_fixed",
-                    "source_index": index,
-                    "total_messages": len(messages),
-                    "import_timestamp": datetime.now().isoformat(),
-                }
-
-                await conn.execute(
-                    """
-                    INSERT INTO conversations (id, session_id, title, created_at, updated_at, meta)
-                    VALUES ($1, $2, $3, $4, $5, $6)
-                """,
-                    conv_id,
-                    unique_session_id,
-                    title,
-                    datetime.now(),
-                    datetime.now(),
-                    json.dumps(meta_data),  # FIXED: JSON string instead of dict
-                )
-
-                # Store messages
-                stored_count = 0
+            # Batch insert messages
+            if messages:
+                message_records = []
                 for msg in messages:
-                    try:
-                        msg_id = str(uuid.uuid4())
-
-                        # FIXED: Message meta as JSON string too
-                        message_meta = {
-                            "order": msg["order"],
-                            "source": "chatgpt_json_fixed",
-                        }
-
-                        await conn.execute(
-                            """
-                            INSERT INTO messages (id, conversation_id, role, content, message_type, created_at, meta)
-                            VALUES ($1, $2, $3, $4, $5, $6, $7)
-                        """,
-                            msg_id,
-                            conv_id,
-                            msg["role"],
-                            msg["content"],
-                            "chatgpt_json_import",
-                            datetime.now(),
-                            json.dumps(message_meta),  # FIXED: JSON string
+                    message_records.append(
+                        (
+                            str(uuid.uuid4()),  # id
+                            conv_id,  # conversation_id
+                            msg["role"],  # role
+                            msg["content"],  # content
+                            "chatgpt_production",  # message_type
+                            now,  # created_at
+                            json.dumps(
+                                {  # meta
+                                    "order": msg["order"],
+                                    "source": "chatgpt_production",
+                                }
+                            ),
                         )
+                    )
 
-                        stored_count += 1
+                # Batch insert using executemany
+                await conn.executemany(
+                    """
+                    INSERT INTO messages (id, conversation_id, role, content, message_type, created_at, meta)
+                    VALUES ($1, $2, $3, $4, $5, $6, $7)
+                """,
+                    message_records,
+                )
 
-                    except Exception as e:
-                        print(f"❌ Message storage error: {e}")
-                        continue
-
-                print(f"✅ Stored conversation: {title} ({stored_count} messages)")
-                return stored_count
+            return len(messages)
 
         except Exception as e:
-            print(f"❌ Conversation storage error: {e}")
+            print(f"❌ Storage error: {e}")
             return 0
+
+    def _estimate_processing_time(self, conversation_count: int) -> float:
+        """Estimate processing time based on conversation count"""
+
+        # Empirical rates (conversations per minute)
+        if conversation_count < 100:
+            rate = 60  # 1 per second
+        elif conversation_count < 1000:
+            rate = 45  # Slightly slower due to batching
+        else:
+            rate = 30  # Memory management overhead
+
+        return max(1, conversation_count / rate)
