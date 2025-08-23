@@ -1079,6 +1079,9 @@ async def get_unclassified_stats():
     """Get statistics about unclassified messages"""
 
     try:
+        from sqlalchemy import create_engine, text
+
+        engine = create_engine("postgresql://agent:secret@postgres:5432/agentic")
         with engine.connect() as conn:
             # Count unclassified messages by session prefix
             stats_query = text(

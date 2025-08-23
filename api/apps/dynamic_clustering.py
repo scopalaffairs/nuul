@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 
 import numpy as np
 import pandas as pd
+from apps.ai_clustering import AIClusteringPipeline
 from qdrant_client import QdrantClient
 from qdrant_client.http import models
 from qdrant_client.http.models import Distance, PointStruct, VectorParams
@@ -119,7 +120,7 @@ class DynamicClusteringSystem:
         await self.update_qdrant_collection()
         message_count = len(self.messages_df)
 
-        # Adaptive Cluster-Anzahl
+        # # Adaptive Cluster-Anzahl
         if unique_tags <= 10:
             n_clusters = min(3, unique_tags)
         elif unique_tags <= 30:

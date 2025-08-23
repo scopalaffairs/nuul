@@ -296,8 +296,11 @@ export class DashboardModule {
           data.cluster_count || data.clusters.length
         } clusters`;
 
-        containerEl.innerHTML = data.clusters
-          .slice(0, 6)
+        let data_clusters_sorted = data.clusters.sort(
+          (a, b) => a.cluster_id - b.cluster_id
+        );
+
+        containerEl.innerHTML = data_clusters_sorted
           .map(
             (cluster) => `
           <div class="cluster-item clickable" data-cluster-id="${
