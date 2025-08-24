@@ -1,5 +1,6 @@
 import { ClusterExplorer } from "./cluster-explorer.js";
 import "./styles/dashboard.css";
+import { KnowledgeGraphExplorer } from "./knowledge-graph-explorer.js";
 
 export class DashboardModule {
   constructor(apiBaseUrl = "http://localhost:8000") {
@@ -56,6 +57,25 @@ export class DashboardModule {
                 <div class="stat-sublabel" id="totalClassifications">- classified</div>
               </div>
             </div>
+
+            <div class="dashboard-card">
+    <h2>🕸️ Knowledge Graph</h2>
+    <div class="graph-preview">
+      <div class="graph-stats-mini">
+        <div class="stat-mini">
+          <span class="stat-value" id="graphNodeCount">0</span>
+          <span class="stat-label">Nodes</span>
+        </div>
+        <div class="stat-mini">
+          <span class="stat-value" id="graphConnectionCount">0</span>
+          <span class="stat-label">Connections</span>
+        </div>
+      </div>
+      <button id="openFullKnowledgeGraph" class="explore-btn">
+        🕸️ Explore Graph
+      </button>
+    </div>
+  </div>
 
             <!-- Main Content Grid -->
             <div class="dashboard-grid">
@@ -150,6 +170,14 @@ export class DashboardModule {
         this.hide();
       }
     });
+
+    document
+      .getElementById("openFullKnowledgeGraph")
+      .addEventListener("click", () => {
+        if (window.knowledgeGraphExplorer) {
+          window.knowledgeGraphExplorer.show();
+        }
+      });
   }
 
   async show() {

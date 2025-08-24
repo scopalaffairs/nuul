@@ -2,6 +2,7 @@
 
 import "./styles/styles.css";
 import { DashboardModule } from "./dashboard.js";
+import { KnowledgeGraphExplorer } from "./knowledge-graph-explorer.js";
 
 class MinimalistAgenticInterface {
   constructor() {

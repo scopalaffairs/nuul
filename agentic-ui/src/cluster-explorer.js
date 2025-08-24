@@ -1,5 +1,6 @@
 // agentic-ui/src/cluster-explorer.js
 import markdownRenderer from "./utils/markdownRenderer.js";
+import { KnowledgeGraphExplorer } from "./knowledge-graph-explorer.js";
 
 // Debug log am Anfang der Datei
 console.log("Imported markdownRenderer:", markdownRenderer);
@@ -68,6 +69,10 @@ export class ClusterExplorer {
               </button>
             </div>
           </div>
+
+            <button id="openKnowledgeGraphBtn" class="graph-btn" title="Open Knowledge Graph">
+    🕸️ Graph
+  </button>
 
           <!-- Compact Metrics Bar -->
           <div class="metrics-bar">
@@ -1529,6 +1534,13 @@ export class ClusterExplorer {
       this.hide();
     });
 
+    // Event Listener hinzufügen (in setupEventListeners):
+    document
+      .getElementById("openKnowledgeGraphBtn")
+      .addEventListener("click", () => {
+        this.showKnowledgeGraph();
+      });
+
     // Close button
     document.getElementById("closeExplorer").addEventListener("click", () => {
       this.hide();
@@ -2601,6 +2613,24 @@ export class ClusterExplorer {
     console.error("Cluster Explorer Error:", message);
     const container = document.getElementById("documentsContainer");
     container.innerHTML = `<div class="loading-placeholder">Error: ${message}</div>`;
+  }
+
+  showKnowledgeGraph() {
+    console.log("🕸️ Opening Knowledge Graph from Cluster Explorer");
+
+    // Daten aus aktuellem Cluster für Graph vorbereiten
+    const knowledgeData = {
+      messages: this.documents,
+      conversations: [], // Falls vorhanden
+      clusterId: this.currentCluster,
+    };
+
+    // Knowledge Graph mit aktuellen Daten öffnen
+    if (window.knowledgeGraphExplorer) {
+      window.knowledgeGraphExplorer.show(knowledgeData);
+    } else {
+      console.error("Knowledge Graph Explorer not loaded");
+    }
   }
 }
 
