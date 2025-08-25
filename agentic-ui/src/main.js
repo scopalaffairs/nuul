@@ -85,6 +85,10 @@ class MinimalistAgenticInterface {
         <span>📄</span>
         <span>Export</span>
       </button>
+      <button id="openGraphBtn" class="tool-btn">
+        <span>🕸️</span>
+        <span>Graph</span>
+      </button>
     `;
 
     const inputArea = document.querySelector(".input-area");
@@ -103,6 +107,9 @@ class MinimalistAgenticInterface {
     document
       .getElementById("exportKnowledgeBtn")
       .addEventListener("click", () => this.extractKnowledgeDocument());
+    document
+      .getElementById("openGraphBtn")
+      .addEventListener("click", () => this.showDashboard());
   }
 
   addMinimalistToolStyles() {
