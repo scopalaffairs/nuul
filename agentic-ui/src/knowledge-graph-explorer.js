@@ -175,17 +175,32 @@ class KnowledgeGraphExplorer {
                 <div class="action-buttons">
                   <button id="editNodeBtn" class="action-btn">✏️ Edit</button>
                   <button id="duplicateNodeBtn" class="action-btn">📋 Duplicate</button>
+                  <button id="focusModeBtn" class="action-btn">🔍 Focus Mode (F)</button>
                   <button id="deleteNodeBtn" class="action-btn danger">🗑️ Delete</button>
                 </div>
               </div>
             </div>
           </div>
         </div>
+        
+        <!-- Focus Mode Modal -->
+        <div id="focusModal" class="focus-modal hidden">
+          <div class="focus-header">
+            <div class="focus-title">
+              <h2 id="focusNodeTitle">Node Details</h2>
+            </div>
+            <div class="focus-controls">
+              <button id="closeFocusBtn" class="close-btn">✕</button>
+            </div>
+          </div>
+          <div class="focus-content">
+            <div id="focusNodeContent" class="focus-node-content"></div>
+          </div>
+        </div>
       </div>
     `;
 
     document.body.insertAdjacentHTML("beforeend", graphHTML);
-    this.addGraphCSS();
   }
 
   setupEventListeners() {
@@ -273,13 +288,53 @@ class KnowledgeGraphExplorer {
       this.deleteSelectedNode();
     });
 
-    // Escape key
+    document.getElementById("focusModeBtn").addEventListener("click", () => {
+      this.toggleFocusMode();
+    });
+
+    document.getElementById("closeFocusBtn").addEventListener("click", () => {
+      this.closeFocusMode();
+    });
+
+    // Keyboard shortcuts
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && this.isVisible) {
+      if (!this.isVisible) return;
+
+      // Global shortcuts
+      if (e.key === "Escape") {
         if (this.connectionMode) {
           this.toggleConnectionMode();
+        } else if (this.selectedNode) {
+          this.closeInspector();
         } else {
           this.hide();
+        }
+        e.preventDefault();
+        return;
+      }
+
+      // Node-specific shortcuts (only when node is selected)
+      if (this.selectedNode) {
+        switch (e.key.toLowerCase()) {
+          case "f":
+            this.toggleFocusMode();
+            e.preventDefault();
+            break;
+          case "e":
+            this.editSelectedNode();
+            e.preventDefault();
+            break;
+          case "d":
+            this.duplicateSelectedNode();
+            e.preventDefault();
+            break;
+          case "delete":
+          case "backspace":
+            if (e.ctrlKey || e.metaKey) {
+              this.deleteSelectedNode();
+              e.preventDefault();
+            }
+            break;
         }
       }
     });
@@ -1393,8 +1448,8 @@ class KnowledgeGraphExplorer {
         } connections</span>
       </div>
       <h4>${node.title}</h4>
-      <div class="node-content-preview">
-        ${this.contentRenderer.renderPreview(node.content, 200)}
+      <div class="node-content-full">
+        ${this.contentRenderer.renderSafeContent(node.content)}
       </div>
       <div class="node-metadata">
         <div><strong>Created:</strong> ${new Date(
@@ -1974,6 +2029,119 @@ class KnowledgeGraphExplorer {
       '<div class="loading-placeholder">No connections to display</div>';
   }
 
+  toggleFocusMode() {
+    if (!this.selectedNode) {
+      console.log("No node selected for focus mode");
+      return;
+    }
+
+    const focusModal = document.getElementById("focusModal");
+    const titleEl = document.getElementById("focusNodeTitle");
+    const contentEl = document.getElementById("focusNodeContent");
+
+    // Show focus modal
+    focusModal.classList.remove("hidden");
+    document.body.style.overflow = "hidden";
+
+    // Set content
+    titleEl.textContent = this.selectedNode.title;
+    contentEl.innerHTML = `
+      <div class="focus-node-header">
+        <div class="node-type-badge ${this.selectedNode.type}">${
+      this.selectedNode.type
+    }</div>
+        <div class="node-stats">
+          <span>${this.selectedNode.connections} connections</span>
+          <span>Created: ${new Date(
+            this.selectedNode.created_at
+          ).toLocaleDateString()}</span>
+        </div>
+      </div>
+      
+      <div class="focus-node-body">
+        <div class="node-content-expanded">
+          ${this.contentRenderer.renderSafeContent(this.selectedNode.content)}
+        </div>
+        
+        ${
+          this.selectedNode.tags.length > 0
+            ? `
+        <div class="node-tags-section">
+          <h4>Tags</h4>
+          <div class="tags-list">
+            ${this.selectedNode.tags
+              .map((tag) => `<span class="tag">${tag}</span>`)
+              .join("")}
+          </div>
+        </div>
+        `
+            : ""
+        }
+        
+        <div class="node-connections-section">
+          <h4>Connected Nodes</h4>
+          <div class="connections-grid">
+            ${this.renderFocusConnections(this.selectedNode)}
+          </div>
+        </div>
+      </div>
+    `;
+
+    console.log(`🔍 Focus mode activated for: ${this.selectedNode.title}`);
+  }
+
+  closeFocusMode() {
+    const focusModal = document.getElementById("focusModal");
+    focusModal.classList.add("hidden");
+    document.body.style.overflow = "";
+    console.log("🔍 Focus mode closed");
+  }
+
+  renderFocusConnections(node) {
+    const connections = this.getNodeConnections(node);
+    if (connections.length === 0) {
+      return '<div class="no-connections">No connections found</div>';
+    }
+
+    return connections
+      .slice(0, 6)
+      .map(
+        (conn) => `
+      <div class="connection-card" onclick="knowledgeGraphExplorer.selectNodeById('${
+        conn.nodeId
+      }'); knowledgeGraphExplorer.closeFocusMode();">
+        <div class="connection-title">${conn.title}</div>
+        <div class="connection-meta">${conn.type} • ${(
+          conn.strength * 100
+        ).toFixed(0)}%</div>
+        <div class="connection-reason">${conn.reason}</div>
+      </div>
+    `
+      )
+      .join("");
+  }
+
+  duplicateSelectedNode() {
+    if (!this.selectedNode) return;
+
+    // Create duplicate node
+    const duplicate = {
+      ...this.selectedNode,
+      id: `${this.selectedNode.id}_copy_${Date.now()}`,
+      title: `${this.selectedNode.title} (Copy)`,
+      x: this.selectedNode.x + 50,
+      y: this.selectedNode.y + 50,
+      connections: 0,
+    };
+
+    this.nodes.push(duplicate);
+    this.updateNodeConnectionCounts();
+    this.renderGraph();
+    this.selectNode(duplicate);
+
+    console.log(`📋 Duplicated node: ${this.selectedNode.title}`);
+  }
+
   // Utility methods
   updateStats() {
     document.getElementById(
@@ -2264,36 +2432,74 @@ class ContentRenderer {
     return codeBlocks;
   }
 
-  // Render content safely
+  // Render content safely with markdown support
   renderSafeContent(content) {
     if (!content) return "No content";
 
     try {
-      // If it's already a string, return as-is
-      if (typeof content === "string") return content;
+      let textContent = "";
 
-      // If it's an object, try to extract meaningful content
-      if (typeof content === "object") {
+      // Extract text content
+      if (typeof content === "string") {
+        textContent = content;
+      } else if (typeof content === "object") {
         // Handle message objects
-        if (content.content) return content.content;
-        if (content.text) return content.text;
-        if (content.body) return content.body;
-
-        // Handle arrays
-        if (Array.isArray(content)) {
-          return content.map((item) => this.renderSafeContent(item)).join("\n");
+        if (content.content) textContent = content.content;
+        else if (content.text) textContent = content.text;
+        else if (content.body) textContent = content.body;
+        else if (Array.isArray(content)) {
+          textContent = content
+            .map((item) => this.renderSafeContent(item))
+            .join("\n");
+        } else {
+          textContent = this.formatObjectContent(content);
         }
-
-        // Last resort: stringify but make it readable
-        return this.formatObjectContent(content);
+      } else {
+        textContent = String(content);
       }
 
-      // Fallback to string conversion
-      return String(content);
+      // Apply basic markdown rendering
+      return this.renderBasicMarkdown(textContent);
     } catch (error) {
       console.warn("Content rendering error:", error);
       return "Content could not be rendered";
     }
+  }
+
+  renderBasicMarkdown(text) {
+    if (!text || typeof text !== "string") return text;
+
+    return (
+      text
+        // Headers
+        .replace(/^### (.*$)/gm, "<h3>$1</h3>")
+        .replace(/^## (.*$)/gm, "<h2>$1</h2>")
+        .replace(/^# (.*$)/gm, "<h1>$1</h1>")
+
+        // Bold and Italic
+        .replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>")
+        .replace(/\*(.*?)\*/g, "<em>$1</em>")
+
+        // Code blocks
+        .replace(/```([\s\S]*?)```/g, "<pre><code>$1</code></pre>")
+        .replace(/`(.*?)`/g, "<code>$1</code>")
+
+        // Line breaks
+        .replace(/\n\n/g, "</p><p>")
+        .replace(/\n/g, "<br>")
+
+        // Wrap in paragraph if not already wrapped
+        .replace(/^(?!<[h1-6]|<pre|<ul|<ol|<li|<blockquote)/gm, "<p>")
+        .replace(
+          /(?<!<\/[h1-6]>|<\/pre>|<\/ul>|<\/ol>|<\/li>|<\/blockquote>)$/gm,
+          "</p>"
+        )
+
+        // Clean up extra paragraph tags
+        .replace(/<p><\/p>/g, "")
+        .replace(/<p>(<[h1-6])/g, "$1")
+        .replace(/(<\/[h1-6]>)<\/p>/g, "$1")
+    );
   }
 
   formatObjectContent(obj) {
