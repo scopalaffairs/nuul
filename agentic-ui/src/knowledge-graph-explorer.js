@@ -1026,10 +1026,12 @@ class KnowledgeGraphExplorer {
       console.log(
         `✅ Loaded ${this.nodes.length} nodes and ${this.links.length} connections`
       );
-      
+
       // If we didn't get enough data, try to load minimal fallback
       if (this.nodes.length === 0) {
-        console.log("⚠️ No real data available, attempting fallback data load...");
+        console.log(
+          "⚠️ No real data available, attempting fallback data load..."
+        );
         await this.generateFallbackData();
       }
     } catch (error) {
@@ -1048,7 +1050,7 @@ class KnowledgeGraphExplorer {
           signal: AbortSignal.timeout(10000),
         }
       );
-      
+
       if (response.ok) {
         const data = await response.json();
         console.log(`📊 Loaded ${data.results?.length || 0} messages from API`);
@@ -1058,7 +1060,7 @@ class KnowledgeGraphExplorer {
         return { results: [] };
       }
     } catch (error) {
-      console.error('❌ Failed to load messages:', error);
+      console.error("❌ Failed to load messages:", error);
       return { results: [] };
     }
   }
@@ -1069,27 +1071,35 @@ class KnowledgeGraphExplorer {
       const response = await fetch(
         `${this.apiBaseUrl}/api/analytics/search?query=*&limit=200&search_type=quick`,
         {
-          method: "GET", 
+          method: "GET",
           headers: { "Content-Type": "application/json" },
           signal: AbortSignal.timeout(15000),
         }
       );
-      
+
       if (response.ok) {
         const data = await response.json();
-        console.log(`💬 Converting ${data.results?.length || 0} messages into conversation groups`);
-        
+        console.log(
+          `💬 Converting ${
+            data.results?.length || 0
+          } messages into conversation groups`
+        );
+
         // Group messages by common patterns to create synthetic conversations
-        const conversations = this.groupMessagesIntoConversations(data.results || []);
-        console.log(`💬 Created ${conversations.length} synthetic conversations from messages`);
-        
+        const conversations = this.groupMessagesIntoConversations(
+          data.results || []
+        );
+        console.log(
+          `💬 Created ${conversations.length} synthetic conversations from messages`
+        );
+
         return { conversations };
       } else {
         console.warn(`⚠️ Search API returned ${response.status}`);
         return { conversations: [] };
       }
     } catch (error) {
-      console.error('❌ Failed to load conversations:', error);
+      console.error("❌ Failed to load conversations:", error);
       return { conversations: [] };
     }
   }
@@ -1098,11 +1108,11 @@ class KnowledgeGraphExplorer {
     // Group messages by session_id, content similarity, or create thematic groups
     const conversationMap = new Map();
     const conversations = [];
-    
+
     messages.forEach((msg, index) => {
       // Try to group by session if available
       let groupKey = msg.session_id || `theme_${Math.floor(index / 5)}`; // Group every 5 messages
-      
+
       if (!conversationMap.has(groupKey)) {
         conversationMap.set(groupKey, {
           id: groupKey,
@@ -1112,62 +1122,72 @@ class KnowledgeGraphExplorer {
           created_at: msg.created_at || new Date().toISOString(),
         });
       }
-      
+
       conversationMap.get(groupKey).messages.push(msg);
     });
-    
+
     // Convert map to array and add metadata
     conversationMap.forEach((conv, key) => {
       conv.message_count = conv.messages.length;
-      conv.title = conv.title || this.generateConversationTitle(conv.messages[0]) || `Conversation ${key}`;
+      conv.title =
+        conv.title ||
+        this.generateConversationTitle(conv.messages[0]) ||
+        `Conversation ${key}`;
       conversations.push(conv);
     });
-    
+
     return conversations.slice(0, 50); // Limit to 50 conversations for performance
   }
 
   generateConversationTitle(message) {
     if (!message || !message.content) return "Untitled Conversation";
-    
+
     const content = message.content;
     const tags = message.tags || [];
-    
+
     // Use first significant tag as title
     if (tags.length > 0) {
-      const meaningfulTags = tags.filter(tag => tag.length > 3 && !['error', 'system'].includes(tag));
+      const meaningfulTags = tags.filter(
+        (tag) => tag.length > 3 && !["error", "system"].includes(tag)
+      );
       if (meaningfulTags.length > 0) {
         return `${meaningfulTags[0]} Discussion`;
       }
     }
-    
+
     // Extract first sentence as title
     const firstSentence = content.split(/[.!?]+/)[0].trim();
     if (firstSentence.length > 10 && firstSentence.length < 60) {
       return firstSentence;
     }
-    
+
     // Fallback to content preview
     return content.length > 50 ? content.substring(0, 47) + "..." : content;
   }
 
   async loadClusters() {
     try {
-      const response = await fetch(`${this.apiBaseUrl}/api/analytics/clusters`, {
-        method: "GET",
-        headers: { "Content-Type": "application/json" },
-        signal: AbortSignal.timeout(10000),
-      });
-      
+      const response = await fetch(
+        `${this.apiBaseUrl}/api/analytics/clusters`,
+        {
+          method: "GET",
+          headers: { "Content-Type": "application/json" },
+          signal: AbortSignal.timeout(10000),
+        }
+      );
+
       if (response.ok) {
         const data = await response.json();
-        console.log(`🧠 Loaded ${data.clusters?.length || 0} clusters from API`);
+        console.log(
+          `🧠 Loaded ${data.clusters?.length || 0} clusters from API`
+        );
         return data;
       } else {
         console.warn(`⚠️ Clusters API returned ${response.status}`);
         return { clusters: [] };
       }
     } catch (error) {
-      console.error('❌ Failed to load clusters:', error);
+      console.error("❌ Failed to load clusters:", error);
       return { clusters: [] };
     }
   }
@@ -1176,9 +1196,13 @@ class KnowledgeGraphExplorer {
     this.nodes = [];
     this.links = [];
     const nodeMap = new Map();
-    
-    console.log(`🔄 Processing knowledge data: ${data.messages?.length || 0} messages, ${data.conversations?.length || 0} conversations, ${data.clusters?.length || 0} clusters`);
-    
+
+    console.log(
+      `🔄 Processing knowledge data: ${data.messages?.length || 0} messages, ${
+        data.conversations?.length || 0
+      } conversations, ${data.clusters?.length || 0} clusters`
+    );
+
     // Debug first message
     if (data.messages && data.messages.length > 0) {
       console.log(`🔍 Debug first message:`, data.messages[0]);
@@ -1192,18 +1216,21 @@ class KnowledgeGraphExplorer {
           console.log(`🔍 Processing message ${index}:`, {
             content_length: msg.content?.length || 0,
             content_preview: msg.content?.substring(0, 100),
-            tags: msg.tags
+            tags: msg.tags,
           });
         }
-        
+
         const nodeId = `msg_${msg.id || msg.rank || index}`;
         const node = {
           id: nodeId,
           type: "message",
-          title: this.contentRenderer.extractTitle(msg.content || msg.text || ''),
-          content: msg.content || msg.text || '',
+          title: this.contentRenderer.extractTitle(
+            msg.content || msg.text || ""
+          ),
+          content: msg.content || msg.text || "",
           tags: this.extractTags(msg),
-          created_at: msg.created_at || msg.timestamp || new Date().toISOString(),
+          created_at:
+            msg.created_at || msg.timestamp || new Date().toISOString(),
           session_id: msg.session_id,
           role: msg.role,
           connections: 0,
@@ -1212,29 +1239,35 @@ class KnowledgeGraphExplorer {
           rank: msg.rank || index,
           score: msg.score || 0.5,
         };
-        
-        // More lenient filtering - include most content 
+
+        // More lenient filtering - include most content
         if (node.content && node.content.trim().length > 10) {
           this.nodes.push(node);
           nodeMap.set(node.id, node);
-          
+
           // Debug first few nodes
           if (index < 3) {
             console.log(`✅ Added node:`, {
               id: node.id,
               title: node.title,
               content_length: node.content.length,
-              tags_count: node.tags.length
+              tags_count: node.tags.length,
             });
           }
         } else {
           // Debug skipped nodes
           if (index < 5) {
-            console.log(`❌ Skipped node ${index}: content too short (${node.content?.length || 0} chars)`);
+            console.log(
+              `❌ Skipped node ${index}: content too short (${
+                node.content?.length || 0
+              } chars)`
+            );
           }
         }
       });
-      console.log(`📝 Added ${this.nodes.length} message nodes from ${data.messages.length} total messages`);
+      console.log(
+        `📝 Added ${this.nodes.length} message nodes from ${data.messages.length} total messages`
+      );
     } else {
       console.log(`⚠️ No messages data found`);
     }
@@ -1246,19 +1279,24 @@ class KnowledgeGraphExplorer {
         const node = {
           id: nodeId,
           type: "conversation",
-          title: conv.title || conv.session_id || `Conversation ${conv.id}` || "Untitled Conversation",
+          title:
+            conv.title ||
+            conv.session_id ||
+            `Conversation ${conv.id}` ||
+            "Untitled Conversation",
           content: this.contentRenderer.renderConversationPreview(
             conv.messages || []
           ),
           messageCount: conv.message_count || conv.messages?.length || 0,
           tags: this.extractConversationTags(conv),
-          created_at: conv.created_at || conv.timestamp || new Date().toISOString(),
+          created_at:
+            conv.created_at || conv.timestamp || new Date().toISOString(),
           session_id: conv.session_id || conv.id,
           connections: 0,
           x: Math.random() * this.width,
           y: Math.random() * this.height,
         };
-        
+
         // Only add conversations with content
         if (node.messageCount > 0) {
           this.nodes.push(node);
@@ -1271,14 +1309,18 @@ class KnowledgeGraphExplorer {
     // Process clusters as insight nodes - these should always load!
     if (data.clusters && data.clusters.length > 0) {
       console.log(`🧠 Processing ${data.clusters.length} clusters...`);
-      
+
       data.clusters.forEach((cluster, index) => {
         const nodeId = `cluster_${cluster.cluster_id}`;
         const node = {
           id: nodeId,
           type: "insight",
           title: `${this.generateClusterTitle(cluster.tags)}`,
-          content: `Topic cluster with ${cluster.tag_count || cluster.tags?.length || 0} related concepts: ${(cluster.tags || []).slice(0, 8).join(", ")}${(cluster.tags || []).length > 8 ? "..." : ""}`,
+          content: `Topic cluster with ${
+            cluster.tag_count || cluster.tags?.length || 0
+          } related concepts: ${(cluster.tags || []).slice(0, 8).join(", ")}${
+            (cluster.tags || []).length > 8 ? "..." : ""
+          }`,
           tags: cluster.tags || [],
           created_at: new Date().toISOString(),
           cluster_id: cluster.cluster_id,
@@ -1287,16 +1329,16 @@ class KnowledgeGraphExplorer {
           x: Math.random() * this.width,
           y: Math.random() * this.height,
         };
-        
+
         this.nodes.push(node);
         nodeMap.set(node.id, node);
-        
+
         // Debug first few clusters
         if (index < 3) {
           console.log(`✅ Added cluster node:`, {
             id: node.id,
             title: node.title,
-            tag_count: node.tag_count
+            tag_count: node.tag_count,
           });
         }
       });
@@ -1304,40 +1346,51 @@ class KnowledgeGraphExplorer {
     } else {
       console.log(`⚠️ No clusters data found`);
     }
-    
+
     // FORCE LOAD CLUSTERS if available but not passed in data
-    if ((!data.clusters || data.clusters.length === 0) && this.nodes.length < 10) {
+    if (
+      (!data.clusters || data.clusters.length === 0) &&
+      this.nodes.length < 10
+    ) {
       console.log(`🔄 Attempting to force-load clusters...`);
-      this.loadClusters().then(clustersData => {
-        if (clustersData.clusters && clustersData.clusters.length > 0) {
-          console.log(`🔄 Force-loading ${clustersData.clusters.length} clusters...`);
-          
-          clustersData.clusters.forEach((cluster, index) => {
-            const nodeId = `cluster_${cluster.cluster_id}`;
-            const node = {
-              id: nodeId,
-              type: "insight",  
-              title: `${this.generateClusterTitle(cluster.tags)}`,
-              content: `Topic cluster: ${(cluster.tags || []).slice(0, 5).join(", ")}`,
-              tags: cluster.tags || [],
-              created_at: new Date().toISOString(),
-              cluster_id: cluster.cluster_id,
-              tag_count: cluster.tag_count || cluster.tags?.length || 0,
-              connections: 0,
-              x: Math.random() * this.width,
-              y: Math.random() * this.height,
-            };
-            
-            this.nodes.push(node);
-            nodeMap.set(node.id, node);
-          });
-          
-          // Re-render with new cluster nodes
-          this.renderGraph();
-          this.updateStats();
-          console.log(`🔄 Force-loaded ${clustersData.clusters.length} cluster nodes, total: ${this.nodes.length}`);
-        }
-      }).catch(e => console.log(`⚠️ Could not force-load clusters:`, e));
+      this.loadClusters()
+        .then((clustersData) => {
+          if (clustersData.clusters && clustersData.clusters.length > 0) {
+            console.log(
+              `🔄 Force-loading ${clustersData.clusters.length} clusters...`
+            );
+
+            clustersData.clusters.forEach((cluster, index) => {
+              const nodeId = `cluster_${cluster.cluster_id}`;
+              const node = {
+                id: nodeId,
+                type: "insight",
+                title: `${this.generateClusterTitle(cluster.tags)}`,
+                content: `Topic cluster: ${(cluster.tags || [])
+                  .slice(0, 5)
+                  .join(", ")}`,
+                tags: cluster.tags || [],
+                created_at: new Date().toISOString(),
+                cluster_id: cluster.cluster_id,
+                tag_count: cluster.tag_count || cluster.tags?.length || 0,
+                connections: 0,
+                x: Math.random() * this.width,
+                y: Math.random() * this.height,
+              };
+
+              this.nodes.push(node);
+              nodeMap.set(node.id, node);
+            });
+
+            // Re-render with new cluster nodes
+            this.renderGraph();
+            this.updateStats();
+            console.log(
+              `🔄 Force-loaded ${clustersData.clusters.length} cluster nodes, total: ${this.nodes.length}`
+            );
+          }
+        })
+        .catch((e) => console.log(`⚠️ Could not force-load clusters:`, e));
     }
 
     // Create connections with multiple strategies
@@ -1349,51 +1402,54 @@ class KnowledgeGraphExplorer {
     this.updateNodeConnectionCounts();
 
     this.updateStats();
-    console.log(`✅ Final graph: ${this.nodes.length} nodes, ${this.links.length} connections`);
+    console.log(
+      `✅ Final graph: ${this.nodes.length} nodes, ${this.links.length} connections`
+    );
   }
 
   generateClusterTitle(tags) {
     if (!tags || tags.length === 0) return "Empty Cluster";
-    
+
     // Find the most descriptive tags (avoid technical/system tags)
-    const descriptiveTags = tags.filter(tag => 
-      tag.length > 3 && 
-      !['error', 'system', 'unknown'].includes(tag.toLowerCase()) &&
-      !tag.match(/^\d+$/) // Not just numbers
+    const descriptiveTags = tags.filter(
+      (tag) =>
+        tag.length > 3 &&
+        !["error", "system", "unknown"].includes(tag.toLowerCase()) &&
+        !tag.match(/^\d+$/) // Not just numbers
     );
-    
+
     if (descriptiveTags.length > 0) {
       // Take first 2-3 most descriptive tags
       return descriptiveTags.slice(0, 3).join(" & ");
     }
-    
+
     // Fallback to first tags
     return tags.slice(0, 2).join(" & ");
   }
 
   createClusterConnections(nodeMap, clusters) {
     if (!clusters || clusters.length === 0) return;
-    
+
     console.log(`🔗 Creating cluster-based connections...`);
     const nodes = Array.from(nodeMap.values());
     let connectionCount = 0;
-    
+
     // Connect messages to relevant clusters based on tag overlap
     clusters.forEach((cluster) => {
       const clusterNode = nodeMap.get(`cluster_${cluster.cluster_id}`);
       if (!clusterNode) return;
-      
+
       const clusterTags = new Set(cluster.tags || []);
-      
+
       nodes.forEach((node) => {
         if (node.type === "message" || node.type === "conversation") {
           const nodeTags = new Set(node.tags || []);
-          const overlap = [...clusterTags].filter(tag => nodeTags.has(tag));
-          
+          const overlap = [...clusterTags].filter((tag) => nodeTags.has(tag));
+
           // Create connection if there's significant tag overlap
           if (overlap.length >= 1) {
             const strength = Math.min(overlap.length * 0.4, 1.0);
-            
+
             this.links.push({
               source: node.id,
               target: clusterNode.id,
@@ -1406,21 +1462,21 @@ class KnowledgeGraphExplorer {
         }
       });
     });
-    
+
     // Connect related clusters to each other
     for (let i = 0; i < clusters.length; i++) {
       for (let j = i + 1; j < clusters.length; j++) {
         const clusterA = clusters[i];
         const clusterB = clusters[j];
-        
+
         const tagsA = new Set(clusterA.tags || []);
         const tagsB = new Set(clusterB.tags || []);
-        const overlap = [...tagsA].filter(tag => tagsB.has(tag));
-        
+        const overlap = [...tagsA].filter((tag) => tagsB.has(tag));
+
         // Connect clusters with significant overlap
         if (overlap.length >= 2) {
           const strength = Math.min(overlap.length * 0.2, 0.8);
-          
+
           this.links.push({
             source: `cluster_${clusterA.cluster_id}`,
             target: `cluster_${clusterB.cluster_id}`,
@@ -1432,7 +1488,7 @@ class KnowledgeGraphExplorer {
         }
       }
     }
-    
+
     console.log(`🔗 Created ${connectionCount} cluster-based connections`);
   }
 
@@ -1507,10 +1563,15 @@ class KnowledgeGraphExplorer {
   calculateContentSimilarity(content1, content2) {
     try {
       // Ensure we have valid content
-      if (!content1 || !content2 || typeof content1 !== 'string' || typeof content2 !== 'string') {
+      if (
+        !content1 ||
+        !content2 ||
+        typeof content1 !== "string" ||
+        typeof content2 !== "string"
+      ) {
         return 0;
       }
-      
+
       // Extract keywords as arrays (not objects)
       const words1 = this.extractKeywordsAsArray(content1);
       const words2 = this.extractKeywordsAsArray(content2);
@@ -1524,7 +1585,7 @@ class KnowledgeGraphExplorer {
 
       return union.length > 0 ? intersection.length / union.length : 0;
     } catch (error) {
-      console.warn('Content similarity calculation error:', error);
+      console.warn("Content similarity calculation error:", error);
       return 0;
     }
   }
@@ -1534,7 +1595,27 @@ class KnowledgeGraphExplorer {
 
     // Ensure stopWords exists
     if (!this.stopWords) {
-      this.stopWords = new Set(['the', 'and', 'or', 'but', 'in', 'on', 'at', 'to', 'for', 'of', 'with', 'by', 'from', 'this', 'that', 'these', 'those', 'a', 'an']);
+      this.stopWords = new Set([
+        "the",
+        "and",
+        "or",
+        "but",
+        "in",
+        "on",
+        "at",
+        "to",
+        "for",
+        "of",
+        "with",
+        "by",
+        "from",
+        "this",
+        "that",
+        "these",
+        "those",
+        "a",
+        "an",
+      ]);
     }
 
     // Simple keyword extraction that returns an array
@@ -1550,85 +1631,125 @@ class KnowledgeGraphExplorer {
   extractTags(item) {
     // Extract tags from different possible formats
     if (item.tags && Array.isArray(item.tags)) {
-      return item.tags.filter(tag => tag && typeof tag === 'string');
+      return item.tags.filter((tag) => tag && typeof tag === "string");
     }
-    
+
     // If tags is a string, split it
-    if (item.tags && typeof item.tags === 'string') {
-      return item.tags.split(',').map(tag => tag.trim()).filter(tag => tag.length > 0);
+    if (item.tags && typeof item.tags === "string") {
+      return item.tags
+        .split(",")
+        .map((tag) => tag.trim())
+        .filter((tag) => tag.length > 0);
     }
-    
+
     // Extract from classifications
     const tags = [];
     if (item.classification) {
       if (item.classification.tags) tags.push(...item.classification.tags);
       if (item.classification.intent) tags.push(item.classification.intent);
     }
-    
+
     // Extract from content analysis
-    if (item.content && typeof item.content === 'string') {
+    if (item.content && typeof item.content === "string") {
       const keywords = this.extractKeywordsFromContent(item.content);
       tags.push(...keywords.slice(0, 3)); // Add top 3 keywords as tags
     }
-    
+
     return [...new Set(tags)]; // Remove duplicates
   }
 
   extractKeywordsFromContent(content) {
-    if (!content || typeof content !== 'string') return [];
-    
+    if (!content || typeof content !== "string") return [];
+
     // Simple keyword extraction - extract meaningful words
     const words = content
       .toLowerCase()
-      .replace(/[^\w\s]/g, ' ')
+      .replace(/[^\w\s]/g, " ")
       .split(/\s+/)
-      .filter(word => word.length > 3)
-      .filter(word => !this.isStopWord(word));
-    
+      .filter((word) => word.length > 3)
+      .filter((word) => !this.isStopWord(word));
+
     // Count word frequency and return top keywords
     const wordCount = {};
-    words.forEach(word => {
+    words.forEach((word) => {
       wordCount[word] = (wordCount[word] || 0) + 1;
     });
-    
+
     return Object.entries(wordCount)
-      .sort(([,a], [,b]) => b - a)
+      .sort(([, a], [, b]) => b - a)
       .slice(0, 5)
       .map(([word]) => word);
   }
 
   isStopWord(word) {
     const stopWords = new Set([
-      'the', 'a', 'an', 'and', 'or', 'but', 'in', 'on', 'at', 'to', 'for', 
-      'of', 'with', 'by', 'is', 'are', 'was', 'were', 'be', 'been', 'have', 
-      'has', 'had', 'do', 'does', 'did', 'will', 'would', 'could', 'should',
-      'this', 'that', 'these', 'those', 'i', 'you', 'he', 'she', 'it', 'we', 'they'
+      "the",
+      "a",
+      "an",
+      "and",
+      "or",
+      "but",
+      "in",
+      "on",
+      "at",
+      "to",
+      "for",
+      "of",
+      "with",
+      "by",
+      "is",
+      "are",
+      "was",
+      "were",
+      "be",
+      "been",
+      "have",
+      "has",
+      "had",
+      "do",
+      "does",
+      "did",
+      "will",
+      "would",
+      "could",
+      "should",
+      "this",
+      "that",
+      "these",
+      "those",
+      "i",
+      "you",
+      "he",
+      "she",
+      "it",
+      "we",
+      "they",
     ]);
     return stopWords.has(word.toLowerCase());
   }
 
   extractConversationTags(conversation) {
     const tags = new Set();
-    
+
     // Extract from conversation title
     if (conversation.title) {
       const titleTags = this.extractKeywordsFromContent(conversation.title);
-      titleTags.forEach(tag => tags.add(tag));
+      titleTags.forEach((tag) => tags.add(tag));
     }
-    
+
     // Extract from messages
     if (conversation.messages) {
       conversation.messages.forEach((msg) => {
         const msgTags = this.extractTags(msg);
-        msgTags.forEach(tag => tags.add(tag));
+        msgTags.forEach((tag) => tags.add(tag));
       });
     }
-    
+
     // Add conversation-specific tags
-    tags.add('conversation');
-    if (conversation.message_count > 10) tags.add('long_conversation');
-    if (conversation.message_count <= 3) tags.add('short_conversation');
-    
+    tags.add("conversation");
+    if (conversation.message_count > 10) tags.add("long_conversation");
+    if (conversation.message_count <= 3) tags.add("short_conversation");
+
     return Array.from(tags);
   }
 
@@ -1767,14 +1888,14 @@ class KnowledgeGraphExplorer {
   handleNodeHover(event, node) {
     // Show node information on hover
     const nodeElement = d3.select(event.currentTarget);
-    
+
     // Increase node size slightly
     nodeElement
       .transition()
       .duration(200)
       .attr("r", this.getNodeRadius(node) + 3)
       .style("filter", "drop-shadow(0 0 8px currentColor)");
-    
+
     // Show tooltip or quick info (optional enhancement)
     this.showNodeTooltip(event, node);
   }
@@ -1782,25 +1903,29 @@ class KnowledgeGraphExplorer {
   handleNodeHoverOut(event, node) {
     // Reset node appearance
     const nodeElement = d3.select(event.currentTarget);
-    
+
     // Reset node size
     nodeElement
       .transition()
       .duration(200)
       .attr("r", this.getNodeRadius(node))
-      .style("filter", node.id === this.selectedNode?.id ? "drop-shadow(0 0 15px currentColor)" : null);
-    
+      .style(
+        "filter",
+        node.id === this.selectedNode?.id
+          ? "drop-shadow(0 0 15px currentColor)"
+          : null
+      );
+
     // Hide tooltip
     this.hideNodeTooltip();
   }
 
   showNodeTooltip(event, node) {
     // Simple tooltip implementation (can be enhanced)
-    const tooltip = d3.select("body")
-      .selectAll(".node-tooltip")
-      .data([node]);
-      
-    const tooltipEnter = tooltip.enter()
+    const tooltip = d3.select("body").selectAll(".node-tooltip").data([node]);
+
+    const tooltipEnter = tooltip
+      .enter()
       .append("div")
       .attr("class", "node-tooltip")
       .style("position", "absolute")
@@ -1813,15 +1938,26 @@ class KnowledgeGraphExplorer {
       .style("pointer-events", "none")
       .style("z-index", "10000")
       .style("opacity", 0);
-      
-    tooltip.merge(tooltipEnter)
-      .html(`
+
+    tooltip
+      .merge(tooltipEnter)
+      .html(
+        `
         <strong>${node.title}</strong><br/>
-        <span style="color: #a1a1aa;">${node.type} • ${node.connections} connections</span>
-        ${node.tags.length > 0 ? `<br/><span style="color: #8b5cf6;">${node.tags.slice(0, 3).join(", ")}</span>` : ""}
-      `)
-      .style("left", (event.pageX + 10) + "px")
-      .style("top", (event.pageY - 10) + "px")
+        <span style="color: #a1a1aa;">${node.type} • ${
+          node.connections
+        } connections</span>
+        ${
+          node.tags.length > 0
+            ? `<br/><span style="color: #8b5cf6;">${node.tags
+                .slice(0, 3)
+                .join(", ")}</span>`
+            : ""
+        }
+      `
+      )
+      .style("left", event.pageX + 10 + "px")
+      .style("top", event.pageY - 10 + "px")
       .transition()
       .duration(200)
       .style("opacity", 1);
@@ -2499,7 +2635,7 @@ class KnowledgeGraphExplorer {
       // Try to get any available data from APIs with minimal requirements
       const [healthResponse, basicStatsResponse] = await Promise.all([
         fetch(`${this.apiBaseUrl}/health`).catch(() => null),
-        fetch(`${this.apiBaseUrl}/api/analytics/stats`).catch(() => null)
+        fetch(`${this.apiBaseUrl}/api/analytics/stats`).catch(() => null),
       ]);
 
       this.nodes = [];
@@ -2511,7 +2647,8 @@ class KnowledgeGraphExplorer {
           id: "system_1",
           type: "message",
           title: "System Online",
-          content: "Agentic Knowledge System is running and available for knowledge exploration.",
+          content:
+            "Agentic Knowledge System is running and available for knowledge exploration.",
           tags: ["system", "status", "online"],
           created_at: new Date().toISOString(),
           connections: 0,
@@ -2527,7 +2664,9 @@ class KnowledgeGraphExplorer {
           id: "stats_1",
           type: "insight",
           title: "System Statistics",
-          content: `System has processed ${stats.messages || 0} messages across ${stats.conversations || 0} conversations.`,
+          content: `System has processed ${
+            stats.messages || 0
+          } messages across ${stats.conversations || 0} conversations.`,
           tags: ["statistics", "analytics", "overview"],
           created_at: new Date().toISOString(),
           connections: 0,
@@ -2552,7 +2691,8 @@ class KnowledgeGraphExplorer {
             id: "welcome_1",
             type: "message",
             title: "Welcome to Knowledge Graph",
-            content: "This is your knowledge exploration interface. Start by having conversations or importing data to see connections appear here.",
+            content:
+              "This is your knowledge exploration interface. Start by having conversations or importing data to see connections appear here.",
             tags: ["welcome", "introduction", "guide"],
             created_at: new Date().toISOString(),
             connections: 0,
@@ -2563,7 +2703,8 @@ class KnowledgeGraphExplorer {
             id: "guide_1",
             type: "insight",
             title: "Getting Started",
-            content: "Knowledge graphs visualize relationships between ideas, conversations, and insights. As you interact with the system, this graph will grow and reveal interesting connections.",
+            content:
+              "Knowledge graphs visualize relationships between ideas, conversations, and insights. As you interact with the system, this graph will grow and reveal interesting connections.",
             tags: ["guide", "knowledge_graph", "exploration"],
             created_at: new Date().toISOString(),
             connections: 0,
@@ -2584,24 +2725,28 @@ class KnowledgeGraphExplorer {
       this.updateNodeConnectionCounts();
       this.updateStats();
 
-      console.log(`📈 Generated ${this.nodes.length} fallback nodes and ${this.links.length} connections`);
-      
+      console.log(
+        `📈 Generated ${this.nodes.length} fallback nodes and ${this.links.length} connections`
+      );
     } catch (error) {
       console.error("❌ Failed to generate fallback data:", error);
-      
+
       // Ultimate fallback - create minimal welcome nodes
-      this.nodes = [{
-        id: "placeholder_1",
-        type: "message",
-        title: "Knowledge Graph Ready",
-        content: "Your knowledge graph is ready to explore. Import conversations or messages to begin visualizing connections.",
-        tags: ["placeholder", "ready"],
-        created_at: new Date().toISOString(),
-        connections: 0,
-        x: this.width / 2,
-        y: this.height / 2,
-      }];
-      
+      this.nodes = [
+        {
+          id: "placeholder_1",
+          type: "message",
+          title: "Knowledge Graph Ready",
+          content:
+            "Your knowledge graph is ready to explore. Import conversations or messages to begin visualizing connections.",
+          tags: ["placeholder", "ready"],
+          created_at: new Date().toISOString(),
+          connections: 0,
+          x: this.width / 2,
+          y: this.height / 2,
+        },
+      ];
+
       this.links = [];
       this.updateStats();
     }
