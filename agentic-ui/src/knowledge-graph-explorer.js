@@ -1065,24 +1065,89 @@ class KnowledgeGraphExplorer {
 
   async loadConversations() {
     try {
-      const response = await fetch(`${this.apiBaseUrl}/api/conversations`, {
-        method: "GET",
-        headers: { "Content-Type": "application/json" },
-        signal: AbortSignal.timeout(10000),
-      });
+      // Try new approach - get conversation data from search with session grouping
+      const response = await fetch(
+        `${this.apiBaseUrl}/api/analytics/search?query=*&limit=200&search_type=quick`,
+        {
+          method: "GET", 
+          headers: { "Content-Type": "application/json" },
+          signal: AbortSignal.timeout(15000),
+        }
+      );
       
       if (response.ok) {
         const data = await response.json();
-        console.log(`💬 Loaded ${Array.isArray(data) ? data.length : data.conversations?.length || 0} conversations from API`);
-        return Array.isArray(data) ? { conversations: data } : data;
+        console.log(`💬 Converting ${data.results?.length || 0} messages into conversation groups`);
+        
+        // Group messages by common patterns to create synthetic conversations
+        const conversations = this.groupMessagesIntoConversations(data.results || []);
+        console.log(`💬 Created ${conversations.length} synthetic conversations from messages`);
+        
+        return { conversations };
       } else {
-        console.warn(`⚠️ Conversations API returned ${response.status}`);
+        console.warn(`⚠️ Search API returned ${response.status}`);
         return { conversations: [] };
       }
     } catch (error) {
       console.error('❌ Failed to load conversations:', error);
       return { conversations: [] };
     }
+  }
+
+  groupMessagesIntoConversations(messages) {
+    // Group messages by session_id, content similarity, or create thematic groups
+    const conversationMap = new Map();
+    const conversations = [];
+    
+    messages.forEach((msg, index) => {
+      // Try to group by session if available
+      let groupKey = msg.session_id || `theme_${Math.floor(index / 5)}`; // Group every 5 messages
+      
+      if (!conversationMap.has(groupKey)) {
+        conversationMap.set(groupKey, {
+          id: groupKey,
+          session_id: groupKey,
+          title: this.generateConversationTitle(msg),
+          messages: [],
+          created_at: msg.created_at || new Date().toISOString(),
+        });
+      }
+      
+      conversationMap.get(groupKey).messages.push(msg);
+    });
+    
+    // Convert map to array and add metadata
+    conversationMap.forEach((conv, key) => {
+      conv.message_count = conv.messages.length;
+      conv.title = conv.title || this.generateConversationTitle(conv.messages[0]) || `Conversation ${key}`;
+      conversations.push(conv);
+    });
+    
+    return conversations.slice(0, 50); // Limit to 50 conversations for performance
+  }
+
+  generateConversationTitle(message) {
+    if (!message || !message.content) return "Untitled Conversation";
+    
+    const content = message.content;
+    const tags = message.tags || [];
+    
+    // Use first significant tag as title
+    if (tags.length > 0) {
+      const meaningfulTags = tags.filter(tag => tag.length > 3 && !['error', 'system'].includes(tag));
+      if (meaningfulTags.length > 0) {
+        return `${meaningfulTags[0]} Discussion`;
+      }
+    }
+    
+    // Extract first sentence as title
+    const firstSentence = content.split(/[.!?]+/)[0].trim();
+    if (firstSentence.length > 10 && firstSentence.length < 60) {
+      return firstSentence;
+    }
+    
+    // Fallback to content preview
+    return content.length > 50 ? content.substring(0, 47) + "..." : content;
   }
 
   async loadClusters() {
@@ -1111,10 +1176,26 @@ class KnowledgeGraphExplorer {
     this.nodes = [];
     this.links = [];
     const nodeMap = new Map();
+    
+    console.log(`🔄 Processing knowledge data: ${data.messages?.length || 0} messages, ${data.conversations?.length || 0} conversations, ${data.clusters?.length || 0} clusters`);
+    
+    // Debug first message
+    if (data.messages && data.messages.length > 0) {
+      console.log(`🔍 Debug first message:`, data.messages[0]);
+    }
 
     // Process messages as atomic nodes
     if (data.messages && data.messages.length > 0) {
       data.messages.forEach((msg, index) => {
+        // Debug processing
+        if (index < 3) {
+          console.log(`🔍 Processing message ${index}:`, {
+            content_length: msg.content?.length || 0,
+            content_preview: msg.content?.substring(0, 100),
+            tags: msg.tags
+          });
+        }
+        
         const nodeId = `msg_${msg.id || msg.rank || index}`;
         const node = {
           id: nodeId,
@@ -1129,14 +1210,33 @@ class KnowledgeGraphExplorer {
           x: Math.random() * this.width,
           y: Math.random() * this.height,
           rank: msg.rank || index,
+          score: msg.score || 0.5,
         };
         
-        // Skip empty messages
-        if (node.content.trim().length > 0) {
+        // More lenient filtering - include most content 
+        if (node.content && node.content.trim().length > 10) {
           this.nodes.push(node);
           nodeMap.set(node.id, node);
+          
+          // Debug first few nodes
+          if (index < 3) {
+            console.log(`✅ Added node:`, {
+              id: node.id,
+              title: node.title,
+              content_length: node.content.length,
+              tags_count: node.tags.length
+            });
+          }
+        } else {
+          // Debug skipped nodes
+          if (index < 5) {
+            console.log(`❌ Skipped node ${index}: content too short (${node.content?.length || 0} chars)`);
+          }
         }
       });
+      console.log(`📝 Added ${this.nodes.length} message nodes from ${data.messages.length} total messages`);
+    } else {
+      console.log(`⚠️ No messages data found`);
     }
 
     // Process conversations as composite nodes
@@ -1165,18 +1265,175 @@ class KnowledgeGraphExplorer {
           nodeMap.set(node.id, node);
         }
       });
+      console.log(`💬 Added ${data.conversations.length} conversation nodes`);
     }
 
-    // Create semantic connections based on tags and content similarity
-    this.createSemanticConnections(nodeMap);
+    // Process clusters as insight nodes - these should always load!
+    if (data.clusters && data.clusters.length > 0) {
+      console.log(`🧠 Processing ${data.clusters.length} clusters...`);
+      
+      data.clusters.forEach((cluster, index) => {
+        const nodeId = `cluster_${cluster.cluster_id}`;
+        const node = {
+          id: nodeId,
+          type: "insight",
+          title: `${this.generateClusterTitle(cluster.tags)}`,
+          content: `Topic cluster with ${cluster.tag_count || cluster.tags?.length || 0} related concepts: ${(cluster.tags || []).slice(0, 8).join(", ")}${(cluster.tags || []).length > 8 ? "..." : ""}`,
+          tags: cluster.tags || [],
+          created_at: new Date().toISOString(),
+          cluster_id: cluster.cluster_id,
+          tag_count: cluster.tag_count || cluster.tags?.length || 0,
+          connections: 0,
+          x: Math.random() * this.width,
+          y: Math.random() * this.height,
+        };
+        
+        this.nodes.push(node);
+        nodeMap.set(node.id, node);
+        
+        // Debug first few clusters
+        if (index < 3) {
+          console.log(`✅ Added cluster node:`, {
+            id: node.id,
+            title: node.title,
+            tag_count: node.tag_count
+          });
+        }
+      });
+      console.log(`🧠 Added ${data.clusters.length} cluster nodes`);
+    } else {
+      console.log(`⚠️ No clusters data found`);
+    }
+    
+    // FORCE LOAD CLUSTERS if available but not passed in data
+    if ((!data.clusters || data.clusters.length === 0) && this.nodes.length < 10) {
+      console.log(`🔄 Attempting to force-load clusters...`);
+      this.loadClusters().then(clustersData => {
+        if (clustersData.clusters && clustersData.clusters.length > 0) {
+          console.log(`🔄 Force-loading ${clustersData.clusters.length} clusters...`);
+          
+          clustersData.clusters.forEach((cluster, index) => {
+            const nodeId = `cluster_${cluster.cluster_id}`;
+            const node = {
+              id: nodeId,
+              type: "insight",  
+              title: `${this.generateClusterTitle(cluster.tags)}`,
+              content: `Topic cluster: ${(cluster.tags || []).slice(0, 5).join(", ")}`,
+              tags: cluster.tags || [],
+              created_at: new Date().toISOString(),
+              cluster_id: cluster.cluster_id,
+              tag_count: cluster.tag_count || cluster.tags?.length || 0,
+              connections: 0,
+              x: Math.random() * this.width,
+              y: Math.random() * this.height,
+            };
+            
+            this.nodes.push(node);
+            nodeMap.set(node.id, node);
+          });
+          
+          // Re-render with new cluster nodes
+          this.renderGraph();
+          this.updateStats();
+          console.log(`🔄 Force-loaded ${clustersData.clusters.length} cluster nodes, total: ${this.nodes.length}`);
+        }
+      }).catch(e => console.log(`⚠️ Could not force-load clusters:`, e));
+    }
 
-    // Create temporal connections
+    // Create connections with multiple strategies
+    this.createSemanticConnections(nodeMap);
     this.createTemporalConnections(nodeMap);
+    this.createClusterConnections(nodeMap, data.clusters);
 
     // Update node connection counts
     this.updateNodeConnectionCounts();
 
     this.updateStats();
+    console.log(`✅ Final graph: ${this.nodes.length} nodes, ${this.links.length} connections`);
+  }
+
+  generateClusterTitle(tags) {
+    if (!tags || tags.length === 0) return "Empty Cluster";
+    
+    // Find the most descriptive tags (avoid technical/system tags)
+    const descriptiveTags = tags.filter(tag => 
+      tag.length > 3 && 
+      !['error', 'system', 'unknown'].includes(tag.toLowerCase()) &&
+      !tag.match(/^\d+$/) // Not just numbers
+    );
+    
+    if (descriptiveTags.length > 0) {
+      // Take first 2-3 most descriptive tags
+      return descriptiveTags.slice(0, 3).join(" & ");
+    }
+    
+    // Fallback to first tags
+    return tags.slice(0, 2).join(" & ");
+  }
+
+  createClusterConnections(nodeMap, clusters) {
+    if (!clusters || clusters.length === 0) return;
+    
+    console.log(`🔗 Creating cluster-based connections...`);
+    const nodes = Array.from(nodeMap.values());
+    let connectionCount = 0;
+    
+    // Connect messages to relevant clusters based on tag overlap
+    clusters.forEach((cluster) => {
+      const clusterNode = nodeMap.get(`cluster_${cluster.cluster_id}`);
+      if (!clusterNode) return;
+      
+      const clusterTags = new Set(cluster.tags || []);
+      
+      nodes.forEach((node) => {
+        if (node.type === "message" || node.type === "conversation") {
+          const nodeTags = new Set(node.tags || []);
+          const overlap = [...clusterTags].filter(tag => nodeTags.has(tag));
+          
+          // Create connection if there's significant tag overlap
+          if (overlap.length >= 1) {
+            const strength = Math.min(overlap.length * 0.4, 1.0);
+            
+            this.links.push({
+              source: node.id,
+              target: clusterNode.id,
+              type: "cluster_membership",
+              strength,
+              reason: `Shared topics: ${overlap.join(", ")}`,
+            });
+            connectionCount++;
+          }
+        }
+      });
+    });
+    
+    // Connect related clusters to each other
+    for (let i = 0; i < clusters.length; i++) {
+      for (let j = i + 1; j < clusters.length; j++) {
+        const clusterA = clusters[i];
+        const clusterB = clusters[j];
+        
+        const tagsA = new Set(clusterA.tags || []);
+        const tagsB = new Set(clusterB.tags || []);
+        const overlap = [...tagsA].filter(tag => tagsB.has(tag));
+        
+        // Connect clusters with significant overlap
+        if (overlap.length >= 2) {
+          const strength = Math.min(overlap.length * 0.2, 0.8);
+          
+          this.links.push({
+            source: `cluster_${clusterA.cluster_id}`,
+            target: `cluster_${clusterB.cluster_id}`,
+            type: "cluster_similarity",
+            strength,
+            reason: `Related topics: ${overlap.slice(0, 3).join(", ")}`,
+          });
+          connectionCount++;
+        }
+      }
+    }
+    
+    console.log(`🔗 Created ${connectionCount} cluster-based connections`);
   }
 
   createSemanticConnections(nodeMap) {
@@ -1248,14 +1505,46 @@ class KnowledgeGraphExplorer {
   }
 
   calculateContentSimilarity(content1, content2) {
-    // Simplified similarity calculation
-    const words1 = this.contentRenderer.extractKeywords(content1);
-    const words2 = this.contentRenderer.extractKeywords(content2);
+    try {
+      // Ensure we have valid content
+      if (!content1 || !content2 || typeof content1 !== 'string' || typeof content2 !== 'string') {
+        return 0;
+      }
+      
+      // Extract keywords as arrays (not objects)
+      const words1 = this.extractKeywordsAsArray(content1);
+      const words2 = this.extractKeywordsAsArray(content2);
 
-    const intersection = words1.filter((word) => words2.includes(word));
-    const union = [...new Set([...words1, ...words2])];
+      if (words1.length === 0 || words2.length === 0) {
+        return 0;
+      }
 
-    return union.length > 0 ? intersection.length / union.length : 0;
+      const intersection = words1.filter((word) => words2.includes(word));
+      const union = [...new Set([...words1, ...words2])];
+
+      return union.length > 0 ? intersection.length / union.length : 0;
+    } catch (error) {
+      console.warn('Content similarity calculation error:', error);
+      return 0;
+    }
+  }
+
+  extractKeywordsAsArray(content, count = 15) {
+    if (!content || typeof content !== "string") return [];
+
+    // Ensure stopWords exists
+    if (!this.stopWords) {
+      this.stopWords = new Set(['the', 'and', 'or', 'but', 'in', 'on', 'at', 'to', 'for', 'of', 'with', 'by', 'from', 'this', 'that', 'these', 'those', 'a', 'an']);
+    }
+
+    // Simple keyword extraction that returns an array
+    return content
+      .toLowerCase()
+      .replace(/[^\w\s]/g, " ")
+      .split(/\s+/)
+      .filter((word) => word.length > 3 && !this.stopWords.has(word))
+      .filter((word, index, arr) => arr.indexOf(word) === index) // Remove duplicates
+      .slice(0, count); // Limit to count
   }
 
   extractTags(item) {
@@ -1473,6 +1762,78 @@ class KnowledgeGraphExplorer {
     }
 
     this.selectNode(node);
+  }
+
+  handleNodeHover(event, node) {
+    // Show node information on hover
+    const nodeElement = d3.select(event.currentTarget);
+    
+    // Increase node size slightly
+    nodeElement
+      .transition()
+      .duration(200)
+      .attr("r", this.getNodeRadius(node) + 3)
+      .style("filter", "drop-shadow(0 0 8px currentColor)");
+    
+    // Show tooltip or quick info (optional enhancement)
+    this.showNodeTooltip(event, node);
+  }
+
+  handleNodeHoverOut(event, node) {
+    // Reset node appearance
+    const nodeElement = d3.select(event.currentTarget);
+    
+    // Reset node size
+    nodeElement
+      .transition()
+      .duration(200)
+      .attr("r", this.getNodeRadius(node))
+      .style("filter", node.id === this.selectedNode?.id ? "drop-shadow(0 0 15px currentColor)" : null);
+    
+    // Hide tooltip
+    this.hideNodeTooltip();
+  }
+
+  showNodeTooltip(event, node) {
+    // Simple tooltip implementation (can be enhanced)
+    const tooltip = d3.select("body")
+      .selectAll(".node-tooltip")
+      .data([node]);
+      
+    const tooltipEnter = tooltip.enter()
+      .append("div")
+      .attr("class", "node-tooltip")
+      .style("position", "absolute")
+      .style("background", "rgba(26, 27, 35, 0.95)")
+      .style("color", "#e4e4e7")
+      .style("padding", "8px 12px")
+      .style("border-radius", "6px")
+      .style("font-size", "12px")
+      .style("border", "1px solid #2a2d3d")
+      .style("pointer-events", "none")
+      .style("z-index", "10000")
+      .style("opacity", 0);
+      
+    tooltip.merge(tooltipEnter)
+      .html(`
+        <strong>${node.title}</strong><br/>
+        <span style="color: #a1a1aa;">${node.type} • ${node.connections} connections</span>
+        ${node.tags.length > 0 ? `<br/><span style="color: #8b5cf6;">${node.tags.slice(0, 3).join(", ")}</span>` : ""}
+      `)
+      .style("left", (event.pageX + 10) + "px")
+      .style("top", (event.pageY - 10) + "px")
+      .transition()
+      .duration(200)
+      .style("opacity", 1);
+  }
+
+  hideNodeTooltip() {
+    d3.select("body")
+      .selectAll(".node-tooltip")
+      .transition()
+      .duration(200)
+      .style("opacity", 0)
+      .remove();
   }
 
   selectNode(node) {

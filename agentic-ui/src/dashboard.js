@@ -155,7 +155,7 @@ export class DashboardModule {
     document
       .getElementById("openKnowledgeGraph")
       .addEventListener("click", () => {
-        this.openKnowledgeGraph();
+        this.openKnowledgeGraphExplorer();
       });
 
     document.querySelectorAll(".chart-tab").forEach((tab) => {
@@ -208,6 +208,9 @@ export class DashboardModule {
 
     // Initialize the knowledge graph explorer if not already done
     window.knowledgeGraphExplorer = this.knowledgeGraphExplorer;
+
+    // Hide the dashboard first to avoid overlapping
+    this.hide();
 
     // Show the knowledge graph explorer
     await this.knowledgeGraphExplorer.show();
