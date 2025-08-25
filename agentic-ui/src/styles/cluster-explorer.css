@@ -375,7 +375,7 @@
 .conversation-item {
   background: var(--midnight-surface);
   border: 1px solid var(--midnight-border);
-  border-radius: 12px;
+  border-radius: 2px;
   padding: 20px;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   cursor: pointer;
