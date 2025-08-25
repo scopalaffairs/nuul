@@ -530,111 +530,6 @@ async def create_message(
     }
 
 
-@router.post("/chat", response_model=dict)
-async def chat_with_ai(
-    message: MessageCreate,
-    background_tasks: BackgroundTasks,
-    db: Session = Depends(get_db),
-):
-    """
-    Enhanced chat endpoint with AI responses, memory, and RAG
-    """
-
-    # 1. Store user message (same as before)
-    conversation = (
-        db.query(Conversation)
-        .filter(Conversation.session_id == message.session_id)
-        .first()
-    )
-
-    if not conversation:
-        conversation = Conversation(
-            session_id=message.session_id,
-            title=(
-                message.content[:50] + "..."
-                if len(message.content) > 50
-                else message.content
-            ),
-        )
-        db.add(conversation)
-        db.commit()
-        db.refresh(conversation)
-
-    # Store user message
-    user_message = Message(
-        conversation_id=conversation.id,
-        role=message.role,
-        content=message.content,
-        message_type=message.message_type,
-        meta=message.meta,
-    )
-    db.add(user_message)
-    db.commit()
-    db.refresh(user_message)
-
-    # 2. Get AI response with memory and RAG
-    try:
-        ai_response_data = await get_ai_response(message.session_id, message.content)
-
-        # Store AI response
-        ai_message = Message(
-            conversation_id=conversation.id,
-            role="assistant",
-            content=ai_response_data["response"],
-            message_type="ai_response",
-            meta={
-                "context_used": ai_response_data.get("context_used", {}),
-                "insights_extracted": ai_response_data.get("insights_extracted", []),
-                "model": "gpt-4",
-                "has_memory": True,
-            },
-        )
-        db.add(ai_message)
-        db.commit()
-        db.refresh(ai_message)
-
-        # 3. Trigger background classification and clustering
-        background_tasks.add_task(
-            process_classification, str(user_message.id), message.content
-        )
-        background_tasks.add_task(lambda: asyncio.run(auto_cluster_update()))
-
-        return {
-            "success": True,
-            "user_message": {
-                "id": str(user_message.id),
-                "content": user_message.content,
-                "created_at": user_message.created_at.isoformat(),
-            },
-            "ai_response": {
-                "id": str(ai_message.id),
-                "content": ai_message.content,
-                "created_at": ai_message.created_at.isoformat(),
-                "context_used": ai_response_data.get("context_used", {}),
-                "insights_extracted": len(
-                    ai_response_data.get("insights_extracted", [])
-                ),
-            },
-            "conversation_id": str(conversation.id),
-        }
-
-    except Exception as e:
-        # Fallback: store user message but return error for AI response
-        return {
-            "success": False,
-            "user_message": {
-                "id": str(user_message.id),
-                "content": user_message.content,
-                "created_at": user_message.created_at.isoformat(),
-            },
-            "ai_response": {
-                "content": f"Entschuldigung, ich hatte ein technisches Problem: {str(e)}",
-                "error": True,
-            },
-            "conversation_id": str(conversation.id),
-        }
-
-
 @router.post("/extract-knowledge")
 async def extract_knowledge_from_conversation(
     session_id: str = Query(..., description="Session to extract knowledge from"),
@@ -1340,14 +1235,16 @@ async def get_linking_stats():
 
 
 @router.post("/chat", response_model=dict)
-async def chat_with_ai_and_linking(
+async def chat_with_ai(
     message: MessageCreate,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 ):
-    """Enhanced chat endpoint with intelligent linking"""
+    """
+    Enhanced chat endpoint with AI responses, memory, RAG, and intelligent linking
+    """
 
-    # 1. Create message (existing logic)
+    # 1. Create message and conversation
     conversation = (
         db.query(Conversation)
         .filter(Conversation.session_id == message.session_id)
@@ -1378,7 +1275,7 @@ async def chat_with_ai_and_linking(
     db.commit()
     db.refresh(user_message)
 
-    # 2. Get AI response (existing logic)
+    # 2. Get AI response with memory and RAG
     try:
         ai_response_data = await get_ai_response(message.session_id, message.content)
 
@@ -1398,7 +1295,7 @@ async def chat_with_ai_and_linking(
         db.commit()
         db.refresh(ai_message)
 
-        # 3. NEW: Intelligent linking for user message
+        # 3. Intelligent linking for user message
         async def enhance_message_with_linking_task():
             try:
                 from apps.intelligent_linker import enhance_message_with_linking
@@ -1411,7 +1308,7 @@ async def chat_with_ai_and_linking(
 
         background_tasks.add_task(enhance_message_with_linking_task)
 
-        # 4. Background tasks (existing)
+        # 4. Background classification and clustering
         background_tasks.add_task(
             process_classification, str(user_message.id), message.content
         )
