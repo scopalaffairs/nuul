@@ -73,7 +73,7 @@ body::before {
   background: var(--surface-glass);
   backdrop-filter: blur(20px);
   border: 1px solid var(--border-subtle);
-  border-radius: 24px;
+  border-radius: 4px;
   box-shadow: var(--shadow-medium);
   max-width: 900px;
   width: 100%;
@@ -88,7 +88,7 @@ body::before {
   color: white;
   padding: 2rem;
   text-align: center;
-  border-radius: 24px 24px 0 0;
+  border-radius: 4px 4px 0 0;
   position: relative;
 }
 
@@ -141,7 +141,7 @@ body::before {
 .message-content {
   max-width: 85%;
   padding: 1rem 1.5rem;
-  border-radius: 16px;
+  border-radius: 6px;
   font-size: 0.95rem;
   line-height: 1.6;
   position: relative;
@@ -207,7 +207,7 @@ body::before {
   flex: 1;
   padding: 1rem 1.5rem;
   border: 1px solid var(--border-subtle);
-  border-radius: 16px;
+  border-radius: 6px;
   font-size: 0.95rem;
   resize: none;
   min-height: 50px;
@@ -232,7 +232,7 @@ body::before {
   background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple));
   color: white;
   border: none;
-  border-radius: 12px;
+  border-radius: 2px;
   width: 50px;
   height: 50px;
   cursor: pointer;
@@ -317,7 +317,7 @@ body::before {
   background: rgba(255, 255, 255, 0.1);
   color: var(--text-secondary);
   padding: 0.25rem 0.75rem;
-  border-radius: 12px;
+  border-radius: 2px;
   font-size: 0.7rem;
   font-weight: 500;
   backdrop-filter: blur(10px);
@@ -381,7 +381,7 @@ body::before {
   gap: 0.25rem;
   background: rgba(255, 255, 255, 0.1);
   padding: 0.25rem 0.75rem;
-  border-radius: 16px;
+  border-radius: 6px;
   backdrop-filter: blur(10px);
 }
 
@@ -458,7 +458,7 @@ body::before {
 .insight-item {
   background: var(--surface-glass);
   border: 1px solid var(--border-subtle);
-  border-radius: 12px;
+  border-radius: 2px;
   padding: 1rem;
   margin-bottom: 1rem;
   transition: all 0.2s ease;
@@ -515,7 +515,7 @@ body::before {
   border: none;
   color: white;
   padding: 0.75rem 1rem;
-  border-radius: 12px;
+  border-radius: 2px;
   font-size: 0.9rem;
   font-weight: 500;
   cursor: pointer;
@@ -533,7 +533,7 @@ body::before {
   color: white;
   border: none;
   padding: 0.5rem 1rem;
-  border-radius: 12px;
+  border-radius: 2px;
   font-size: 0.85rem;
   font-weight: 500;
   cursor: pointer;
@@ -699,7 +699,7 @@ body::before {
     rgba(196, 181, 253, 0.1)
   );
   border: 2px dashed var(--accent-purple);
-  border-radius: 12px;
+  border-radius: 2px;
   padding: 1.5rem;
   text-align: center;
   color: var(--accent-purple);
@@ -713,12 +713,12 @@ body::before {
   .container {
     margin: 10px;
     height: 95vh;
-    border-radius: 16px;
+    border-radius: 6px;
   }
 
   .header {
     padding: 1.5rem;
-    border-radius: 16px 16px 0 0;
+    border-radius: 6px 6px 0 0;
   }
 
   .header h1 {

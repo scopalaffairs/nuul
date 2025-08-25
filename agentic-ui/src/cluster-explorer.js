@@ -421,7 +421,7 @@ export class ClusterExplorer {
         background: linear-gradient(135deg, var(--midnight-accent), var(--midnight-accent-dim));
         color: white;
         padding: 4px 12px;
-        border-radius: 16px;
+        border-radius: 6px;
         font-size: 12px;
         font-weight: 600;
         letter-spacing: 0.5px;
@@ -576,7 +576,7 @@ export class ClusterExplorer {
         color: var(--midnight-accent);
         border: 1px solid rgba(139, 92, 246, 0.3);
         padding: 2px 8px;
-        border-radius: 12px;
+        border-radius: 2px;
         font-size: 10px;
         font-weight: 500;
         letter-spacing: 0.3px;
@@ -669,7 +669,7 @@ export class ClusterExplorer {
       .document-item {
         background: var(--midnight-surface);
         border: 1px solid var(--midnight-border);
-        border-radius: 12px;
+        border-radius: 2px;
         padding: 16px;
         transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
         cursor: pointer;
@@ -911,7 +911,7 @@ export class ClusterExplorer {
       .document-meta-card {
         background: var(--midnight-surface);
         border: 1px solid var(--midnight-border);
-        border-radius: 12px;
+        border-radius: 2px;
         padding: 16px;
         margin-bottom: 16px;
         grid-column: 1 / -1;
@@ -961,7 +961,7 @@ export class ClusterExplorer {
       .content-viewer {
         background: var(--midnight-surface);
         border: 1px solid var(--midnight-border);
-        border-radius: 12px;
+        border-radius: 2px;
         overflow: hidden;
         display: flex;
         flex-direction: column;
@@ -1071,7 +1071,7 @@ export class ClusterExplorer {
       .sidebar-section {
         background: var(--midnight-surface);
         border: 1px solid var(--midnight-border);
-        border-radius: 12px;
+        border-radius: 2px;
         padding: 16px;
       }
 
