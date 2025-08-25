@@ -26,7 +26,7 @@ export class DashboardModule {
       <div id="dashboardOverlay" class="dashboard-overlay hidden">
         <div class="dashboard-container glass-panel">
           <div class="dashboard-header">
-            <h1 class="text-gradient">🧠 Agentic Knowledge Dashboard</h1>
+            <h1 class="">🧠 Agentic Knowledge Dashboard</h1>
             <div class="dashboard-controls">
               <span id="lastUpdated" class="last-updated">Loading...</span>
               <button id="openKnowledgeGraph" class="dashboard-btn graph-btn hover-glow">🕸️ Knowledge Graph</button>
@@ -204,15 +204,15 @@ export class DashboardModule {
   }
 
   async openKnowledgeGraphExplorer() {
-    console.log('🕸️ Opening Knowledge Graph Explorer...');
-    
+    console.log("🕸️ Opening Knowledge Graph Explorer...");
+
     // Initialize the knowledge graph explorer if not already done
     window.knowledgeGraphExplorer = this.knowledgeGraphExplorer;
-    
+
     // Show the knowledge graph explorer
     await this.knowledgeGraphExplorer.show();
-    
-    console.log('✅ Knowledge Graph Explorer opened successfully');
+
+    console.log("✅ Knowledge Graph Explorer opened successfully");
   }
 
   async loadData() {
@@ -407,7 +407,9 @@ export class DashboardModule {
   // Real-time classification data from available endpoints
   async loadClassifications() {
     try {
-      console.log("📊 Loading real classification data from search analytics...");
+      console.log(
+        "📊 Loading real classification data from search analytics..."
+      );
 
       // Get real data from available endpoints
       const classificationData = await this.extractRealClassifications();
@@ -418,9 +420,10 @@ export class DashboardModule {
         this.createClassificationChart("intent", fallbackData);
       } else {
         this.createClassificationChart("intent", classificationData);
-        console.log(`✅ Classifications loaded: ${classificationData.length} categories`);
+        console.log(
+          `✅ Classifications loaded: ${classificationData.length} categories`
+        );
       }
-
     } catch (error) {
       console.error("❌ Failed to load classifications:", error);
       await this.handleClassificationError(error);
@@ -440,43 +443,58 @@ export class DashboardModule {
         { query: "ChatGPT OR AI", label: "ai_discussion", weight: 1.1 },
         { query: "script OR code", label: "code_development", weight: 1.0 },
         { query: "data OR analysis", label: "data_analysis", weight: 0.8 },
-        { query: "hackathon OR development", label: "software_development", weight: 0.9 }
+        {
+          query: "hackathon OR development",
+          label: "software_development",
+          weight: 0.9,
+        },
       ];
 
       const classificationResults = [];
-      
-      // Parallel requests for better performance
-      const searchPromises = searchQueries.map(async ({ query, label, weight }) => {
-        try {
-          const response = await fetch(
-            `${this.apiBaseUrl}/api/analytics/search?query=${encodeURIComponent(query)}&limit=50`,
-            {
-              method: "GET",
-              headers: { "Content-Type": "application/json" },
-              signal: AbortSignal.timeout(3000)
-            }
-          );
 
-          if (response.ok) {
-            const data = await response.json();
-            const count = Math.floor((data.result_count || 0) * weight);
-            
-            if (count > 0) {
-              return { label, count, confidence: this.calculateConfidence(data.results) };
+      // Parallel requests for better performance
+      const searchPromises = searchQueries.map(
+        async ({ query, label, weight }) => {
+          try {
+            const response = await fetch(
+              `${
+                this.apiBaseUrl
+              }/api/analytics/search?query=${encodeURIComponent(
+                query
+              )}&limit=50`,
+              {
+                method: "GET",
+                headers: { "Content-Type": "application/json" },
+                signal: AbortSignal.timeout(3000),
+              }
+            );
+
+            if (response.ok) {
+              const data = await response.json();
+              const count = Math.floor((data.result_count || 0) * weight);
+
+              if (count > 0) {
+                return {
+                  label,
+                  count,
+                  confidence: this.calculateConfidence(data.results),
+                };
+              }
             }
+          } catch (error) {
+            console.warn(`Search failed for "${query}":`, error.message);
           }
-        } catch (error) {
-          console.warn(`Search failed for "${query}":`, error.message);
+          return null;
         }
-        return null;
-      });
+      );
 
       const results = await Promise.all(searchPromises);
-      const validResults = results.filter(result => result !== null);
+      const validResults = results.filter((result) => result !== null);
 
-      console.log(`📊 Extracted ${validResults.length} classification categories from real data`);
+      console.log(
+        `📊 Extracted ${validResults.length} classification categories from real data`
+      );
       return validResults.sort((a, b) => b.count - a.count).slice(0, 8);
-
     } catch (error) {
       console.error("Real classification extraction failed:", error);
       return [];
@@ -486,9 +504,11 @@ export class DashboardModule {
   // Calculate confidence score based on search results
   calculateConfidence(results) {
     if (!results || results.length === 0) return 0.5;
-    
+
     // Average score from search results
-    const avgScore = results.reduce((sum, result) => sum + (result.score || 0.5), 0) / results.length;
+    const avgScore =
+      results.reduce((sum, result) => sum + (result.score || 0.5), 0) /
+      results.length;
     return Math.min(0.95, Math.max(0.3, avgScore));
   }
 
@@ -504,7 +524,7 @@ export class DashboardModule {
       { label: "ai_discussion", count: 18, confidence: 0.9 },
       { label: "code_development", count: 15, confidence: 0.85 },
       { label: "data_analysis", count: 12, confidence: 0.7 },
-      { label: "creative_thinking", count: 8, confidence: 0.65 }
+      { label: "creative_thinking", count: 8, confidence: 0.65 },
     ];
   }
 
@@ -987,19 +1007,20 @@ export class DashboardModule {
   async loadKnowledgeGraphStats() {
     try {
       console.log("🕸️ Loading knowledge graph statistics...");
-      
+
       // Load data from the same endpoints that the knowledge graph uses
-      const [messagesResponse, clustersResponse, conversationsResponse] = await Promise.all([
-        fetch(`${this.apiBaseUrl}/api/analytics/search?query=*&limit=100`, {
-          signal: AbortSignal.timeout(5000)
-        }).catch(() => null),
-        fetch(`${this.apiBaseUrl}/api/analytics/clusters`, {
-          signal: AbortSignal.timeout(5000)
-        }).catch(() => null),
-        fetch(`${this.apiBaseUrl}/api/conversations`, {
-          signal: AbortSignal.timeout(5000)
-        }).catch(() => null)
-      ]);
+      const [messagesResponse, clustersResponse, conversationsResponse] =
+        await Promise.all([
+          fetch(`${this.apiBaseUrl}/api/analytics/search?query=*&limit=100`, {
+            signal: AbortSignal.timeout(5000),
+          }).catch(() => null),
+          fetch(`${this.apiBaseUrl}/api/analytics/clusters`, {
+            signal: AbortSignal.timeout(5000),
+          }).catch(() => null),
+          fetch(`${this.apiBaseUrl}/api/conversations`, {
+            signal: AbortSignal.timeout(5000),
+          }).catch(() => null),
+        ]);
 
       let nodeCount = 0;
       let connectionCount = 0;
@@ -1007,11 +1028,11 @@ export class DashboardModule {
       // Count messages
       if (messagesResponse?.ok) {
         const messagesData = await messagesResponse.json();
-        const validMessages = (messagesData.results || []).filter(msg => 
-          (msg.content || msg.text || '').trim().length > 0
+        const validMessages = (messagesData.results || []).filter(
+          (msg) => (msg.content || msg.text || "").trim().length > 0
         );
         nodeCount += validMessages.length;
-        
+
         // Estimate connections based on message similarity
         connectionCount += Math.floor(validMessages.length * 0.3); // ~30% of messages have connections
       }
@@ -1019,42 +1040,45 @@ export class DashboardModule {
       // Count clusters
       if (clustersResponse?.ok) {
         const clustersData = await clustersResponse.json();
-        const validClusters = (clustersData.clusters || []).filter(cluster => 
-          cluster.tag_count > 0
+        const validClusters = (clustersData.clusters || []).filter(
+          (cluster) => cluster.tag_count > 0
         );
         nodeCount += validClusters.length;
-        
+
         // Each cluster connects to multiple messages
-        connectionCount += validClusters.reduce((sum, cluster) => 
-          sum + Math.min(cluster.tag_count || 0, 10), 0
+        connectionCount += validClusters.reduce(
+          (sum, cluster) => sum + Math.min(cluster.tag_count || 0, 10),
+          0
         );
       }
 
       // Count conversations
       if (conversationsResponse?.ok) {
         const conversationsData = await conversationsResponse.json();
-        const conversations = Array.isArray(conversationsData) 
-          ? conversationsData 
+        const conversations = Array.isArray(conversationsData)
+          ? conversationsData
           : conversationsData.conversations || [];
-        
-        const validConversations = conversations.filter(conv => 
-          (conv.message_count || conv.messages?.length || 0) > 0
+
+        const validConversations = conversations.filter(
+          (conv) => (conv.message_count || conv.messages?.length || 0) > 0
         );
         nodeCount += validConversations.length;
-        
+
         // Conversations create temporal connections
         connectionCount += Math.floor(validConversations.length * 0.5);
       }
 
       // Update the UI
       document.getElementById("graphNodeCount").textContent = nodeCount;
-      document.getElementById("graphConnectionCount").textContent = connectionCount;
+      document.getElementById("graphConnectionCount").textContent =
+        connectionCount;
 
-      console.log(`✅ Knowledge graph stats: ${nodeCount} nodes, ${connectionCount} connections`);
-      
+      console.log(
+        `✅ Knowledge graph stats: ${nodeCount} nodes, ${connectionCount} connections`
+      );
     } catch (error) {
       console.error("❌ Failed to load knowledge graph stats:", error);
-      
+
       // Fallback to placeholder values
       document.getElementById("graphNodeCount").textContent = "0";
       document.getElementById("graphConnectionCount").textContent = "0";
@@ -1127,7 +1151,10 @@ export class DashboardModule {
     if (chartType === "intent") {
       // Load real intent data
       const classificationData = await this.extractRealClassifications();
-      const data = classificationData.length > 0 ? classificationData : this.createFallbackClassificationData();
+      const data =
+        classificationData.length > 0
+          ? classificationData
+          : this.createFallbackClassificationData();
       this.createClassificationChart("intent", data);
     } else {
       // Confidence chart with real confidence scores
@@ -1141,13 +1168,13 @@ export class DashboardModule {
     try {
       // Get confidence scores from real classification data
       const realData = await this.extractRealClassifications();
-      
+
       if (realData.length === 0) {
         return [
           { range: "High (90-100%)", count: 12 },
           { range: "Medium (70-89%)", count: 28 },
           { range: "Low (50-69%)", count: 18 },
-          { range: "Very Low (<50%)", count: 7 }
+          { range: "Very Low (<50%)", count: 7 },
         ];
       }
 
@@ -1156,13 +1183,13 @@ export class DashboardModule {
         "High (90-100%)": 0,
         "Medium (70-89%)": 0,
         "Low (50-69%)": 0,
-        "Very Low (<50%)": 0
+        "Very Low (<50%)": 0,
       };
 
-      realData.forEach(item => {
+      realData.forEach((item) => {
         const confidence = item.confidence || 0.5;
         const count = item.count || 0;
-        
+
         if (confidence >= 0.9) {
           confidenceRanges["High (90-100%)"] += count;
         } else if (confidence >= 0.7) {
@@ -1174,15 +1201,17 @@ export class DashboardModule {
         }
       });
 
-      return Object.entries(confidenceRanges).map(([range, count]) => ({ range, count }));
-      
+      return Object.entries(confidenceRanges).map(([range, count]) => ({
+        range,
+        count,
+      }));
     } catch (error) {
       console.error("Failed to extract confidence distribution:", error);
       return [
         { range: "High (90-100%)", count: 12 },
         { range: "Medium (70-89%)", count: 28 },
         { range: "Low (50-69%)", count: 18 },
-        { range: "Very Low (<50%)", count: 7 }
+        { range: "Very Low (<50%)", count: 7 },
       ];
     }
   }

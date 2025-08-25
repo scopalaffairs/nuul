@@ -4,7 +4,7 @@
    ============================================================================= */
 
 /* Import main design system variables */
-@import './main.css';
+@import "./main.css";
 
 /* =============================================================================
    OVERLAY & CONTAINER
@@ -155,7 +155,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: var(--space-lg);
-  margin-bottom: var(--space-2xl);
+  margin-bottom: var(--space-lg);
 }
 
 .stat-card {
@@ -171,7 +171,7 @@
 }
 
 .stat-card::before {
-  content: '';
+  content: "";
   position: absolute;
   top: 0;
   left: 0;
@@ -224,6 +224,7 @@
   padding: var(--space-xl);
   position: relative;
   overflow: hidden;
+  margin-bottom: var(--space-lg);
 }
 
 .dashboard-card h2 {
@@ -664,11 +665,15 @@
   .dashboard-container {
     background: var(--primary-dark);
   }
-  
+
   .stat-card::before {
-    background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple));
+    background: linear-gradient(
+      135deg,
+      var(--accent-cyan),
+      var(--accent-purple)
+    );
   }
-  
+
   .chart-container {
     background: var(--primary-medium);
   }
@@ -700,7 +705,7 @@
   .cluster-item {
     border-width: 2px;
   }
-  
+
   .tag {
     border-width: 2px;
   }
