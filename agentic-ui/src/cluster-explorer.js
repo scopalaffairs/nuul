@@ -15,9 +15,12 @@ export class ClusterExplorer {
     this.apiBaseUrl = apiBaseUrl;
     this.currentCluster = null;
     this.documents = [];
+    this.conversations = [];
     this.selectedDocuments = new Set();
     this.currentDocument = null;
+    this.currentConversation = null;
     this.documentHistory = [];
+    this.displayMode = "conversations"; // "conversations" or "messages"
 
     this.init();
   }
@@ -96,7 +99,13 @@ export class ClusterExplorer {
             <div class="documents-section" id="documentsSection">
               <div class="documents-header">
                 <div class="view-controls">
-                  <button class="view-btn active" data-view="list">
+                  <button class="view-btn active" data-view="conversations">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                    </svg>
+                    Conversations
+                  </button>
+                  <button class="view-btn" data-view="messages">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                       <line x1="8" y1="6" x2="21" y2="6"/>
                       <line x1="8" y1="12" x2="21" y2="12"/>
@@ -105,7 +114,7 @@ export class ClusterExplorer {
                       <line x1="3" y1="12" x2="3.01" y2="12"/>
                       <line x1="3" y1="18" x2="3.01" y2="18"/>
                     </svg>
-                    List
+                    Messages
                   </button>
                   <button class="view-btn" data-view="cards">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -664,6 +673,323 @@ export class ClusterExplorer {
         display: flex;
         flex-direction: column;
         gap: 12px;
+      }
+
+      /* Conversation List Styles */
+      .conversation-list {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      .conversation-item {
+        background: var(--midnight-surface);
+        border: 1px solid var(--midnight-border);
+        border-radius: 12px;
+        padding: 20px;
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        cursor: pointer;
+        position: relative;
+        overflow: hidden;
+      }
+
+      .conversation-item::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 3px;
+        background: linear-gradient(90deg, var(--midnight-accent), var(--midnight-accent-dim));
+        transform: scaleX(0);
+        transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      }
+
+      .conversation-item:hover {
+        background: var(--midnight-surface-hover);
+        border-color: var(--midnight-border-active);
+        transform: translateY(-2px);
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+      }
+
+      .conversation-item:hover::before {
+        transform: scaleX(1);
+      }
+
+      .conversation-item.selected {
+        border-color: var(--midnight-accent);
+        background: rgba(139, 92, 246, 0.1);
+        box-shadow: var(--glow-accent);
+      }
+
+      .conversation-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        margin-bottom: 12px;
+      }
+
+      .conversation-meta {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+
+      .conversation-type {
+        background: var(--midnight-success);
+        color: white;
+        padding: 4px 10px;
+        border-radius: 12px;
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.3px;
+      }
+
+      .conversation-type.auto_grouped {
+        background: var(--midnight-warning);
+      }
+
+      .message-count {
+        background: var(--midnight-accent);
+        color: white;
+        padding: 2px 8px;
+        border-radius: 8px;
+        font-size: 10px;
+        font-weight: 600;
+      }
+
+      .conversation-dates {
+        font-size: 11px;
+        color: var(--midnight-text-muted);
+        font-weight: 500;
+      }
+
+      .conversation-actions {
+        display: flex;
+        gap: 6px;
+      }
+
+      .conversation-actions .action-btn {
+        background: var(--midnight-surface);
+        border: 1px solid var(--midnight-border);
+        color: var(--midnight-text-dim);
+        padding: 6px 8px;
+        border-radius: 6px;
+        cursor: pointer;
+        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 11px;
+        font-weight: 500;
+        min-width: 32px;
+        justify-content: center;
+      }
+
+      .conversation-actions .action-btn:hover {
+        background: var(--midnight-surface-hover);
+        color: var(--midnight-text);
+        transform: scale(1.05);
+      }
+
+      .conversation-title h4 {
+        margin: 0 0 12px 0;
+        font-size: 16px;
+        color: var(--midnight-text);
+        font-weight: 600;
+        line-height: 1.4;
+      }
+
+      .conversation-preview {
+        margin: 12px 0;
+        color: var(--midnight-text-dim);
+        font-size: 14px;
+        line-height: 1.6;
+      }
+
+      .conversation-preview-content .message-preview {
+        margin: 6px 0;
+        padding: 8px 12px;
+        background: rgba(255, 255, 255, 0.02);
+        border-left: 3px solid var(--midnight-accent);
+        border-radius: 0 6px 6px 0;
+      }
+
+      .conversation-preview-content .message-preview .role {
+        font-weight: 600;
+        margin-right: 8px;
+      }
+
+      .conversation-preview-content .remaining-messages {
+        font-style: italic;
+        color: var(--midnight-text-muted);
+        font-size: 13px;
+        margin-top: 8px;
+      }
+
+      .conversation-footer {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding-top: 12px;
+        border-top: 1px solid var(--midnight-border);
+        margin-top: 12px;
+      }
+
+      .conversation-tags {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .conversation-tags .tag.more {
+        background: rgba(139, 92, 246, 0.3);
+        color: var(--midnight-accent);
+        font-style: italic;
+      }
+
+      .conversation-stats {
+        display: flex;
+        gap: 12px;
+        font-size: 11px;
+        color: var(--midnight-text-muted);
+      }
+
+      .session-id {
+        font-family: 'SF Mono', Monaco, 'Cascadia Code', 'Roboto Mono', Consolas, 'Courier New', monospace;
+        font-size: 10px;
+        background: rgba(255, 255, 255, 0.05);
+        padding: 2px 6px;
+        border-radius: 4px;
+        border: 1px solid var(--midnight-border);
+      }
+
+      /* Collapsible Messages Styles */
+      .conversation-messages {
+        margin-top: 16px;
+        border-top: 1px solid var(--midnight-border);
+        padding-top: 16px;
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      }
+
+      .conversation-messages.collapsed {
+        display: none;
+      }
+
+      .conversation-messages.expanded {
+        display: block;
+        animation: slideInDown 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      }
+
+      .expanded-messages-header h5 {
+        margin: 0 0 12px 0;
+        font-size: 14px;
+        color: var(--midnight-text);
+        font-weight: 600;
+      }
+
+      .expanded-messages-list {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        max-height: 400px;
+        overflow-y: auto;
+        scrollbar-width: thin;
+        scrollbar-color: var(--midnight-border) transparent;
+      }
+
+      .expanded-messages-list::-webkit-scrollbar {
+        width: 6px;
+      }
+
+      .expanded-messages-list::-webkit-scrollbar-track {
+        background: transparent;
+      }
+
+      .expanded-messages-list::-webkit-scrollbar-thumb {
+        background: var(--midnight-border);
+        border-radius: 3px;
+      }
+
+      .conversation-message {
+        background: rgba(255, 255, 255, 0.02);
+        border: 1px solid var(--midnight-border);
+        border-radius: 8px;
+        padding: 12px;
+        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+      }
+
+      .conversation-message:hover {
+        background: rgba(255, 255, 255, 0.05);
+        border-color: var(--midnight-border-active);
+      }
+
+      .conversation-message .message-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 8px;
+      }
+
+      .conversation-message .message-role {
+        font-weight: 600;
+        color: var(--midnight-text);
+        font-size: 12px;
+      }
+
+      .conversation-message .message-time {
+        font-size: 10px;
+        color: var(--midnight-text-muted);
+        font-family: 'SF Mono', Monaco, 'Cascadia Code', 'Roboto Mono', Consolas, 'Courier New', monospace;
+      }
+
+      .conversation-message .message-content {
+        color: var(--midnight-text-dim);
+        font-size: 13px;
+        line-height: 1.6;
+        margin: 8px 0;
+      }
+
+      .conversation-message .message-tags {
+        display: flex;
+        gap: 4px;
+        flex-wrap: wrap;
+        margin-top: 8px;
+      }
+
+      .conversation-message .message-tags .tag.small {
+        font-size: 9px;
+        padding: 1px 6px;
+      }
+
+      /* Conversation Selection */
+      .conversation-select {
+        position: absolute;
+        top: 16px;
+        left: 16px;
+        width: 16px;
+        height: 16px;
+        accent-color: var(--midnight-accent);
+        cursor: pointer;
+      }
+
+      .conversation-item:has(.conversation-select:checked) {
+        border-color: var(--midnight-accent);
+        background: rgba(139, 92, 246, 0.1);
+      }
+
+      /* Animation for expanding conversations */
+      @keyframes slideInDown {
+        from {
+          opacity: 0;
+          transform: translateY(-10px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
       }
 
       .document-item {
@@ -2102,7 +2428,18 @@ export class ClusterExplorer {
 
   async loadDocumentsFromAPI(clusterId) {
     try {
-      // First try: search for messages in this specific cluster
+      // First try: Load conversations for this cluster
+      console.log(`💬 Attempting to load conversations for cluster ${clusterId}...`);
+      await this.loadConversationsFromCluster(clusterId);
+      
+      if (this.conversations.length > 0) {
+        console.log(`✅ Found ${this.conversations.length} conversations for cluster ${clusterId}`);
+        this.displayMode = "conversations";
+        this.extractDocumentsFromConversations();
+        return;
+      }
+
+      // Second try: search for messages in this specific cluster
       console.log(`📡 Searching for documents in cluster ${clusterId}...`);
 
       const searchResponse = await fetch(
@@ -2125,6 +2462,15 @@ export class ClusterExplorer {
           console.log(
             `✅ Found ${this.documents.length} real documents for cluster ${clusterId}`
           );
+          
+          // Try to group messages into conversations
+          this.conversations = this.groupMessagesIntoConversations(this.documents);
+          if (this.conversations.length > 0) {
+            console.log(`🔗 Grouped ${this.documents.length} messages into ${this.conversations.length} conversations`);
+            this.displayMode = "conversations";
+          } else {
+            this.displayMode = "messages";
+          }
           return;
         }
       }
@@ -2189,17 +2535,575 @@ export class ClusterExplorer {
             console.log(
               `✅ Found ${this.documents.length} documents via tag search for cluster ${clusterId}`
             );
+            
+            // Try to group messages into conversations as fallback
+            console.log(`🔗 Attempting to group ${this.documents.length} messages into conversations...`);
+            this.conversations = this.groupMessagesIntoConversations(this.documents);
+            
+            if (this.conversations.length > 0) {
+              console.log(`🔗 Successfully grouped messages into ${this.conversations.length} conversations`);
+              this.displayMode = "conversations";
+            } else {
+              console.log(`⚠️ Could not group messages into conversations, using message view`);
+              this.displayMode = "messages";
+            }
             return;
           }
         }
       }
 
       // Still no data found, generate cluster-specific mock data
+      console.log(`🎭 Generating mock data with conversations for cluster ${clusterId}...`);
       this.generateMockDataForCluster(clusterId);
     } catch (error) {
       console.error("❌ Database fallback failed:", error);
+      console.log(`🎭 Generating mock data with conversations for cluster ${clusterId} after error...`);
       this.generateMockDataForCluster(clusterId);
     }
+  }
+
+  // ===== CONVERSATION LOADING METHODS =====
+  
+  async loadConversationsFromCluster(clusterId) {
+    try {
+      console.log(`💬 Loading conversations for cluster ${clusterId}...`);
+      
+      // Try to fetch conversations from API
+      const response = await fetch(`${this.apiBaseUrl}/api/conversations`, {
+        signal: AbortSignal.timeout(5000)
+      });
+      
+      if (!response.ok) {
+        console.log(`⚠️ Conversations API not available (${response.status}), will try alternative methods`);
+        return [];
+      }
+      
+      const data = await response.json();
+      console.log("📡 Raw conversations data:", data);
+      
+      // Handle different response formats
+      let conversations = [];
+      if (Array.isArray(data)) {
+        conversations = data;
+      } else if (data.conversations && Array.isArray(data.conversations)) {
+        conversations = data.conversations;
+      } else if (data.results && Array.isArray(data.results)) {
+        conversations = data.results;
+      }
+      
+      // Filter conversations related to this cluster (by tags or content)
+      const clusterConversations = await this.filterConversationsForCluster(conversations, clusterId);
+      
+      this.conversations = clusterConversations.map(conv => this.formatConversation(conv));
+      console.log(`✅ Loaded ${this.conversations.length} conversations for cluster ${clusterId}`);
+      
+      return this.conversations;
+    } catch (error) {
+      console.warn(`⚠️ Failed to load conversations for cluster ${clusterId}:`, error.message);
+      return [];
+    }
+  }
+  
+  async filterConversationsForCluster(conversations, clusterId) {
+    // If no conversations, return empty
+    if (!conversations || conversations.length === 0) {
+      return [];
+    }
+    
+    try {
+      // Get cluster information to understand what tags/topics belong to this cluster
+      const clusterInfo = await this.getClusterInfo(clusterId);
+      const clusterTags = clusterInfo?.tags || [];
+      
+      console.log(`🎯 Filtering conversations by cluster ${clusterId} tags:`, clusterTags);
+      
+      // Filter conversations that match cluster tags or topics
+      const filtered = conversations.filter(conv => {
+        // Check if conversation has messages with matching tags
+        const conversationTags = this.extractTagsFromConversation(conv);
+        const hasMatchingTags = clusterTags.some(tag => 
+          conversationTags.some(convTag => 
+            convTag.toLowerCase().includes(tag.toLowerCase()) ||
+            tag.toLowerCase().includes(convTag.toLowerCase())
+          )
+        );
+        
+        if (hasMatchingTags) {
+          console.log(`✓ Conversation matches cluster tags:`, conv.id || conv.session_id);
+          return true;
+        }
+        
+        // Alternative: Check content similarity (simple keyword matching)
+        const conversationContent = this.extractContentFromConversation(conv);
+        const hasMatchingContent = clusterTags.some(tag => 
+          conversationContent.toLowerCase().includes(tag.toLowerCase())
+        );
+        
+        return hasMatchingContent;
+      });
+      
+      console.log(`🎯 Filtered ${filtered.length} conversations from ${conversations.length} total`);
+      return filtered;
+    } catch (error) {
+      console.warn("⚠️ Conversation filtering failed, returning all conversations:", error);
+      return conversations.slice(0, 10); // Limit to 10 conversations as fallback
+    }
+  }
+  
+  async getClusterInfo(clusterId) {
+    try {
+      const response = await fetch(`${this.apiBaseUrl}/api/analytics/clusters`);
+      if (response.ok) {
+        const data = await response.json();
+        return data.clusters?.find(c => c.cluster_id === clusterId);
+      }
+    } catch (error) {
+      console.warn("Could not get cluster info:", error);
+    }
+    return null;
+  }
+  
+  extractTagsFromConversation(conversation) {
+    const tags = new Set();
+    
+    // From conversation level tags
+    if (conversation.tags) {
+      conversation.tags.forEach(tag => tags.add(tag));
+    }
+    
+    // From messages within conversation
+    const messages = conversation.messages || [];
+    messages.forEach(message => {
+      if (message.tags) {
+        message.tags.forEach(tag => tags.add(tag));
+      }
+    });
+    
+    return Array.from(tags);
+  }
+  
+  extractContentFromConversation(conversation) {
+    let content = conversation.title || '';
+    
+    const messages = conversation.messages || [];
+    messages.forEach(message => {
+      content += ' ' + (message.content || message.text || '');
+    });
+    
+    return content;
+  }
+  
+  formatConversation(rawConversation) {
+    return {
+      id: rawConversation.id || rawConversation.session_id || `conv_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+      title: rawConversation.title || this.generateConversationTitle(rawConversation),
+      messages: rawConversation.messages || [],
+      created_at: rawConversation.created_at || new Date().toISOString(),
+      updated_at: rawConversation.updated_at || rawConversation.created_at || new Date().toISOString(),
+      tags: this.extractTagsFromConversation(rawConversation),
+      type: rawConversation.type || 'conversation',
+      message_count: rawConversation.message_count || (rawConversation.messages?.length || 0),
+      session_id: rawConversation.session_id || rawConversation.id
+    };
+  }
+  
+  generateConversationTitle(conversation) {
+    // Try to get title from first message
+    const messages = conversation.messages || [];
+    if (messages.length > 0) {
+      const firstMessage = messages[0];
+      const content = firstMessage.content || firstMessage.text || '';
+      
+      if (content.length > 0) {
+        // Extract first sentence or first 50 characters
+        const firstSentence = content.split('.')[0] || content.split('!')[0] || content.split('?')[0];
+        const title = firstSentence.substring(0, 60).trim();
+        return title + (content.length > 60 ? '...' : '');
+      }
+    }
+    
+    // Fallback: Use tags
+    const tags = this.extractTagsFromConversation(conversation);
+    if (tags.length > 0) {
+      return `${tags[0]}: Conversation`;
+    }
+    
+    // Final fallback: Use timestamp
+    const date = new Date(conversation.created_at || Date.now());
+    return `Conversation from ${date.toLocaleDateString()}`;
+  }
+  
+  extractDocumentsFromConversations() {
+    this.documents = [];
+    
+    this.conversations.forEach(conversation => {
+      const messages = conversation.messages || [];
+      messages.forEach(message => {
+        this.documents.push({
+          ...message,
+          id: message.id || `msg_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+          conversation_id: conversation.id,
+          conversation_title: conversation.title,
+          type: message.type || 'text'
+        });
+      });
+    });
+    
+    console.log(`📄 Extracted ${this.documents.length} documents from ${this.conversations.length} conversations`);
+  }
+
+  // ===== MESSAGE GROUPING ALGORITHM =====
+  
+  groupMessagesIntoConversations(messages) {
+    if (!messages || messages.length === 0) {
+      return [];
+    }
+    
+    console.log(`🔗 Grouping ${messages.length} messages into conversations...`);
+    
+    const conversations = [];
+    const ungroupedMessages = [...messages].sort((a, b) => 
+      new Date(a.created_at) - new Date(b.created_at)
+    );
+    
+    const GROUPING_TIME_WINDOW = 30 * 60 * 1000; // 30 minutes in milliseconds
+    const MIN_TAG_SIMILARITY = 0.3; // Minimum tag similarity score
+    
+    while (ungroupedMessages.length > 0) {
+      const baseMessage = ungroupedMessages.shift();
+      
+      const conversation = {
+        id: `auto_conv_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+        title: this.generateConversationTitleFromMessage(baseMessage),
+        messages: [baseMessage],
+        created_at: baseMessage.created_at,
+        updated_at: baseMessage.created_at,
+        tags: [...(baseMessage.tags || [])],
+        type: 'auto_grouped',
+        session_id: baseMessage.session_id || baseMessage.id
+      };
+      
+      // Find related messages using multiple criteria
+      const relatedMessages = this.findRelatedMessages(baseMessage, ungroupedMessages, {
+        timeWindow: GROUPING_TIME_WINDOW,
+        minTagSimilarity: MIN_TAG_SIMILARITY
+      });
+      
+      // Add related messages to conversation
+      relatedMessages.forEach(relatedMsg => {
+        conversation.messages.push(relatedMsg);
+        conversation.updated_at = relatedMsg.created_at;
+        
+        // Remove from ungroups list
+        const index = ungroupedMessages.findIndex(msg => msg.id === relatedMsg.id);
+        if (index !== -1) {
+          ungroupedMessages.splice(index, 1);
+        }
+      });
+      
+      // Merge and deduplicate tags
+      conversation.tags = this.mergeUniqueTags(conversation.messages);
+      conversation.message_count = conversation.messages.length;
+      
+      // Update conversation title if it has multiple messages
+      if (conversation.messages.length > 1) {
+        conversation.title = this.generateConversationTitleFromMessages(conversation.messages);
+      }
+      
+      conversations.push(conversation);
+    }
+    
+    console.log(`✅ Grouped ${messages.length} messages into ${conversations.length} conversations`);
+    
+    // Sort conversations by most recent activity
+    return conversations.sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at));
+  }
+  
+  findRelatedMessages(baseMessage, candidateMessages, options = {}) {
+    const {
+      timeWindow = 30 * 60 * 1000, // 30 minutes
+      minTagSimilarity = 0.3
+    } = options;
+    
+    const baseTime = new Date(baseMessage.created_at).getTime();
+    const baseTags = new Set(baseMessage.tags || []);
+    const baseContent = (baseMessage.content || '').toLowerCase();
+    
+    const related = [];
+    
+    for (let i = 0; i < candidateMessages.length; i++) {
+      const candidate = candidateMessages[i];
+      const candidateTime = new Date(candidate.created_at).getTime();
+      
+      // Check time proximity
+      const timeDiff = Math.abs(candidateTime - baseTime);
+      if (timeDiff > timeWindow) {
+        continue;
+      }
+      
+      let similarityScore = 0;
+      
+      // 1. Session ID match (highest priority)
+      if (baseMessage.session_id && candidate.session_id && 
+          baseMessage.session_id === candidate.session_id) {
+        similarityScore += 0.8;
+      }
+      
+      // 2. Tag similarity
+      const candidateTags = new Set(candidate.tags || []);
+      const commonTags = new Set([...baseTags].filter(tag => candidateTags.has(tag)));
+      const allTags = new Set([...baseTags, ...candidateTags]);
+      
+      if (allTags.size > 0) {
+        const tagSimilarity = commonTags.size / allTags.size;
+        similarityScore += tagSimilarity * 0.6;
+      }
+      
+      // 3. Content similarity (simple keyword matching)
+      const candidateContent = (candidate.content || '').toLowerCase();
+      const contentSimilarity = this.calculateContentSimilarity(baseContent, candidateContent);
+      similarityScore += contentSimilarity * 0.4;
+      
+      // 4. Classification intent similarity
+      if (baseMessage.classification?.intent && candidate.classification?.intent &&
+          baseMessage.classification.intent === candidate.classification.intent) {
+        similarityScore += 0.3;
+      }
+      
+      // 5. Time proximity bonus (closer messages get higher scores)
+      const timeSimilarity = 1 - (timeDiff / timeWindow);
+      similarityScore += timeSimilarity * 0.2;
+      
+      // If similarity score meets threshold, add to related
+      if (similarityScore >= minTagSimilarity) {
+        related.push({
+          ...candidate,
+          _similarity_score: similarityScore
+        });
+      }
+    }
+    
+    // Sort by similarity score (descending) and limit to reasonable number
+    return related
+      .sort((a, b) => b._similarity_score - a._similarity_score)
+      .slice(0, 10); // Max 10 related messages per conversation
+  }
+  
+  calculateContentSimilarity(content1, content2) {
+    if (!content1 || !content2) return 0;
+    
+    // Simple word-based similarity
+    const words1 = new Set(content1.split(/\s+/).filter(word => word.length > 3));
+    const words2 = new Set(content2.split(/\s+/).filter(word => word.length > 3));
+    
+    const commonWords = new Set([...words1].filter(word => words2.has(word)));
+    const allWords = new Set([...words1, ...words2]);
+    
+    return allWords.size > 0 ? commonWords.size / allWords.size : 0;
+  }
+  
+  generateConversationTitleFromMessage(message) {
+    const content = message.content || '';
+    
+    // Extract first meaningful sentence
+    const sentences = content.split(/[.!?]+/).filter(s => s.trim().length > 0);
+    if (sentences.length > 0) {
+      const firstSentence = sentences[0].trim();
+      return firstSentence.substring(0, 60) + (firstSentence.length > 60 ? '...' : '');
+    }
+    
+    // Fallback to tags
+    const tags = message.tags || [];
+    if (tags.length > 0) {
+      return `${tags[0]}: Discussion`;
+    }
+    
+    // Final fallback
+    return `Message from ${new Date(message.created_at).toLocaleDateString()}`;
+  }
+  
+  generateConversationTitleFromMessages(messages) {
+    if (messages.length === 0) return 'Empty Conversation';
+    
+    // Find most common tags across all messages
+    const tagCounts = {};
+    messages.forEach(msg => {
+      (msg.tags || []).forEach(tag => {
+        tagCounts[tag] = (tagCounts[tag] || 0) + 1;
+      });
+    });
+    
+    const mostCommonTag = Object.entries(tagCounts)
+      .sort(([,a], [,b]) => b - a)[0]?.[0];
+    
+    if (mostCommonTag) {
+      return `${mostCommonTag}: Conversation (${messages.length} messages)`;
+    }
+    
+    // Fallback: Use first message content
+    const firstMessage = messages[0];
+    const content = firstMessage.content || '';
+    
+    if (content.length > 0) {
+      const excerpt = content.substring(0, 40).trim();
+      return `${excerpt}... (${messages.length} messages)`;
+    }
+    
+    return `Conversation (${messages.length} messages)`;
+  }
+  
+  mergeUniqueTags(messages) {
+    const uniqueTags = new Set();
+    
+    messages.forEach(message => {
+      (message.tags || []).forEach(tag => {
+        if (tag && tag.trim()) {
+          uniqueTags.add(tag.trim());
+        }
+      });
+    });
+    
+    return Array.from(uniqueTags);
+  }
+  
+  // Helper method to find conversation by ID
+  findConversation(conversationId) {
+    return this.conversations.find(conv => conv.id === conversationId);
+  }
+
+  // ===== MOCK DATA GENERATION WITH CONVERSATIONS =====
+  
+  generateMockDataForCluster(clusterId) {
+    console.log(`🎭 Generating conversation-aware mock data for cluster ${clusterId}...`);
+    
+    // Generate different mock data based on cluster ID
+    const clusterTopics = this.getClusterTopicsByid(clusterId);
+    const mockMessages = this.generateMockMessages(clusterId, clusterTopics);
+    
+    this.documents = mockMessages;
+    
+    // Always try to group messages into conversations for better UX
+    this.conversations = this.groupMessagesIntoConversations(mockMessages);
+    
+    if (this.conversations.length > 0) {
+      console.log(`🎭 Generated ${this.conversations.length} mock conversations from ${mockMessages.length} messages for cluster ${clusterId}`);
+      this.displayMode = "conversations";
+      
+      // Update document count to reflect conversations
+      this.extractDocumentsFromConversations();
+    } else {
+      console.log(`🎭 Generated ${mockMessages.length} mock messages for cluster ${clusterId} (no conversation grouping)`);
+      this.displayMode = "messages";
+    }
+  }
+  
+  getClusterTopicsByid(clusterId) {
+    const topicMap = {
+      0: { name: "General Discussion", tags: ["general", "discussion", "question", "help"], theme: "general" },
+      1: { name: "Technical Programming", tags: ["programming", "code", "python", "javascript", "technical"], theme: "technical" },
+      2: { name: "Project Ideas", tags: ["project", "idea", "startup", "innovation", "planning"], theme: "creative" },
+      3: { name: "AI & Machine Learning", tags: ["ai", "machine-learning", "chatgpt", "automation", "technology"], theme: "ai" },
+      4: { name: "Web Development", tags: ["web", "frontend", "backend", "api", "framework"], theme: "web" },
+      5: { name: "Creative Arts", tags: ["creative", "design", "art", "music", "writing"], theme: "creative" },
+      6: { name: "Business & Startups", tags: ["business", "startup", "entrepreneurship", "marketing", "strategy"], theme: "business" },
+      7: { name: "Data & Analytics", tags: ["data", "analysis", "visualization", "statistics", "research"], theme: "data" }
+    };
+    
+    return topicMap[clusterId] || topicMap[0];
+  }
+  
+  generateMockMessages(clusterId, clusterTopics) {
+    const messageCount = Math.floor(Math.random() * 15) + 8; // 8-22 messages
+    const messages = [];
+    const baseTime = Date.now() - (Math.random() * 7 * 24 * 60 * 60 * 1000); // Within last week
+    
+    const contentTemplates = this.getContentTemplates(clusterTopics.theme);
+    
+    for (let i = 0; i < messageCount; i++) {
+      const messageTime = new Date(baseTime + (i * Math.random() * 2 * 60 * 60 * 1000)); // Spread over time
+      
+      // Create related messages (sessions) to enable conversation grouping
+      const sessionId = this.generateSessionId(i, messageCount);
+      
+      const message = {
+        id: `mock_msg_${clusterId}_${i}_${Date.now()}`,
+        content: this.generateContentFromTemplate(contentTemplates, clusterTopics.tags),
+        type: Math.random() > 0.8 ? "bulk_import" : "text",
+        created_at: messageTime.toISOString(),
+        tags: this.selectRandomTags(clusterTopics.tags, 2, 4),
+        classification: {
+          intent: this.generateIntent(clusterTopics.theme),
+          confidence: Math.round((Math.random() * 0.3 + 0.7) * 100), // 70-100%
+          summary: `Discussion about ${clusterTopics.name.toLowerCase()}`
+        },
+        cluster_id: clusterId,
+        session_id: sessionId,
+        role: Math.random() > 0.6 ? "user" : "assistant" // Mix of user and assistant messages
+      };
+      
+      messages.push(message);
+    }
+    
+    // Sort by creation time for proper conversation flow
+    return messages.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+  }
+  
+  generateSessionId(messageIndex, totalMessages) {
+    // Group messages into 2-4 sessions to create conversations
+    const sessionCount = Math.min(4, Math.max(2, Math.floor(totalMessages / 4)));
+    const sessionIndex = Math.floor(messageIndex / Math.ceil(totalMessages / sessionCount));
+    return `session_${sessionIndex}_${Date.now()}`;
+  }
+  
+  getContentTemplates(theme) {
+    const templates = {
+      general: [
+        "I have a question about {tag}. Can someone help me understand how to approach this?",
+        "Looking for advice on {tag}. What's the best way to get started?",
+        "Has anyone worked with {tag} before? I'd love to hear your experience."
+      ],
+      technical: [
+        "I'm working on a {tag} project and running into some issues. Here's my current approach...",
+        "What's the best practice for implementing {tag} in production?",
+        "Debugging a {tag} issue. The error shows..."
+      ],
+      creative: [
+        "I have an idea for a {tag} project. What do you think about this concept?",
+        "Brainstorming session: How can we improve {tag} workflows?",
+        "Creative challenge: Design a solution for {tag} that's innovative."
+      ],
+      ai: [
+        "Experimenting with {tag} for my latest project. The results are fascinating...",
+        "How do you see {tag} evolving in the next few years?",
+        "Just implemented {tag} in production. Here are my key learnings..."
+      ]
+    };
+    
+    return templates[theme] || templates.general;
+  }
+  
+  generateContentFromTemplate(templates, tags) {
+    const template = templates[Math.floor(Math.random() * templates.length)];
+    const randomTag = tags[Math.floor(Math.random() * tags.length)];
+    return template.replace(/{tag}/g, randomTag);
+  }
+  
+  selectRandomTags(availableTags, min, max) {
+    const count = Math.floor(Math.random() * (max - min + 1)) + min;
+    const shuffled = [...availableTags].sort(() => 0.5 - Math.random());
+    return shuffled.slice(0, count);
+  }
+  
+  generateIntent(theme) {
+    const intents = {
+      general: ["question", "discussion", "help_request"],
+      technical: ["problem_solving", "code_review", "technical_discussion"],
+      creative: ["idea_generation", "brainstorming", "concept_validation"],
+      ai: ["technology_discussion", "implementation", "future_planning"]
+    };
+    
+    const themeIntents = intents[theme] || intents.general;
+    return themeIntents[Math.floor(Math.random() * themeIntents.length)];
   }
 
   formatSearchResult(result, forceClusterId = null) {
@@ -2218,22 +3122,42 @@ export class ClusterExplorer {
     };
   }
 
-  renderDocuments(viewType = "list") {
+  renderDocuments(viewType = null) {
+    // Use current display mode if no viewType specified
+    if (viewType === null) {
+      viewType = this.displayMode === "conversations" ? "conversations" : "messages";
+    }
+    
     const container = document.getElementById("documentsContainer");
 
-    if (this.documents.length === 0) {
-      container.innerHTML =
-        '<div class="loading-placeholder">No documents found in this cluster</div>';
-      return;
+    // Update count based on view type
+    if (viewType === "conversations" && this.conversations.length > 0) {
+      document.getElementById("docCount").textContent = 
+        `${this.conversations.length} conversations (${this.documents.length} messages)`;
+        
+      if (this.conversations.length === 0) {
+        container.innerHTML =
+          '<div class="loading-placeholder">No conversations found in this cluster</div>';
+        return;
+      }
+    } else {
+      if (this.documents.length === 0) {
+        container.innerHTML =
+          '<div class="loading-placeholder">No documents found in this cluster</div>';
+        return;
+      }
+      
+      document.getElementById("docCount").textContent = `${this.documents.length} documents`;
     }
-
-    // Update document count
-    document.getElementById(
-      "docCount"
-    ).textContent = `${this.documents.length} documents`;
 
     // Render based on view type
     switch (viewType) {
+      case "conversations":
+        this.renderConversationsView(container);
+        break;
+      case "messages":
+        this.renderListView(container);
+        break;
       case "cards":
         this.renderCardsView(container);
         break;
@@ -2241,11 +3165,27 @@ export class ClusterExplorer {
         this.renderTimelineView(container);
         break;
       default:
-        this.renderListView(container);
+        // Auto-detect best view
+        if (this.conversations.length > 0) {
+          this.renderConversationsView(container);
+        } else {
+          this.renderListView(container);
+        }
     }
 
     // Add event listeners for document interaction
     this.setupDocumentListeners();
+  }
+
+  renderConversationsView(container) {
+    const conversationsHTML = `
+      <div class="conversation-list">
+        ${this.conversations
+          .map((conv) => this.createConversationListItem(conv))
+          .join("")}
+      </div>
+    `;
+    container.innerHTML = conversationsHTML;
   }
 
   renderListView(container) {
@@ -2281,6 +3221,92 @@ export class ClusterExplorer {
       </div>
     `;
     container.innerHTML = timelineHTML;
+  }
+
+  createConversationListItem(conversation) {
+    const messageCount = conversation.message_count || conversation.messages?.length || 0;
+    const date = new Date(conversation.created_at).toLocaleDateString();
+    const lastUpdate = new Date(conversation.updated_at || conversation.created_at).toLocaleDateString();
+    
+    // Generate conversation preview from first few messages
+    const preview = this.generateConversationPreview(conversation);
+    
+    // Determine conversation type badge
+    const typeBadge = conversation.type === 'auto_grouped' ? '🔗 Auto-grouped' : '💬 Conversation';
+    
+    return `
+      <div class="conversation-item" data-id="${conversation.id}" data-type="conversation">
+        <input type="checkbox" class="conversation-select" data-id="${conversation.id}">
+        
+        <div class="conversation-header">
+          <div class="conversation-meta">
+            <span class="conversation-type ${conversation.type}">${typeBadge}</span>
+            <span class="message-count">${messageCount} messages</span>
+            <span class="conversation-dates">
+              ${date}${date !== lastUpdate ? ` - ${lastUpdate}` : ''}
+            </span>
+          </div>
+          <div class="conversation-actions">
+            <button class="action-btn expand" onclick="clusterExplorer.toggleConversationExpansion('${conversation.id}')" title="Expand/Collapse">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="6,9 12,15 18,9"/>
+              </svg>
+            </button>
+            <button class="action-btn view" onclick="clusterExplorer.viewConversation('${conversation.id}')" title="View Details">
+              👁️
+            </button>
+            <button class="action-btn edit" onclick="clusterExplorer.editConversation('${conversation.id}')" title="Edit">
+              ✏️
+            </button>
+          </div>
+        </div>
+
+        <div class="conversation-title">
+          <h4>${conversation.title}</h4>
+        </div>
+        
+        <div class="conversation-preview">${preview}</div>
+
+        <div class="conversation-footer">
+          <div class="conversation-tags">
+            ${(conversation.tags || [])
+              .slice(0, 6)
+              .map(tag => `<span class="tag">${tag}</span>`)
+              .join('')}
+            ${conversation.tags && conversation.tags.length > 6 ? 
+              `<span class="tag more">+${conversation.tags.length - 6} more</span>` : ''}
+          </div>
+          <div class="conversation-stats">
+            <span class="session-id" title="Session ID">${conversation.session_id || 'No session'}</span>
+          </div>
+        </div>
+        
+        <!-- Collapsible message list (initially hidden) -->
+        <div class="conversation-messages collapsed" id="messages-${conversation.id}">
+          <div class="messages-loading">Click expand to load messages...</div>
+        </div>
+      </div>
+    `;
+  }
+
+  generateConversationPreview(conversation) {
+    if (!conversation.messages || conversation.messages.length === 0) {
+      return '<em>No messages in this conversation</em>';
+    }
+    
+    const messages = conversation.messages.slice(0, 2); // Show preview of first 2 messages
+    const preview = messages.map(msg => {
+      const content = (msg.content || '').substring(0, 100);
+      const role = msg.role || 'user';
+      const roleIcon = role === 'user' ? '👤' : '🤖';
+      return `<div class="message-preview"><span class="role">${roleIcon}</span> ${content}${content.length > 100 ? '...' : ''}</div>`;
+    }).join('');
+    
+    const remainingCount = conversation.messages.length - messages.length;
+    const remainingText = remainingCount > 0 ? 
+      `<div class="remaining-messages">... and ${remainingCount} more messages</div>` : '';
+    
+    return `<div class="conversation-preview-content">${preview}${remainingText}</div>`;
   }
 
   createDocumentListItem(doc) {
@@ -2471,6 +3497,152 @@ export class ClusterExplorer {
         : 0;
 
     document.getElementById("avgLength").textContent = `${avgLength} chars`;
+  }
+
+  // ===== CONVERSATION INTERACTION METHODS =====
+  
+  toggleConversationExpansion(conversationId) {
+    const messagesContainer = document.getElementById(`messages-${conversationId}`);
+    const expandBtn = document.querySelector(`[onclick*="toggleConversationExpansion('${conversationId}')"]`);
+    
+    if (!messagesContainer) {
+      console.error('Messages container not found for conversation:', conversationId);
+      return;
+    }
+    
+    const isCollapsed = messagesContainer.classList.contains('collapsed');
+    
+    if (isCollapsed) {
+      // Expand: Load and show messages
+      this.loadConversationMessages(conversationId);
+      messagesContainer.classList.remove('collapsed');
+      messagesContainer.classList.add('expanded');
+      
+      // Update expand button
+      expandBtn.innerHTML = `
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="18,15 12,9 6,15"/>
+        </svg>
+      `;
+      expandBtn.title = "Collapse";
+      
+      console.log(`🔽 Expanded conversation ${conversationId}`);
+    } else {
+      // Collapse: Hide messages
+      messagesContainer.classList.add('collapsed');
+      messagesContainer.classList.remove('expanded');
+      
+      // Update expand button
+      expandBtn.innerHTML = `
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="6,9 12,15 18,9"/>
+        </svg>
+      `;
+      expandBtn.title = "Expand";
+      
+      console.log(`🔼 Collapsed conversation ${conversationId}`);
+    }
+  }
+  
+  loadConversationMessages(conversationId) {
+    const conversation = this.findConversation(conversationId);
+    const messagesContainer = document.getElementById(`messages-${conversationId}`);
+    
+    if (!conversation || !messagesContainer) {
+      console.error('Cannot load messages for conversation:', conversationId);
+      return;
+    }
+    
+    // Generate HTML for all messages in the conversation
+    const messagesHTML = conversation.messages.map(message => 
+      this.createConversationMessageItem(message)
+    ).join('');
+    
+    messagesContainer.innerHTML = `
+      <div class="expanded-messages-header">
+        <h5>Messages in this conversation (${conversation.messages.length})</h5>
+      </div>
+      <div class="expanded-messages-list">
+        ${messagesHTML}
+      </div>
+    `;
+    
+    console.log(`📄 Loaded ${conversation.messages.length} messages for conversation ${conversationId}`);
+  }
+  
+  createConversationMessageItem(message) {
+    const date = new Date(message.created_at).toLocaleDateString();
+    const time = new Date(message.created_at).toLocaleTimeString();
+    const role = message.role || 'user';
+    const roleIcon = role === 'user' ? '👤' : '🤖';
+    
+    return `
+      <div class="conversation-message" data-id="${message.id}">
+        <div class="message-header">
+          <span class="message-role">${roleIcon} ${role}</span>
+          <span class="message-time">${date} ${time}</span>
+          <div class="message-actions">
+            <button class="action-btn view-message" onclick="clusterExplorer.viewDocument('${message.id}')" title="View Full Message">
+              👁️
+            </button>
+          </div>
+        </div>
+        <div class="message-content">
+          ${this.truncateContent(message.content || 'No content', 200)}
+        </div>
+        ${message.tags && message.tags.length > 0 ? `
+          <div class="message-tags">
+            ${message.tags.slice(0, 4).map(tag => `<span class="tag small">${tag}</span>`).join('')}
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }
+  
+  truncateContent(content, maxLength) {
+    if (content.length <= maxLength) {
+      return content;
+    }
+    return content.substring(0, maxLength) + '...';
+  }
+  
+  viewConversation(conversationId) {
+    const conversation = this.findConversation(conversationId);
+    if (!conversation) {
+      console.error('Conversation not found:', conversationId);
+      return;
+    }
+    
+    this.currentConversation = conversation;
+    
+    // If conversation has only one message, show that message directly
+    if (conversation.messages.length === 1) {
+      this.showDocumentViewer(conversation.messages[0].id);
+      return;
+    }
+    
+    // Otherwise, show conversation overview (could extend document viewer for this)
+    console.log(`👁️ Viewing conversation: ${conversation.title}`);
+    
+    // For now, show the first message and mention it's part of a conversation
+    const firstMessage = conversation.messages[0];
+    if (firstMessage) {
+      // Add conversation context to the message
+      firstMessage._conversation_context = {
+        id: conversation.id,
+        title: conversation.title,
+        message_count: conversation.messages.length,
+        total_messages: conversation.messages.length
+      };
+      
+      this.showDocumentViewer(firstMessage.id);
+    }
+  }
+  
+  editConversation(conversationId) {
+    console.log(`✏️ Edit conversation functionality not yet implemented for ${conversationId}`);
+    // TODO: Implement conversation editing modal
+    alert('Conversation editing will be implemented in the next phase');
   }
 
   changeView(viewType) {
