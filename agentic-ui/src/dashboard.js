@@ -1,6 +1,6 @@
 import { ClusterExplorer } from "./cluster-explorer.js";
 import { KnowledgeGraphExplorer } from "./knowledge-graph-explorer.js";
-import "./styles/dashboard.css";
+import "./styles/dashboard-streamlined.css";
 
 export class DashboardModule {
   constructor(apiBaseUrl = "http://localhost:8000") {
@@ -24,36 +24,36 @@ export class DashboardModule {
   createDashboardHTML() {
     const dashboardHTML = `
       <div id="dashboardOverlay" class="dashboard-overlay hidden">
-        <div class="dashboard-container">
+        <div class="dashboard-container glass-panel">
           <div class="dashboard-header">
-            <h1>🧠 Agentic Knowledge Dashboard</h1>
+            <h1 class="text-gradient">🧠 Agentic Knowledge Dashboard</h1>
             <div class="dashboard-controls">
               <span id="lastUpdated" class="last-updated">Loading...</span>
-              <button id="openKnowledgeGraph" class="dashboard-btn graph-btn">🕸️ Knowledge Graph</button>
-              <button id="refreshDashboard" class="dashboard-btn refresh-btn">🔄</button>
-              <button id="closeDashboard" class="dashboard-btn close-btn">✕</button>
+              <button id="openKnowledgeGraph" class="dashboard-btn graph-btn hover-glow">🕸️ Knowledge Graph</button>
+              <button id="refreshDashboard" class="dashboard-btn refresh-btn hover-lift">🔄</button>
+              <button id="closeDashboard" class="dashboard-btn close-btn hover-lift">✕</button>
             </div>
           </div>
 
           <div class="dashboard-content">
             <!-- Stats Grid -->
             <div class="stats-grid">
-              <div class="stat-card">
+              <div class="stat-card hover-lift">
                 <div class="stat-value" id="totalMessages">-</div>
                 <div class="stat-label">Messages</div>
                 <div class="stat-sublabel" id="recentMessages">- this week</div>
               </div>
-              <div class="stat-card">
+              <div class="stat-card hover-lift">
                 <div class="stat-value" id="totalConversations">-</div>
                 <div class="stat-label">Conversations</div>
                 <div class="stat-sublabel" id="bulkImported">- bulk imported</div>
               </div>
-              <div class="stat-card">
+              <div class="stat-card hover-lift">
                 <div class="stat-value" id="uniqueTags">-</div>
                 <div class="stat-label">Unique Tags</div>
                 <div class="stat-sublabel" id="totalTags">- total</div>
               </div>
-              <div class="stat-card">
+              <div class="stat-card hover-lift">
                 <div class="stat-value" id="classificationCoverage">-%</div>
                 <div class="stat-label">Classified</div>
                 <div class="stat-sublabel" id="totalClassifications">- classified</div>
@@ -73,7 +73,7 @@ export class DashboardModule {
           <span class="stat-label">Connections</span>
         </div>
       </div>
-      <button id="openKnowledgeGraphExplorer" class="explore-btn">
+      <button id="openKnowledgeGraphExplorer" class="explore-btn hover-glow">
         🕸️ Explore Graph
       </button>
     </div>
@@ -374,7 +374,7 @@ export class DashboardModule {
                 .join("")}
             </div>
             <div class="cluster-actions">
-              <button class="explore-btn" onclick="event.stopPropagation(); dashboard.openCluster(${
+              <button class="explore-btn hover-glow" onclick="event.stopPropagation(); dashboard.openCluster(${
                 cluster.cluster_id
               })">
                 🔍 Explore
