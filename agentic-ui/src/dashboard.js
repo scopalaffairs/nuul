@@ -1,7 +1,6 @@
 import { ClusterExplorer } from "./cluster-explorer.js";
-import { KnowledgeGraphView } from "./knowledge-graph-view.js";
-import "./styles/dashboard.css";
 import { KnowledgeGraphExplorer } from "./knowledge-graph-explorer.js";
+import "./styles/dashboard.css";
 
 export class DashboardModule {
   constructor(apiBaseUrl = "http://localhost:8000") {
@@ -11,7 +10,7 @@ export class DashboardModule {
     this.charts = {};
 
     this.clusterExplorer = new ClusterExplorer(apiBaseUrl);
-    this.knowledgeGraphView = new KnowledgeGraphView(apiBaseUrl);
+    this.knowledgeGraphExplorer = new KnowledgeGraphExplorer(apiBaseUrl);
 
     this.init();
   }
@@ -74,7 +73,7 @@ export class DashboardModule {
           <span class="stat-label">Connections</span>
         </div>
       </div>
-      <button id="openFullKnowledgeGraph" class="explore-btn">
+      <button id="openKnowledgeGraphExplorer" class="explore-btn">
         🕸️ Explore Graph
       </button>
     </div>
@@ -181,11 +180,9 @@ export class DashboardModule {
     });
 
     document
-      .getElementById("openFullKnowledgeGraph")
+      .getElementById("openKnowledgeGraphExplorer")
       .addEventListener("click", () => {
-        if (window.knowledgeGraphExplorer) {
-          window.knowledgeGraphExplorer.show();
-        }
+        this.openKnowledgeGraphExplorer();
       });
   }
 
@@ -206,16 +203,16 @@ export class DashboardModule {
     this.stopAutoRefresh();
   }
 
-  async openKnowledgeGraph() {
-    console.log('🕸️ Opening Knowledge Graph...');
+  async openKnowledgeGraphExplorer() {
+    console.log('🕸️ Opening Knowledge Graph Explorer...');
     
-    // Initialize the knowledge graph view if not already done
-    window.knowledgeGraphView = this.knowledgeGraphView;
+    // Initialize the knowledge graph explorer if not already done
+    window.knowledgeGraphExplorer = this.knowledgeGraphExplorer;
     
-    // Show the knowledge graph
-    await this.knowledgeGraphView.show();
+    // Show the knowledge graph explorer
+    await this.knowledgeGraphExplorer.show();
     
-    console.log('✅ Knowledge Graph opened successfully');
+    console.log('✅ Knowledge Graph Explorer opened successfully');
   }
 
   async loadData() {
@@ -258,6 +255,9 @@ export class DashboardModule {
         ),
         this.loadPopularTags().catch((e) =>
           console.warn("Tags failed:", e.message)
+        ),
+        this.loadKnowledgeGraphStats().catch((e) =>
+          console.warn("Knowledge Graph stats failed:", e.message)
         ),
       ]);
 
@@ -982,6 +982,83 @@ export class DashboardModule {
       const tagsEl = document.getElementById("popularTags");
       tagsEl.innerHTML =
         '<div class="loading-placeholder">Tags temporarily unavailable</div>';
+    }
+  }
+
+  async loadKnowledgeGraphStats() {
+    try {
+      console.log("🕸️ Loading knowledge graph statistics...");
+      
+      // Load data from the same endpoints that the knowledge graph uses
+      const [messagesResponse, clustersResponse, conversationsResponse] = await Promise.all([
+        fetch(`${this.apiBaseUrl}/api/analytics/search?query=*&limit=100`, {
+          signal: AbortSignal.timeout(5000)
+        }).catch(() => null),
+        fetch(`${this.apiBaseUrl}/api/analytics/clusters`, {
+          signal: AbortSignal.timeout(5000)
+        }).catch(() => null),
+        fetch(`${this.apiBaseUrl}/api/conversations`, {
+          signal: AbortSignal.timeout(5000)
+        }).catch(() => null)
+      ]);
+
+      let nodeCount = 0;
+      let connectionCount = 0;
+
+      // Count messages
+      if (messagesResponse?.ok) {
+        const messagesData = await messagesResponse.json();
+        const validMessages = (messagesData.results || []).filter(msg => 
+          (msg.content || msg.text || '').trim().length > 0
+        );
+        nodeCount += validMessages.length;
+        
+        // Estimate connections based on message similarity
+        connectionCount += Math.floor(validMessages.length * 0.3); // ~30% of messages have connections
+      }
+
+      // Count clusters
+      if (clustersResponse?.ok) {
+        const clustersData = await clustersResponse.json();
+        const validClusters = (clustersData.clusters || []).filter(cluster => 
+          cluster.tag_count > 0
+        );
+        nodeCount += validClusters.length;
+        
+        // Each cluster connects to multiple messages
+        connectionCount += validClusters.reduce((sum, cluster) => 
+          sum + Math.min(cluster.tag_count || 0, 10), 0
+        );
+      }
+
+      // Count conversations
+      if (conversationsResponse?.ok) {
+        const conversationsData = await conversationsResponse.json();
+        const conversations = Array.isArray(conversationsData) 
+          ? conversationsData 
+          : conversationsData.conversations || [];
+        
+        const validConversations = conversations.filter(conv => 
+          (conv.message_count || conv.messages?.length || 0) > 0
+        );
+        nodeCount += validConversations.length;
+        
+        // Conversations create temporal connections
+        connectionCount += Math.floor(validConversations.length * 0.5);
+      }
+
+      // Update the UI
+      document.getElementById("graphNodeCount").textContent = nodeCount;
+      document.getElementById("graphConnectionCount").textContent = connectionCount;
+
+      console.log(`✅ Knowledge graph stats: ${nodeCount} nodes, ${connectionCount} connections`);
+      
+    } catch (error) {
+      console.error("❌ Failed to load knowledge graph stats:", error);
+      
+      // Fallback to placeholder values
+      document.getElementById("graphNodeCount").textContent = "0";
+      document.getElementById("graphConnectionCount").textContent = "0";
     }
   }
 
