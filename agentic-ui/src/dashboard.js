@@ -1,4 +1,5 @@
 import { ClusterExplorer } from "./cluster-explorer.js";
+import { KnowledgeGraphView } from "./knowledge-graph-view.js";
 import "./styles/dashboard.css";
 import { KnowledgeGraphExplorer } from "./knowledge-graph-explorer.js";
 
@@ -10,6 +11,7 @@ export class DashboardModule {
     this.charts = {};
 
     this.clusterExplorer = new ClusterExplorer(apiBaseUrl);
+    this.knowledgeGraphView = new KnowledgeGraphView(apiBaseUrl);
 
     this.init();
   }
@@ -28,6 +30,7 @@ export class DashboardModule {
             <h1>🧠 Agentic Knowledge Dashboard</h1>
             <div class="dashboard-controls">
               <span id="lastUpdated" class="last-updated">Loading...</span>
+              <button id="openKnowledgeGraph" class="dashboard-btn graph-btn">🕸️ Knowledge Graph</button>
               <button id="refreshDashboard" class="dashboard-btn refresh-btn">🔄</button>
               <button id="closeDashboard" class="dashboard-btn close-btn">✕</button>
             </div>
@@ -150,6 +153,12 @@ export class DashboardModule {
         this.refresh();
       });
 
+    document
+      .getElementById("openKnowledgeGraph")
+      .addEventListener("click", () => {
+        this.openKnowledgeGraph();
+      });
+
     document.querySelectorAll(".chart-tab").forEach((tab) => {
       tab.addEventListener("click", (e) => {
         const chartType = e.target.dataset.chart;
@@ -195,6 +204,18 @@ export class DashboardModule {
     document.body.style.overflow = "";
 
     this.stopAutoRefresh();
+  }
+
+  async openKnowledgeGraph() {
+    console.log('🕸️ Opening Knowledge Graph...');
+    
+    // Initialize the knowledge graph view if not already done
+    window.knowledgeGraphView = this.knowledgeGraphView;
+    
+    // Show the knowledge graph
+    await this.knowledgeGraphView.show();
+    
+    console.log('✅ Knowledge Graph opened successfully');
   }
 
   async loadData() {
