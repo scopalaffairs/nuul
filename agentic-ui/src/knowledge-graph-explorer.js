@@ -682,7 +682,7 @@ class KnowledgeGraphExplorer {
 
       /* Inspector Panel */
       .graph-inspector {
-        width: 350px;
+        width: 100vw;
         background: #1a1b23;
         border-left: 1px solid #2a2d3d;
         display: flex;

@@ -37,11 +37,9 @@
 
 .dashboard-container {
   background: var(--primary-medium);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
   width: 100%;
-  max-width: 1400px;
-  max-height: 90vh;
+  min-width: 100vw;
+  min-height: 100vh;
   overflow: hidden;
   box-shadow: var(--shadow-medium);
   animation: dashboardSlideIn var(--transition-slow) ease-out;
@@ -65,7 +63,7 @@
 .dashboard-header {
   background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple));
   color: var(--text-primary);
-  padding: var(--space-xl) var(--space-2xl);
+  padding: var(--space-sm) var(--space-lg);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -133,7 +131,7 @@
 
 .dashboard-content {
   padding: var(--space-2xl);
-  max-height: calc(90vh - 100px);
+  max-height: calc(100vh - 100px);
   overflow-y: auto;
   background: var(--primary-dark);
 }
