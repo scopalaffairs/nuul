@@ -2457,10 +2457,13 @@ export class ClusterExplorer {
     const conversationContent =
       this.generateConversationViewerContent(conversation);
 
-    // Update the content area
-    const contentElement = document.querySelector(".document-content");
+    // Update the content area - use the correct ID for document viewer
+    const contentElement = document.getElementById("documentContent");
     if (contentElement) {
       contentElement.innerHTML = conversationContent;
+      console.log(`✅ Conversation content inserted into viewer`);
+    } else {
+      console.error("❌ Document content element not found!");
     }
 
     // Hide related documents section for conversations
