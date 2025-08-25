@@ -5,7 +5,8 @@
       "Bash(docker-compose:*)",
       "Bash(curl:*)",
       "Bash(npm run build:*)",
-      "Bash(npm run dev:*)"
+      "Bash(npm run dev:*)",
+      "Bash(find:*)"
     ],
     "deny": [],
     "ask": []
