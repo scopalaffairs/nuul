@@ -1847,6 +1847,198 @@ export class ClusterExplorer {
       .document-item:nth-child(3) { animation-delay: 100ms; }
       .document-item:nth-child(4) { animation-delay: 150ms; }
       .document-item:nth-child(5) { animation-delay: 200ms; }
+
+      /* Conversation Viewer Styles */
+      .conversation-viewer-content {
+        padding: 0;
+        margin: 0;
+      }
+
+      .conversation-viewer-header {
+        background: linear-gradient(135deg, var(--midnight-accent), var(--midnight-accent-dim));
+        color: white;
+        padding: 24px;
+        margin: -24px -24px 24px -24px;
+        border-radius: 12px 12px 0 0;
+      }
+
+      .conversation-viewer-header h3 {
+        margin: 0 0 12px 0;
+        font-size: 18px;
+        font-weight: 600;
+      }
+
+      .conversation-viewer-header .conversation-meta {
+        display: flex;
+        gap: 16px;
+        font-size: 12px;
+        opacity: 0.9;
+        flex-wrap: wrap;
+      }
+
+      .conversation-viewer-header .conversation-meta span {
+        background: rgba(255, 255, 255, 0.1);
+        padding: 4px 8px;
+        border-radius: 4px;
+      }
+
+      .conversation-messages-viewer {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        max-height: 500px;
+        overflow-y: auto;
+        scrollbar-width: thin;
+        scrollbar-color: var(--midnight-border) transparent;
+      }
+
+      .conversation-messages-viewer::-webkit-scrollbar {
+        width: 6px;
+      }
+
+      .conversation-messages-viewer::-webkit-scrollbar-track {
+        background: transparent;
+      }
+
+      .conversation-messages-viewer::-webkit-scrollbar-thumb {
+        background: var(--midnight-border);
+        border-radius: 3px;
+      }
+
+      .conversation-message-viewer {
+        background: var(--midnight-surface);
+        border: 1px solid var(--midnight-border);
+        border-radius: 12px;
+        padding: 16px;
+        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+      }
+
+      .conversation-message-viewer:hover {
+        border-color: var(--midnight-border-active);
+        background: rgba(255, 255, 255, 0.02);
+      }
+
+      .conversation-message-viewer .message-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 12px;
+      }
+
+      .conversation-message-viewer .message-meta {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+
+      .conversation-message-viewer .message-role {
+        font-weight: 600;
+        color: var(--midnight-text);
+        font-size: 13px;
+      }
+
+      .conversation-message-viewer .message-time {
+        font-size: 11px;
+        color: var(--midnight-text-muted);
+        font-family: 'SF Mono', Monaco, 'Cascadia Code', 'Roboto Mono', Consolas, 'Courier New', monospace;
+      }
+
+      .conversation-message-viewer .message-intent {
+        background: rgba(139, 92, 246, 0.2);
+        color: var(--midnight-accent);
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-size: 10px;
+        font-weight: 500;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+      }
+
+      .conversation-message-viewer .message-actions {
+        display: flex;
+        gap: 4px;
+      }
+
+      .message-action-btn {
+        background: transparent;
+        border: 1px solid var(--midnight-border);
+        color: var(--midnight-text-muted);
+        padding: 4px 8px;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 12px;
+        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+      }
+
+      .message-action-btn:hover {
+        background: var(--midnight-surface);
+        border-color: var(--midnight-border-active);
+        color: var(--midnight-text);
+      }
+
+      .conversation-message-viewer .message-content {
+        margin: 0;
+      }
+
+      .conversation-message-viewer .message-text {
+        color: var(--midnight-text);
+        line-height: 1.6;
+        margin-bottom: 8px;
+        word-wrap: break-word;
+      }
+
+      .conversation-message-viewer .message-text strong {
+        color: var(--midnight-text);
+        font-weight: 600;
+      }
+
+      .conversation-message-viewer .message-text em {
+        color: var(--midnight-text-dim);
+        font-style: italic;
+      }
+
+      .conversation-message-viewer .message-text code {
+        background: rgba(255, 255, 255, 0.05);
+        color: var(--midnight-accent);
+        padding: 2px 4px;
+        border-radius: 3px;
+        font-family: 'SF Mono', Monaco, 'Cascadia Code', 'Roboto Mono', Consolas, 'Courier New', monospace;
+        font-size: 12px;
+      }
+
+      .conversation-message-viewer .message-tags {
+        display: flex;
+        gap: 4px;
+        flex-wrap: wrap;
+        margin-top: 8px;
+      }
+
+      .message-tag {
+        background: rgba(139, 92, 246, 0.1);
+        color: var(--midnight-accent);
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-size: 10px;
+        font-weight: 500;
+      }
+
+      .conversation-empty {
+        text-align: center;
+        padding: 40px;
+        color: var(--midnight-text-muted);
+        font-style: italic;
+      }
+
+      /* Clickable conversation items styling */
+      .conversation-item.clickable {
+        cursor: pointer;
+        user-select: none;
+      }
+
+      .conversation-item.clickable:active {
+        transform: translateY(-1px);
+      }
     `;
 
     const style = document.createElement("style");
@@ -3398,12 +3590,12 @@ export class ClusterExplorer {
         : "💬 Conversation";
 
     return `
-      <div class="conversation-item" data-id="${
+      <div class="conversation-item clickable" data-id="${
         conversation.id
-      }" data-type="conversation">
+      }" data-type="conversation" onclick="clusterExplorer.openConversationViewer('${conversation.id}')">
         <input type="checkbox" class="conversation-select" data-id="${
           conversation.id
-        }">
+        }" onclick="event.stopPropagation()">
         
         <div class="conversation-header">
           <div class="conversation-meta">
@@ -3415,7 +3607,7 @@ export class ClusterExplorer {
               ${date}${date !== lastUpdate ? ` - ${lastUpdate}` : ""}
             </span>
           </div>
-          <div class="conversation-actions">
+          <div class="conversation-actions" onclick="event.stopPropagation()">
             <button class="action-btn expand" onclick="clusterExplorer.toggleConversationExpansion('${
               conversation.id
             }')" title="Expand/Collapse">
@@ -3847,6 +4039,178 @@ export class ClusterExplorer {
 
       this.showDocumentViewer(firstMessage.id);
     }
+  }
+
+  async openConversationViewer(conversationId) {
+    try {
+      // First, try to find conversation in current data
+      let conversation = this.findConversation(conversationId);
+      
+      // If not found or messages are incomplete, fetch from API
+      if (!conversation || !conversation.messages || conversation.messages.length === 0) {
+        console.log(`📡 Fetching full conversation details for ${conversationId}...`);
+        const response = await fetch(`${this.apiBaseUrl}/api/conversations/${conversationId}`);
+        
+        if (!response.ok) {
+          throw new Error(`Failed to fetch conversation: ${response.status}`);
+        }
+        
+        conversation = await response.json();
+      }
+      
+      if (!conversation) {
+        console.error("Conversation not found:", conversationId);
+        alert("Conversation not found or failed to load.");
+        return;
+      }
+
+      // Show the conversation viewer
+      this.showConversationViewer(conversation);
+      
+    } catch (error) {
+      console.error("Error opening conversation viewer:", error);
+      alert("Failed to load conversation. Please try again.");
+    }
+  }
+
+  showConversationViewer(conversation) {
+    // Update current conversation
+    this.currentConversation = conversation;
+
+    // Hide documents section and show viewer
+    document.getElementById("documentsSection").style.display = "none";
+    
+    const viewer = document.getElementById("documentViewer");
+    viewer.style.display = "block";
+
+    // Update viewer header for conversation
+    document.getElementById("viewerClusterId").textContent = this.currentCluster;
+    document.getElementById("viewerDocumentTitle").textContent = 
+      `💬 ${conversation.title || 'Conversation'} (${conversation.messages?.length || 0} messages)`;
+
+    // Update metadata section for conversation
+    document.getElementById("docType").textContent = "Conversation";
+    document.getElementById("docDate").textContent = new Date(
+      conversation.created_at || conversation.updated_at
+    ).toLocaleString();
+    document.getElementById("docLength").textContent = 
+      `${conversation.messages?.length || 0} messages`;
+    document.getElementById("docConfidence").textContent = "N/A";
+
+    // Clear and hide tags for conversations
+    const tagsContainer = document.getElementById("docTags");
+    tagsContainer.innerHTML = "";
+
+    // Generate conversation content for viewing
+    const conversationContent = this.generateConversationViewerContent(conversation);
+    
+    // Update the content area
+    const contentElement = document.querySelector(".document-content");
+    if (contentElement) {
+      contentElement.innerHTML = conversationContent;
+    }
+
+    // Hide related documents section for conversations
+    const relatedSection = document.querySelector(".related-documents");
+    if (relatedSection) {
+      relatedSection.style.display = "none";
+    }
+
+    console.log(`✅ Opened conversation viewer for: ${conversation.title}`);
+  }
+
+  generateConversationViewerContent(conversation) {
+    if (!conversation.messages || conversation.messages.length === 0) {
+      return '<div class="conversation-empty">No messages in this conversation.</div>';
+    }
+
+    const messagesHtml = conversation.messages
+      .map((message, index) => {
+        const date = new Date(message.created_at);
+        const timeStr = date.toLocaleTimeString();
+        const dateStr = date.toLocaleDateString();
+        const role = message.role || 'user';
+        const roleIcon = role === 'user' ? '👤' : '🤖';
+        const roleName = role === 'user' ? 'User' : 'Assistant';
+
+        // Get classification info if available
+        const classification = message.classification;
+        const tagsHtml = classification?.tags ? 
+          classification.tags.map(tag => `<span class="message-tag">${tag}</span>`).join('') : '';
+
+        return `
+          <div class="conversation-message-viewer" data-message-index="${index}">
+            <div class="message-header">
+              <div class="message-meta">
+                <span class="message-role">${roleIcon} ${roleName}</span>
+                <span class="message-time">${dateStr} ${timeStr}</span>
+                ${classification?.intent ? `<span class="message-intent">${classification.intent}</span>` : ''}
+              </div>
+              <div class="message-actions">
+                <button class="message-action-btn" onclick="clusterExplorer.copyMessageToClipboard(${index})" title="Copy message">
+                  📋
+                </button>
+              </div>
+            </div>
+            
+            <div class="message-content">
+              <div class="message-text">${this.formatMessageContent(message.content)}</div>
+              ${tagsHtml ? `<div class="message-tags">${tagsHtml}</div>` : ''}
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    return `
+      <div class="conversation-viewer-content">
+        <div class="conversation-viewer-header">
+          <h3>💬 ${conversation.title || 'Conversation'}</h3>
+          <div class="conversation-meta">
+            <span>Created: ${new Date(conversation.created_at).toLocaleDateString()}</span>
+            <span>Updated: ${new Date(conversation.updated_at || conversation.created_at).toLocaleDateString()}</span>
+            <span>Session: ${conversation.session_id || 'N/A'}</span>
+          </div>
+        </div>
+        
+        <div class="conversation-messages-viewer">
+          ${messagesHtml}
+        </div>
+      </div>
+    `;
+  }
+
+  formatMessageContent(content) {
+    if (!content) return '';
+    
+    // Basic formatting - preserve line breaks and basic markdown-like formatting
+    return content
+      .replace(/\n/g, '<br>')
+      .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*(.*?)\*/g, '<em>$1</em>')
+      .replace(/`(.*?)`/g, '<code>$1</code>');
+  }
+
+  copyMessageToClipboard(messageIndex) {
+    if (!this.currentConversation || !this.currentConversation.messages) return;
+    
+    const message = this.currentConversation.messages[messageIndex];
+    if (!message) return;
+
+    const textToCopy = `${message.role === 'user' ? 'User' : 'Assistant'}: ${message.content}
+
+Date: ${new Date(message.created_at).toLocaleString()}
+${message.classification?.tags ? `Tags: ${message.classification.tags.join(', ')}` : ''}`;
+
+    navigator.clipboard.writeText(textToCopy).then(() => {
+      // Show temporary feedback
+      const btn = event.target;
+      const originalText = btn.textContent;
+      btn.textContent = '✅';
+      setTimeout(() => {
+        btn.textContent = originalText;
+      }, 1000);
+    });
   }
 
   editConversation(conversationId) {
