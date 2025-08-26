@@ -18,31 +18,31 @@
   --surface-glass: rgba(255, 255, 255, 0.05);
   --surface-glass-hover: rgba(255, 255, 255, 0.1);
   --border-subtle: rgba(255, 255, 255, 0.1);
-  
+
   /* Shadows */
   --shadow-subtle: 0 4px 20px rgba(0, 0, 0, 0.3);
   --shadow-medium: 0 8px 32px rgba(0, 0, 0, 0.4);
-  
+
   /* Unified Border Radius System */
   --radius-sm: 4px;
   --radius-md: 8px;
   --radius-lg: 12px;
-  
+
   /* Consistent Spacing Scale */
   --space-xs: 0.25rem; /* 4px */
-  --space-sm: 0.5rem;  /* 8px */
-  --space-md: 1rem;    /* 16px */
-  --space-lg: 1.5rem;  /* 24px */
-  --space-xl: 2rem;    /* 32px */
-  --space-2xl: 3rem;   /* 48px */
-  
+  --space-sm: 0.5rem; /* 8px */
+  --space-md: 1rem; /* 16px */
+  --space-lg: 1.5rem; /* 24px */
+  --space-xl: 2rem; /* 32px */
+  --space-2xl: 3rem; /* 48px */
+
   /* Typography Scale */
   --text-xs: 0.75rem;
   --text-sm: 0.85rem;
   --text-base: 0.95rem;
   --text-lg: 1rem;
   --text-xl: 1.25rem;
-  
+
   /* Transition System */
   --transition-fast: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   --transition-normal: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
@@ -59,8 +59,13 @@
 }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  background: linear-gradient(135deg, var(--primary-dark) 0%, var(--primary-medium) 50%, var(--primary-light) 100%);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: linear-gradient(
+    135deg,
+    var(--primary-dark) 0%,
+    var(--primary-medium) 50%,
+    var(--primary-light) 100%
+  );
   color: var(--text-primary);
   min-height: 100vh;
   overflow-x: hidden;
@@ -68,16 +73,28 @@ body {
 
 /* Geometric Background Pattern */
 body::before {
-  content: '';
+  content: "";
   position: fixed;
   top: 0;
   left: 0;
   width: 100%;
   height: 100%;
-  background-image:
-    radial-gradient(circle at 25% 25%, rgba(59, 130, 246, 0.05) 0%, transparent 50%),
-    radial-gradient(circle at 75% 75%, rgba(139, 92, 246, 0.05) 0%, transparent 50%),
-    linear-gradient(45deg, transparent 30%, rgba(6, 182, 212, 0.02) 50%, transparent 70%);
+  background-image: radial-gradient(
+      circle at 25% 25%,
+      rgba(59, 130, 246, 0.05) 0%,
+      transparent 50%
+    ),
+    radial-gradient(
+      circle at 75% 75%,
+      rgba(139, 92, 246, 0.05) 0%,
+      transparent 50%
+    ),
+    linear-gradient(
+      45deg,
+      transparent 30%,
+      rgba(6, 182, 212, 0.02) 50%,
+      transparent 70%
+    );
   pointer-events: none;
   z-index: -1;
 }
@@ -112,26 +129,53 @@ body::before {
 
 /* Text Gradients */
 .text-gradient {
-  background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple), var(--accent-cyan));
+  background: linear-gradient(
+    135deg,
+    var(--accent-blue),
+    var(--accent-purple),
+    var(--accent-cyan)
+  );
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
 }
 
 /* Flexbox Utilities */
-.flex { display: flex; }
-.flex-col { flex-direction: column; }
-.items-center { align-items: center; }
-.justify-center { justify-content: center; }
-.gap-sm { gap: var(--space-sm); }
-.gap-md { gap: var(--space-md); }
-.gap-lg { gap: var(--space-lg); }
+.flex {
+  display: flex;
+}
+.flex-col {
+  flex-direction: column;
+}
+.items-center {
+  align-items: center;
+}
+.justify-center {
+  justify-content: center;
+}
+.gap-sm {
+  gap: var(--space-sm);
+}
+.gap-md {
+  gap: var(--space-md);
+}
+.gap-lg {
+  gap: var(--space-lg);
+}
 
 /* Text Utilities */
-.text-center { text-align: center; }
-.font-light { font-weight: 300; }
-.font-medium { font-weight: 500; }
-.font-semibold { font-weight: 600; }
+.text-center {
+  text-align: center;
+}
+.font-light {
+  font-weight: 300;
+}
+.font-medium {
+  font-weight: 500;
+}
+.font-semibold {
+  font-weight: 600;
+}
 
 /* =============================================================================
    LAYOUT COMPONENTS
@@ -161,14 +205,14 @@ body::before {
 
 .portal-header {
   text-align: center;
-  padding: var(--space-xl) 0;
+  padding: var(--space-xs) 0;
 }
 
 .portal-title {
-  font-size: clamp(2rem, 4vw, 3rem);
+  font-size: clamp(2rem, 4vw, 2.5rem);
   font-weight: 200;
   letter-spacing: -0.02em;
-  margin-bottom: var(--space-sm);
+  margin-bottom: var(--space-xs);
 }
 
 .portal-subtitle {
@@ -256,7 +300,11 @@ body::before {
 }
 
 .message.system .message-content {
-  background: linear-gradient(135deg, rgba(139, 92, 246, 0.1), rgba(6, 182, 212, 0.1));
+  background: linear-gradient(
+    135deg,
+    rgba(139, 92, 246, 0.1),
+    rgba(6, 182, 212, 0.1)
+  );
   border: 1px solid rgba(139, 92, 246, 0.2);
   color: var(--text-secondary);
   font-size: var(--text-sm);
@@ -271,7 +319,11 @@ body::before {
 }
 
 .message.classification .message-content {
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.1), rgba(251, 191, 36, 0.1));
+  background: linear-gradient(
+    135deg,
+    rgba(245, 158, 11, 0.1),
+    rgba(251, 191, 36, 0.1)
+  );
   border: 1px solid rgba(245, 158, 11, 0.3);
   color: var(--text-secondary);
   font-size: var(--text-sm);
@@ -279,13 +331,21 @@ body::before {
 }
 
 .message.success .message-content {
-  background: linear-gradient(135deg, rgba(16, 185, 129, 0.1), rgba(6, 182, 212, 0.1));
+  background: linear-gradient(
+    135deg,
+    rgba(16, 185, 129, 0.1),
+    rgba(6, 182, 212, 0.1)
+  );
   border: 1px solid rgba(16, 185, 129, 0.3);
   color: var(--text-secondary);
 }
 
 .message.error .message-content {
-  background: linear-gradient(135deg, rgba(239, 68, 68, 0.1), rgba(248, 113, 113, 0.1));
+  background: linear-gradient(
+    135deg,
+    rgba(239, 68, 68, 0.1),
+    rgba(248, 113, 113, 0.1)
+  );
   border: 1px solid rgba(239, 68, 68, 0.3);
   color: var(--text-secondary);
 }
@@ -325,8 +385,12 @@ body::before {
   animation: thinkingPulse 1.4s infinite ease-in-out;
 }
 
-.thinking-dot:nth-child(1) { animation-delay: -0.32s; }
-.thinking-dot:nth-child(2) { animation-delay: -0.16s; }
+.thinking-dot:nth-child(1) {
+  animation-delay: -0.32s;
+}
+.thinking-dot:nth-child(2) {
+  animation-delay: -0.16s;
+}
 
 /* =============================================================================
    INPUT COMPONENTS
@@ -507,7 +571,11 @@ body::before {
 
 /* Context Awareness Panel */
 .context-awareness {
-  background: linear-gradient(135deg, rgba(139, 92, 246, 0.1), rgba(6, 182, 212, 0.1));
+  background: linear-gradient(
+    135deg,
+    rgba(139, 92, 246, 0.1),
+    rgba(6, 182, 212, 0.1)
+  );
   border: 1px solid rgba(139, 92, 246, 0.3);
 }
 
@@ -528,7 +596,7 @@ body::before {
   background: rgba(0, 0, 0, 0.2);
   padding: 2px 6px;
   border-radius: var(--radius-sm);
-  font-family: 'SF Mono', Monaco, monospace;
+  font-family: "SF Mono", Monaco, monospace;
   font-size: 0.85em;
 }
 
@@ -553,8 +621,13 @@ body::before {
    ============================================================================= */
 
 @keyframes pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
 }
 
 @keyframes messageSlideIn {
@@ -569,7 +642,9 @@ body::before {
 }
 
 @keyframes thinkingPulse {
-  0%, 80%, 100% {
+  0%,
+  80%,
+  100% {
     opacity: 0.3;
     transform: scale(0.8);
   }
@@ -580,15 +655,25 @@ body::before {
 }
 
 .loading-dots::after {
-  content: '';
+  content: "";
   animation: loadingDots 1.5s infinite;
 }
 
 @keyframes loadingDots {
-  0%, 20% { content: '.'; }
-  40% { content: '..'; }
-  60%, 80% { content: '...'; }
-  100% { content: ''; }
+  0%,
+  20% {
+    content: ".";
+  }
+  40% {
+    content: "..";
+  }
+  60%,
+  80% {
+    content: "...";
+  }
+  100% {
+    content: "";
+  }
 }
 
 /* =============================================================================
@@ -662,15 +747,15 @@ body::before {
   .portal-container {
     padding: var(--space-md);
   }
-  
+
   .conversation-panel {
     padding: var(--space-lg);
   }
-  
+
   .input-container {
     gap: var(--space-sm);
   }
-  
+
   .message-input,
   .send-button {
     font-size: var(--text-sm);
