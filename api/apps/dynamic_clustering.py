@@ -1,16 +1,11 @@
-# Dynamic Clustering System - Complete Fixed Version
-
-import asyncio
 import json
 import uuid
-from collections import Counter
-from datetime import datetime, timedelta
+from datetime import datetime
 
 import numpy as np
 import pandas as pd
 from apps.ai_clustering import AIClusteringPipeline
 from qdrant_client import QdrantClient
-from qdrant_client.http import models
 from qdrant_client.http.models import Distance, PointStruct, VectorParams
 from sklearn.cluster import KMeans
 from sklearn.feature_extraction.text import TfidfVectorizer
@@ -141,17 +136,25 @@ class DynamicClusteringSystem:
         unique_tags_list = self.tags_df["tag"].unique().tolist()
         unique_tags_count = len(unique_tags_list)
         message_count = len(self.messages_df) if self.messages_df is not None else 0
-        conversation_count = len(self.messages_df['conversation_id'].unique()) if self.messages_df is not None else 0
+        conversation_count = (
+            len(self.messages_df["conversation_id"].unique())
+            if self.messages_df is not None
+            else 0
+        )
 
-        print(f"📊 Data: {message_count} messages, {conversation_count} conversations, {unique_tags_count} unique tags")
+        print(
+            f"📊 Data: {message_count} messages, {conversation_count} conversations, {unique_tags_count} unique tags"
+        )
 
         if unique_tags_count < 2:
             print("⚠️ Not enough unique tags for clustering")
             return {}
 
         # Try conversation-centric clustering first for better navigation
-        self.current_clusters = await self.conversation_aware_clustering(unique_tags_list)
-        
+        self.current_clusters = await self.conversation_aware_clustering(
+            unique_tags_list
+        )
+
         if not self.current_clusters and unique_tags_count > 30:
             print("🤖 Fallback to AI clustering pipeline")
             ai_pipeline = AIClusteringPipeline()
@@ -269,21 +272,21 @@ class DynamicClusteringSystem:
         Cluster tags based on conversation co-occurrence and semantic similarity
         """
         print("🗣️ Running conversation-aware clustering...")
-        
+
         if self.messages_df is None or self.tags_df is None:
             return {}
-            
+
         try:
             # Build conversation-tag matrix
             conversation_tags = {}
             for _, row in self.tags_df.iterrows():
-                conv_id = str(row['conversation_id'])
-                tag = row['tag']
-                
+                conv_id = str(row["conversation_id"])
+                tag = row["tag"]
+
                 if conv_id not in conversation_tags:
                     conversation_tags[conv_id] = set()
                 conversation_tags[conv_id].add(tag)
-            
+
             # Calculate tag co-occurrence in conversations
             tag_cooccurrence = {}
             for tag in unique_tags_list:
@@ -296,35 +299,37 @@ class DynamicClusteringSystem:
                             if tag in conv_tags and other_tag in conv_tags:
                                 cooccur_count += 1
                         tag_cooccurrence[tag][other_tag] = cooccur_count
-            
+
             # Calculate optimal cluster count
             conversation_count = len(conversation_tags)
             n_clusters = self.calculate_optimal_clusters_conversation_based(
                 len(unique_tags_list), conversation_count
             )
-            
+
             # Group tags by high co-occurrence
             clusters = self.group_tags_by_cooccurrence(
                 unique_tags_list, tag_cooccurrence, n_clusters
             )
-            
+
             print(f"✅ Conversation-aware clustering: {len(clusters)} clusters")
             return clusters
-            
+
         except Exception as e:
             print(f"❌ Conversation-aware clustering failed: {e}")
             return {}
 
-    def calculate_optimal_clusters_conversation_based(self, unique_tags_count, conversation_count):
+    def calculate_optimal_clusters_conversation_based(
+        self, unique_tags_count, conversation_count
+    ):
         """
         Calculate clusters based on both tags and conversations for better navigation
         """
         if conversation_count == 0:
             return self.calculate_optimal_clusters(unique_tags_count)
-        
+
         # Aim for clusters that represent conversation topics well
         base_clusters = min(conversation_count, 8)  # Max 8 for easy navigation
-        
+
         # Adjust based on tag density
         if unique_tags_count > conversation_count * 3:
             # Many tags per conversation - increase clusters
@@ -332,67 +337,72 @@ class DynamicClusteringSystem:
         elif unique_tags_count < conversation_count * 1.5:
             # Few tags per conversation - decrease clusters
             base_clusters = max(base_clusters - 1, 3)
-        
+
         n_clusters = max(2, min(base_clusters, unique_tags_count))
-        
-        print(f"📊 Conversation-based clusters: {n_clusters} for {unique_tags_count} tags, {conversation_count} conversations")
+
+        print(
+            f"📊 Conversation-based clusters: {n_clusters} for {unique_tags_count} tags, {conversation_count} conversations"
+        )
         return n_clusters
 
-    def group_tags_by_cooccurrence(self, unique_tags_list, tag_cooccurrence, n_clusters):
+    def group_tags_by_cooccurrence(
+        self, unique_tags_list, tag_cooccurrence, n_clusters
+    ):
         """
         Group tags based on conversation co-occurrence patterns
         """
-        from collections import defaultdict
         import random
-        
+        from collections import defaultdict
+
         clusters = defaultdict(list)
         assigned_tags = set()
-        
+
         # Sort tags by total co-occurrence (most connected first)
         tag_connectivity = {}
         for tag in unique_tags_list:
             total_cooccur = sum(tag_cooccurrence[tag].values())
             tag_connectivity[tag] = total_cooccur
-        
-        sorted_tags = sorted(unique_tags_list, key=lambda x: tag_connectivity[x], reverse=True)
-        
+
+        sorted_tags = sorted(
+            unique_tags_list, key=lambda x: tag_connectivity[x], reverse=True
+        )
+
         cluster_id = 0
-        
+
         # Start with most connected tags as cluster seeds
         for tag in sorted_tags[:n_clusters]:
             if tag not in assigned_tags:
                 clusters[cluster_id].append(tag)
                 assigned_tags.add(tag)
                 cluster_id += 1
-        
+
         # Assign remaining tags to clusters based on highest co-occurrence
         for tag in sorted_tags:
             if tag not in assigned_tags:
                 best_cluster = 0
                 best_score = 0
-                
+
                 for cid in range(min(n_clusters, len(clusters))):
                     cluster_tags = clusters[cid]
                     # Calculate average co-occurrence with cluster tags
                     if cluster_tags:
                         cluster_score = sum(
-                            tag_cooccurrence[tag].get(ctag, 0) 
-                            for ctag in cluster_tags
+                            tag_cooccurrence[tag].get(ctag, 0) for ctag in cluster_tags
                         ) / len(cluster_tags)
-                        
+
                         if cluster_score > best_score:
                             best_score = cluster_score
                             best_cluster = cid
-                
+
                 clusters[best_cluster].append(tag)
                 assigned_tags.add(tag)
-        
+
         # Convert to regular dict
         final_clusters = {}
         for cid, tags in clusters.items():
             if tags:  # Only include non-empty clusters
                 final_clusters[cid] = tags
-        
+
         return final_clusters
 
     def calculate_optimal_clusters(self, unique_tags_count):
@@ -403,8 +413,8 @@ class DynamicClusteringSystem:
         # Get conversation count to better inform clustering decisions
         conversation_count = 0
         if self.messages_df is not None:
-            conversation_count = len(self.messages_df['conversation_id'].unique())
-        
+            conversation_count = len(self.messages_df["conversation_id"].unique())
+
         # Base clusters on conversations and tag semantic similarity
         if unique_tags_count <= 5:
             n_clusters = min(2, unique_tags_count)
@@ -426,9 +436,9 @@ class DynamicClusteringSystem:
             # Don't create more clusters than conversations unless necessary
             conversation_based_limit = min(conversation_count + 2, 15)
             n_clusters = min(n_clusters, conversation_based_limit)
-        
+
         n_clusters = max(2, min(n_clusters, unique_tags_count))
-        
+
         print(
             f"📊 Optimal clusters: {n_clusters} for {unique_tags_count} tags, "
             f"{conversation_count} conversations"
@@ -826,77 +836,95 @@ class DynamicClusteringSystem:
 
         return analysis
 
-    async def get_dynamic_graph_nodes(self, center_concept=None, depth=2, min_connections=1):
+    async def get_dynamic_graph_nodes(
+        self, center_concept=None, depth=2, min_connections=1
+    ):
         """
         Generate dynamic graph nodes for conversation/message navigation
         Provides easy graph navigation with related conversations and messages
         """
-        print(f"🌐 Generating dynamic graph nodes (depth: {depth}, center: {center_concept})")
-        
+        print(
+            f"🌐 Generating dynamic graph nodes (depth: {depth}, center: {center_concept})"
+        )
+
         await self.load_current_data()
-        
+
         if self.messages_df is None or self.tags_df is None:
             return {"nodes": [], "edges": []}
-            
+
         try:
             # Build conversation-message-tag relationships
             nodes = []
             edges = []
             node_id_map = {}
-            
+
             # Create conversation nodes
             conversation_data = {}
             for _, row in self.messages_df.iterrows():
-                conv_id = str(row['conversation_id'])
+                conv_id = str(row["conversation_id"])
                 if conv_id not in conversation_data:
                     # Get tags for this conversation
-                    conv_tags = self.tags_df[
-                        self.tags_df['conversation_id'] == row['conversation_id']
-                    ]['tag'].unique().tolist()
-                    
+                    conv_tags = (
+                        self.tags_df[
+                            self.tags_df["conversation_id"] == row["conversation_id"]
+                        ]["tag"]
+                        .unique()
+                        .tolist()
+                    )
+
                     # Get message count
-                    msg_count = len(self.messages_df[
-                        self.messages_df['conversation_id'] == row['conversation_id']
-                    ])
-                    
+                    msg_count = len(
+                        self.messages_df[
+                            self.messages_df["conversation_id"]
+                            == row["conversation_id"]
+                        ]
+                    )
+
                     conversation_data[conv_id] = {
-                        'tags': conv_tags,
-                        'message_count': msg_count,
-                        'title': row['content'][:50] + "..." if len(row['content']) > 50 else row['content']
+                        "tags": conv_tags,
+                        "message_count": msg_count,
+                        "title": (
+                            row["content"][:50] + "..."
+                            if len(row["content"]) > 50
+                            else row["content"]
+                        ),
                     }
-            
+
             # Filter conversations by relevance to center concept
             relevant_conversations = conversation_data
             if center_concept:
                 relevant_conversations = {
-                    conv_id: data for conv_id, data in conversation_data.items()
-                    if center_concept.lower() in ' '.join(data['tags']).lower()
-                    or center_concept.lower() in data['title'].lower()
+                    conv_id: data
+                    for conv_id, data in conversation_data.items()
+                    if center_concept.lower() in " ".join(data["tags"]).lower()
+                    or center_concept.lower() in data["title"].lower()
                 }
-            
+
             # Create conversation nodes
             conv_node_id = 0
             for conv_id, data in relevant_conversations.items():
                 node = {
                     "id": f"conv_{conv_node_id}",
-                    "type": "conversation", 
-                    "label": data['title'],
+                    "type": "conversation",
+                    "label": data["title"],
                     "conversation_id": conv_id,
-                    "message_count": data['message_count'],
-                    "tags": data['tags'][:5],  # Limit tags for UI
-                    "size": min(data['message_count'] * 2 + 10, 30),  # Node size based on message count
-                    "cluster_ids": []
+                    "message_count": data["message_count"],
+                    "tags": data["tags"][:5],  # Limit tags for UI
+                    "size": min(
+                        data["message_count"] * 2 + 10, 30
+                    ),  # Node size based on message count
+                    "cluster_ids": [],
                 }
-                
+
                 # Find which clusters this conversation belongs to
                 for cluster_id, cluster_tags in self.current_clusters.items():
-                    if any(tag in cluster_tags for tag in data['tags']):
+                    if any(tag in cluster_tags for tag in data["tags"]):
                         node["cluster_ids"].append(int(cluster_id))
-                
+
                 nodes.append(node)
                 node_id_map[conv_id] = f"conv_{conv_node_id}"
                 conv_node_id += 1
-            
+
             # Create cluster nodes (represent topic areas)
             for cluster_id, cluster_tags in self.current_clusters.items():
                 if cluster_tags:  # Only non-empty clusters
@@ -904,12 +932,17 @@ class DynamicClusteringSystem:
                     cluster_relevance = 0
                     if center_concept:
                         cluster_relevance = sum(
-                            1 for tag in cluster_tags 
+                            1
+                            for tag in cluster_tags
                             if center_concept.lower() in tag.lower()
                         )
-                    
+
                     # Include cluster if relevant or no center concept specified
-                    if not center_concept or cluster_relevance > 0 or len(cluster_tags) >= min_connections:
+                    if (
+                        not center_concept
+                        or cluster_relevance > 0
+                        or len(cluster_tags) >= min_connections
+                    ):
                         node = {
                             "id": f"cluster_{cluster_id}",
                             "type": "cluster",
@@ -918,66 +951,78 @@ class DynamicClusteringSystem:
                             "tags": cluster_tags[:10],  # Limit for UI
                             "tag_count": len(cluster_tags),
                             "size": min(len(cluster_tags) + 15, 40),
-                            "relevance": cluster_relevance
+                            "relevance": cluster_relevance,
                         }
                         nodes.append(node)
-            
+
             # Create edges between conversations and clusters
             for node in nodes:
                 if node["type"] == "conversation":
                     for cluster_id in node["cluster_ids"]:
                         cluster_node_id = f"cluster_{cluster_id}"
                         if any(n["id"] == cluster_node_id for n in nodes):
-                            edges.append({
-                                "source": node["id"],
-                                "target": cluster_node_id,
-                                "type": "belongs_to",
-                                "strength": 0.8
-                            })
-            
+                            edges.append(
+                                {
+                                    "source": node["id"],
+                                    "target": cluster_node_id,
+                                    "type": "belongs_to",
+                                    "strength": 0.8,
+                                }
+                            )
+
             # Create edges between related conversations (shared tags/clusters)
             conv_nodes = [n for n in nodes if n["type"] == "conversation"]
             for i, conv1 in enumerate(conv_nodes):
-                for conv2 in conv_nodes[i+1:]:
+                for conv2 in conv_nodes[i + 1 :]:
                     # Calculate shared tags/clusters
                     shared_tags = set(conv1["tags"]) & set(conv2["tags"])
-                    shared_clusters = set(conv1["cluster_ids"]) & set(conv2["cluster_ids"])
-                    
+                    shared_clusters = set(conv1["cluster_ids"]) & set(
+                        conv2["cluster_ids"]
+                    )
+
                     if shared_tags or shared_clusters:
                         strength = (len(shared_tags) + len(shared_clusters)) / 10.0
                         strength = min(strength, 1.0)
-                        
+
                         if strength >= 0.3:  # Only strong connections
-                            edges.append({
-                                "source": conv1["id"],
-                                "target": conv2["id"],
-                                "type": "related_topic",
-                                "strength": strength,
-                                "shared_tags": list(shared_tags)[:3]
-                            })
-            
+                            edges.append(
+                                {
+                                    "source": conv1["id"],
+                                    "target": conv2["id"],
+                                    "type": "related_topic",
+                                    "strength": strength,
+                                    "shared_tags": list(shared_tags)[:3],
+                                }
+                            )
+
             # Limit nodes for performance (prioritize by relevance)
             if center_concept:
                 nodes.sort(key=lambda x: x.get("relevance", 0), reverse=True)
             nodes = nodes[:50]  # Limit for performance
-            
+
             # Filter edges to only include existing nodes
             node_ids = {n["id"] for n in nodes}
-            edges = [e for e in edges if e["source"] in node_ids and e["target"] in node_ids]
-            
-            print(f"✅ Generated {len(nodes)} nodes, {len(edges)} edges for graph navigation")
-            
+            edges = [
+                e for e in edges if e["source"] in node_ids and e["target"] in node_ids
+            ]
+
+            print(
+                f"✅ Generated {len(nodes)} nodes, {len(edges)} edges for graph navigation"
+            )
+
             return {
                 "nodes": nodes,
                 "edges": edges,
                 "center_concept": center_concept,
                 "graph_stats": {
-                    "conversation_nodes": len([n for n in nodes if n["type"] == "conversation"]),
+                    "conversation_nodes": len(
+                        [n for n in nodes if n["type"] == "conversation"]
+                    ),
                     "cluster_nodes": len([n for n in nodes if n["type"] == "cluster"]),
-                    "total_edges": len(edges)
-                }
+                    "total_edges": len(edges),
+                },
             }
-            
+
         except Exception as e:
             print(f"❌ Dynamic graph generation failed: {e}")
             return {"nodes": [], "edges": []}

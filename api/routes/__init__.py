@@ -7,7 +7,11 @@ This package contains all API route definitions organized by functionality:
 - analytics: Analytics, search, and clustering functionality
 """
 
-from .analytics import router as analytics_router
+from .analytics.analytics import router as analytics_router
+from .analytics.classifications import router as classifications_router
+from .analytics.clusters import router as clusters_router
+from .analytics.status import router as status_router
+from .analytics.suggest_tags import router as suggest_tags_router
 from .conversations import router as conversations_router
 from .messages import router as messages_router
 

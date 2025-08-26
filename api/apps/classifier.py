@@ -20,17 +20,17 @@ async def classify_text(text: str) -> dict:
 
         # Prompt für die Klassifikation
         prompt = f"""
-Analysiere den folgenden Text und klassifiziere ihn. 
-Gib das Ergebnis als JSON mit folgender Struktur zurück:
-{{
-    "intent": "category_name",
-    "confidence": 0.95,
-    "summary": "kurze Zusammenfassung des Texts",
-    "tags": ["tag1", "tag2", "tag3"]
-}}
+            Analysiere den folgenden Text und klassifiziere ihn. 
+            Gib das Ergebnis als JSON mit folgender Struktur zurück:
+            {{
+                "intent": "category_name",
+                "confidence": 0.95,
+                "summary": "kurze Zusammenfassung des Texts",
+                "tags": ["tag1", "tag2", "tag3"]
+            }}
 
-Text zu analysieren: {text}
-"""
+            Text zu analysieren: {text}
+            """
 
         payload = {
             "model": "gpt-3.5-turbo",  # oder "gpt-4" je nach Bedarf

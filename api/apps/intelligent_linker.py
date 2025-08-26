@@ -1,14 +1,7 @@
-# Intelligent Message Linking System
-# Erweitert deine bestehende Architektur um Obsidian-ähnliche Verlinkungen
-
-import asyncio
 import json
-import uuid
 from collections import defaultdict
-from datetime import datetime
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List
 
-import numpy as np
 from qdrant_client import QdrantClient
 from qdrant_client.http.models import Distance, PointStruct, VectorParams
 from sentence_transformers import SentenceTransformer
