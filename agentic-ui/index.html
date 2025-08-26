@@ -49,6 +49,7 @@
             </svg>
           </button>
         </div>
+
       </section>
 
       <!-- Sidebar -->
@@ -123,6 +124,31 @@
           </div>
         </div>
       </aside>
+
+      <section class="conversation-panel glass-panel"> <!-- Global Search -->
+        <div class="global-search-container" id="globalSearchContainer">
+          <div class="search-input-wrapper">
+            <textarea type="text" class="message-input " id="globalSearchInput" placeholder="Durchsuche alle Inhalte..."
+              rows="1"></textarea>
+            <button class="search-button hover-glow" id="globalSearchButton">
+              <svg viewBox="0 0 24 24">
+                <path
+                  d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z" />
+              </svg>
+            </button>
+          </div>
+          <div class="search-results" id="searchResults" style="display: none;">
+            <div class="search-results-header">
+              <span class="results-count" id="resultsCount">0 Ergebnisse</span>
+              <button class="close-search" id="closeSearchResults">×</button>
+            </div>
+            <div class="search-results-list" id="searchResultsList">
+              <!-- Search results will be populated here -->
+            </div>
+          </div>
+        </div>
+
+      </section>
     </main>
     <div class="session-indicator">
       <div class="status-dot"></div>
@@ -170,6 +196,14 @@
         this.connectionCountEl = document.getElementById('connectionCount');
         this.memoryCountEl = document.getElementById('memoryCount');
 
+        // Search elements
+        this.globalSearchInput = document.getElementById('globalSearchInput');
+        this.globalSearchButton = document.getElementById('globalSearchButton');
+        this.searchResults = document.getElementById('searchResults');
+        this.searchResultsList = document.getElementById('searchResultsList');
+        this.resultsCount = document.getElementById('resultsCount');
+        this.closeSearchResults = document.getElementById('closeSearchResults');
+
         // Session indicator
         document.getElementById('sessionId').textContent = this.sessionId.substr(-8);
       }
@@ -196,6 +230,30 @@
         document.getElementById('clearSession').addEventListener('click', () => this.clearSession());
         document.getElementById('showConnections').addEventListener('click', () => this.showConnections());
         document.getElementById('exploreMemory').addEventListener('click', () => this.exploreMemory());
+
+        // Global search event listeners
+        this.globalSearchButton.addEventListener('click', () => this.performGlobalSearch());
+        this.globalSearchInput.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            this.performGlobalSearch();
+          }
+        });
+        this.closeSearchResults.addEventListener('click', () => this.hideSearchResults());
+
+        // Auto-search while typing (debounced)
+        let searchTimeout;
+        this.globalSearchInput.addEventListener('input', () => {
+          clearTimeout(searchTimeout);
+          searchTimeout = setTimeout(() => {
+            const query = this.globalSearchInput.value.trim();
+            if (query.length >= 2) {
+              this.performGlobalSearch();
+            } else if (query.length === 0) {
+              this.hideSearchResults();
+            }
+          }, 300);
+        });
       }
 
       async sendMessage() {
@@ -562,6 +620,139 @@
         } catch (error) {
           this.addMessage('❌ Konnte Gedächtnis nicht erkunden', 'error');
         }
+      }
+
+      // Global Search Methods
+      async performGlobalSearch() {
+        const query = this.globalSearchInput.value.trim();
+        if (!query) {
+          this.hideSearchResults();
+          return;
+        }
+
+        try {
+          // Show loading state
+          this.showSearchResults();
+          this.resultsCount.textContent = 'Suche...';
+          this.searchResultsList.innerHTML = '<div class="search-loading">🔍 Durchsuche Inhalte...</div>';
+
+          const response = await fetch(`http://localhost:8000/api/analytics/search?query=${encodeURIComponent(query)}&limit=10`);
+
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+          }
+
+          const data = await response.json();
+          this.displaySearchResults(data.results || [], query);
+
+        } catch (error) {
+          console.error('Global search error:', error);
+          this.searchResultsList.innerHTML = '<div class="search-error">❌ Fehler beim Suchen. Versuche es erneut.</div>';
+          this.resultsCount.textContent = '0 Ergebnisse';
+        }
+      }
+
+      displaySearchResults(results, query) {
+        this.resultsCount.textContent = `${results.length} Ergebnisse für "${query}"`;
+
+        if (results.length === 0) {
+          this.searchResultsList.innerHTML = '<div class="no-results">Keine Ergebnisse gefunden. Versuche andere Begriffe.</div>';
+          return;
+        }
+
+        const resultsHTML = results.map(result => {
+          const snippet = this.highlightSearchTerms(result.content || result.summary || '', query);
+          const score = Math.round((result.score || 0) * 100);
+
+          return `
+            <div class="search-result-item" data-result-id="${result.id || ''}">
+              <div class="result-header">
+                <span class="result-type">${this.getResultTypeIcon(result.type || 'message')} ${result.type || 'Nachricht'}</span>
+                <span class="result-score">${score}% Match</span>
+              </div>
+              <div class="result-content">${snippet}</div>
+              <div class="result-meta">
+                ${result.session_id ? `<span class="result-session">Session: ${result.session_id.substr(-8)}</span>` : ''}
+                ${result.created_at ? `<span class="result-date">${new Date(result.created_at).toLocaleDateString('de-DE')}</span>` : ''}
+                ${result.tags && result.tags.length > 0 ? `<span class="result-tags">${result.tags.slice(0, 3).join(', ')}</span>` : ''}
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        this.searchResultsList.innerHTML = resultsHTML;
+
+        // Add click listeners to search results
+        this.searchResultsList.querySelectorAll('.search-result-item').forEach(item => {
+          item.addEventListener('click', () => {
+            const resultId = item.dataset.resultId;
+            this.openSearchResult(resultId, results.find(r => r.id == resultId));
+          });
+        });
+      }
+
+      highlightSearchTerms(text, query) {
+        if (!text || !query) return text;
+
+        const searchTerms = query.toLowerCase().split(' ').filter(term => term.length > 1);
+        let highlightedText = text;
+
+        searchTerms.forEach(term => {
+          const regex = new RegExp(`(${term})`, 'gi');
+          highlightedText = highlightedText.replace(regex, '<mark>$1</mark>');
+        });
+
+        // Truncate if too long
+        if (highlightedText.length > 200) {
+          highlightedText = highlightedText.substring(0, 200) + '...';
+        }
+
+        return highlightedText;
+      }
+
+      getResultTypeIcon(type) {
+        const icons = {
+          message: '💬',
+          insight: '💡',
+          connection: '🔗',
+          cluster: '📊',
+          document: '📄'
+        };
+        return icons[type] || '📄';
+      }
+
+      openSearchResult(resultId, result) {
+        // Close search results
+        this.hideSearchResults();
+
+        // Add a message showing the selected result
+        if (result) {
+          this.addMessage(
+            `🔍 Suchergebnis: "${result.content || result.summary || 'Inhalt'}"`,
+            'system'
+          );
+
+          // If it's a message from a specific session, show context
+          if (result.session_id && result.session_id !== this.sessionId) {
+            this.addMessage(
+              `📎 Aus Session: ${result.session_id.substr(-8)} - ${result.created_at ? new Date(result.created_at).toLocaleDateString('de-DE') : ''}`,
+              'system'
+            );
+          }
+        }
+      }
+
+      showSearchResults() {
+        this.searchResults.style.display = 'block';
+      }
+
+      hideSearchResults() {
+        this.searchResults.style.display = 'none';
+        this.globalSearchInput.value = '';
+      }
+
+      closeSearchResults() {
+        this.hideSearchResults();
       }
     }
 
