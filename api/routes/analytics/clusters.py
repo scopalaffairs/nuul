@@ -55,6 +55,46 @@ async def trigger_cluster_update(
     )
 
 
+@router.get("/clusters")
+async def get_current_clusters():
+    """Get current cluster information"""
+    try:
+        if os.path.exists("/tmp/clustering_state.json"):
+            with open("/tmp/clustering_state.json", "r") as f:
+                state = json.load(f)
+
+            clusters_info = []
+            for cluster_id, tags in state["clusters"].items():
+                clusters_info.append(
+                    {
+                        "cluster_id": int(cluster_id),
+                        "tags": tags,
+                        "tag_count": len(tags),
+                    }
+                )
+
+            return {
+                "clusters": clusters_info,
+                "cluster_count": len(clusters_info),
+                "total_tags": state.get("total_tags", 0),
+                "last_update": state.get("last_update"),
+                "status": "available",
+            }
+        else:
+            return {
+                "clusters": [],
+                "cluster_count": 0,
+                "total_tags": 0,
+                "last_update": None,
+                "status": "no_clustering_data",
+            }
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500, detail=f"Clusters retrieval error: {str(e)}"
+        )
+
+
 @router.get("/cluster-status", response_model=ClusterUpdateResponse)
 async def get_cluster_status():
     """Get status of last clustering operation"""
@@ -95,43 +135,3 @@ async def get_cluster_status():
 
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Cluster status error: {str(e)}")
-
-
-@router.get("/clusters")
-async def get_current_clusters():
-    """Get current cluster information"""
-    try:
-        if os.path.exists("/tmp/clustering_state.json"):
-            with open("/tmp/clustering_state.json", "r") as f:
-                state = json.load(f)
-
-            clusters_info = []
-            for cluster_id, tags in state["clusters"].items():
-                clusters_info.append(
-                    {
-                        "cluster_id": int(cluster_id),
-                        "tags": tags,
-                        "tag_count": len(tags),
-                    }
-                )
-
-            return {
-                "clusters": clusters_info,
-                "cluster_count": len(clusters_info),
-                "total_tags": state.get("total_tags", 0),
-                "last_update": state.get("last_update"),
-                "status": "available",
-            }
-        else:
-            return {
-                "clusters": [],
-                "cluster_count": 0,
-                "total_tags": 0,
-                "last_update": None,
-                "status": "no_clustering_data",
-            }
-
-    except Exception as e:
-        raise HTTPException(
-            status_code=500, detail=f"Clusters retrieval error: {str(e)}"
-        )

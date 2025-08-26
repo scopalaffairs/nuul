@@ -8,8 +8,106 @@ from fastapi import APIRouter, BackgroundTasks, Query
 from models import engine
 from schemas import SearchResponse, SearchResult
 from sqlalchemy import text
+from qdrant_client import QdrantClient
+from sentence_transformers import SentenceTransformer
 
 router = APIRouter(prefix="/api/analytics", tags=["analytics"])
+
+
+async def semantic_search_with_qdrant(query: str, limit: int = 10):
+    """
+    Performs semantic search using Qdrant with embeddings
+    Returns message IDs and similarity scores for database lookup
+    """
+    try:
+        # Initialize embedding model and Qdrant client
+        embedding_model = SentenceTransformer("all-MiniLM-L6-v2")
+        qdrant_client = QdrantClient(url=os.getenv("QDRANT_URL", "http://qdrant:6333"))
+        
+        # Generate query embedding
+        query_embedding = embedding_model.encode([query])[0].tolist()
+        
+        # Search in Qdrant collections for messages
+        # Try different collections that might contain messages
+        collections_to_search = ["messages", "conversation_memory", "tfidf_messages"]
+        
+        all_results = []
+        
+        for collection in collections_to_search:
+            try:
+                # Check if collection exists
+                collections = qdrant_client.get_collections()
+                existing_names = [c.name for c in collections.collections]
+                
+                if collection not in existing_names:
+                    continue
+                
+                # Search in collection
+                search_results = qdrant_client.search(
+                    collection_name=collection,
+                    query_vector=query_embedding,
+                    limit=limit * 2,  # Get more results to filter duplicates
+                    score_threshold=0.3  # Minimum similarity threshold
+                )
+                
+                for result in search_results:
+                    # Extract message ID from payload
+                    payload = result.payload
+                    message_id = payload.get("message_id") or payload.get("id")
+                    
+                    if message_id:
+                        all_results.append({
+                            "message_id": str(message_id),
+                            "score": float(result.score),
+                            "collection": collection,
+                            "payload": payload
+                        })
+                        
+            except Exception as e:
+                print(f"⚠️ Error searching collection {collection}: {e}")
+                continue
+        
+        # Remove duplicates and sort by score
+        seen_ids = set()
+        unique_results = []
+        
+        for result in sorted(all_results, key=lambda x: x["score"], reverse=True):
+            if result["message_id"] not in seen_ids:
+                seen_ids.add(result["message_id"])
+                unique_results.append(result)
+                
+        return unique_results[:limit]
+        
+    except Exception as e:
+        print(f"❌ Semantic search with Qdrant failed: {e}")
+        return []
+
+
+def create_pgvector_semantic_search_query():
+    """
+    Pure pgvector-based semantic search query for future use
+    Requires 'embedding' column of type vector(1536) in messages table
+    """
+    return text("""
+        SELECT m.id,
+               m.content,
+               m.role,
+               m.created_at,
+               c.intent,
+               c.summary,
+               ARRAY_AGG(DISTINCT ct.tag) FILTER (WHERE ct.tag IS NOT NULL AND ct.tag != 'error') AS tags,
+               (m.embedding <=> :query_embedding) AS distance
+        FROM messages m
+        LEFT JOIN classifications c ON c.message_id = m.id
+        LEFT JOIN classification_tags ct ON ct.classification_id = c.id
+        WHERE m.role = 'user'
+          AND m.content IS NOT NULL
+          AND LENGTH(m.content) > 10
+          AND m.embedding IS NOT NULL
+        GROUP BY m.id, m.content, m.role, m.created_at, c.intent, c.summary, m.embedding
+        ORDER BY distance ASC
+        LIMIT :limit;
+    """)
 
 
 @router.post("/run-analysis")
@@ -68,167 +166,158 @@ async def semantic_search(
         "quick", regex="^(quick|dynamic)$", description="Search method"
     ),
 ):
-    """Semantic search through knowledge base - WORKING VERSION"""
+    """Fast semantic search through knowledge base - PERFORMANCE OPTIMIZED"""
     try:
         results = []
-        search_method = "database_fallback"
+        search_method = "fast_database_search"
 
         print(
             f"🔍 Searching for: '{query}' with method: {search_type} (limit: {limit})"
         )
 
-        # Always start with database search - it's reliable
-        with engine.connect() as conn:
-            # Simple but effective search query
-            base_search_query = text(
+        # SKIP slow vector search for now - direct database search
+        print("⚡ Using fast database search (vector search disabled for performance)")
+        vector_results = []
+        
+        if vector_results:
+            print(f"🎯 Qdrant found {len(vector_results)} semantic results")
+            
+            # Get message IDs for database lookup
+            message_ids = [r["message_id"] for r in vector_results]
+            
+            with engine.connect() as conn:
+                # Create SQL query with message IDs and preserve similarity scores
+                placeholders = ", ".join([f":id_{i}" for i in range(len(message_ids))])
+                semantic_query = text(f"""
+                    SELECT DISTINCT
+                        m.id,
+                        m.content,
+                        m.role,
+                        m.created_at,
+                        c.intent,
+                        c.summary,
+                        ARRAY_AGG(DISTINCT ct.tag) FILTER (WHERE ct.tag IS NOT NULL AND ct.tag != 'error') as tags
+                    FROM messages m
+                    LEFT JOIN classifications c ON c.message_id = m.id
+                    LEFT JOIN classification_tags ct ON ct.classification_id = c.id
+                    WHERE m.id::text IN ({placeholders})
+                      AND m.role = 'user'
+                      AND m.content IS NOT NULL
+                      AND LENGTH(m.content) > 10
+                    GROUP BY m.id, m.content, m.role, m.created_at, c.intent, c.summary
+                """)
+                
+                # Create parameters dict for message IDs
+                params = {f"id_{i}": message_ids[i] for i in range(len(message_ids))}
+                
+                result = conn.execute(semantic_query, params)
+                db_results = result.fetchall()
+                
+                # Create a score lookup dict
+                score_lookup = {r["message_id"]: r["score"] for r in vector_results}
+                
+                # Process results with Qdrant similarity scores
+                for row in db_results:
+                    message_id = str(row.id)
+                    similarity_score = score_lookup.get(message_id, 0.5)
+                    
+                    # Clean up tags
+                    clean_tags = []
+                    if row.tags:
+                        clean_tags = [
+                            tag for tag in row.tags 
+                            if tag and tag.strip() and tag != "error"
+                        ]
+
+                    results.append(
+                        SearchResult(
+                            rank=len(results) + 1,
+                            score=similarity_score,  # Use Qdrant similarity score
+                            type="semantic_match",
+                            content=row.content,
+                            tags=clean_tags[:5],
+                            clusters=[],
+                        )
+                    )
+                
+                search_method = "qdrant_semantic_search"
+                print(f"✅ Semantic search processed {len(results)} results")
+        
+        # Fast database search (skip vector search for performance)
+        if not results:
+            print("⚡ Running optimized database search...")
+            with engine.connect() as conn:
+                # OPTIMIZED: Simplified query without expensive tag aggregation
+                fast_search_query = text(
+                    """
+                    SELECT DISTINCT
+                        m.id,
+                        m.content,
+                        m.role,
+                        m.created_at,
+                        c.intent,
+                        c.summary
+                    FROM messages m
+                    LEFT JOIN classifications c ON c.message_id = m.id
+                    WHERE m.role = 'user'
+                      AND m.content IS NOT NULL
+                      AND LENGTH(m.content) > 10
+                      AND (
+                        m.content ILIKE :query_pattern
+                        OR COALESCE(c.summary, '') ILIKE :query_pattern  
+                        OR COALESCE(c.intent, '') ILIKE :query_pattern
+                      )
+                    ORDER BY m.created_at DESC
+                    LIMIT :limit
                 """
-                SELECT DISTINCT
-                    m.id,
-                    m.content,
-                    m.role,
-                    m.created_at,
-                    c.intent,
-                    c.summary,
-                    ARRAY_AGG(DISTINCT ct.tag) FILTER (WHERE ct.tag IS NOT NULL AND ct.tag != 'error') as tags
-                FROM messages m
-                LEFT JOIN classifications c ON c.message_id = m.id
-                LEFT JOIN classification_tags ct ON ct.classification_id = c.id
-                WHERE m.role = 'user'
-                  AND m.content IS NOT NULL
-                  AND LENGTH(m.content) > 10
-                  AND (
-                    LOWER(m.content) LIKE LOWER(:query_pattern)
-                    OR LOWER(COALESCE(c.summary, '')) LIKE LOWER(:query_pattern)  
-                    OR LOWER(COALESCE(c.intent, '')) LIKE LOWER(:query_pattern)
-                    OR EXISTS (
-                        SELECT 1 FROM classification_tags ct2 
-                        WHERE ct2.classification_id = c.id 
-                        AND LOWER(ct2.tag) LIKE LOWER(:query_pattern)
-                    )
-                  )
-                GROUP BY m.id, m.content, m.role, m.created_at, c.intent, c.summary
-                ORDER BY m.created_at DESC
-                LIMIT :limit
-            """
-            )
-
-            query_pattern = f"%{query.lower()}%"
-            result = conn.execute(
-                base_search_query, {"query_pattern": query_pattern, "limit": limit}
-            )
-
-            db_results = result.fetchall()
-            print(f"📊 Database found {len(db_results)} raw results")
-
-            # Process results and calculate relevance scores
-            for i, row in enumerate(db_results):
-                # Calculate relevance score
-                content_lower = row.content.lower()
-                query_lower = query.lower()
-
-                score = 0.3  # Base score
-                if query_lower in content_lower:
-                    score = 0.9
-                elif any(word in content_lower for word in query_lower.split()):
-                    score = 0.7
-
-                # Boost score for tag matches
-                if row.tags:
-                    tag_text = " ".join(row.tags).lower()
-                    if query_lower in tag_text:
-                        score += 0.2
-
-                # Boost score for intent/summary matches
-                if row.intent and query_lower in row.intent.lower():
-                    score += 0.1
-                if row.summary and query_lower in row.summary.lower():
-                    score += 0.1
-
-                # Clean up tags
-                clean_tags = []
-                if row.tags:
-                    clean_tags = [
-                        tag
-                        for tag in row.tags
-                        if tag and tag.strip() and tag != "error"
-                    ]
-
-                results.append(
-                    SearchResult(
-                        rank=i + 1,
-                        score=min(score, 1.0),  # Cap at 1.0
-                        type="message",
-                        content=(
-                            row.content
-                            # [:300] + "..."
-                            # if len(row.content) > 300
-                            # else row.content
-                        ),
-                        tags=clean_tags[:5],
-                        clusters=[],
-                    )
                 )
 
-            search_method = "database_text_search"
-            print(f"✅ Database search processed {len(results)} results")
+                query_pattern = f"%{query}%"  # No need to lowercase with ILIKE
+                result = conn.execute(
+                    fast_search_query, {"query_pattern": query_pattern, "limit": limit}
+                )
 
-        # Try dynamic clustering if requested and we have results
-        if search_type == "dynamic" and len(results) > 0:
-            try:
-                print("🔄 Attempting dynamic clustering search...")
+                db_results = result.fetchall()
+                print(f"📊 Database found {len(db_results)} text search results")
 
-                # Try to use dynamic clustering system
-                from apps.dynamic_clustering import DynamicClusteringSystem
+                # Process results with fast scoring (no tag lookups)
+                for i, row in enumerate(db_results):
+                    # Simple relevance scoring
+                    content_lower = row.content.lower()
+                    query_lower = query.lower()
 
-                system = DynamicClusteringSystem()
+                    score = 0.5  # Base score
+                    if query_lower in content_lower:
+                        score = 0.9
+                    elif any(word in content_lower for word in query_lower.split()):
+                        score = 0.7
 
-                # Load current clustering state if exists
-                import os
+                    # Boost for intent/summary matches (no expensive tag queries)
+                    if row.intent and query_lower in row.intent.lower():
+                        score += 0.1
+                    if row.summary and query_lower in row.summary.lower():
+                        score += 0.1
 
-                if os.path.exists("/tmp/clustering_state.json"):
-                    with open("/tmp/clustering_state.json", "r") as f:
-                        state = json.load(f)
-                        system.current_clusters = {
-                            int(k): v for k, v in state["clusters"].items()
-                        }
-                        system.last_update = datetime.fromisoformat(
-                            state["last_update"]
+                    results.append(
+                        SearchResult(
+                            rank=i + 1,
+                            score=min(score, 1.0),
+                            type="text_match",
+                            content=row.content,
+                            tags=[],  # Skip tags for performance
+                            clusters=[],
                         )
-                    print("📁 Loaded clustering state")
-
-                # Try cluster search
-                cluster_results = await system.smart_search_with_clusters(query, limit)
-
-                if cluster_results and len(cluster_results) > 0:
-                    print(
-                        f"🧠 Dynamic clustering found {len(cluster_results)} additional results"
                     )
 
-                    # Add cluster results (but avoid duplicates)
-                    existing_content = {r.content[:100] for r in results}
+                search_method = "fast_database_search"
+                print(f"✅ Fast search processed {len(results)} results")
 
-                    for cluster_result in cluster_results:
-                        if isinstance(cluster_result, dict):
-                            content = cluster_result.get("content", "")[:100]
-                            if content not in existing_content:
-                                results.append(
-                                    SearchResult(
-                                        rank=len(results) + 1,
-                                        score=cluster_result.get("score", 0.6),
-                                        type="cluster_result",
-                                        content=cluster_result.get("content", "")[:300],
-                                        tags=cluster_result.get("tags", [])[:5],
-                                        clusters=cluster_result.get("clusters", []),
-                                    )
-                                )
+        # DISABLED: Dynamic clustering is too slow with 34k tags
+        if search_type == "dynamic" and len(results) > 0:
+            print("⚠️ Dynamic clustering disabled for performance - too many tags (34k)")
+            # Continue with fast database results only
 
-                    search_method = "database+dynamic_clustering"
-
-            except Exception as cluster_error:
-                print(f"⚠️ Dynamic clustering failed: {cluster_error}")
-                # Continue with database results
-
-        # Sort results by score
+        # Sort results by similarity score (highest first)
         results.sort(key=lambda x: x.score, reverse=True)
 
         # Limit final results
