@@ -247,16 +247,25 @@ async def semantic_search(
         if not results:
             print("⚡ Running optimized database search...")
             with engine.connect() as conn:
-                # OPTIMIZED: Simplified query without expensive tag aggregation
+                # RELEVANCE-OPTIMIZED: Better relevance ranking
                 fast_search_query = text(
                     """
                     SELECT DISTINCT
                         m.id,
-                        m.content,
+                        LEFT(m.content, 500) as content,  -- Limit content length
                         m.role,
                         m.created_at,
                         c.intent,
-                        c.summary
+                        c.summary,
+                        CASE 
+                            WHEN m.content ILIKE :exact_pattern THEN 100
+                            WHEN c.summary ILIKE :exact_pattern THEN 95
+                            WHEN c.intent ILIKE :exact_pattern THEN 90
+                            WHEN m.content ~* :word_regex THEN 85  -- Word boundary regex
+                            WHEN c.summary ILIKE :word_pattern THEN 80
+                            WHEN m.content ILIKE :query_pattern THEN 50
+                            ELSE 30
+                        END as relevance_score
                     FROM messages m
                     LEFT JOIN classifications c ON c.message_id = m.id
                     WHERE m.role = 'user'
@@ -267,50 +276,52 @@ async def semantic_search(
                         OR COALESCE(c.summary, '') ILIKE :query_pattern  
                         OR COALESCE(c.intent, '') ILIKE :query_pattern
                       )
-                    ORDER BY m.created_at DESC
+                    ORDER BY relevance_score DESC, m.created_at DESC
                     LIMIT :limit
                 """
                 )
 
-                query_pattern = f"%{query}%"  # No need to lowercase with ILIKE
+                # Create different pattern types for better relevance
+                exact_pattern = query  # Exact match
+                word_regex = fr'\b{query}\b'  # Word boundary regex
+                word_pattern = f"% {query} %"  # Word boundary match
+                query_pattern = f"%{query}%"  # General substring
+                
                 result = conn.execute(
-                    fast_search_query, {"query_pattern": query_pattern, "limit": limit}
+                    fast_search_query, {
+                        "exact_pattern": exact_pattern,
+                        "word_regex": word_regex,
+                        "word_pattern": word_pattern, 
+                        "query_pattern": query_pattern,
+                        "limit": limit
+                    }
                 )
 
                 db_results = result.fetchall()
                 print(f"📊 Database found {len(db_results)} text search results")
 
-                # Process results with fast scoring (no tag lookups)
+                # Process results using database-calculated relevance scores
                 for i, row in enumerate(db_results):
-                    # Simple relevance scoring
-                    content_lower = row.content.lower()
-                    query_lower = query.lower()
-
-                    score = 0.5  # Base score
-                    if query_lower in content_lower:
-                        score = 0.9
-                    elif any(word in content_lower for word in query_lower.split()):
-                        score = 0.7
-
-                    # Boost for intent/summary matches (no expensive tag queries)
-                    if row.intent and query_lower in row.intent.lower():
-                        score += 0.1
-                    if row.summary and query_lower in row.summary.lower():
-                        score += 0.1
+                    # Use database relevance score (0-100) converted to 0-1 scale
+                    db_relevance = getattr(row, 'relevance_score', 50)
+                    score = min(db_relevance / 100.0, 1.0)
+                    
+                    # Ensure minimum reasonable score
+                    score = max(score, 0.3)
 
                     results.append(
                         SearchResult(
                             rank=i + 1,
-                            score=min(score, 1.0),
-                            type="text_match",
-                            content=row.content,
+                            score=score,
+                            type="relevance_match",
+                            content=row.content,  # Already limited to 500 chars in SQL
                             tags=[],  # Skip tags for performance
                             clusters=[],
                         )
                     )
 
-                search_method = "fast_database_search"
-                print(f"✅ Fast search processed {len(results)} results")
+                search_method = "relevance_optimized_search"
+                print(f"✅ Relevance search processed {len(results)} results")
 
         # DISABLED: Dynamic clustering is too slow with 34k tags
         if search_type == "dynamic" and len(results) > 0:
