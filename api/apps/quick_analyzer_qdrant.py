@@ -1,20 +1,9 @@
-# Quick Analyzer mit Qdrant - speichere als: api/apps/quick_analyzer_qdrant.py
-
-import asyncio
-import json
-from collections import Counter
-
-import numpy as np
 import pandas as pd
-
-# Qdrant imports
 from qdrant_client import QdrantClient
-from qdrant_client.http import models
 from qdrant_client.http.models import Distance, PointStruct, VectorParams
 from sklearn.cluster import KMeans
 from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import cosine_similarity
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine
 
 
 class QuickAnalyzerWithQdrant:

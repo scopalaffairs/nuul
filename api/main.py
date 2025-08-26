@@ -7,7 +7,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from middleware.error_handlers import setup_error_handlers
 
 # Import route modules
-from routes import analytics_router, conversations_router, messages_router
+from routes import (
+    analytics_router,
+    classifications_router,
+    clusters_router,
+    conversations_router,
+    messages_router,
+    status_router,
+    suggest_tags_router,
+)
 from routes.bulk_import import router as bulk_import_router
 
 # Get settings
@@ -38,6 +46,10 @@ app.add_middleware(
 app.include_router(messages_router)
 app.include_router(conversations_router)
 app.include_router(analytics_router)
+app.include_router(classifications_router)
+app.include_router(clusters_router)
+app.include_router(suggest_tags_router)
+app.include_router(status_router)
 app.include_router(bulk_import_router)
 
 
