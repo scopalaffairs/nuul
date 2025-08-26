@@ -195,7 +195,7 @@ body::before {
   display: grid;
   grid-template-columns: 1fr 380px;
   grid-template-rows: auto auto;
-  grid-template-areas: 
+  grid-template-areas:
     "conversation sidebar"
     "search sidebar";
   gap: var(--space-md) var(--space-xl);
@@ -504,7 +504,7 @@ body::before {
 
 .search-input-wrapper {
   display: flex;
-  gap: var(--space-sm);
+  gap: var(--space-lg);
   align-items: center;
 }
 
@@ -513,9 +513,12 @@ body::before {
   background: var(--surface-glass);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  padding: var(--space-md) var(--space-lg);
+  padding: var(--space-lg) var(--space-xl);
   color: var(--text-primary);
   font-size: var(--text-sm);
+  resize: none;
+  min-height: 50px;
+  max-height: 120px;
   transition: all var(--transition-normal);
   outline: none;
 }
@@ -948,7 +951,7 @@ body::before {
   .content-grid {
     grid-template-columns: 1fr;
     grid-template-rows: auto auto auto;
-    grid-template-areas: 
+    grid-template-areas:
       "sidebar"
       "conversation"
       "search";
