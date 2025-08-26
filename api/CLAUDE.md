@@ -89,27 +89,6 @@ result = await auto_cluster_update()
 # Returns: {"updated": True/False, "reason": "...", "clusters": {...}}
 ```
 
-### Main Analyzer (`apps/main_analyzer.py`)
-
-**Purpose**: Hybrid analysis engine with fallback strategies
-
-**Key Features**:
-
-- Adaptive mode selection (quick vs premium)
-- CPU/GPU resource detection
-- Fallback from semantic to TF-IDF analysis
-- Performance optimization
-
-**Usage**:
-
-```python
-from apps.main_analyzer import MainKnowledgeAnalyzer
-
-analyzer = MainKnowledgeAnalyzer(use_premium=True)
-result = await analyzer.run_full_analysis(mode="auto")
-# Automatically selects best available method
-```
-
 ### ChatGPT Parser (`apps/chatgpt_parser.py`)
 
 **Purpose**: Production-grade ChatGPT conversation import
