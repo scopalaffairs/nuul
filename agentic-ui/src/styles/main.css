@@ -194,7 +194,11 @@ body::before {
 .content-grid {
   display: grid;
   grid-template-columns: 1fr 380px;
-  gap: var(--space-xl);
+  grid-template-rows: auto auto;
+  grid-template-areas: 
+    "conversation sidebar"
+    "search sidebar";
+  gap: var(--space-md) var(--space-xl);
   align-items: start;
   flex: 1;
 }
@@ -247,12 +251,45 @@ body::before {
    ============================================================================= */
 
 .conversation-panel {
+  grid-area: conversation;
   min-height: 600px;
   display: flex;
   flex-direction: column;
   box-shadow: var(--shadow-medium);
   border-radius: var(--radius-sm);
   padding: var(--space-xl);
+}
+
+.search-panel {
+  grid-area: search;
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--shadow-subtle);
+  border-radius: var(--radius-sm);
+  padding: var(--space-lg);
+  min-height: auto;
+  background: var(--surface-glass);
+  backdrop-filter: blur(20px);
+  border: 1px solid var(--border-subtle);
+}
+
+.search-panel-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-md);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.search-panel-icon {
+  font-size: var(--text-lg);
+}
+
+.search-panel-title {
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
 .conversation-area {
@@ -462,8 +499,7 @@ body::before {
    ============================================================================= */
 
 .global-search-container {
-  margin-top: var(--space-xl);
-  margin-bottom: var(--space-lg);
+  flex: 1;
 }
 
 .search-input-wrapper {
@@ -662,6 +698,7 @@ body::before {
    ============================================================================= */
 
 .sidebar {
+  grid-area: sidebar;
   display: flex;
   flex-direction: column;
   gap: var(--space-xl);
@@ -910,11 +947,15 @@ body::before {
 @media (max-width: 1024px) {
   .content-grid {
     grid-template-columns: 1fr;
+    grid-template-rows: auto auto auto;
+    grid-template-areas: 
+      "sidebar"
+      "conversation"
+      "search";
     gap: var(--space-lg);
   }
 
   .sidebar {
-    order: -1;
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
     gap: var(--space-lg);
@@ -954,8 +995,12 @@ body::before {
   }
 
   .search-results {
-    margin-left: calc(-1 * var(--space-xl));
-    margin-right: calc(-1 * var(--space-xl));
+    margin-left: calc(-1 * var(--space-lg));
+    margin-right: calc(-1 * var(--space-lg));
+  }
+
+  .search-panel {
+    padding: var(--space-md);
   }
 
   .global-search-input {
