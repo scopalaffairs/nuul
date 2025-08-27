@@ -2,49 +2,159 @@
 
 ## 🎯 Backend Overview
 
-The **API backend** is a production-ready FastAPI application that powers the Agentic Knowledge System. It provides conversational AI, dynamic clustering, semantic search, and bulk import capabilities.
+The **API backend** is a production-ready FastAPI application that powers the Agentic Knowledge System using **Clean Architecture** principles. It provides conversational AI, dynamic clustering, semantic search, and bulk import capabilities.
 
 ### Architecture Pattern
 
-- **Domain-Driven Design**: Apps contain business logic, routes handle HTTP
+- **Clean Architecture**: Domain-driven design with clear layer separation
+- **Dependency Injection**: IoC container for loose coupling and testability  
+- **CQRS-like Pattern**: Use Cases orchestrate business logic
 - **Async-First**: All database and AI operations are asynchronous
 - **Error Resilience**: Comprehensive error handling with fallback strategies
 - **Resource Adaptation**: CPU/GPU adaptive ML processing
 
-## 🏗️ Directory Structure
+## 🏗️ Clean Architecture Directory Structure
 
 ```
 api/
-├── 📁 apps/                    # Core Application Logic
-│   ├── 🧠 conversational_agent.py      # GPT-4 + Memory + RAG
-│   ├── 🎯 dynamic_clustering.py        # Auto-updating clusters
-│   ├── 🏷️ classifier.py               # OpenAI classification
-│   ├── 📊 main_analyzer.py             # Hybrid analysis engine
-│   ├── ⚡ quick_analyzer_qdrant.py     # TF-IDF + Qdrant storage
-│   ├── 💾 cpu_analyzer.py             # CPU-optimized analysis
-│   ├── 🤖 ai_clustering.py            # AI-enhanced clustering
-│   ├── 📄 chatgpt_parser.py           # Production ChatGPT import
-│   └── 📈 knowledge_analyzer.py        # Knowledge graph analysis
-├── 📁 routes/                  # API Endpoints
-│   ├── 💬 messages.py                  # Message creation & chat
-│   ├── 📋 conversations.py             # Conversation retrieval
-│   ├── 📊 analytics.py                # Search & clustering
-│   └── 📦 bulk_import.py               # File upload & processing
-├── 📁 middleware/              # Cross-cutting Concerns
-│   └── 🛡️ error_handlers.py           # Global error handling
-├── 📁 scripts/                # Utilities & Testing
-│   ├── 🏥 init_db.py                  # Database initialization
-│   ├── 🧪 test_api.py                 # Comprehensive API tests
-│   └── 📦 batch_imports.py            # Bulk import examples
-├── ⚙️ config.py                # Configuration management
-├── 🗄️ models.py                # SQLAlchemy database models
-├── 📝 schemas.py               # Pydantic validation schemas
-├── 🚀 main.py                  # FastAPI application entry
-├── 📋 requirements.txt         # Python dependencies
-└── 🐳 Dockerfile               # Container definition
+├── 📁 presentation/            # HTTP Layer (Controllers, DTOs)
+│   ├── 📁 controllers/         # Request handlers
+│   │   ├── 💬 message_controller.py        # Message operations
+│   │   └── 📋 conversation_controller.py   # Conversation operations
+│   ├── 📁 dto/                 # Data Transfer Objects
+│   │   └── 📝 message_dto.py              # Request/Response models
+│   └── 📁 middleware/          # HTTP middleware
+│       └── 🛡️ error_handler.py           # HTTP error handling
+├── 📁 application/             # Use Cases (Business Logic)
+│   └── 📁 use_cases/           # Application-specific business rules
+│       ├── 💬 create_message.py           # Create message use case
+│       ├── 🤖 chat_with_ai.py             # AI conversation use case
+│       └── 📋 get_conversation.py         # Retrieve conversation
+├── 📁 domain/                  # Core Business Logic
+│   ├── 📁 entities/            # Core business objects
+│   │   ├── 💬 message.py                  # Message entity
+│   │   ├── 📋 conversation.py             # Conversation entity
+│   │   └── 🏷️ classification.py          # Classification entity
+│   ├── 📁 repositories/        # Repository interfaces
+│   │   ├── 💬 message_repository.py       # Message repo interface
+│   │   ├── 📋 conversation_repository.py  # Conversation repo interface
+│   │   └── 🏷️ classification_repository.py # Classification repo interface
+│   └── 📁 value_objects/       # Immutable value objects
+│       ├── 👤 message_role.py             # User/Assistant roles
+│       └── 📄 message_type.py             # Message type definitions
+├── 📁 infrastructure/          # External Concerns
+│   ├── 📁 database/            # Database implementations
+│   │   ├── ⚙️ engine.py                  # Database connection
+│   │   ├── 🔧 session.py                 # Session management
+│   │   └── 📁 repositories/              # Repository implementations
+│   │       ├── 💬 message_repository.py       # SQL message repo
+│   │       ├── 📋 conversation_repository.py  # SQL conversation repo
+│   │       └── 🏷️ classification_repository.py # SQL classification repo
+│   ├── 📁 external_apis/       # External service clients
+│   │   ├── 🤖 openai_client.py           # OpenAI API client
+│   │   └── 🔍 qdrant_client.py           # Vector database client
+│   └── 📁 messaging/           # Background processing
+│       └── 📡 background_service.py      # Event bus & background tasks
+├── 📁 core/                    # Cross-cutting Concerns
+│   ├── 📦 container.py                    # Dependency injection container
+│   └── ⚠️ exceptions.py                  # Custom exceptions
+├── 📁 routes/                  # FastAPI Route Definitions
+│   ├── 💬 messages.py                    # Message endpoints
+│   ├── 📋 conversations.py               # Conversation endpoints
+│   ├── 📦 bulk_import.py                 # Bulk import endpoints
+│   └── 📁 analytics/                     # Analytics endpoints
+│       ├── 📊 analytics.py                   # Search & clustering
+│       ├── 🏷️ classifications.py            # Classification management
+│       ├── 🌐 clusters.py                    # Cluster information
+│       ├── 📈 status.py                      # System status
+│       └── 🏷️ suggest_tags.py                # Tag suggestions
+├── 📁 apps/                    # Legacy Applications (being refactored)
+│   ├── 🧠 conversational_agent.py        # GPT-4 + Memory + RAG
+│   ├── 🎯 dynamic_clustering.py          # Auto-updating clusters
+│   ├── 🏷️ classifier.py                 # OpenAI classification
+│   ├── ⚡ quick_analyzer_qdrant.py       # TF-IDF + Qdrant storage
+│   ├── 🤖 ai_clustering.py              # AI-enhanced clustering
+│   ├── 📄 chatgpt_parser.py             # Production ChatGPT import
+│   └── 🔗 intelligent_linker.py         # Cross-domain connection discovery
+├── 📁 middleware/              # Global Middleware (deprecated, moved to presentation)
+├── 📁 scripts/                 # Development & Testing Utilities
+│   ├── 🏥 init_db.py                    # Database initialization
+│   ├── 🧪 test_api.py                   # Comprehensive API tests
+│   └── 📦 batch_imports.py              # Bulk import examples
+├── ⚙️ config.py                          # Environment configuration
+├── 🗄️ models.py                          # Legacy SQLAlchemy models
+├── 📝 schemas.py                         # Legacy Pydantic schemas
+├── 🚀 main.py                            # FastAPI application entry
+├── 📋 requirements.txt                   # Python dependencies
+└── 🐳 Dockerfile                         # Container definition
 ```
 
-## 🧠 Core Applications
+## 🏗️ Clean Architecture Components
+
+### Dependency Injection Container (`core/container.py`)
+
+**Purpose**: Centralized dependency management following IoC principles
+
+**Key Features**:
+
+- **Configuration Management**: Environment-aware settings
+- **Database Infrastructure**: Engine and session factory providers  
+- **External Services**: OpenAI and Qdrant client management
+- **Repository Pattern**: Interface-based data access
+- **Use Case Orchestration**: Business logic dependency injection
+- **Background Services**: Event bus and task processing
+
+**Usage**:
+
+```python
+from core.container import get_container, configure_container_from_env
+
+# Configure from environment
+configure_container_from_env()
+
+# Get use case instance
+container = get_container()
+create_message_use_case = container.create_message_use_case()
+```
+
+### Use Cases (`application/use_cases/`)
+
+**Purpose**: Application-specific business logic orchestration
+
+**Key Use Cases**:
+
+- **CreateMessageUseCase**: Handle message creation with validation
+- **ChatWithAIUseCase**: Orchestrate AI conversations with context
+- **GetConversationUseCase**: Retrieve conversation with all related data
+
+**Benefits**:
+
+- **Testable**: Pure business logic without external dependencies
+- **Reusable**: Can be called from different presentation layers
+- **Single Responsibility**: Each use case handles one business operation
+
+### Domain Layer (`domain/`)
+
+**Purpose**: Core business entities and rules
+
+**Components**:
+
+- **Entities**: Core business objects (Message, Conversation, Classification)
+- **Value Objects**: Immutable data structures (MessageRole, MessageType)
+- **Repository Interfaces**: Abstract data access contracts
+- **Domain Services**: Business logic that doesn't fit in entities
+
+### Infrastructure Layer (`infrastructure/`)
+
+**Purpose**: External system implementations
+
+**Key Components**:
+
+- **Database Repositories**: SQL implementations of domain repositories
+- **External API Clients**: OpenAI and Qdrant service wrappers
+- **Background Services**: Event bus for async task processing
+
+## 🧠 Legacy Applications (Being Refactored)
 
 ### Conversational Agent (`apps/conversational_agent.py`)
 
