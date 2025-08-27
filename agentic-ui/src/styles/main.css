@@ -196,9 +196,9 @@ body::before {
   grid-template-columns: 1fr 380px;
   grid-template-rows: auto auto;
   grid-template-areas:
-    "conversation sidebar"
-    "search sidebar";
-  gap: var(--space-md) var(--space-xl);
+    "search sidebar"
+    "conversation sidebar";
+  gap: 0 var(--space-xl);
   align-items: start;
   flex: 1;
 }
@@ -266,8 +266,10 @@ body::before {
   flex-direction: column;
   box-shadow: var(--shadow-subtle);
   border-radius: var(--radius-sm);
+  margin-bottom: var(--space-lg);
   padding: var(--space-xl);
-  min-height: auto;
+  margin-bottom: var(--space-lg);
+  min-height: 300px;
   background: var(--surface-glass);
   backdrop-filter: blur(20px);
   border: 1px solid var(--border-subtle);
