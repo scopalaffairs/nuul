@@ -8,79 +8,17 @@ from fastapi import APIRouter, BackgroundTasks, Query
 from models import engine
 from schemas import SearchResponse, SearchResult
 from sqlalchemy import text
-from qdrant_client import QdrantClient
-from sentence_transformers import SentenceTransformer
+# Semantic search dependencies disabled for performance
+# from qdrant_client import QdrantClient  
+# from sentence_transformers import SentenceTransformer
 
 router = APIRouter(prefix="/api/analytics", tags=["analytics"])
 
 
-async def semantic_search_with_qdrant(query: str, limit: int = 10):
-    """
-    Performs semantic search using Qdrant with embeddings
-    Returns message IDs and similarity scores for database lookup
-    """
-    try:
-        # Initialize embedding model and Qdrant client
-        embedding_model = SentenceTransformer("all-MiniLM-L6-v2")
-        qdrant_client = QdrantClient(url=os.getenv("QDRANT_URL", "http://qdrant:6333"))
-        
-        # Generate query embedding
-        query_embedding = embedding_model.encode([query])[0].tolist()
-        
-        # Search in Qdrant collections for messages
-        # Try different collections that might contain messages
-        collections_to_search = ["messages", "conversation_memory", "tfidf_messages"]
-        
-        all_results = []
-        
-        for collection in collections_to_search:
-            try:
-                # Check if collection exists
-                collections = qdrant_client.get_collections()
-                existing_names = [c.name for c in collections.collections]
-                
-                if collection not in existing_names:
-                    continue
-                
-                # Search in collection
-                search_results = qdrant_client.search(
-                    collection_name=collection,
-                    query_vector=query_embedding,
-                    limit=limit * 2,  # Get more results to filter duplicates
-                    score_threshold=0.3  # Minimum similarity threshold
-                )
-                
-                for result in search_results:
-                    # Extract message ID from payload
-                    payload = result.payload
-                    message_id = payload.get("message_id") or payload.get("id")
-                    
-                    if message_id:
-                        all_results.append({
-                            "message_id": str(message_id),
-                            "score": float(result.score),
-                            "collection": collection,
-                            "payload": payload
-                        })
-                        
-            except Exception as e:
-                print(f"⚠️ Error searching collection {collection}: {e}")
-                continue
-        
-        # Remove duplicates and sort by score
-        seen_ids = set()
-        unique_results = []
-        
-        for result in sorted(all_results, key=lambda x: x["score"], reverse=True):
-            if result["message_id"] not in seen_ids:
-                seen_ids.add(result["message_id"])
-                unique_results.append(result)
-                
-        return unique_results[:limit]
-        
-    except Exception as e:
-        print(f"❌ Semantic search with Qdrant failed: {e}")
-        return []
+# SEMANTIC SEARCH DISABLED FOR PERFORMANCE
+# Semantic search with Qdrant was too slow for local development
+# and caused the entire API to hang during SentenceTransformer model downloads.
+# All search now uses fast database queries only.
 
 
 def create_pgvector_semantic_search_query():
@@ -175,8 +113,8 @@ async def semantic_search(
             f"🔍 Searching for: '{query}' with method: {search_type} (limit: {limit})"
         )
 
-        # SKIP slow vector search for now - direct database search
-        print("⚡ Using fast database search (vector search disabled for performance)")
+        # DISABLE semantic search for performance - use only database search
+        print("⚡ Using fast database search only (semantic search disabled)")
         vector_results = []
         
         if vector_results:
