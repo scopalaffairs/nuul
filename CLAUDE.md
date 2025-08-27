@@ -6,6 +6,8 @@
 
 ### Architecture Philosophy
 
+- **Clean Architecture**: Domain-driven design with clear layer separation
+- **Dependency Injection**: IoC container for loose coupling and testability
 - **Minimalist Design**: Clean, functional UI inspired by midnight themes
 - **Hybrid Intelligence**: AI-powered insights with human-in-the-loop approval
 - **Non-linear Knowledge**: Discover surprising connections between concepts
@@ -13,26 +15,36 @@
 
 ## 🏗️ System Architecture
 
+### Clean Architecture Layers
+
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│                    CLIENT LAYER                             │
+│                 PRESENTATION LAYER                          │
 ├─────────────────┬─────────────────┬─────────────────────────┤
-│   Frontend      │   Knowledge     │   Analytics Dashboard   │
-│  (Vite + JS)    │   Graph Views   │   (Interactive)         │
+│   Frontend      │   FastAPI       │   Knowledge Graph       │
+│ (Vite + D3.js)  │  Controllers    │   Visualization         │
 └─────────────────┴─────────────────┴─────────────────────────┘
                          │
 ┌─────────────────────────────────────────────────────────────┐
-│                     API LAYER                               │
+│                 APPLICATION LAYER                           │
 ├─────────────────┬─────────────────┬─────────────────────────┤
-│   Messages      │   Analytics     │   Bulk Import           │
-│   Routes        │   Engine        │   System                │
+│   Use Cases     │   Dependency    │   Background            │
+│  (Business      │   Injection     │   Services              │
+│   Logic)        │   Container     │   (Event Bus)           │
 └─────────────────┴─────────────────┴─────────────────────────┘
                          │
 ┌─────────────────────────────────────────────────────────────┐
-│                   DATA LAYER                                │
+│                  DOMAIN LAYER                               │
 ├─────────────────┬─────────────────┬─────────────────────────┤
-│   PostgreSQL    │   Qdrant        │   Dynamic               │
-│   (pgvector)    │   (Vectors)     │   Clustering            │
+│   Entities      │   Value         │   Repository            │
+│  (Core Models)  │   Objects       │   Interfaces            │
+└─────────────────┴─────────────────┴─────────────────────────┘
+                         │
+┌─────────────────────────────────────────────────────────────┐
+│               INFRASTRUCTURE LAYER                          │
+├─────────────────┬─────────────────┬─────────────────────────┤
+│   PostgreSQL    │   Qdrant        │   External APIs         │
+│   (Repositories)│   (Vectors)     │   (OpenAI)              │
 └─────────────────┴─────────────────┴─────────────────────────┘
 ```
 
@@ -68,22 +80,27 @@ Sentence Transformers   # Embedding models (CPU optimized)
 OpenAI GPT-4            # Classification and conversational AI
 ```
 
-### Frontend (Modern Vanilla JS)
+### Frontend (Modern JavaScript + D3)
 
 ```
 Vite 5.x                # Fast build tool with HMR
 Vanilla JavaScript      # No framework overhead
+D3.js 7.9.0             # Data visualization and graphs
+Force-Graph 1.43.5      # Interactive graph visualization
 Modern CSS3             # CSS Variables, Grid, Flexbox
 Hot Module Reload       # Fast development iteration
 Production Build        # Optimized static assets
 ```
 
-### Infrastructure
+### Infrastructure & Architecture
 
 ```
 Docker Compose          # Multi-container orchestration
 PostgreSQL 15 + pgvector # Vector-enabled database
 Qdrant Vector DB        # Dedicated vector storage
+Dependency Injector     # IoC container for clean architecture
+Clean Architecture      # Domain-driven design layers
+Event Bus               # Background task processing
 Adminer                 # Database admin interface
 Production-Ready        # Health checks, restart policies
 ```
@@ -92,17 +109,28 @@ Production-Ready        # Health checks, restart policies
 
 ```
 agentic-knowledge-system/
-├── 📁 api/                     # FastAPI Backend
-│   ├── 📁 apps/                # Core application logic
-│   ├── 📁 routes/              # API endpoints
+├── 📁 api/                     # FastAPI Backend (Clean Architecture)
+│   ├── 📁 presentation/        # Controllers, DTOs, HTTP layer
+│   ├── 📁 application/         # Use Cases (business logic)
+│   ├── 📁 domain/              # Entities, value objects, interfaces
+│   ├── 📁 infrastructure/      # Databases, external APIs, implementations
+│   ├── 📁 core/                # Dependency injection container
+│   ├── 📁 routes/              # API endpoint definitions
+│   │   └── 📁 analytics/       # Analytics-specific routes
+│   ├── 📁 apps/                # Legacy apps (being refactored)
 │   ├── 📁 middleware/          # Error handling, CORS
 │   ├── 📁 scripts/             # Utility scripts
 │   └── 🐳 Dockerfile
-├── 📁 agentic-ui/              # Vite Frontend
+├── 📁 agentic-ui/              # Vite Frontend + D3.js Visualization
 │   ├── 📁 src/                 # Source code
-│   │   ├── 📁 styles/          # CSS modules
-│   │   └── 📁 utils/           # JavaScript utilities
+│   │   ├── 📄 app.js           # Main application
+│   │   ├── 📊 dashboard.js     # Analytics dashboard
+│   │   ├── 🔍 cluster-explorer.js # Content exploration
+│   │   ├── 🕸️ knowledge-graph-explorer.js # Graph visualization
+│   │   ├── 🤖 ai-connection-service.js # AI connection suggestions
+│   │   └── 📁 styles/          # CSS modules
 │   ├── 🏠 index.html           # Main app entry
+│   ├── 📦 package.json         # Dependencies (D3, Force-Graph)
 │   └── ⚙️ vite.config.js
 ├── 📁 volumes/                 # Docker volumes
 ├── 🐳 docker-compose.yml       # Service orchestration
