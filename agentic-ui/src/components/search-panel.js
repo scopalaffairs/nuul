@@ -1,0 +1,304 @@
+import { DomUtils } from '../utils/dom-utils.js';
+import Logger from '../utils/logger.js';
+import StateManager from '../services/state-manager.js';
+import Services from '../services/api-service.js';
+import { AppConfig } from '../config/app-config.js';
+
+export class SearchPanel {
+  constructor(containerId) {
+    this.containerId = containerId;
+    this.container = DomUtils.getElementById(containerId);
+    
+    if (!this.container) {
+      throw new Error(`Search panel container '${containerId}' not found`);
+    }
+
+    this.elements = {};
+    this.isInitialized = false;
+    this.searchTimeout = null;
+    this.currentQuery = '';
+    
+    this.init();
+  }
+
+  init() {
+    this.createElements();
+    this.setupEventListeners();
+    this.isInitialized = true;
+    
+    Logger.info('Search panel initialized');
+  }
+
+  createElements() {
+    this.container.innerHTML = `
+      <div class="search-panel-header">
+        <span class="search-panel-icon">🔍</span>
+        <span class="search-panel-title">Globale Suche</span>
+      </div>
+      <div class="global-search-container">
+        <div class="search-input-wrapper">
+          <textarea class="global-search-input" id="globalSearchInput" rows="1"
+            placeholder="Durchsuche alle Inhalte..."></textarea>
+          <button class="search-button hover-glow" id="globalSearchButton">
+            <svg viewBox="0 0 24 24">
+              <path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z" />
+            </svg>
+          </button>
+        </div>
+        <div class="search-results" id="searchResults" style="display: none;">
+          <div class="search-results-header">
+            <span class="results-count" id="resultsCount">0 Ergebnisse</span>
+            <button class="close-search" id="closeSearchResults">×</button>
+          </div>
+          <div class="search-results-list" id="searchResultsList">
+            <!-- Search results will be populated here -->
+          </div>
+        </div>
+      </div>
+    `;
+
+    // Cache element references
+    this.elements = {
+      searchInput: DomUtils.getElementById('globalSearchInput'),
+      searchButton: DomUtils.getElementById('globalSearchButton'),
+      searchResults: DomUtils.getElementById('searchResults'),
+      searchResultsList: DomUtils.getElementById('searchResultsList'),
+      resultsCount: DomUtils.getElementById('resultsCount'),
+      closeButton: DomUtils.getElementById('closeSearchResults')
+    };
+  }
+
+  setupEventListeners() {
+    // Search button click
+    this.elements.searchButton.addEventListener('click', () => {
+      this.performSearch();
+    });
+
+    // Enter key to search
+    this.elements.searchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        this.performSearch();
+      }
+    });
+
+    // Auto-search while typing (debounced)
+    this.elements.searchInput.addEventListener('input', () => {
+      this.handleSearchInput();
+    });
+
+    // Close search results
+    this.elements.closeButton.addEventListener('click', () => {
+      this.hideSearchResults();
+    });
+
+    // Auto-resize search input
+    this.elements.searchInput.addEventListener('input', () => {
+      DomUtils.autoResize(this.elements.searchInput);
+    });
+  }
+
+  handleSearchInput() {
+    clearTimeout(this.searchTimeout);
+    
+    const query = this.elements.searchInput.value.trim();
+    
+    if (query.length >= 2) {
+      this.searchTimeout = setTimeout(() => {
+        this.performSearch();
+      }, AppConfig.ui.searchDebounceDelay);
+    } else if (query.length === 0) {
+      this.hideSearchResults();
+    }
+  }
+
+  async performSearch() {
+    const query = this.elements.searchInput.value.trim();
+    if (!query) {
+      this.hideSearchResults();
+      return;
+    }
+
+    // Avoid duplicate searches
+    if (query === this.currentQuery) {
+      return;
+    }
+    this.currentQuery = query;
+
+    try {
+      this.showLoadingState();
+      
+      const response = await Services.analytics.search(query, 10);
+      const results = response.results || [];
+      
+      this.displaySearchResults(results, query);
+      
+      Logger.debug(`Search completed: ${results.length} results for "${query}"`);
+      
+    } catch (error) {
+      Logger.error('Search failed:', error);
+      this.displaySearchError();
+    }
+  }
+
+  showLoadingState() {
+    this.showSearchResults();
+    this.elements.resultsCount.textContent = 'Suche...';
+    this.elements.searchResultsList.innerHTML = `
+      <div class="search-loading">
+        <div class="loading-spinner"></div>
+        <span>Durchsuche Inhalte...</span>
+      </div>
+    `;
+  }
+
+  displaySearchResults(results, query) {
+    this.elements.resultsCount.textContent = `${results.length} Ergebnisse für "${query}"`;
+
+    if (results.length === 0) {
+      this.elements.searchResultsList.innerHTML = `
+        <div class="no-results">
+          <div class="no-results-icon">🔍</div>
+          <div class="no-results-text">Keine Ergebnisse gefunden</div>
+          <div class="no-results-suggestion">Versuche andere Begriffe</div>
+        </div>
+      `;
+      return;
+    }
+
+    const resultsHTML = results.map(result => this.createSearchResultHTML(result, query)).join('');
+    this.elements.searchResultsList.innerHTML = resultsHTML;
+
+    // Add click listeners to results
+    this.setupResultClickListeners();
+  }
+
+  createSearchResultHTML(result, query) {
+    const snippet = DomUtils.highlightSearchTerms(
+      result.content || result.summary || '', 
+      query
+    );
+    const score = Math.round((result.score || 0) * 100);
+    const typeIcon = this.getResultTypeIcon(result.type || 'message');
+
+    return `
+      <div class="search-result-item" data-result-id="${result.id || ''}" data-result='${JSON.stringify(result)}'>
+        <div class="result-header">
+          <span class="result-type">${typeIcon} ${result.type || 'Nachricht'}</span>
+          <span class="result-score">${score}% Match</span>
+        </div>
+        <div class="result-content">${snippet}</div>
+        <div class="result-meta">
+          ${result.session_id ? `<span class="result-session">Session: ${result.session_id.substring(0, 8)}</span>` : ''}
+          ${result.created_at ? `<span class="result-date">${this.formatDate(result.created_at)}</span>` : ''}
+          ${result.tags && result.tags.length > 0 ? `<span class="result-tags">${result.tags.slice(0, 3).join(', ')}</span>` : ''}
+        </div>
+      </div>
+    `;
+  }
+
+  getResultTypeIcon(type) {
+    const icons = {
+      message: '💬',
+      insight: '💡',
+      connection: '🔗',
+      cluster: '📊',
+      document: '📄'
+    };
+    return icons[type] || '📄';
+  }
+
+  formatDate(dateString) {
+    return new Date(dateString).toLocaleDateString('de-DE', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric'
+    });
+  }
+
+  setupResultClickListeners() {
+    this.elements.searchResultsList.querySelectorAll('.search-result-item').forEach(item => {
+      item.addEventListener('click', () => {
+        const resultData = JSON.parse(item.dataset.result);
+        this.openSearchResult(resultData);
+      });
+    });
+  }
+
+  openSearchResult(result) {
+    Logger.info('Opening search result:', result);
+    
+    // Hide search results
+    this.hideSearchResults();
+    
+    // Add result context to conversation
+    const contextMessage = {
+      id: Date.now(),
+      content: `🔍 Suchergebnis: "${result.content || result.summary || 'Inhalt'}"`,
+      role: 'system',
+      timestamp: new Date().toISOString()
+    };
+    
+    StateManager.addMessage(contextMessage);
+    
+    // If from different session, show context
+    const currentSessionId = StateManager.getState('session.id');
+    if (result.session_id && result.session_id !== currentSessionId) {
+      const sessionMessage = {
+        id: Date.now() + 1,
+        content: `📎 Aus Session: ${result.session_id.substring(0, 8)} - ${this.formatDate(result.created_at)}`,
+        role: 'system',
+        timestamp: new Date().toISOString()
+      };
+      
+      StateManager.addMessage(sessionMessage);
+    }
+  }
+
+  displaySearchError() {
+    this.elements.resultsCount.textContent = '0 Ergebnisse';
+    this.elements.searchResultsList.innerHTML = `
+      <div class="search-error">
+        <div class="error-icon">❌</div>
+        <div class="error-text">Fehler beim Suchen</div>
+        <div class="error-suggestion">Versuche es erneut</div>
+      </div>
+    `;
+  }
+
+  showSearchResults() {
+    DomUtils.show(this.elements.searchResults);
+    StateManager.setState('ui.isSearchVisible', true);
+  }
+
+  hideSearchResults() {
+    DomUtils.hide(this.elements.searchResults);
+    this.elements.searchInput.value = '';
+    this.currentQuery = '';
+    StateManager.setState('ui.isSearchVisible', false);
+  }
+
+  // Public API
+  focus() {
+    this.elements.searchInput.focus();
+  }
+
+  clear() {
+    this.elements.searchInput.value = '';
+    this.hideSearchResults();
+  }
+
+  search(query) {
+    this.elements.searchInput.value = query;
+    this.performSearch();
+  }
+
+  // Cleanup
+  destroy() {
+    if (this.searchTimeout) {
+      clearTimeout(this.searchTimeout);
+    }
+    this.isInitialized = false;
+    Logger.info('Search panel destroyed');
+  }
+}

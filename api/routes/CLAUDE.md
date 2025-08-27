@@ -18,9 +18,15 @@ The `routes/` directory contains **FastAPI endpoint definitions** that expose th
 routes/
 ├── 💬 messages.py              # Message creation, chat, insights
 ├── 📋 conversations.py         # Conversation retrieval & management
-├── 📊 analytics.py             # Search, clustering, analytics
 ├── 📦 bulk_import.py           # File upload & batch processing
-└── 📄 __init__.py              # Route registry & imports
+├── 📁 analytics/               # Analytics endpoints (modularized)
+│   ├── 📊 analytics.py         # Search & clustering
+│   ├── 🏷️ classifications.py  # Classification management
+│   ├── 🌐 clusters.py          # Cluster information & management
+│   ├── 📈 status.py            # System health & analytics status
+│   ├── 🏷️ suggest_tags.py     # AI-powered tag suggestions
+│   └── 📄 __init__.py          # Analytics route registry
+└── 📄 __init__.py              # Main route registry & imports
 ```
 
 ## 💬 Messages Routes
@@ -171,10 +177,10 @@ curl http://localhost:8000/api/conversations/user_123
 curl http://localhost:8000/api/conversations/550e8400-e29b-41d4-a716-446655440000
 ```
 
-## 📊 Analytics Routes
+## 📊 Analytics Routes Module
 
-**File**: `analytics.py`  
-**Purpose**: Search, clustering, analytics, and system monitoring
+**Directory**: `analytics/`  
+**Purpose**: Modularized analytics endpoints for search, clustering, system monitoring, and AI-powered features
 
 ### Core Endpoints
 
@@ -261,6 +267,68 @@ curl http://localhost:8000/api/analytics/status
 
 # Get current clusters
 curl http://localhost:8000/api/analytics/clusters
+```
+
+### Classification Management (`analytics/classifications.py`)
+
+**Purpose**: Manage AI classifications and tag suggestions
+
+**Endpoints**:
+
+- `GET /api/analytics/classifications/{message_id}` - Get classification for specific message
+- `POST /api/analytics/classifications/batch` - Bulk classification operations
+- `PUT /api/analytics/classifications/{id}` - Update classification data
+- `DELETE /api/analytics/classifications/{id}` - Remove classification
+
+### Cluster Management (`analytics/clusters.py`)
+
+**Purpose**: Advanced cluster information and management
+
+**Endpoints**:
+
+- `GET /api/analytics/clusters/details` - Detailed cluster information
+- `POST /api/analytics/clusters/merge` - Merge similar clusters
+- `POST /api/analytics/clusters/split` - Split large clusters
+- `GET /api/analytics/clusters/{cluster_id}/messages` - Get all messages in cluster
+
+### System Status (`analytics/status.py`)
+
+**Purpose**: Comprehensive system health monitoring
+
+**Endpoints**:
+
+- `GET /api/analytics/status/health` - Overall system health check
+- `GET /api/analytics/status/database` - Database connection and stats
+- `GET /api/analytics/status/qdrant` - Vector database status
+- `GET /api/analytics/status/openai` - OpenAI API connectivity
+
+### Tag Suggestions (`analytics/suggest_tags.py`)
+
+**Purpose**: AI-powered tag suggestions and management
+
+**Endpoints**:
+
+- `GET /api/analytics/suggest-tags/{message_id}` - Get AI tag suggestions for message
+- `POST /api/analytics/suggest-tags/batch` - Bulk tag suggestions
+- `POST /api/analytics/suggest-tags/approve` - Approve suggested tags
+- `GET /api/analytics/suggest-tags/popular` - Get most popular tags
+
+### Usage Examples
+
+```bash
+# Get detailed cluster information
+curl http://localhost:8000/api/analytics/clusters/details
+
+# Get system health status
+curl http://localhost:8000/api/analytics/status/health
+
+# Get AI tag suggestions for a message
+curl http://localhost:8000/api/analytics/suggest-tags/msg-uuid-123
+
+# Bulk classification operation
+curl -X POST http://localhost:8000/api/analytics/classifications/batch \
+  -H "Content-Type: application/json" \
+  -d '{"message_ids": ["id1", "id2"], "force_reclassify": true}'
 ```
 
 ## 📦 Bulk Import Routes

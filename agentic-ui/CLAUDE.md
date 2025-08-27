@@ -18,9 +18,12 @@ The **Agentic UI** is a minimalist, modern frontend built with **Vite + Vanilla 
 agentic-ui/
 ├── 🏠 index.html               # Main application entry point
 ├── 📁 src/                     # Source code directory
-│   ├── 📄 main.js              # Application initialization & core logic
+│   ├── 📄 app.js               # Main application logic
+│   ├── 📄 main.js              # Application initialization (legacy)
 │   ├── 📊 dashboard.js         # Analytics dashboard module
 │   ├── 🔍 cluster-explorer.js  # Cluster exploration interface
+│   ├── 🕸️ knowledge-graph-explorer.js # Interactive graph visualization
+│   ├── 🤖 ai-connection-service.js # AI connection suggestions
 │   ├── 📁 styles/              # CSS modules & themes
 │   │   ├── 🎨 styles.css       # Main application styles
 │   │   ├── 📊 dashboard.css    # Dashboard-specific styles
@@ -28,7 +31,7 @@ agentic-ui/
 │   └── 📁 utils/               # JavaScript utilities
 │       └── 📝 markdownRenderer.js # Production markdown renderer
 ├── ⚙️ vite.config.js           # Vite build configuration
-├── 📦 package.json             # Dependencies & scripts
+├── 📦 package.json             # Dependencies (D3.js, Force-Graph)
 ├── 🐳 Dockerfile               # Production container
 ├── 🐳 Dockerfile.dev           # Development container
 └── 🔐 .gitignore               # Git ignore patterns
@@ -154,6 +157,60 @@ markdownRenderer.renderToElement(markdownText, targetElement);
 const html = markdownRenderer.render(markdownText);
 ```
 
+### Knowledge Graph Explorer (`src/knowledge-graph-explorer.js`)
+
+**Purpose**: Interactive D3.js-powered knowledge graph visualization
+
+**Key Features**:
+
+- **Force-directed graph layout** with D3.js physics simulation
+- **Interactive node exploration** with click-to-expand functionality
+- **Connection highlighting** for tracing relationships
+- **Zoom and pan controls** for large graph navigation
+- **Node clustering** with visual grouping
+- **Search and filter** capabilities within the graph
+
+**Usage**:
+
+```javascript
+import { KnowledgeGraphExplorer } from "./knowledge-graph-explorer.js";
+
+const graphExplorer = new KnowledgeGraphExplorer({
+  containerId: "#graph-container",
+  width: 1200,
+  height: 800
+});
+
+await graphExplorer.loadGraph(graphData);
+graphExplorer.on('nodeClick', (node) => showNodeDetails(node));
+```
+
+### AI Connection Service (`src/ai-connection-service.js`)
+
+**Purpose**: AI-powered connection suggestions and relationship discovery
+
+**Key Features**:
+
+- **Cross-domain connection discovery** using OpenAI API
+- **Relationship type classification** (semantic, metaphorical, functional)
+- **Human-in-the-loop approval** workflow for AI suggestions
+- **Connection strength scoring** and confidence indicators
+- **Batch processing** for multiple connection suggestions
+
+**Usage**:
+
+```javascript
+import { AIConnectionService } from "./ai-connection-service.js";
+
+const connectionService = new AIConnectionService();
+
+// Get AI-suggested connections
+const suggestions = await connectionService.suggestConnections(nodeId);
+
+// Approve/reject connections
+await connectionService.approveConnection(connectionId, approved);
+```
+
 ## 🎯 User Interface Flow
 
 ### Conversation Flow
@@ -178,6 +235,16 @@ Main Interface → Dashboard Button → Analytics Modal → Cluster Explorer →
 Message → Related Content → Cluster View → Document Detail → Related Documents
    ↓              ↓              ↓              ↓              ↓
 Tags Display → Filter Tags → Export/Edit → Copy Content → Navigate Back
+```
+
+### Knowledge Graph Flow
+
+```
+Graph View → Node Selection → Connection Display → AI Suggestions → Approval Modal
+    ↓             ↓               ↓                 ↓              ↓
+Zoom/Pan → Node Details → Relationship Types → Human Review → Graph Update
+    ↓             ↓               ↓                 ↓              ↓
+Search → Filter Nodes → Edge Highlighting → Connection Approval → Real-time Update
 ```
 
 ## 🛠️ Development Setup
@@ -392,6 +459,8 @@ export default defineConfig({
 ```json
 {
   "dependencies": {
+    "d3": "^7.9.0", // Data visualization library
+    "force-graph": "^1.43.5", // Interactive graph visualization
     "dompurify": "^3.2.6", // XSS protection
     "highlight.js": "^11.11.1", // Syntax highlighting
     "marked": "^16.2.0" // Markdown parsing
