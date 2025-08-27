@@ -259,19 +259,29 @@ Respond in this exact JSON format:
             # Find conversations that share at least one theme
             result = conn.execute(
                 text("""
+                    WITH query_themes AS (
+                        SELECT unnest(CAST(:query_themes AS text[])) AS theme
+                    )
                     SELECT 
-                        id,
-                        session_id,
-                        title,
-                        summary,
-                        themes,
-                        -- Count how many themes overlap
-                        CARDINALITY(themes & :query_themes) as theme_overlap
-                    FROM conversations 
-                    WHERE themes IS NOT NULL
-                      AND themes && :query_themes  -- PostgreSQL array overlap operator
-                      AND CARDINALITY(themes & :query_themes) > 0
-                    ORDER BY theme_overlap DESC, analyzed_at DESC
+                        c.id,
+                        c.session_id,
+                        c.title,
+                        c.summary,
+                        c.themes,
+                        -- Count how many themes overlap using array intersection
+                        (
+                            SELECT COUNT(*)
+                            FROM unnest(c.themes) AS ct(theme)
+                            WHERE ct.theme = ANY(CAST(:query_themes AS text[]))
+                        ) as theme_overlap
+                    FROM conversations c
+                    WHERE c.themes IS NOT NULL
+                      AND c.themes && CAST(:query_themes AS text[])  -- PostgreSQL array overlap operator
+                      AND EXISTS (
+                          SELECT 1 FROM unnest(c.themes) AS ct(theme)
+                          WHERE ct.theme = ANY(CAST(:query_themes AS text[]))
+                      )
+                    ORDER BY theme_overlap DESC, c.analyzed_at DESC
                     LIMIT :limit
                 """),
                 {
