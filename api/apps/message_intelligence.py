@@ -90,7 +90,7 @@ class MessageIntelligenceService:
                     """),
                     {
                         "message_id": message_id,
-                        "embedding": str(embedding)  # pgvector handles conversion
+                        "embedding": embedding  # pgvector expects raw list, not str()
                     }
                 )
                 conn.commit()
@@ -256,7 +256,7 @@ class MessageIntelligenceService:
             if not source_row or not source_row.embedding:
                 return []
             
-            source_embedding = list(source_row.embedding)
+            source_embedding = source_row.embedding  # pgvector returns proper vector, keep as-is
             source_conversation_id = source_row.conversation_id
         
         # Find similar messages
@@ -268,17 +268,17 @@ class MessageIntelligenceService:
                 m.created_at,
                 m.conversation_id,
                 c.session_id,
-                1 - (m.embedding <=> :query_embedding) as similarity
+                1 - (m.embedding <=> CAST(:query_embedding AS vector)) as similarity
             FROM messages m
             LEFT JOIN conversations c ON m.conversation_id = c.id
             WHERE m.embedding IS NOT NULL
               AND m.id != :source_message_id
               AND m.role = 'user'  -- Focus on user messages
-              AND 1 - (m.embedding <=> :query_embedding) > :min_similarity
+              AND 1 - (m.embedding <=> CAST(:query_embedding AS vector)) > :min_similarity
         """
         
         params = {
-            "query_embedding": str(source_embedding),
+            "query_embedding": str(source_embedding),  # Convert to string for CAST
             "source_message_id": message_id,
             "min_similarity": min_similarity
         }
@@ -288,7 +288,7 @@ class MessageIntelligenceService:
             params["source_conversation_id"] = source_conversation_id
         
         similarity_query += """
-            ORDER BY m.embedding <=> :query_embedding
+            ORDER BY m.embedding <=> CAST(:query_embedding AS vector)
             LIMIT :limit
         """
         params["limit"] = limit
@@ -340,17 +340,17 @@ class MessageIntelligenceService:
                         m.conversation_id,
                         c.session_id,
                         c.title,
-                        1 - (m.embedding <=> :query_embedding) as similarity
+                        1 - (m.embedding <=> CAST(:query_embedding AS vector)) as similarity
                     FROM messages m
                     LEFT JOIN conversations c ON m.conversation_id = c.id
                     WHERE m.embedding IS NOT NULL
                       AND m.role = 'user'
-                      AND 1 - (m.embedding <=> :query_embedding) > :min_similarity
-                    ORDER BY m.embedding <=> :query_embedding
+                      AND 1 - (m.embedding <=> CAST(:query_embedding AS vector)) > :min_similarity
+                    ORDER BY m.embedding <=> CAST(:query_embedding AS vector)
                     LIMIT :limit
                 """),
                 {
-                    "query_embedding": str(query_embedding),
+                    "query_embedding": str(query_embedding),  # Convert to string for CAST
                     "min_similarity": min_similarity,
                     "limit": limit
                 }
@@ -417,17 +417,17 @@ class MessageIntelligenceService:
             with engine.connect() as conn:
                 similar_result = conn.execute(
                     text("""
-                        SELECT id, content, 1 - (embedding <=> :msg_embedding) as similarity
+                        SELECT id, content, 1 - (embedding <=> CAST(:msg_embedding AS vector)) as similarity
                         FROM messages
                         WHERE embedding IS NOT NULL
                           AND id != :msg_id
                           AND role = 'user'
-                          AND 1 - (embedding <=> :msg_embedding) > :threshold
-                        ORDER BY embedding <=> :msg_embedding
+                          AND 1 - (embedding <=> CAST(:msg_embedding AS vector)) > :threshold
+                        ORDER BY embedding <=> CAST(:msg_embedding AS vector)
                         LIMIT 20
                     """),
                     {
-                        "msg_embedding": str(list(msg.embedding)),
+                        "msg_embedding": str(msg.embedding),  # Convert to string for CAST
                         "msg_id": msg.id,
                         "threshold": similarity_threshold
                     }
@@ -537,7 +537,7 @@ async def search_messages_semantically(query: str, limit: int = 20) -> List[Dict
     return await service.semantic_message_search(query, limit)
 
 
-async def find_message_similarities(message_id: UUID, limit: int = 10) -> List[Dict]:
+async def find_message_similarities(message_id: UUID, limit: int = 10, min_similarity: float = 0.7, exclude_same_conversation: bool = True) -> List[Dict]:
     """Find similar messages - convenience function."""
     service = MessageIntelligenceService()
-    return await service.find_similar_messages(message_id, limit)
+    return await service.find_similar_messages(message_id, limit, min_similarity, exclude_same_conversation)

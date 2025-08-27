@@ -197,7 +197,7 @@ Respond in this exact JSON format:
                     "conv_id": conversation_id,
                     "summary": summary,
                     "themes": themes,
-                    "embedding": str(embedding)  # pgvector handles the conversion
+                    "embedding": embedding  # pgvector expects raw list, not str()
                 }
             )
             conn.commit()
@@ -227,7 +227,7 @@ Respond in this exact JSON format:
                     LIMIT :limit
                 """),
                 {
-                    "query_embedding": str(query_embedding),
+                    "query_embedding": query_embedding,  # pgvector expects raw list, not str()
                     "min_similarity": min_similarity,
                     "limit": limit
                 }

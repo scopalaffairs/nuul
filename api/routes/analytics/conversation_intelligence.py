@@ -161,7 +161,7 @@ async def get_similar_conversations(
                     detail="Conversation not found or not analyzed yet"
                 )
             
-            embedding = list(row.summary_embedding)  # pgvector returns as list
+            embedding = row.summary_embedding  # pgvector returns vector, keep as-is
         
         # Find similar conversations
         similar = await service._find_similar_conversations(
