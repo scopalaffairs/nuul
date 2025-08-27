@@ -108,6 +108,28 @@ app.include_router(clusters_router, tags=["Clusters - Legacy"])
 app.include_router(suggest_tags_router, tags=["Tags - Legacy"])
 app.include_router(status_router, tags=["Status - Legacy"])
 app.include_router(bulk_import_router, tags=["Bulk Import - Legacy"])
+
+# Include Conversation Intelligence routes (NEW!)
+try:
+    from routes.analytics.conversation_intelligence import router as conversation_intelligence_router
+    from routes.analytics.conversation_batch_management import router as conversation_batch_router
+    app.include_router(conversation_intelligence_router, tags=["Conversation Intelligence - NEW"])
+    app.include_router(conversation_batch_router, tags=["Smart Batch Analysis - NEW"]) 
+    logger.info("✅ Conversation Intelligence routes registered")
+    logger.info("✅ Smart Batch Management routes registered")
+except ImportError as e:
+    logger.warning(f"⚠️ Conversation Intelligence not available: {e}")
+    logger.info("💡 Install 'openai' package to enable conversation intelligence features")
+    # Trigger reload after OpenAI installation
+
+# Include Message Intelligence routes (NEW!)
+try:
+    from routes.analytics.message_intelligence import router as message_intelligence_router
+    app.include_router(message_intelligence_router, tags=["Message Intelligence - NEW"])
+    logger.info("✅ Message Intelligence routes registered")
+except ImportError as e:
+    logger.warning(f"⚠️ Message Intelligence not available: {e}")
+
 logger.info("✅ Legacy routes registered (Phase 2 refactor planned)")
 
 

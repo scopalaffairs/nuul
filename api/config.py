@@ -70,7 +70,7 @@ class DevelopmentSettings(Settings):
     """Development environment settings."""
 
     debug: bool = True
-    database_url: str = "postgresql://agent:secret@postgres:5432/agentic_dev"
+    database_url: str = "postgresql://agent:secret@postgres:5432/agentic"
 
 
 class ProductionSettings(Settings):
