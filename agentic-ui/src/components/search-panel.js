@@ -231,27 +231,61 @@ export class SearchPanel {
     // Hide search results
     this.hideSearchResults();
     
-    // Add result context to conversation
-    const contextMessage = {
-      id: Date.now(),
-      content: `🔍 Suchergebnis: "${result.content || result.summary || 'Inhalt'}"`,
-      role: 'system',
-      timestamp: new Date().toISOString()
-    };
-    
-    StateManager.addMessage(contextMessage);
-    
-    // If from different session, show context
+    // Load full conversation if it's from a different session
     const currentSessionId = StateManager.getState('session.id');
     if (result.session_id && result.session_id !== currentSessionId) {
-      const sessionMessage = {
-        id: Date.now() + 1,
-        content: `📎 Aus Session: ${result.session_id.substring(0, 8)} - ${this.formatDate(result.created_at)}`,
+      this.loadFullConversation(result.session_id, result.id);
+    } else {
+      // Show result in current conversation context
+      const contextMessage = {
+        id: Date.now(),
+        content: `🔍 Suchergebnis: "${result.content || result.summary || 'Inhalt'}"`,
         role: 'system',
         timestamp: new Date().toISOString()
       };
       
-      StateManager.addMessage(sessionMessage);
+      StateManager.addMessage(contextMessage);
+    }
+  }
+
+  async loadFullConversation(sessionId, highlightMessageId = null) {
+    try {
+      const response = await Services.messages.getConversation(sessionId);
+      
+      if (response.messages && response.messages.length > 0) {
+        // Add header to show we're viewing a different conversation
+        const headerMessage = {
+          id: 'header_' + Date.now(),
+          content: `📋 Vollständige Conversation aus Session: ${sessionId.substring(0, 8)}`,
+          role: 'system',
+          timestamp: new Date().toISOString()
+        };
+        
+        // Convert and display all messages
+        const messages = [headerMessage].concat(response.messages.map(msg => ({
+          id: msg.id || Date.now(),
+          content: msg.content,
+          role: msg.role,
+          timestamp: msg.created_at || new Date().toISOString(),
+          metadata: msg.meta || {},
+          isHighlighted: msg.id === highlightMessageId
+        })));
+
+        StateManager.setState('conversation.messages', messages);
+        StateManager.setState('conversation.viewingSession', sessionId);
+        StateManager.setState('conversation.showControls', true);
+        
+        Logger.success(`Loaded complete conversation with ${messages.length} messages`);
+      }
+    } catch (error) {
+      Logger.error('Failed to load full conversation:', error);
+      const errorMessage = {
+        id: Date.now(),
+        content: `❌ Fehler beim Laden der Conversation: ${error.message}`,
+        role: 'error',
+        timestamp: new Date().toISOString()
+      };
+      StateManager.addMessage(errorMessage);
     }
   }
 
