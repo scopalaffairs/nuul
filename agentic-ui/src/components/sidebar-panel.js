@@ -61,23 +61,82 @@ export class SidebarPanel {
           <span class="panel-icon">🧠</span>
           Werkzeuge
         </h3>
-        <div class="action-buttons">
-          <button class="action-button primary" id="extractInsights">
-            <span>✨</span>
-            Erkenntnisse extrahieren
-          </button>
-          <button class="action-button hover-lift" id="openDashboard">
-            <span>📊</span>
-            Analytics Dashboard
-          </button>
-          <button class="action-button hover-lift" id="exportKnowledge">
-            <span>📄</span>
-            Wissen exportieren
-          </button>
-          <button class="action-button hover-lift" id="clearSession">
-            <span>🗑️</span>
-            Session zurücksetzen
-          </button>
+        <div class="tools-navigation">
+          <!-- Main Tools -->
+          <div class="tool-category">
+            <button class="tool-category-btn" data-category="insights">
+              <span>✨</span> Insights
+              <span class="expand-icon">▼</span>
+            </button>
+            <div class="tool-submenu" id="insights-submenu" style="display: none;">
+              <button class="subtool-button" id="extractInsights">
+                <span>🔍</span> Erkenntnisse extrahieren
+              </button>
+              <button class="subtool-button" id="findSimilarContent">
+                <span>🔗</span> Ähnliche Inhalte
+              </button>
+              <button class="subtool-button" id="analyzePatterns">
+                <span>📊</span> Muster analysieren
+              </button>
+            </div>
+          </div>
+
+          <!-- Analytics Tools -->
+          <div class="tool-category">
+            <button class="tool-category-btn" data-category="analytics">
+              <span>📊</span> Analytics
+              <span class="expand-icon">▼</span>
+            </button>
+            <div class="tool-submenu" id="analytics-submenu" style="display: none;">
+              <button class="subtool-button" id="openDashboard">
+                <span>🏁</span> Dashboard öffnen
+              </button>
+              <button class="subtool-button" id="showClusters">
+                <span>🧩</span> Cluster anzeigen
+              </button>
+              <button class="subtool-button" id="viewStats">
+                <span>📈</span> Statistiken
+              </button>
+            </div>
+          </div>
+
+          <!-- Knowledge Management -->
+          <div class="tool-category">
+            <button class="tool-category-btn" data-category="knowledge">
+              <span>📚</span> Wissen
+              <span class="expand-icon">▼</span>
+            </button>
+            <div class="tool-submenu" id="knowledge-submenu" style="display: none;">
+              <button class="subtool-button" id="exportKnowledge">
+                <span>📄</span> Export Markdown
+              </button>
+              <button class="subtool-button" id="exportJSON">
+                <span>💾</span> Export JSON
+              </button>
+              <button class="subtool-button" id="createSummary">
+                <span>📝</span> Zusammenfassung
+              </button>
+            </div>
+          </div>
+
+          <!-- Session Management -->
+          <div class="tool-category">
+            <button class="tool-category-btn" data-category="session">
+              <span>⚙️</span> Session
+              <span class="expand-icon">▼</span>
+            </button>
+            <div class="tool-submenu" id="session-submenu" style="display: none;">
+              <button class="subtool-button" id="clearSession">
+                <span>🗑️</span> Session zurücksetzen
+              </button>
+              <button class="subtool-button" id="loadSession">
+                <span>📁</span> Session laden
+              </button>
+              <button class="subtool-button" id="saveSession">
+                <span>💾</span> Session speichern
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -106,41 +165,116 @@ export class SidebarPanel {
       insightCount: DomUtils.getElementById('insightCount'),
       connectionCount: DomUtils.getElementById('connectionCount'),
       memoryCount: DomUtils.getElementById('memoryCount'),
+      // Tool buttons
       extractInsights: DomUtils.getElementById('extractInsights'),
+      findSimilarContent: DomUtils.getElementById('findSimilarContent'),
+      analyzePatterns: DomUtils.getElementById('analyzePatterns'),
       openDashboard: DomUtils.getElementById('openDashboard'),
+      showClusters: DomUtils.getElementById('showClusters'),
+      viewStats: DomUtils.getElementById('viewStats'),
       exportKnowledge: DomUtils.getElementById('exportKnowledge'),
+      exportJSON: DomUtils.getElementById('exportJSON'),
+      createSummary: DomUtils.getElementById('createSummary'),
       clearSession: DomUtils.getElementById('clearSession'),
+      loadSession: DomUtils.getElementById('loadSession'),
+      saveSession: DomUtils.getElementById('saveSession'),
       showConnections: DomUtils.getElementById('showConnections'),
       exploreMemory: DomUtils.getElementById('exploreMemory')
     };
   }
 
   setupEventListeners() {
-    // Tools buttons
-    this.elements.extractInsights.addEventListener('click', () => {
+    // Category toggle buttons
+    document.querySelectorAll('.tool-category-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const category = e.currentTarget.dataset.category;
+        this.toggleToolCategory(category);
+      });
+    });
+
+    // Insights tools
+    this.elements.extractInsights?.addEventListener('click', () => {
       this.extractInsights();
     });
 
-    this.elements.openDashboard.addEventListener('click', () => {
+    this.elements.findSimilarContent?.addEventListener('click', () => {
+      this.findSimilarContent();
+    });
+
+    this.elements.analyzePatterns?.addEventListener('click', () => {
+      this.analyzePatterns();
+    });
+
+    // Analytics tools
+    this.elements.openDashboard?.addEventListener('click', () => {
       this.openDashboard();
     });
 
-    this.elements.exportKnowledge.addEventListener('click', () => {
+    this.elements.showClusters?.addEventListener('click', () => {
+      this.showClusters();
+    });
+
+    this.elements.viewStats?.addEventListener('click', () => {
+      this.viewStats();
+    });
+
+    // Knowledge tools
+    this.elements.exportKnowledge?.addEventListener('click', () => {
       this.exportKnowledge();
     });
 
-    this.elements.clearSession.addEventListener('click', () => {
+    this.elements.exportJSON?.addEventListener('click', () => {
+      this.exportKnowledge('json');
+    });
+
+    this.elements.createSummary?.addEventListener('click', () => {
+      this.createSummary();
+    });
+
+    // Session tools
+    this.elements.clearSession?.addEventListener('click', () => {
       this.clearSession();
     });
 
+    this.elements.loadSession?.addEventListener('click', () => {
+      this.loadSession();
+    });
+
+    this.elements.saveSession?.addEventListener('click', () => {
+      this.saveSession();
+    });
+
     // Context buttons
-    this.elements.showConnections.addEventListener('click', () => {
+    this.elements.showConnections?.addEventListener('click', () => {
       this.showConnections();
     });
 
-    this.elements.exploreMemory.addEventListener('click', () => {
+    this.elements.exploreMemory?.addEventListener('click', () => {
       this.exploreMemory();
     });
+  }
+
+  toggleToolCategory(category) {
+    const submenu = document.getElementById(`${category}-submenu`);
+    const btn = document.querySelector(`[data-category="${category}"]`);
+    const expandIcon = btn.querySelector('.expand-icon');
+    
+    if (submenu.style.display === 'none') {
+      // Close all other submenus first
+      document.querySelectorAll('.tool-submenu').forEach(menu => {
+        menu.style.display = 'none';
+      });
+      document.querySelectorAll('.expand-icon').forEach(icon => {
+        icon.textContent = '▼';
+      });
+      
+      // Open this submenu
+      submenu.style.display = 'block';
+      expandIcon.textContent = '▲';
+    } else {
+      submenu.style.display = 'none';
+      expandIcon.textContent = '▼';
+    }
   }
 
   setupStateSubscriptions() {
@@ -212,13 +346,117 @@ export class SidebarPanel {
     });
   }
 
-  async exportKnowledge() {
+  async findSimilarContent() {
     try {
-      this.addSystemMessage('📄 Erstelle Wissens-Dokument...', 'system');
+      this.addSystemMessage('🔍 Suche ähnliche Inhalte...', 'system');
+      
+      const messages = StateManager.getState('conversation.messages') || [];
+      const userMessages = messages.filter(msg => msg.role === 'user');
+      
+      if (userMessages.length === 0) {
+        this.addSystemMessage('💭 Keine Inhalte zum Vergleichen verfügbar.', 'system');
+        return;
+      }
+      
+      // Use the last user message to find similar content
+      const lastMessage = userMessages[userMessages.length - 1];
+      const response = await Services.api.get(`/api/analytics/messages/search?query=${encodeURIComponent(lastMessage.content)}&limit=5`);
+      
+      if (response.results && response.results.length > 0) {
+        this.addSystemMessage(`🔗 ${response.results.length} ähnliche Inhalte gefunden!`, 'success');
+        
+        response.results.slice(0, 3).forEach(result => {
+          this.addSystemMessage(
+            `💬 ${Math.round((result.score || 0.5) * 100)}% Ähnlichkeit: "${result.content.substring(0, 100)}..."`,
+            'system'
+          );
+        });
+      } else {
+        this.addSystemMessage('🤔 Keine ähnlichen Inhalte gefunden.', 'system');
+      }
+    } catch (error) {
+      Logger.error('Similar content search failed:', error);
+      this.addSystemMessage('❌ Fehler beim Suchen ähnlicher Inhalte', 'error');
+    }
+  }
+
+  async analyzePatterns() {
+    try {
+      this.addSystemMessage('📊 Analysiere Muster in Ihren Gesprächen...', 'system');
+      
+      const response = await Services.analytics.getClusters();
+      
+      if (response.clusters && response.clusters.length > 0) {
+        const patternCount = response.clusters.length;
+        const topPatterns = response.clusters.slice(0, 3);
+        
+        this.addSystemMessage(`📈 ${patternCount} Diskussionsmuster identifiziert!`, 'success');
+        
+        topPatterns.forEach(cluster => {
+          const tags = cluster.tags ? cluster.tags.slice(0, 3).join(', ') : 'Verschiedene Themen';
+          this.addSystemMessage(`🏷️ Muster: ${tags} (${cluster.tag_count || 0} Einträge)`, 'system');
+        });
+      } else {
+        this.addSystemMessage('🤔 Noch keine klaren Muster erkennbar. Mehr Gespräche helfen bei der Analyse.', 'system');
+      }
+    } catch (error) {
+      Logger.error('Pattern analysis failed:', error);
+      this.addSystemMessage('❌ Fehler bei der Musteranalyse', 'error');
+    }
+  }
+
+  async showClusters() {
+    try {
+      this.addSystemMessage('🧩 Lade Cluster-Informationen...', 'system');
+      
+      const response = await Services.analytics.getClusters();
+      
+      if (response.clusters && response.clusters.length > 0) {
+        this.addSystemMessage(`🧩 ${response.clusters.length} thematische Cluster gefunden:`, 'success');
+        
+        response.clusters.slice(0, 5).forEach((cluster, index) => {
+          const tags = cluster.tags ? cluster.tags.slice(0, 2).join(', ') : 'Unbenannt';
+          this.addSystemMessage(`${index + 1}. ${tags} (${cluster.tag_count || 0} Elemente)`, 'system');
+        });
+      } else {
+        this.addSystemMessage('🤔 Keine Cluster verfügbar. Clustering kann über Analytics gestartet werden.', 'system');
+      }
+    } catch (error) {
+      Logger.error('Cluster loading failed:', error);
+      this.addSystemMessage('❌ Fehler beim Laden der Cluster', 'error');
+    }
+  }
+
+  async viewStats() {
+    try {
+      this.addSystemMessage('📈 Lade Systemstatistiken...', 'system');
+      
+      const response = await Services.analytics.getStats();
+      
+      if (response) {
+        this.addSystemMessage('📊 System-Übersicht:', 'success');
+        this.addSystemMessage(`💬 Nachrichten: ${response.messages || 0}`, 'system');
+        this.addSystemMessage(`📋 Conversations: ${response.conversations || 0}`, 'system');
+        this.addSystemMessage(`🏷️ Tags: ${response.unique_tags || 0}`, 'system');
+        this.addSystemMessage(`🎯 Klassifiziert: ${response.classifications || 0}`, 'system');
+      }
+    } catch (error) {
+      Logger.error('Stats loading failed:', error);
+      this.addSystemMessage('❌ Fehler beim Laden der Statistiken', 'error');
+    }
+  }
+
+  async exportKnowledge(format = 'markdown') {
+    try {
+      const formatType = format === 'json' ? 'json' : 'markdown';
+      const fileExt = formatType === 'json' ? 'json' : 'md';
+      const mimeType = formatType === 'json' ? 'application/json' : 'text/markdown';
+      
+      this.addSystemMessage(`📄 Erstelle ${formatType.toUpperCase()}-Dokument...`, 'system');
 
       const sessionId = StateManager.getState('session.id');
       const response = await fetch(
-        `http://localhost:8000/api/messages/extract-knowledge?session_id=${sessionId}&format_type=markdown`,
+        `http://localhost:8000/api/messages/extract-knowledge?session_id=${sessionId}&format_type=${formatType}`,
         { method: 'POST' }
       );
 
@@ -227,22 +465,126 @@ export class SidebarPanel {
         
         DomUtils.downloadFile(
           data.document,
-          `knowledge_${sessionId.substring(-8)}.md`,
-          'text/markdown'
+          `knowledge_${sessionId.substring(-8)}.${fileExt}`,
+          mimeType
         );
 
         this.addSystemMessage(
-          `✅ Wissens-Dokument erstellt! ${data.message_count} Nachrichten und ${data.insight_count} Erkenntnisse wurden extrahiert.`,
+          `✅ ${formatType.toUpperCase()}-Dokument erstellt! ${data.message_count} Nachrichten und ${data.insight_count} Erkenntnisse wurden extrahiert.`,
           'success'
         );
 
-        Logger.success('Knowledge document exported');
+        Logger.success(`Knowledge document exported as ${formatType}`);
       } else {
         throw new Error(`HTTP ${response.status}: ${response.statusText}`);
       }
     } catch (error) {
       Logger.error('Knowledge export failed:', error);
       this.addSystemMessage('❌ Konnte Wissens-Dokument nicht erstellen', 'error');
+    }
+  }
+
+  async createSummary() {
+    try {
+      this.addSystemMessage('📝 Erstelle Zusammenfassung der Session...', 'system');
+      
+      const sessionId = StateManager.getState('session.id');
+      const messages = StateManager.getState('conversation.messages') || [];
+      
+      if (messages.length === 0) {
+        this.addSystemMessage('💭 Keine Inhalte für eine Zusammenfassung vorhanden.', 'system');
+        return;
+      }
+      
+      // Create a quick summary from available messages
+      const userMessages = messages.filter(msg => msg.role === 'user');
+      const summaryText = `📋 Session Zusammenfassung (${sessionId.substring(0, 8)}):\n\n` +
+        `💬 Nachrichten: ${messages.length}\n` +
+        `👤 Benutzer-Nachrichten: ${userMessages.length}\n` +
+        `⏱️ Zeitraum: ${messages.length > 0 ? messages[0].timestamp : 'N/A'} - ${messages.length > 0 ? messages[messages.length - 1].timestamp : 'N/A'}\n\n` +
+        `🎯 Hauptthemen: ${userMessages.slice(0, 3).map(msg => `"${msg.content.substring(0, 50)}..."`).join(', ')}`;
+      
+      DomUtils.downloadFile(
+        summaryText,
+        `summary_${sessionId.substring(-8)}.txt`,
+        'text/plain'
+      );
+      
+      this.addSystemMessage('✅ Zusammenfassung wurde erstellt und heruntergeladen!', 'success');
+      
+    } catch (error) {
+      Logger.error('Summary creation failed:', error);
+      this.addSystemMessage('❌ Fehler beim Erstellen der Zusammenfassung', 'error');
+    }
+  }
+
+  async loadSession() {
+    try {
+      this.addSystemMessage('📁 Session-Loader wird geöffnet...', 'system');
+      
+      // Create a simple file input for session loading
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = '.json,.md,.txt';
+      input.style.display = 'none';
+      
+      input.onchange = async (e) => {
+        const file = e.target.files[0];
+        if (file) {
+          try {
+            const text = await file.text();
+            let data;
+            
+            if (file.name.endsWith('.json')) {
+              data = JSON.parse(text);
+              if (data.messages) {
+                StateManager.setState('conversation.messages', data.messages);
+                this.addSystemMessage(`✅ Session geladen: ${data.messages.length} Nachrichten`, 'success');
+              }
+            } else {
+              this.addSystemMessage('ℹ️ Textdatei-Import ist noch in Entwicklung.', 'system');
+            }
+            
+          } catch (error) {
+            this.addSystemMessage('❌ Fehler beim Laden der Session', 'error');
+          }
+        }
+        document.body.removeChild(input);
+      };
+      
+      document.body.appendChild(input);
+      input.click();
+      
+    } catch (error) {
+      Logger.error('Session loading failed:', error);
+      this.addSystemMessage('❌ Fehler beim Öffnen des Session-Loaders', 'error');
+    }
+  }
+
+  async saveSession() {
+    try {
+      this.addSystemMessage('💾 Speichere aktuelle Session...', 'system');
+      
+      const sessionId = StateManager.getState('session.id');
+      const messages = StateManager.getState('conversation.messages') || [];
+      const sessionData = {
+        sessionId,
+        timestamp: new Date().toISOString(),
+        messageCount: messages.length,
+        messages: messages
+      };
+      
+      DomUtils.downloadFile(
+        JSON.stringify(sessionData, null, 2),
+        `session_${sessionId.substring(-8)}.json`,
+        'application/json'
+      );
+      
+      this.addSystemMessage('✅ Session wurde gespeichert!', 'success');
+      
+    } catch (error) {
+      Logger.error('Session saving failed:', error);
+      this.addSystemMessage('❌ Fehler beim Speichern der Session', 'error');
     }
   }
 
