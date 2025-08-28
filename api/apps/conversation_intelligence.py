@@ -193,7 +193,7 @@ Respond in this exact JSON format:
                     SET 
                         summary = :summary,
                         themes = :themes,
-                        summary_embedding = :embedding,
+                        summary_embedding = CAST(:embedding AS vector),
                         analyzed_at = NOW()
                     WHERE id = :conv_id
                 """),
@@ -201,7 +201,7 @@ Respond in this exact JSON format:
                     "conv_id": conversation_id,
                     "summary": summary,
                     "themes": themes,
-                    "embedding": embedding  # pgvector expects raw list, not str()
+                    "embedding": embedding
                 }
             )
             conn.commit()
@@ -219,7 +219,7 @@ Respond in this exact JSON format:
             # Build WHERE clause conditionally
             where_clause = "WHERE summary_embedding IS NOT NULL"
             params = {
-                "query_embedding": query_embedding,  # pgvector expects raw list, not str()
+                "query_embedding": query_embedding,
                 "min_similarity": min_similarity,
                 "limit": limit
             }
@@ -228,7 +228,7 @@ Respond in this exact JSON format:
                 where_clause += " AND id != :exclude_id"
                 params["exclude_id"] = exclude_conversation_id
             
-            where_clause += " AND 1 - (summary_embedding <=> :query_embedding) > :min_similarity"
+            where_clause += " AND 1 - (summary_embedding <=> CAST(:query_embedding AS vector)) > :min_similarity"
             
             result = conn.execute(
                 text(f"""
@@ -238,10 +238,10 @@ Respond in this exact JSON format:
                         title,
                         summary,
                         themes,
-                        1 - (summary_embedding <=> :query_embedding) as similarity
+                        1 - (summary_embedding <=> CAST(:query_embedding AS vector)) as similarity
                     FROM conversations 
                     {where_clause}
-                    ORDER BY summary_embedding <=> :query_embedding
+                    ORDER BY summary_embedding <=> CAST(:query_embedding AS vector)
                     LIMIT :limit
                 """),
                 params
