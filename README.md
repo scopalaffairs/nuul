@@ -1,4 +1,6 @@
-# 🚀 Agentic Knowledge System - Quick Start
+# Kn🦉Edge Graph System 
+
+## Quick Start
 
 ## Prerequisites
 
