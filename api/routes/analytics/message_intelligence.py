@@ -127,7 +127,7 @@ async def semantic_message_search(
     "relationship difficulties", "parent issues", "sibling conflicts", etc.
     """
     try:
-        results = await search_messages_semantically(query, limit)
+        results = await search_messages_semantically(query, limit, min_similarity)
         
         return {
             "success": True,
