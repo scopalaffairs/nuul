@@ -3,7 +3,7 @@ Agentic Knowledge API - Clean Architecture Implementation
 
 Production-ready FastAPI application with Clean Architecture:
 - Domain Layer: Business entities and rules
-- Application Layer: Use cases and workflows  
+- Application Layer: Use cases and workflows
 - Infrastructure Layer: External services and data persistence
 - Presentation Layer: HTTP controllers and DTOs
 
@@ -11,18 +11,20 @@ Phase 1 Implementation: Core message and conversation functionality
 with dependency injection and proper error handling.
 """
 
-from datetime import datetime
 import logging
+from datetime import datetime
 
 # Clean Architecture imports
 from config import get_environment_settings
-from core.container import container, configure_container_from_env
+from core.container import configure_container_from_env, container
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from presentation.controllers.conversation_controller import (
+    router as conversation_router,
+)
 
 # Presentation Layer imports
 from presentation.controllers.message_controller import router as message_router
-from presentation.controllers.conversation_controller import router as conversation_router
 from presentation.middleware.error_handler import setup_error_handling
 
 # Legacy routes (to be refactored in Phase 2)
@@ -37,8 +39,7 @@ from routes.bulk_import import router as bulk_import_router
 
 # Configure logging
 logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+    level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 )
 logger = logging.getLogger(__name__)
 
@@ -71,14 +72,8 @@ app = FastAPI(
     - **Presentation Layer**: HTTP controllers and request/response handling
     """,
     debug=getattr(settings, "debug", False),
-    contact={
-        "name": "Agentic Knowledge System",
-        "email": "support@agentic.dev"
-    },
-    license_info={
-        "name": "MIT",
-        "url": "https://opensource.org/licenses/MIT"
-    }
+    contact={"name": "Agentic Knowledge System", "email": "support@agentic.dev"},
+    license_info={"name": "MIT", "url": "https://opensource.org/licenses/MIT"},
 )
 
 # Setup comprehensive error handling
@@ -101,30 +96,42 @@ app.include_router(message_router, tags=["Messages - Clean Architecture"])
 app.include_router(conversation_router, tags=["Conversations - Clean Architecture"])
 logger.info("✅ Clean Architecture routes registered")
 
-# Include Legacy routers (Phase 2 refactor planned)
-app.include_router(analytics_router, tags=["Analytics - Legacy"])
-app.include_router(classifications_router, tags=["Classifications - Legacy"])
-app.include_router(clusters_router, tags=["Clusters - Legacy"])
-app.include_router(suggest_tags_router, tags=["Tags - Legacy"])
-app.include_router(status_router, tags=["Status - Legacy"])
-app.include_router(bulk_import_router, tags=["Bulk Import - Legacy"])
+# # Include Legacy routers (Phase 2 refactor planned)
+# app.include_router(analytics_router, tags=["Analytics - Legacy"])
+# app.include_router(classifications_router, tags=["Classifications - Legacy"])
+# app.include_router(clusters_router, tags=["Clusters - Legacy"])
+# app.include_router(suggest_tags_router, tags=["Tags - Legacy"])
+# app.include_router(status_router, tags=["Status - Legacy"])
+# app.include_router(bulk_import_router, tags=["Bulk Import - Legacy"])
 
 # Include Conversation Intelligence routes (NEW!)
 try:
-    from routes.analytics.conversation_intelligence import router as conversation_intelligence_router
-    from routes.analytics.conversation_batch_management import router as conversation_batch_router
-    app.include_router(conversation_intelligence_router, tags=["Conversation Intelligence - NEW"])
-    app.include_router(conversation_batch_router, tags=["Smart Batch Analysis - NEW"]) 
+    from routes.analytics.conversation_batch_management import (
+        router as conversation_batch_router,
+    )
+    from routes.analytics.conversation_intelligence import (
+        router as conversation_intelligence_router,
+    )
+
+    app.include_router(
+        conversation_intelligence_router, tags=["Conversation Intelligence - NEW"]
+    )
+    app.include_router(conversation_batch_router, tags=["Smart Batch Analysis - NEW"])
     logger.info("✅ Conversation Intelligence routes registered")
     logger.info("✅ Smart Batch Management routes registered")
 except ImportError as e:
     logger.warning(f"⚠️ Conversation Intelligence not available: {e}")
-    logger.info("💡 Install 'openai' package to enable conversation intelligence features")
+    logger.info(
+        "💡 Install 'openai' package to enable conversation intelligence features"
+    )
     # Trigger reload after OpenAI installation
 
 # Include Message Intelligence routes (NEW!)
 try:
-    from routes.analytics.message_intelligence import router as message_intelligence_router
+    from routes.analytics.message_intelligence import (
+        router as message_intelligence_router,
+    )
+
     app.include_router(message_intelligence_router, tags=["Message Intelligence - NEW"])
     logger.info("✅ Message Intelligence routes registered")
 except ImportError as e:
@@ -138,7 +145,7 @@ logger.info("✅ Legacy routes registered (Phase 2 refactor planned)")
 async def health_check():
     """
     Comprehensive health check for the Clean Architecture API.
-    
+
     Returns system status, version info, and architecture details.
     """
     return {
@@ -150,14 +157,14 @@ async def health_check():
             "domain_layer": "✅ Entities, Value Objects, Business Rules",
             "application_layer": "✅ Use Cases, Command/Query Handlers",
             "infrastructure_layer": "🔄 Database, External APIs (Phase 2)",
-            "presentation_layer": "✅ Controllers, DTOs, Error Handling"
+            "presentation_layer": "✅ Controllers, DTOs, Error Handling",
         },
         "components": {
             "dependency_injection": "✅ Container configured",
             "error_handling": "✅ Global exception handling",
             "logging": "✅ Structured logging",
-            "validation": "✅ Pydantic DTOs"
-        }
+            "validation": "✅ Pydantic DTOs",
+        },
     }
 
 
@@ -176,21 +183,21 @@ async def root():
             "layers": ["Domain", "Application", "Infrastructure", "Presentation"],
             "benefits": [
                 "Testable business logic",
-                "Framework independence", 
+                "Framework independence",
                 "Database independence",
-                "External service independence"
-            ]
+                "External service independence",
+            ],
         },
         "endpoints": {
             "docs": "/docs",
             "health": "/health",
             "clean_messages": "/api/messages",
-            "clean_conversations": "/api/conversations"
+            "clean_conversations": "/api/conversations",
         },
         "next_phase": {
             "phase": "Phase 2",
-            "scope": "Service extraction, resilience patterns, infrastructure implementations"
-        }
+            "scope": "Service extraction, resilience patterns, infrastructure implementations",
+        },
     }
 
 
@@ -201,7 +208,7 @@ async def startup_event():
     logger.info("🚀 Agentic Knowledge API starting up...")
     logger.info("📋 Clean Architecture - Phase 1 Implementation")
     logger.info("🏗️  Domain Layer: Business entities and rules ✅")
-    logger.info("⚙️  Application Layer: Use cases and workflows ✅") 
+    logger.info("⚙️  Application Layer: Use cases and workflows ✅")
     logger.info("🌐 Presentation Layer: Controllers and DTOs ✅")
     logger.info("🔧 Infrastructure Layer: Contracts defined (Phase 2) 🔄")
     logger.info("✨ API ready for requests!")
@@ -220,10 +227,10 @@ if __name__ == "__main__":
 
     logger.info("🎯 Starting Agentic Knowledge API in development mode")
     uvicorn.run(
-        app, 
-        host="0.0.0.0", 
+        app,
+        host="0.0.0.0",
         port=8000,
         log_level="info",
         access_log=True,
-        reload=True  # Development mode
+        reload=True,  # Development mode
     )

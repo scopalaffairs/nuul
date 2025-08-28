@@ -350,7 +350,7 @@ class MessageIntelligenceService:
                     LIMIT :limit
                 """),
                 {
-                    "query_embedding": str(query_embedding),  # Convert to string for CAST
+                    "query_embedding": str(query_embedding),  # Convert to string for PostgreSQL
                     "min_similarity": min_similarity,
                     "limit": limit
                 }
@@ -531,10 +531,10 @@ async def batch_embed_user_messages(limit: int = 100, strategy: str = "unembedde
     return await service.batch_embed_messages(limit, strategy)
 
 
-async def search_messages_semantically(query: str, limit: int = 20) -> List[Dict]:
+async def search_messages_semantically(query: str, limit: int = 20, min_similarity: float = 0.6) -> List[Dict]:
     """Semantic message search - convenience function."""
     service = MessageIntelligenceService()
-    return await service.semantic_message_search(query, limit)
+    return await service.semantic_message_search(query, limit, min_similarity)
 
 
 async def find_message_similarities(message_id: UUID, limit: int = 10, min_similarity: float = 0.7, exclude_same_conversation: bool = True) -> List[Dict]:
