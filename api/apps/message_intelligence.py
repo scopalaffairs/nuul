@@ -268,17 +268,17 @@ class MessageIntelligenceService:
                 m.created_at,
                 m.conversation_id,
                 c.session_id,
-                1 - (m.embedding <=> CAST(:query_embedding AS vector)) as similarity
+                1 - (m.embedding <=> :query_embedding) as similarity
             FROM messages m
             LEFT JOIN conversations c ON m.conversation_id = c.id
             WHERE m.embedding IS NOT NULL
               AND m.id != :source_message_id
               AND m.role = 'user'  -- Focus on user messages
-              AND 1 - (m.embedding <=> CAST(:query_embedding AS vector)) > :min_similarity
+              AND 1 - (m.embedding <=> :query_embedding) > :min_similarity
         """
         
         params = {
-            "query_embedding": str(source_embedding),  # Convert to string for CAST
+            "query_embedding": source_embedding,  # Use raw embedding data
             "source_message_id": message_id,
             "min_similarity": min_similarity
         }
@@ -288,7 +288,7 @@ class MessageIntelligenceService:
             params["source_conversation_id"] = source_conversation_id
         
         similarity_query += """
-            ORDER BY m.embedding <=> CAST(:query_embedding AS vector)
+            ORDER BY m.embedding <=> :query_embedding
             LIMIT :limit
         """
         params["limit"] = limit
