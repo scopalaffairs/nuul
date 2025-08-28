@@ -61,8 +61,12 @@ class ConversationIntelligenceService:
                 embedding=embedding
             )
             
-            # Find similar conversations
-            similar = await self._find_similar_conversations(embedding, limit=5)
+            # Find similar conversations (excluding this conversation)
+            similar = await self._find_similar_conversations(
+                embedding, 
+                limit=5, 
+                exclude_conversation_id=conversation_id
+            )
             
             return {
                 "conversation_id": str(conversation_id),
@@ -206,13 +210,28 @@ Respond in this exact JSON format:
         self, 
         query_embedding: List[float], 
         limit: int = 5,
-        min_similarity: float = 0.7
+        min_similarity: float = 0.7,
+        exclude_conversation_id: Optional[UUID] = None
     ) -> List[Dict]:
         """Find similar conversations using pgvector cosine similarity."""
         
         with engine.connect() as conn:
+            # Build WHERE clause conditionally
+            where_clause = "WHERE summary_embedding IS NOT NULL"
+            params = {
+                "query_embedding": query_embedding,  # pgvector expects raw list, not str()
+                "min_similarity": min_similarity,
+                "limit": limit
+            }
+            
+            if exclude_conversation_id:
+                where_clause += " AND id != :exclude_id"
+                params["exclude_id"] = exclude_conversation_id
+            
+            where_clause += " AND 1 - (summary_embedding <=> :query_embedding) > :min_similarity"
+            
             result = conn.execute(
-                text("""
+                text(f"""
                     SELECT 
                         id,
                         session_id,
@@ -221,16 +240,11 @@ Respond in this exact JSON format:
                         themes,
                         1 - (summary_embedding <=> :query_embedding) as similarity
                     FROM conversations 
-                    WHERE summary_embedding IS NOT NULL
-                      AND 1 - (summary_embedding <=> :query_embedding) > :min_similarity
+                    {where_clause}
                     ORDER BY summary_embedding <=> :query_embedding
                     LIMIT :limit
                 """),
-                {
-                    "query_embedding": query_embedding,  # pgvector expects raw list, not str()
-                    "min_similarity": min_similarity,
-                    "limit": limit
-                }
+                params
             )
             
             return [
