@@ -163,11 +163,12 @@ async def get_similar_conversations(
             
             embedding = row.summary_embedding  # pgvector returns vector, keep as-is
         
-        # Find similar conversations
+        # Find similar conversations (excluding the original conversation)
         similar = await service._find_similar_conversations(
             query_embedding=embedding,
             limit=limit,
-            min_similarity=min_similarity
+            min_similarity=min_similarity,
+            exclude_conversation_id=conversation_id
         )
         
         return {
