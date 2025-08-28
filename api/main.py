@@ -27,16 +27,6 @@ from presentation.controllers.conversation_controller import (
 from presentation.controllers.message_controller import router as message_router
 from presentation.middleware.error_handler import setup_error_handling
 
-# Legacy routes (to be refactored in Phase 2)
-from routes import (
-    analytics_router,
-    classifications_router,
-    clusters_router,
-    status_router,
-    suggest_tags_router,
-)
-from routes.bulk_import import router as bulk_import_router
-
 # Configure logging
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
@@ -95,14 +85,6 @@ app.add_middleware(
 app.include_router(message_router, tags=["Messages - Clean Architecture"])
 app.include_router(conversation_router, tags=["Conversations - Clean Architecture"])
 logger.info("✅ Clean Architecture routes registered")
-
-# # Include Legacy routers (Phase 2 refactor planned)
-# app.include_router(analytics_router, tags=["Analytics - Legacy"])
-# app.include_router(classifications_router, tags=["Classifications - Legacy"])
-# app.include_router(clusters_router, tags=["Clusters - Legacy"])
-# app.include_router(suggest_tags_router, tags=["Tags - Legacy"])
-# app.include_router(status_router, tags=["Status - Legacy"])
-# app.include_router(bulk_import_router, tags=["Bulk Import - Legacy"])
 
 # Include Conversation Intelligence routes (NEW!)
 try:
