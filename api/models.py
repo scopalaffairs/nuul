@@ -63,9 +63,9 @@ class WellnessSession(Base):
     __tablename__ = "wellness_sessions"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    started_at = Column(DateTime, nullable=False)
+    started_at = Column(DateTime, nullable=False, index=True)  # Index for duplicate checking
     duration_minutes = Column(Integer, nullable=False)
-    activity = Column(String(100), nullable=False)
+    activity = Column(String(100), nullable=False, index=True)  # Index for filtering
     preset = Column(String(255), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     meta = Column(JSON, default={})
