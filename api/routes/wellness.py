@@ -48,8 +48,10 @@ async def upload_insight_timer_csv(file: UploadFile = File(...), db: Session = D
                 detail=f"CSV must contain columns: {required_columns}"
             )
         
-        # Parse and store sessions
+        # Parse and store sessions (with duplicate checking)
         sessions_added = 0
+        sessions_skipped = 0
+        
         for _, row in df.iterrows():
             try:
                 # Parse duration (format: "0:17:0" -> minutes)
@@ -65,11 +67,22 @@ async def upload_insight_timer_csv(file: UploadFile = File(...), db: Session = D
                     continue
                 
                 # Parse date
-                started_at = pd.to_datetime(row['Started At'])
+                started_at = pd.to_datetime(row['Started At']).to_pydatetime()
+                
+                # Check if session already exists (same time + activity + duration)
+                existing_session = db.query(WellnessSessionModel).filter(
+                    WellnessSessionModel.started_at == started_at,
+                    WellnessSessionModel.activity == row['Activity'],
+                    WellnessSessionModel.duration_minutes == int(total_minutes)
+                ).first()
+                
+                if existing_session:
+                    sessions_skipped += 1
+                    continue  # Skip duplicate
                 
                 # Create database model
                 session_model = WellnessSessionModel(
-                    started_at=started_at.to_pydatetime(),
+                    started_at=started_at,
                     duration_minutes=int(total_minutes),
                     activity=row['Activity'],
                     preset=row.get('Preset', '') if pd.notna(row.get('Preset')) else None
@@ -83,16 +96,18 @@ async def upload_insight_timer_csv(file: UploadFile = File(...), db: Session = D
                 print(f"Error processing row: {e}")
                 continue  # Skip malformed rows
         
-        # Commit all sessions
+        # Commit all new sessions
         db.commit()
         
         # Get total sessions count from database
         total_sessions = db.query(WellnessSessionModel).count()
         
         return {
-            "status": "success",
+            "status": "success", 
             "sessions_imported": sessions_added,
-            "total_sessions": total_sessions
+            "sessions_skipped": sessions_skipped,
+            "total_sessions": total_sessions,
+            "message": f"Imported {sessions_added} new sessions, skipped {sessions_skipped} duplicates"
         }
         
     except Exception as e:

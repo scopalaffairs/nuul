@@ -100,6 +100,25 @@ export class WellnessDashboard {
                 </div>
               </div>
 
+              <!-- Session Timeline -->
+              <div class="wellness-card timeline-card">
+                <h2>📅 All Sessions Timeline</h2>
+                <div class="timeline-controls">
+                  <button class="timeline-tab active" data-view="scatter">Scatter</button>
+                  <button class="timeline-tab" data-view="bar">Weekly</button>
+                  <select id="timelineRange" class="timeline-range">
+                    <option value="30">Last 30 Days</option>
+                    <option value="90">Last 3 Months</option>
+                    <option value="180">Last 6 Months</option>
+                    <option value="365">Last Year</option>
+                    <option value="all">All Time</option>
+                  </select>
+                </div>
+                <div class="chart-container timeline-container">
+                  <canvas id="timelineChart"></canvas>
+                </div>
+              </div>
+
               <!-- Recent Sessions -->
               <div class="wellness-card">
                 <h2>⚡ Recent Sessions</h2>
@@ -121,11 +140,24 @@ export class WellnessDashboard {
 
   async loadChartJS() {
     if (typeof Chart === "undefined") {
-      return new Promise((resolve) => {
-        const script = document.createElement("script");
-        script.src = "https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js";
-        script.onload = resolve;
-        document.head.appendChild(script);
+      return new Promise((resolve, reject) => {
+        // Load Chart.js first
+        const chartScript = document.createElement("script");
+        chartScript.src = "https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js";
+        chartScript.onload = () => {
+          // Then load the time adapter
+          const adapterScript = document.createElement("script");
+          adapterScript.src = "https://cdnjs.cloudflare.com/ajax/libs/chartjs-adapter-date-fns/2.0.0/chartjs-adapter-date-fns.bundle.min.js";
+          adapterScript.onload = resolve;
+          adapterScript.onerror = () => {
+            // Fallback without time adapter
+            console.warn("Time adapter not loaded, using basic timeline");
+            resolve();
+          };
+          document.head.appendChild(adapterScript);
+        };
+        chartScript.onerror = reject;
+        document.head.appendChild(chartScript);
       });
     }
   }
@@ -163,6 +195,25 @@ export class WellnessDashboard {
         document.querySelectorAll(".chart-tab").forEach(t => t.classList.remove("active"));
         e.target.classList.add("active");
       });
+    });
+
+    // Timeline tabs
+    document.querySelectorAll(".timeline-tab").forEach((tab) => {
+      tab.addEventListener("click", (e) => {
+        const view = e.target.dataset.view;
+        this.updateTimelineChart(view);
+        
+        // Update active tab
+        document.querySelectorAll(".timeline-tab").forEach(t => t.classList.remove("active"));
+        e.target.classList.add("active");
+      });
+    });
+
+    // Timeline range selector
+    document.getElementById("timelineRange").addEventListener("change", (e) => {
+      const range = e.target.value;
+      const activeView = document.querySelector(".timeline-tab.active").dataset.view;
+      this.updateTimelineChart(activeView, range);
     });
 
     // Close on overlay click
@@ -213,8 +264,12 @@ export class WellnessDashboard {
         // Refresh data after successful upload
         await this.loadData();
         
-        // Show success message
-        this.showNotification(`✅ Uploaded ${result.sessions_imported} sessions!`, "success");
+        // Show detailed success message
+        let message = `✅ Imported ${result.sessions_imported} sessions`;
+        if (result.sessions_skipped > 0) {
+          message += `, skipped ${result.sessions_skipped} duplicates`;
+        }
+        this.showNotification(message, "success");
       } else {
         const error = await response.json();
         throw new Error(error.detail || "Upload failed");
@@ -230,16 +285,18 @@ export class WellnessDashboard {
     try {
       console.log("🔄 Loading wellness data...");
       
-      // Load stats and trends in parallel
-      const [statsResponse, trendsResponse, sessionsResponse] = await Promise.all([
+      // Load stats, trends and all sessions in parallel
+      const [statsResponse, trendsResponse, sessionsResponse, allSessionsResponse] = await Promise.all([
         fetch(`${this.apiBaseUrl}/api/wellness/stats`),
         fetch(`${this.apiBaseUrl}/api/wellness/trends?days=30`),
-        fetch(`${this.apiBaseUrl}/api/wellness/sessions?days=7`)
+        fetch(`${this.apiBaseUrl}/api/wellness/sessions?days=7`),
+        fetch(`${this.apiBaseUrl}/api/wellness/sessions?days=365`) // Get more data for timeline
       ]);
       
       let statsData = null;
       let trendsData = null;
       let sessionsData = null;
+      let allSessionsData = null;
       
       if (statsResponse.ok) {
         statsData = await statsResponse.json();
@@ -252,11 +309,19 @@ export class WellnessDashboard {
       if (sessionsResponse.ok) {
         sessionsData = await sessionsResponse.json();
       }
+
+      if (allSessionsResponse.ok) {
+        allSessionsData = await allSessionsResponse.json();
+      }
+      
+      // Store all sessions data for timeline
+      this.allSessionsData = allSessionsData;
       
       // Update UI with loaded data
       this.updateStats(statsData);
       this.updateCharts(statsData, trendsData);
       this.updateRecentSessions(sessionsData);
+      this.updateTimelineChart('scatter', 'all'); // Initialize timeline
       this.updateTimestamp();
       
       console.log("✅ Wellness data loaded");
@@ -422,6 +487,265 @@ export class WellnessDashboard {
     } catch (error) {
       console.error("Failed to update trends chart:", error);
     }
+  }
+
+  async updateTimelineChart(viewType = 'scatter', range = 'all') {
+    if (!this.allSessionsData || !this.allSessionsData.sessions) {
+      // Try to fetch data if not available
+      try {
+        const days = range === 'all' ? 3650 : parseInt(range); // 10 years for "all"
+        const response = await fetch(`${this.apiBaseUrl}/api/wellness/sessions?days=${days}`);
+        if (response.ok) {
+          this.allSessionsData = await response.json();
+        }
+      } catch (error) {
+        console.error("Failed to fetch timeline data:", error);
+        return;
+      }
+    }
+
+    if (viewType === 'scatter') {
+      this.createTimelineScatterChart(this.allSessionsData.sessions, range);
+    } else {
+      this.createTimelineBarChart(this.allSessionsData.sessions, range);
+    }
+  }
+
+  createTimelineScatterChart(sessions, range) {
+    const ctx = document.getElementById("timelineChart").getContext("2d");
+    
+    if (this.charts.timeline) {
+      this.charts.timeline.destroy();
+    }
+
+    // Filter sessions by range
+    const filteredSessions = this.filterSessionsByRange(sessions, range);
+    
+    // Group sessions by activity for different colors
+    const activityColors = {
+      "Yoga": "#10b981",
+      "Meditation": "#8b5cf6", 
+      "Healing": "#f59e0b",
+      "Sleep": "#3b82f6",
+      "Breathwork": "#ef4444"
+    };
+
+    // Prepare datasets by activity
+    const datasets = {};
+    
+    filteredSessions.forEach(session => {
+      const activity = session.activity;
+      if (!datasets[activity]) {
+        datasets[activity] = {
+          label: activity,
+          data: [],
+          backgroundColor: activityColors[activity] || "#64748b",
+          borderColor: activityColors[activity] || "#64748b",
+          pointRadius: (ctx) => Math.max(3, Math.min(ctx.parsed.y / 10, 12)), // Size by duration
+          pointHoverRadius: (ctx) => Math.max(5, Math.min(ctx.parsed.y / 8, 15))
+        };
+      }
+      
+      datasets[activity].data.push({
+        x: session.date,
+        y: session.duration,
+        session: session
+      });
+    });
+
+    this.charts.timeline = new Chart(ctx, {
+      type: "scatter",
+      data: {
+        datasets: Object.values(datasets)
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: {
+            position: "bottom",
+            labels: {
+              font: { size: 10 },
+              color: "#f8fafc",
+              usePointStyle: true,
+            },
+          },
+          tooltip: {
+            callbacks: {
+              title: (context) => {
+                const session = context[0].raw.session;
+                return `${session.activity} Session`;
+              },
+              label: (context) => {
+                const session = context.raw.session;
+                return [
+                  `Date: ${session.date}`,
+                  `Time: ${session.time}`, 
+                  `Duration: ${session.duration} minutes`,
+                  session.preset ? `Preset: ${session.preset}` : ''
+                ].filter(Boolean);
+              }
+            }
+          }
+        },
+        scales: {
+          x: {
+            type: 'time',
+            time: {
+              unit: range === 'all' || parseInt(range) > 180 ? 'month' : 'day',
+              displayFormats: {
+                day: 'MMM dd',
+                month: 'MMM yyyy'
+              }
+            },
+            grid: { color: "rgba(255, 255, 255, 0.1)" },
+            ticks: { color: "#cbd5e1", font: { size: 10 } },
+            title: {
+              display: true,
+              text: 'Date',
+              color: '#f8fafc'
+            }
+          },
+          y: {
+            beginAtZero: true,
+            grid: { color: "rgba(255, 255, 255, 0.1)" },
+            ticks: { color: "#cbd5e1", font: { size: 10 } },
+            title: {
+              display: true,
+              text: 'Duration (minutes)',
+              color: '#f8fafc'
+            }
+          },
+        },
+        interaction: {
+          intersect: false,
+          mode: 'point'
+        }
+      },
+    });
+  }
+
+  createTimelineBarChart(sessions, range) {
+    const ctx = document.getElementById("timelineChart").getContext("2d");
+    
+    if (this.charts.timeline) {
+      this.charts.timeline.destroy();
+    }
+
+    const filteredSessions = this.filterSessionsByRange(sessions, range);
+    
+    // Group sessions by week
+    const weeklyData = {};
+    
+    filteredSessions.forEach(session => {
+      const date = new Date(session.date);
+      const weekStart = new Date(date);
+      weekStart.setDate(date.getDate() - date.getDay()); // Start of week (Sunday)
+      const weekKey = weekStart.toISOString().split('T')[0];
+      
+      if (!weeklyData[weekKey]) {
+        weeklyData[weekKey] = { 
+          totalMinutes: 0, 
+          sessionCount: 0,
+          activities: {}
+        };
+      }
+      
+      weeklyData[weekKey].totalMinutes += session.duration;
+      weeklyData[weekKey].sessionCount += 1;
+      weeklyData[weekKey].activities[session.activity] = 
+        (weeklyData[weekKey].activities[session.activity] || 0) + 1;
+    });
+
+    // Sort weeks
+    const sortedWeeks = Object.keys(weeklyData).sort();
+    const labels = sortedWeeks.map(week => {
+      const date = new Date(week);
+      return `Week of ${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+    });
+    
+    const data = sortedWeeks.map(week => weeklyData[week].totalMinutes);
+
+    this.charts.timeline = new Chart(ctx, {
+      type: "bar",
+      data: {
+        labels,
+        datasets: [{
+          label: 'Weekly Minutes',
+          data,
+          backgroundColor: "#10b981",
+          borderColor: "#065f46",
+          borderWidth: 1,
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              title: (context) => {
+                const weekIndex = context[0].dataIndex;
+                const week = sortedWeeks[weekIndex];
+                const weekData = weeklyData[week];
+                return `Week of ${new Date(week).toLocaleDateString()}`;
+              },
+              label: (context) => {
+                const weekIndex = context.dataIndex;
+                const week = sortedWeeks[weekIndex];
+                const weekData = weeklyData[week];
+                
+                const lines = [
+                  `Total: ${weekData.totalMinutes} minutes`,
+                  `Sessions: ${weekData.sessionCount}`,
+                  'Activities:'
+                ];
+                
+                Object.entries(weekData.activities).forEach(([activity, count]) => {
+                  lines.push(`  ${activity}: ${count}`);
+                });
+                
+                return lines;
+              }
+            }
+          }
+        },
+        scales: {
+          y: {
+            beginAtZero: true,
+            grid: { color: "rgba(255, 255, 255, 0.1)" },
+            ticks: { color: "#cbd5e1", font: { size: 10 } },
+            title: {
+              display: true,
+              text: 'Minutes per Week',
+              color: '#f8fafc'
+            }
+          },
+          x: {
+            grid: { color: "rgba(255, 255, 255, 0.1)" },
+            ticks: { 
+              color: "#cbd5e1", 
+              font: { size: 9 },
+              maxRotation: 45 
+            }
+          },
+        },
+      },
+    });
+  }
+
+  filterSessionsByRange(sessions, range) {
+    if (range === 'all') return sessions;
+    
+    const days = parseInt(range);
+    const cutoffDate = new Date();
+    cutoffDate.setDate(cutoffDate.getDate() - days);
+    
+    return sessions.filter(session => {
+      const sessionDate = new Date(session.date);
+      return sessionDate >= cutoffDate;
+    });
   }
 
   updateConsistencyCircle(percent) {
@@ -625,6 +949,53 @@ wellnessStyles.textContent = `
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
     gap: 24px;
+  }
+
+  .timeline-card {
+    grid-column: 1 / -1; /* Span full width for timeline */
+  }
+
+  .timeline-controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+  }
+
+  .timeline-tab {
+    padding: 6px 12px;
+    border: none;
+    border-radius: 4px;
+    font-size: 0.75rem;
+    cursor: pointer;
+    background: rgba(255, 255, 255, 0.1);
+    color: #cbd5e1;
+    transition: all 0.2s ease;
+  }
+
+  .timeline-tab.active {
+    background: #3b82f6;
+    color: white;
+  }
+
+  .timeline-range {
+    padding: 6px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 4px;
+    font-size: 0.75rem;
+    background: rgba(255, 255, 255, 0.1);
+    color: #f8fafc;
+    cursor: pointer;
+  }
+
+  .timeline-range option {
+    background: #1a1d21;
+    color: #f8fafc;
+  }
+
+  .timeline-container {
+    height: 300px; /* Taller for timeline */
   }
 
   .wellness-card {
