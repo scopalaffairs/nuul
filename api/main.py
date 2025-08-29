@@ -119,6 +119,15 @@ try:
 except ImportError as e:
     logger.warning(f"⚠️ Message Intelligence not available: {e}")
 
+# Include Wellness routes (NEW!)
+try:
+    from routes.wellness import router as wellness_router
+    
+    app.include_router(wellness_router, tags=["Wellness Analytics - NEW"])
+    logger.info("✅ Wellness Analytics routes registered")
+except ImportError as e:
+    logger.warning(f"⚠️ Wellness Analytics not available: {e}")
+
 logger.info("✅ Legacy routes registered (Phase 2 refactor planned)")
 
 

@@ -2,6 +2,7 @@
 import "./styles/styles.css";
 import AgenticApp from './app.js';
 import Logger from './utils/logger.js';
+import { WellnessDashboard } from './wellness-dashboard.js';
 
 // Simple initialization that leverages the new modular structure
 class RefactoredMainInterface {
@@ -18,6 +19,13 @@ class RefactoredMainInterface {
       this.app = new AgenticApp();
       await this.app.init();
       
+      // Initialize wellness dashboard
+      this.wellnessDashboard = new WellnessDashboard();
+      window.wellnessDashboard = this.wellnessDashboard;
+      
+      // Setup wellness button
+      this.setupWellnessButton();
+      
       // Make methods available for backward compatibility
       this.setupBackwardCompatibility();
       
@@ -26,6 +34,36 @@ class RefactoredMainInterface {
     } catch (error) {
       Logger.error('Failed to initialize interface:', error);
       this.showErrorState(error);
+    }
+  }
+
+  setupWellnessButton() {
+    const wellnessBtn = document.getElementById('openWellness');
+    if (wellnessBtn) {
+      wellnessBtn.addEventListener('click', () => {
+        this.wellnessDashboard.show();
+      });
+      
+      // Add CSS for the wellness button
+      const style = document.createElement('style');
+      style.textContent = `
+        .wellness-btn {
+          background: rgba(16, 185, 129, 0.1);
+          border: 1px solid rgba(16, 185, 129, 0.3);
+          color: #10b981;
+          padding: 8px 12px;
+          border-radius: 6px;
+          cursor: pointer;
+          transition: all 0.2s ease;
+          font-size: 1rem;
+          margin-left: 12px;
+        }
+        .wellness-btn:hover {
+          background: rgba(16, 185, 129, 0.2);
+          transform: translateY(-1px);
+        }
+      `;
+      document.head.appendChild(style);
     }
   }
 
@@ -39,6 +77,7 @@ class RefactoredMainInterface {
       exportKnowledge: () => this.app.exportKnowledge(),
       clearSession: () => this.app.clearSession(),
       search: (query) => this.app.search(query),
+      openWellness: () => this.wellnessDashboard.show(),
       
       // State access
       getState: () => this.app.getState(),
