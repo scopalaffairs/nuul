@@ -290,7 +290,7 @@ export class WellnessDashboard {
         allSessionsResponse,
       ] = await Promise.all([
         fetch(`${this.apiBaseUrl}/api/wellness/stats`),
-        fetch(`${this.apiBaseUrl}/api/wellness/trends?days=30`),
+        fetch(`${this.apiBaseUrl}/api/wellness/trends?days=7`), // Match default tab (7 Days)
         fetch(`${this.apiBaseUrl}/api/wellness/sessions?days=7`),
         fetch(`${this.apiBaseUrl}/api/wellness/sessions?days=365`), // Get more data for timeline
       ]);
