@@ -1,5 +1,8 @@
 /* Minimalist Agentic Knowledge Interface - Integrated Styles */
 
+/* Import conversation viewer styles */
+@import './conversation-viewer.css';
+
 :root {
   /* Minimalist Color Palette inspired by Midnight */
   --primary-dark: #0a0b0d;

@@ -81,10 +81,11 @@ app.add_middleware(
     allow_headers=settings.cors_allow_headers,
 )
 
-# Include Clean Architecture routers (Phase 1)
+# Include Clean Architecture routers (Phase 1) - Messages only for now
 app.include_router(message_router, tags=["Messages - Clean Architecture"])
-app.include_router(conversation_router, tags=["Conversations - Clean Architecture"])
-logger.info("✅ Clean Architecture routes registered")
+# Note: Conversation router disabled to avoid conflicts with legacy data
+# app.include_router(conversation_router, tags=["Conversations - Clean Architecture"])
+logger.info("✅ Clean Architecture routes registered (partial - conversation router disabled for legacy compatibility)")
 
 # Include Conversation Intelligence routes (NEW!)
 try:
@@ -128,7 +129,22 @@ try:
 except ImportError as e:
     logger.warning(f"⚠️ Wellness Analytics not available: {e}")
 
-logger.info("✅ Legacy routes registered (Phase 2 refactor planned)")
+# Include Analytics routes (Legacy - needed for search functionality)
+try:
+    from routes.analytics.analytics import router as analytics_router
+    from routes.bulk_import import router as bulk_import_router
+    from routes.conversations import router as legacy_conversations_router
+    from routes.messages import router as legacy_messages_router
+    
+    app.include_router(analytics_router, tags=["Analytics - Legacy"])
+    app.include_router(bulk_import_router, tags=["Bulk Import - Legacy"])
+    app.include_router(legacy_conversations_router, tags=["Conversations - Legacy"])
+    app.include_router(legacy_messages_router, tags=["Messages - Legacy"])
+    logger.info("✅ Legacy routes registered (Analytics, Bulk Import, etc.)")
+except ImportError as e:
+    logger.warning(f"⚠️ Legacy routes not available: {e}")
+
+logger.info("✅ All routes registered (Phase 2 refactor planned)")
 
 
 # Enhanced Health check endpoint
