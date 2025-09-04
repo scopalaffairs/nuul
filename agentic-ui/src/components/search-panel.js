@@ -3,6 +3,7 @@ import Logger from '../utils/logger.js';
 import StateManager from '../services/state-manager.js';
 import Services from '../services/api-service.js';
 import { AppConfig } from '../config/app-config.js';
+import { ConversationViewer } from './conversation-viewer.js';
 
 export class SearchPanel {
   constructor(containerId) {
@@ -17,6 +18,7 @@ export class SearchPanel {
     this.isInitialized = false;
     this.searchTimeout = null;
     this.currentQuery = '';
+    this.conversationViewer = null;
     
     this.init();
   }
@@ -24,9 +26,29 @@ export class SearchPanel {
   init() {
     this.createElements();
     this.setupEventListeners();
+    this.initializeConversationViewer();
     this.isInitialized = true;
     
     Logger.info('Search panel initialized');
+  }
+
+  initializeConversationViewer() {
+    // Create conversation viewer container if it doesn't exist
+    let viewerContainer = document.getElementById('conversationViewerContainer');
+    if (!viewerContainer) {
+      viewerContainer = DomUtils.createElement('div', '', '');
+      viewerContainer.id = 'conversationViewerContainer';
+      viewerContainer.style.display = 'none';
+      document.body.appendChild(viewerContainer);
+    }
+
+    // Initialize conversation viewer
+    this.conversationViewer = new ConversationViewer('conversationViewerContainer', {
+      showMetadata: true,
+      enableExport: true,
+      autoScroll: false,
+      highlightSearchTerms: true
+    });
   }
 
   createElements() {
@@ -250,35 +272,20 @@ export class SearchPanel {
 
   async loadFullConversation(sessionId, highlightMessageId = null) {
     try {
-      const response = await Services.messages.getConversation(sessionId);
+      Logger.info(`Loading full conversation: ${sessionId}`);
       
-      if (response.messages && response.messages.length > 0) {
-        // Add header to show we're viewing a different conversation
-        const headerMessage = {
-          id: 'header_' + Date.now(),
-          content: `📋 Vollständige Conversation aus Session: ${sessionId.substring(0, 8)}`,
-          role: 'system',
-          timestamp: new Date().toISOString()
-        };
-        
-        // Convert and display all messages
-        const messages = [headerMessage].concat(response.messages.map(msg => ({
-          id: msg.id || Date.now(),
-          content: msg.content,
-          role: msg.role,
-          timestamp: msg.created_at || new Date().toISOString(),
-          metadata: msg.meta || {},
-          isHighlighted: msg.id === highlightMessageId
-        })));
-
-        StateManager.setState('conversation.messages', messages);
-        StateManager.setState('conversation.viewingSession', sessionId);
-        StateManager.setState('conversation.showControls', true);
-        
-        Logger.success(`Loaded complete conversation with ${messages.length} messages`);
-      }
+      // Use the new conversation viewer
+      await this.conversationViewer.loadConversation(sessionId, {
+        highlightMessageId,
+        searchTerms: this.currentQuery ? [this.currentQuery] : []
+      });
+      
+      Logger.success(`Opened conversation viewer for session: ${sessionId}`);
+      
     } catch (error) {
       Logger.error('Failed to load full conversation:', error);
+      
+      // Show error in current interface as fallback
       const errorMessage = {
         id: Date.now(),
         content: `❌ Fehler beim Laden der Conversation: ${error.message}`,
@@ -332,6 +339,18 @@ export class SearchPanel {
     if (this.searchTimeout) {
       clearTimeout(this.searchTimeout);
     }
+    
+    if (this.conversationViewer) {
+      this.conversationViewer.destroy();
+      this.conversationViewer = null;
+    }
+    
+    // Remove viewer container
+    const viewerContainer = document.getElementById('conversationViewerContainer');
+    if (viewerContainer) {
+      viewerContainer.remove();
+    }
+    
     this.isInitialized = false;
     Logger.info('Search panel destroyed');
   }
