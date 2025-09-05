@@ -112,16 +112,17 @@ def get_create_message_use_case():
 def get_chat_with_ai_use_case():
     """FastAPI dependency for ChatWithAIUseCase."""
     # Placeholder implementation
-    from presentation.dto.message_dto import ChatRequestDTO
+    from application.use_cases.chat_with_ai import ChatResponse
     
     class PlaceholderChatUseCase:
         async def execute(self, request):
-            return {
-                "success": False,
-                "user_message": {"id": "placeholder", "content": request.content, "created_at": "2024-01-01T00:00:00Z"},
-                "ai_response": {"content": "Chat functionality will be implemented in Phase 3", "error": True},
-                "conversation_id": "placeholder"
-            }
+            return ChatResponse(
+                success=False,
+                user_message={"id": "placeholder", "content": request.content, "created_at": "2024-01-01T00:00:00Z"},
+                ai_response={"content": "Chat functionality will be implemented in Phase 3", "error": True},
+                conversation_id="placeholder",
+                requires_background_processing=False
+            )
     
     return PlaceholderChatUseCase()
 
