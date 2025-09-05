@@ -189,14 +189,31 @@ export class ConversationViewer {
 
   async loadConversation(sessionId, options = {}) {
     try {
+      console.log('🚀 ConversationViewer.loadConversation called');
+      console.log('  📋 Session ID:', sessionId);
+      console.log('  ⚙️ Options:', options);
+      
       Logger.info(`Loading conversation for session: ${sessionId}`);
+      
+      // Clear previous conversation data FIRST
+      console.log('  🧹 Clearing previous conversation...');
+      this.currentConversation = null;
+      this.searchTerms = [];
+      this.currentPage = 1;
       
       this.showLoadingState();
       this.show();
+      
+      console.log('  📺 Viewer should now be visible');
+      console.log('  🌐 Calling API to get conversation...');
 
       const response = await Services.messages.getConversation(sessionId);
       
+      console.log('  📡 API Response:', response);
+      console.log('  📊 Messages count:', response.messages ? response.messages.length : 'undefined');
+      
       if (!response.messages || response.messages.length === 0) {
+        console.log('  ⚠️ No messages found, showing empty state');
         this.showEmptyState();
         return;
       }
@@ -209,12 +226,17 @@ export class ConversationViewer {
       };
 
       this.searchTerms = options.searchTerms || [];
+      console.log('  🔍 Search terms for highlighting:', this.searchTerms);
+      
+      console.log('  🎨 Rendering conversation...');
       this.renderConversation();
       
       Logger.success(`Loaded conversation with ${response.messages.length} messages`);
+      console.log('  ✅ Conversation loaded successfully');
 
     } catch (error) {
       Logger.error('Failed to load conversation:', error);
+      console.error('  ❌ Error loading conversation:', error);
       this.showErrorState(error.message);
     }
   }
@@ -554,8 +576,15 @@ export class ConversationViewer {
   }
 
   show() {
+    console.log('🎭 ConversationViewer.show() called');
+    console.log('  📦 Container element:', this.container);
+    console.log('  👁️ Container visibility before:', this.container ? this.container.style.display : 'container null');
+    
     DomUtils.show(this.container);
     document.body.classList.add('conversation-viewer-open');
+    
+    console.log('  👁️ Container visibility after:', this.container ? this.container.style.display : 'container null');
+    console.log('  🎯 Body class added:', document.body.classList.contains('conversation-viewer-open'));
   }
 
   hide() {

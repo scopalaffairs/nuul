@@ -33,22 +33,37 @@ export class SearchPanel {
   }
 
   initializeConversationViewer() {
+    console.log('🚀 Initializing ConversationViewer...');
+    
     // Create conversation viewer container if it doesn't exist
     let viewerContainer = document.getElementById('conversationViewerContainer');
+    console.log('📦 Existing container:', viewerContainer);
+    
     if (!viewerContainer) {
+      console.log('📦 Creating new container...');
       viewerContainer = DomUtils.createElement('div', '', '');
       viewerContainer.id = 'conversationViewerContainer';
       viewerContainer.style.display = 'none';
       document.body.appendChild(viewerContainer);
+      console.log('📦 Container created and appended to body');
     }
 
-    // Initialize conversation viewer
-    this.conversationViewer = new ConversationViewer('conversationViewerContainer', {
-      showMetadata: true,
-      enableExport: true,
-      autoScroll: false,
-      highlightSearchTerms: true
-    });
+    console.log('📦 Final container element:', viewerContainer);
+    
+    try {
+      // Initialize conversation viewer
+      console.log('🔧 Creating ConversationViewer instance...');
+      this.conversationViewer = new ConversationViewer('conversationViewerContainer', {
+        showMetadata: true,
+        enableExport: true,
+        autoScroll: false,
+        highlightSearchTerms: true
+      });
+      console.log('✅ ConversationViewer created successfully:', this.conversationViewer);
+    } catch (error) {
+      console.error('❌ Failed to create ConversationViewer:', error);
+      this.conversationViewer = null;
+    }
   }
 
   createElements() {
@@ -250,14 +265,21 @@ export class SearchPanel {
   openSearchResult(result) {
     Logger.info('Opening search result:', result);
     
+    // Debug logging
+    console.log('🔍 Search result clicked:', result);
+    console.log('🔗 Session ID:', result.session_id);
+    console.log('💬 Message ID:', result.message_id);
+    console.log('🎯 Conversation viewer available:', !!this.conversationViewer);
+    
     // Hide search results
     this.hideSearchResults();
     
-    // Load full conversation if it's from a different session
-    const currentSessionId = StateManager.getState('session.id');
-    if (result.session_id && result.session_id !== currentSessionId) {
-      this.loadFullConversation(result.session_id, result.id);
+    // Always try to load full conversation if we have a session_id
+    if (result.session_id) {
+      console.log('🚀 Loading full conversation for session:', result.session_id);
+      this.loadFullConversation(result.session_id, result.message_id);
     } else {
+      console.warn('⚠️ No session_id in result, showing context message instead');
       // Show result in current conversation context
       const contextMessage = {
         id: Date.now(),
@@ -274,6 +296,16 @@ export class SearchPanel {
     try {
       Logger.info(`Loading full conversation: ${sessionId}`);
       
+      console.log('🔧 Debugging loadFullConversation:');
+      console.log('  📋 Session ID:', sessionId);
+      console.log('  🎯 Highlight Message ID:', highlightMessageId);
+      console.log('  🔍 Current Query:', this.currentQuery);
+      console.log('  🖥️ Conversation Viewer:', this.conversationViewer);
+      
+      if (!this.conversationViewer) {
+        throw new Error('ConversationViewer not initialized');
+      }
+      
       // Use the new conversation viewer
       await this.conversationViewer.loadConversation(sessionId, {
         highlightMessageId,
@@ -281,9 +313,11 @@ export class SearchPanel {
       });
       
       Logger.success(`Opened conversation viewer for session: ${sessionId}`);
+      console.log('✅ Conversation viewer should now be visible');
       
     } catch (error) {
       Logger.error('Failed to load full conversation:', error);
+      console.error('❌ Conversation loading error:', error);
       
       // Show error in current interface as fallback
       const errorMessage = {
