@@ -9,6 +9,8 @@ from sqlalchemy.orm import Session
 router = APIRouter(prefix="/api/conversations", tags=["conversations"])
 
 
+
+
 @router.get("", response_model=List[ConversationResponse])
 async def list_conversations(
     limit: int = Query(50, ge=1, le=100, description="Number of conversations to return"),
@@ -47,7 +49,7 @@ async def list_conversations(
         messages = (
             db.query(Message)
             .filter(Message.conversation_id == conversation.id)
-            .order_by(Message.created_at)
+            .order_by(Message.created_at, Message.id)  # Use ID as secondary sort for deterministic ordering
             .limit(3)
             .all()
         )
@@ -128,7 +130,7 @@ async def get_conversation(conversation_id: str, db: Session = Depends(get_db)):
     messages = (
         db.query(Message)
         .filter(Message.conversation_id == conversation.id)
-        .order_by(Message.created_at)
+        .order_by(Message.created_at, Message.id)  # Proper chronological ordering
         .all()
     )
 

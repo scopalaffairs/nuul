@@ -4,7 +4,7 @@ import re
 import time
 import uuid
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import Enum
 from typing import AsyncGenerator, Dict, List, Optional, Tuple
 
@@ -194,19 +194,19 @@ class ProductionChatGPTParser:
             # === PHASE 2: Adaptive Processing ===
             if strategy == ProcessingStrategy.SMALL:
                 async for progress in self._process_small_batch(
-                    conversations, session_id, metrics
+                    conversations, session_id, metrics, conversation_ids_for_classification
                 ):
                     yield progress
 
             elif strategy == ProcessingStrategy.MEDIUM:
                 async for progress in self._process_medium_batch(
-                    conversations, session_id, metrics
+                    conversations, session_id, metrics, conversation_ids_for_classification
                 ):
                     yield progress
 
             else:  # LARGE or STREAMING
                 async for progress in self._process_large_streaming(
-                    conversations, session_id, metrics
+                    conversations, session_id, metrics, conversation_ids_for_classification
                 ):
                     yield progress
 
@@ -653,7 +653,11 @@ class ProductionChatGPTParser:
             # Batch insert messages
             if messages:
                 message_records = []
-                for msg in messages:
+                for i, msg in enumerate(messages):
+                    # Use incremental timestamps to preserve message order
+                    # Add seconds based on message order (1 second between messages)
+                    message_timestamp = now + timedelta(seconds=i)
+                    
                     message_records.append(
                         (
                             str(uuid.uuid4()),  # id
@@ -661,7 +665,7 @@ class ProductionChatGPTParser:
                             msg["role"],  # role
                             msg["content"],  # content
                             "chatgpt_production",  # message_type
-                            now,  # created_at
+                            message_timestamp,  # created_at (now with proper ordering)
                             json.dumps(
                                 {  # meta
                                     "order": msg["order"],
