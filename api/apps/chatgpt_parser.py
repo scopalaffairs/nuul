@@ -703,3 +703,96 @@ class ProductionChatGPTParser:
             rate = 30  # Memory management overhead
 
         return max(1, conversation_count / rate)
+
+    async def _classify_conversations(
+        self, conversation_ids_for_classification: List[str], progress_callback: Optional[callable] = None
+    ) -> Dict:
+        """Classify conversations in bulk using the existing classifier"""
+        
+        from apps.classifier import classify_text
+        from models import SessionLocal, Message, Classification, ClassificationTag
+        
+        try:
+            # Stats tracking
+            total_messages_classified = 0
+            classification_errors = 0
+            
+            db = SessionLocal()
+            
+            try:
+                # Get all messages from the conversations that need classification
+                messages_to_classify = db.query(Message).filter(
+                    Message.conversation_id.in_(conversation_ids_for_classification)
+                ).filter(
+                    Message.role == 'user'  # Only classify user messages
+                ).all()
+                
+                print(f"🏷️ Found {len(messages_to_classify)} user messages to classify")
+                
+                for i, message in enumerate(messages_to_classify):
+                    try:
+                        # Check if already classified
+                        existing_classification = db.query(Classification).filter(
+                            Classification.message_id == message.id
+                        ).first()
+                        
+                        if existing_classification:
+                            continue  # Skip already classified messages
+                        
+                        # Classify the message content
+                        classification_data = await classify_text(message.content)
+                        
+                        # Create classification record
+                        classification = Classification(
+                            message_id=message.id,
+                            intent=classification_data.get("intent", "unknown"),
+                            confidence=int(classification_data.get("confidence", 0) * 100),
+                            summary=classification_data.get("summary", "")
+                        )
+                        db.add(classification)
+                        db.commit()
+                        db.refresh(classification)
+                        
+                        # Add classification tags
+                        tags = classification_data.get("tags", [])
+                        for tag in tags:
+                            if tag and isinstance(tag, str):
+                                tag_record = ClassificationTag(
+                                    classification_id=classification.id,
+                                    tag=tag.strip()
+                                )
+                                db.add(tag_record)
+                        
+                        db.commit()
+                        total_messages_classified += 1
+                        
+                        # Progress callback
+                        if progress_callback and i % 10 == 0:
+                            await progress_callback({
+                                "phase": "classification_progress", 
+                                "classified": total_messages_classified,
+                                "total": len(messages_to_classify)
+                            })
+                    
+                    except Exception as e:
+                        classification_errors += 1
+                        print(f"❌ Classification failed for message {message.id}: {e}")
+                        db.rollback()
+                        continue
+                        
+                return {
+                    "total_messages_classified": total_messages_classified,
+                    "classification_errors": classification_errors,
+                    "conversations_processed": len(conversation_ids_for_classification)
+                }
+                
+            finally:
+                db.close()
+                
+        except Exception as e:
+            print(f"❌ Classification process failed: {e}")
+            return {
+                "total_messages_classified": 0,
+                "classification_errors": len(conversation_ids_for_classification),
+                "error": str(e)
+            }
