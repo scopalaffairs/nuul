@@ -3,6 +3,12 @@
 /* Import conversation viewer styles */
 @import "./conversation-viewer.css";
 
+/* Import markdown rendering styles */
+@import "./markdown-styles.css";
+
+/* Import highlight.js syntax highlighting theme */
+@import "highlight.js/styles/github-dark.css";
+
 :root {
   /* Minimalist Color Palette inspired by Midnight */
   --primary-dark: #0a0b0d;

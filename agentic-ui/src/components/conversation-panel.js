@@ -3,6 +3,7 @@ import Logger from '../utils/logger.js';
 import StateManager from '../services/state-manager.js';
 import Services from '../services/api-service.js';
 import { RichTextEditor } from './rich-text-editor.js';
+import markdownRenderer from '../utils/markdownRenderer.js';
 
 export class ConversationPanel {
   constructor(containerId) {
@@ -345,8 +346,8 @@ export class ConversationPanel {
     if (message.role === 'assistant') {
       contentDiv.innerHTML = `
         <span class="ai-avatar">🤖</span>
-        <div class="ai-response">
-          ${DomUtils.formatText(message.content)}
+        <div class="ai-response markdown-content">
+          ${markdownRenderer.render(message.content)}
           ${message.metadata ? this.createContextBadge(message.metadata) : ''}
         </div>
       `;
@@ -356,7 +357,8 @@ export class ConversationPanel {
         <span class="user-avatar">👤</span>
       `;
     } else {
-      contentDiv.innerHTML = DomUtils.formatText(message.content);
+      // For system messages, error messages, and other types, also use markdown rendering
+      contentDiv.innerHTML = markdownRenderer.render(message.content);
     }
 
     messageDiv.appendChild(contentDiv);
