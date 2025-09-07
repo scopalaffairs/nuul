@@ -81,7 +81,7 @@ class ChatRequestDTO(BaseModel):
     """
     DTO for chat requests with AI.
     
-    Extends message creation with chat-specific options.
+    Backward compatible with legacy message format.
     """
     session_id: str = Field(
         ..., 
@@ -95,6 +95,16 @@ class ChatRequestDTO(BaseModel):
         max_length=10000,
         description="User message content"
     )
+    # Legacy fields for backward compatibility
+    role: Optional[str] = Field(
+        default="user",
+        description="Role of the message sender (legacy field)"
+    )
+    message_type: Optional[str] = Field(
+        default="text", 
+        description="Type of message (legacy field)"
+    )
+    # New chat-specific fields
     include_memory: bool = Field(
         default=True,
         description="Whether to include conversation memory in AI response"
