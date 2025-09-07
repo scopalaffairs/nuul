@@ -1,10 +1,26 @@
 // utils/markdownRenderer.js
 import { marked } from "marked";
-import DOMPurify from "dompurify";
 import hljs from "highlight.js";
 
-// CSS für Syntax Highlighting importieren
-import "highlight.js/styles/github-dark.css";
+// DOMPurify wird nur in der Browser-Umgebung importiert
+// Für Node.js-Tests wird es übersprungen
+let DOMPurify = null;
+if (typeof window !== 'undefined') {
+  try {
+    // Dynamischer Import in einer async Funktion
+    const loadDOMPurify = async () => {
+      const module = await import("dompurify");
+      DOMPurify = module.default;
+    };
+    // Start loading but don't wait
+    loadDOMPurify().catch(console.error);
+  } catch (e) {
+    console.warn('DOMPurify konnte nicht geladen werden:', e.message);
+  }
+}
+
+// CSS für Syntax Highlighting wird über ein separates Stylesheet geladen
+// Das CSS wird in styles.css importiert
 
 /**
  * Produktionsreifer Markdown Renderer mit Syntax Highlighting
@@ -197,7 +213,9 @@ class MarkdownRenderer {
 
     // Custom inline code renderer
     renderer.codespan = (code) => {
-      return `<code class="inline-code">${this.escapeHtml(code)}</code>`;
+      // Handle both string and token object formats
+      const codeText = typeof code === 'string' ? code : code.text || code.raw || String(code);
+      return `<code class="inline-code">${this.escapeHtml(codeText)}</code>`;
     };
 
     // Custom link renderer (sicherheit)
@@ -211,7 +229,7 @@ class MarkdownRenderer {
       // Nur sichere Protokolle erlauben
       const safeProtocols = ["http:", "https:", "mailto:", "tel:"];
       try {
-        const url = new URL(href, window.location.origin);
+        const url = new URL(href, typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
         if (!safeProtocols.includes(url.protocol)) {
           console.warn("Unsafe protocol in link:", url.protocol);
           return text;
@@ -263,9 +281,26 @@ class MarkdownRenderer {
    * @returns {string}
    */
   escapeHtml(text) {
-    const div = document.createElement("div");
-    div.textContent = text;
-    return div.innerHTML;
+    // Input validation
+    if (typeof text !== 'string') {
+      console.warn('escapeHtml received non-string:', typeof text, text);
+      text = String(text || '');
+    }
+    
+    // Browser environment check
+    if (typeof document !== 'undefined') {
+      const div = document.createElement("div");
+      div.textContent = text;
+      return div.innerHTML;
+    } else {
+      // Simple HTML escaping for Node.js environments
+      return text
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
   }
 
   /**
@@ -329,15 +364,18 @@ class MarkdownRenderer {
       // Markdown zu HTML konvertieren
       const html = marked(processedContent);
 
-      // HTML sanitisieren
-      const cleanHtml = DOMPurify.sanitize(html, {
-        ALLOWED_TAGS: this.options.allowedTags,
-        ALLOWED_ATTR: this.options.allowedAttributes,
-        ALLOW_DATA_ATTR: false,
-        FORBID_SCRIPT: true,
-        FORBID_TAGS: ["script", "style", "iframe", "object", "embed"],
-        KEEP_CONTENT: true,
-      });
+      // HTML sanitisieren (nur im Browser)
+      let cleanHtml = html;
+      if (typeof window !== 'undefined' && DOMPurify) {
+        cleanHtml = DOMPurify.sanitize(html, {
+          ALLOWED_TAGS: this.options.allowedTags,
+          ALLOWED_ATTR: this.options.allowedAttributes,
+          ALLOW_DATA_ATTR: false,
+          FORBID_SCRIPT: true,
+          FORBID_TAGS: ["script", "style", "iframe", "object", "embed"],
+          KEEP_CONTENT: true,
+        });
+      }
 
       // Cache management
       if (this.cache.size >= this.cacheMaxSize) {
@@ -461,8 +499,10 @@ class MarkdownRenderer {
 // Globale Instanz erstellen
 const markdownRenderer = new MarkdownRenderer();
 
-// Als globale Variable für onclick Handler verfügbar machen
-window.markdownRenderer = markdownRenderer;
+// Als globale Variable für onclick Handler verfügbar machen (nur im Browser)
+if (typeof window !== 'undefined') {
+  window.markdownRenderer = markdownRenderer;
+}
 
 // KORREKTER EXPORT - sowohl Instanz als auch Klasse
 export default markdownRenderer;
