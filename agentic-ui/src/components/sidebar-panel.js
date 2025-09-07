@@ -615,8 +615,46 @@ export class SidebarPanel {
         'system'
       );
 
+      // Fix layout issue by forcing layout recalculation
+      this.ensureLayoutIntegrity();
+
       Logger.info('Session cleared and reset');
     }
+  }
+
+  // Ensure layout integrity after session reset
+  ensureLayoutIntegrity() {
+    setTimeout(() => {
+      const portalContainer = document.querySelector('.portal-container');
+      const contentGrid = document.querySelector('.content-grid');
+      
+      if (portalContainer) {
+        // Force layout recalculation
+        portalContainer.style.width = '';
+        portalContainer.style.maxWidth = '1400px';
+        portalContainer.style.margin = '0 auto';
+        
+        // Trigger a layout reflow
+        portalContainer.offsetHeight; // Reading this forces layout
+      }
+      
+      if (contentGrid) {
+        // Ensure grid template is properly set
+        contentGrid.style.display = 'grid';
+        contentGrid.style.gridTemplateColumns = '1fr 380px';
+        
+        // Trigger a layout reflow
+        contentGrid.offsetHeight;
+      }
+      
+      // Update session ID display
+      const sessionIdElement = document.getElementById('sessionId');
+      if (sessionIdElement) {
+        sessionIdElement.textContent = StateManager.getState('session.id').substring(-8);
+      }
+      
+      Logger.info('Layout integrity ensured');
+    }, 50);
   }
 
   async showConnections() {
@@ -669,16 +707,27 @@ export class SidebarPanel {
   openWellness() {
     Logger.info('Opening wellness dashboard');
     
-    // Import wellness dashboard dynamically
     try {
-      // For now, show a placeholder message until wellness dashboard is implemented
-      this.addSystemMessage('🧘 Wellness Dashboard wird geöffnet...', 'system');
-      this.addSystemMessage('🌱 Wellness-Tracking ist in Entwicklung. Kommende Features: Stimmungs-Tracking, Pausen-Erinnerungen, Achtsamkeits-Übungen.', 'system');
-      
-      Logger.success('Wellness dashboard placeholder shown');
+      // Check if wellness dashboard is available globally
+      if (window.wellnessDashboard) {
+        this.addSystemMessage('🧘 Wellness Dashboard wird geöffnet...', 'system');
+        window.wellnessDashboard.show();
+        Logger.success('Wellness dashboard opened');
+      } else {
+        // Fallback: try to import and initialize wellness dashboard
+        import('../wellness-dashboard.js').then(({ WellnessDashboard }) => {
+          this.addSystemMessage('🧘 Wellness Dashboard wird initialisiert...', 'system');
+          const wellnessDashboard = new WellnessDashboard();
+          wellnessDashboard.show();
+          Logger.success('Wellness dashboard loaded and opened');
+        }).catch(error => {
+          Logger.error('Failed to load wellness dashboard:', error);
+          this.addSystemMessage('❌ Wellness Dashboard konnte nicht geladen werden', 'error');
+        });
+      }
     } catch (error) {
       Logger.error('Failed to open wellness dashboard:', error);
-      this.addSystemMessage('❌ Wellness Dashboard konnte nicht geladen werden', 'error');
+      this.addSystemMessage('❌ Wellness Dashboard konnte nicht geöffnet werden', 'error');
     }
   }
 

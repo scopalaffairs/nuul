@@ -299,6 +299,42 @@ export class AgenticApp {
     this.components.sidebar.clearSession();
     this.sessionId = DomUtils.generateSessionId();
     StateManager.initializeSession(this.sessionId);
+    
+    // Ensure layout integrity after session reset
+    this.fixLayoutAfterReset();
+  }
+
+  // Fix layout issues that can occur after session reset
+  fixLayoutAfterReset() {
+    setTimeout(() => {
+      const portalContainer = document.querySelector('.portal-container');
+      const contentGrid = document.querySelector('.content-grid');
+      
+      if (portalContainer) {
+        // Force layout recalculation by temporarily changing width
+        const originalWidth = portalContainer.style.width;
+        portalContainer.style.width = 'auto';
+        
+        // Trigger reflow
+        portalContainer.offsetHeight;
+        
+        // Restore and ensure proper styling
+        portalContainer.style.width = originalWidth || '';
+        portalContainer.style.maxWidth = '1400px';
+        portalContainer.style.margin = '0 auto';
+        portalContainer.style.padding = '2rem';
+      }
+      
+      if (contentGrid) {
+        // Force grid recalculation
+        contentGrid.style.display = 'block';
+        contentGrid.offsetHeight; // Force reflow
+        contentGrid.style.display = 'grid';
+        contentGrid.style.gridTemplateColumns = '1fr 380px';
+      }
+      
+      Logger.info('Layout fixed after session reset');
+    }, 100);
   }
 
   // Conversation control methods

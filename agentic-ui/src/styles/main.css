@@ -1266,6 +1266,29 @@ body::before {
   font-style: italic;
 }
 
+/* Layout Stability - Prevent width compression */
+.portal-container {
+  min-width: 320px; /* Prevent extreme compression */
+  width: 100%;
+}
+
+.content-grid {
+  width: 100%;
+  min-width: 0; /* Prevent grid overflow */
+}
+
+/* Force layout recalculation when needed */
+.layout-reset .portal-container,
+.layout-reset .content-grid {
+  animation: layoutRecalc 0.1s ease;
+}
+
+@keyframes layoutRecalc {
+  0% { transform: translateX(0); }
+  50% { transform: translateX(0.1px); }
+  100% { transform: translateX(0); }
+}
+
 /* Mobile Responsive for New Features */
 @media (max-width: 768px) {
   .conversation-controls {
