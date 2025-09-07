@@ -81,11 +81,11 @@ app.add_middleware(
     allow_headers=settings.cors_allow_headers,
 )
 
-# Include Clean Architecture routers (Phase 1) - Messages only for now
-app.include_router(message_router, tags=["Messages - Clean Architecture"])
+# Include Clean Architecture routers (Phase 1) - TEMPORARILY DISABLED
+# app.include_router(message_router, tags=["Messages - Clean Architecture"])
 # Note: Conversation router disabled to avoid conflicts with legacy data
 # app.include_router(conversation_router, tags=["Conversations - Clean Architecture"])
-logger.info("✅ Clean Architecture routes registered (partial - conversation router disabled for legacy compatibility)")
+logger.info("⚠️ Clean Architecture routes temporarily disabled - using legacy endpoints")
 
 # Include Conversation Intelligence routes (NEW!)
 try:
