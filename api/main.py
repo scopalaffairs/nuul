@@ -132,15 +132,17 @@ except ImportError as e:
 # Include Analytics routes (Legacy - needed for search functionality)
 try:
     from routes.analytics.analytics import router as analytics_router
+    from routes.analytics.clusters import router as clusters_router
     from routes.bulk_import import router as bulk_import_router
     from routes.conversations import router as legacy_conversations_router
     from routes.messages import router as legacy_messages_router
     
     app.include_router(analytics_router, tags=["Analytics - Legacy"])
+    app.include_router(clusters_router, tags=["Clusters - Legacy"])
     app.include_router(bulk_import_router, tags=["Bulk Import - Legacy"])
     app.include_router(legacy_conversations_router, tags=["Conversations - Legacy"])
     app.include_router(legacy_messages_router, tags=["Messages - Legacy"])
-    logger.info("✅ Legacy routes registered (Analytics, Bulk Import, etc.)")
+    logger.info("✅ Legacy routes registered (Analytics, Clusters, Bulk Import, etc.)")
 except ImportError as e:
     logger.warning(f"⚠️ Legacy routes not available: {e}")
 
