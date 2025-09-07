@@ -12,8 +12,12 @@ export class ApiService {
 
   async request(endpoint, options = {}) {
     const url = `${this.baseUrl}${endpoint}`;
+    
+    // Use timeout from options if provided, otherwise use default
+    const requestTimeout = options.timeout || this.timeout;
+    
     const config = {
-      timeout: this.timeout,
+      timeout: requestTimeout,
       headers: {
         'Content-Type': 'application/json',
         ...options.headers
@@ -21,9 +25,12 @@ export class ApiService {
       ...options
     };
 
-    // Add timeout using AbortController
+    // Add timeout using AbortController with the proper timeout value
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), this.timeout);
+    const timeoutId = setTimeout(() => {
+      console.log(`🔧 DEBUG: Request timeout after ${requestTimeout}ms for ${url}`);
+      controller.abort();
+    }, requestTimeout);
     config.signal = controller.signal;
 
     try {
@@ -99,20 +106,41 @@ export class MessageService extends ApiService {
       message_type: messageType
     };
 
+    console.log('🔧 DEBUG: sendMessage called with sessionId:', sessionId);
+    console.log('🔧 DEBUG: Payload:', payload);
+
     try {
-      // Try enhanced chat endpoint first
-      const response = await this.post(this.endpoints.chat, payload);
+      // Try enhanced chat endpoint first with longer timeout
+      console.log('🔧 DEBUG: Attempting chat endpoint...');
+      // Use much longer timeout for chat endpoint (AI responses take time)
+      const chatResponse = await this.post(this.endpoints.chat, payload, {
+        timeout: 120000  // 2 minutes timeout for AI responses
+      });
       Logger.success('Message sent via chat endpoint');
-      return response;
+      console.log('✅ Chat endpoint succeeded');
+      return chatResponse;
     } catch (error) {
+      console.log('❌ Chat endpoint failed:', error.name, error.message);
+      console.log('🔧 DEBUG: Error details:', error);
+      
+      if (error.name === 'AbortError') {
+        console.log('🔧 DEBUG: Chat endpoint was aborted - this might be a timeout or signal issue');
+        console.log('🔧 DEBUG: This often happens with loaded sessions - investigating...');
+      }
+      
       Logger.warn('Chat endpoint failed, falling back to messages endpoint');
       
-      // Fallback to original endpoint
+      // Only use fallback as last resort
+      console.log('🔧 DEBUG: Using fallback messages endpoint...');
       const fallbackResponse = await this.post(this.endpoints.messages, payload);
       Logger.success('Message sent via fallback endpoint');
+      
+      // Important: Mark this as fallback so frontend knows it needs AI response
       return { 
         success: true, 
         fallback: true,
+        needsAIResponse: true,  // Flag to indicate AI response is needed
+        originalError: error.name,
         data: fallbackResponse 
       };
     }
