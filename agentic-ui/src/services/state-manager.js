@@ -201,14 +201,49 @@ export class StateManager {
   // Persistence
   saveToLocalStorage(key = 'agentic-state') {
     try {
+      // Limit conversation messages to last 20 to prevent quota exceeded
+      const limitedConversation = {
+        ...this.state.conversation,
+        messages: (this.state.conversation.messages || []).slice(-20)
+      };
+      
       const persistableState = {
         session: this.state.session,
-        conversation: this.state.conversation
+        conversation: limitedConversation
       };
-      localStorage.setItem(key, JSON.stringify(persistableState));
+      
+      const stateString = JSON.stringify(persistableState);
+      
+      // Check size and clear if too large (> 4MB, localStorage limit is usually 5-10MB)
+      if (stateString.length > 4 * 1024 * 1024) {
+        console.warn('State too large, clearing localStorage');
+        localStorage.removeItem(key);
+        // Save minimal state
+        localStorage.setItem(key, JSON.stringify({
+          session: this.state.session,
+          conversation: { messages: [] }
+        }));
+      } else {
+        localStorage.setItem(key, stateString);
+      }
+      
       Logger.debug('State saved to localStorage');
     } catch (error) {
-      Logger.error('Failed to save state to localStorage:', error);
+      if (error.name === 'QuotaExceededError') {
+        Logger.warn('LocalStorage quota exceeded, clearing and retrying...');
+        localStorage.clear();
+        try {
+          // Try again with minimal data
+          localStorage.setItem(key, JSON.stringify({
+            session: this.state.session,
+            conversation: { messages: [] }
+          }));
+        } catch (retryError) {
+          Logger.error('Failed to save even minimal state:', retryError);
+        }
+      } else {
+        Logger.error('Failed to save state to localStorage:', error);
+      }
     }
   }
 

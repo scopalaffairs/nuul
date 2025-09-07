@@ -25,6 +25,7 @@ export class ConversationPanel {
     this.createElements();
     this.setupEventListeners();
     this.setupStateSubscriptions();
+    this.startInputMonitor();
     this.isInitialized = true;
     
     Logger.info('Conversation panel initialized');
@@ -123,7 +124,14 @@ export class ConversationPanel {
 
     // Subscribe to new messages
     StateManager.subscribe('conversation.messages', (messages) => {
+      console.log('🔧 DEBUG: renderMessages triggered, ensuring input persists...');
       this.renderMessages(messages);
+      
+      // CRITICAL: Ensure input elements persist after rendering messages
+      setTimeout(() => {
+        console.log('🔧 DEBUG: Post-render input check...');
+        this.ensureInputVisible();
+      }, 50);
     });
 
     // Subscribe to conversation controls state
@@ -208,29 +216,83 @@ export class ConversationPanel {
 
       // Send to API
       const sessionId = StateManager.getState('session.id');
+      console.log('🔧 DEBUG: Sending message with sessionId:', sessionId);
+      console.log('🔧 DEBUG: Message text:', text);
+      
       const response = await Services.messages.sendMessage(sessionId, text);
+      console.log('🔧 DEBUG: Full API Response:', JSON.stringify(response, null, 2));
+      console.log('🔧 DEBUG: Response keys:', Object.keys(response));
+      console.log('🔧 DEBUG: Response.success:', response.success);
+      console.log('🔧 DEBUG: Response.content:', response.content);
+      console.log('🔧 DEBUG: Response.role:', response.role);
+      console.log('🔧 DEBUG: Response.ai_response:', response.ai_response);
+      console.log('🔧 DEBUG: Response.fallback:', response.fallback);
 
-      // Handle response
-      if (response.success && response.ai_response) {
-        const aiMessage = {
-          id: Date.now() + 1,
-          content: response.ai_response.content,
-          role: 'assistant',
-          timestamp: new Date().toISOString(),
-          metadata: {
-            contextUsed: response.ai_response.context_used,
-            insightsExtracted: response.ai_response.insights_extracted
+      // Handle response - support both chat endpoint and fallback endpoint structures
+      if (response.success) {
+        let aiMessage;
+        
+        if (response.ai_response) {
+          // Chat endpoint structure
+          aiMessage = {
+            id: Date.now() + 1,
+            content: response.ai_response.content,
+            role: 'assistant',
+            timestamp: new Date().toISOString(),
+            metadata: {
+              contextUsed: response.ai_response.context_used,
+              insightsExtracted: response.ai_response.insights_extracted
+            }
+          };
+          
+          // Update context indicators
+          if (response.ai_response.context_used) {
+            this.updateContextFromAPI(response.ai_response.context_used);
           }
-        };
+        } else if (response.fallback && response.data) {
+          // Fallback endpoint only created user message, no AI response
+          console.log('🔧 DEBUG: Fallback endpoint used, no AI response generated');
+          console.log('🔧 DEBUG: originalError was:', response.originalError);
+          
+          // The fallback endpoint doesn't provide AI responses
+          // With the longer timeout, this should happen much less often
+          throw new Error('Chat-Endpoint war zu langsam und ist auf Fallback gefallen, der keine AI-Antworten generiert. Bitte versuche es nochmal - mit dem längeren Timeout sollte es jetzt funktionieren.');
+        } else if (response.content) {
+          // Direct fallback response (unwrapped) - but this is actually USER content!
+          console.log('🔧 DEBUG: Direct response detected, but this is likely USER input, not AI response');
+          console.log('🔧 DEBUG: Response content:', response.content);
+          console.log('🔧 DEBUG: Response role:', response.role);
+          
+          // Check if this response content is the same as user input (indicates backend issue)
+          if (response.content === text) {
+            throw new Error('API returned your input instead of an AI response. This indicates a backend problem. Please try again in a few moments.');
+          }
+          
+          // If content is different from user input, treat as valid AI response
+          aiMessage = {
+            id: response.message_id || Date.now() + 1,
+            content: response.content,
+            role: 'assistant', 
+            timestamp: response.created_at || new Date().toISOString(),
+            metadata: {
+              contextUsed: response.context_used || null,
+              insightsExtracted: 0
+            }
+          };
+          
+          // Update context indicators if available
+          if (response.context_used) {
+            this.updateContextFromAPI(response.context_used);
+          }
+          
+          console.log('🔧 DEBUG: Created AI message:', aiMessage);
+          Logger.info('Using direct fallback response structure');
+        } else {
+          throw new Error('Invalid response structure: no ai_response or fallback data found');
+        }
         
         StateManager.addMessage(aiMessage);
-
-        // Update context indicators
-        if (response.ai_response.context_used) {
-          this.updateContextFromAPI(response.ai_response.context_used);
-        }
-
-        Logger.success('AI response received');
+        Logger.success('AI response received and processed');
       } else {
         throw new Error(response.message || 'Failed to get AI response');
       }
@@ -248,7 +310,13 @@ export class ConversationPanel {
       StateManager.addMessage(errorMessage);
     } finally {
       StateManager.setAITyping(false);
-      this.elements.messageInput.focus();
+      
+      // Ensure input is still there and focus it
+      setTimeout(() => {
+        console.log('🔧 DEBUG: Post-send cleanup - ensuring input visible...');
+        this.ensureInputVisible();
+        this.focus();
+      }, 100);
     }
   }
 
@@ -339,6 +407,18 @@ export class ConversationPanel {
   async loadConversation() {
     try {
       const sessionId = StateManager.getState('session.id');
+      console.log('🔧 DEBUG: loadConversation called for sessionId:', sessionId);
+      
+      // Check if we already have messages loaded for this session
+      const existingMessages = StateManager.getState('conversation.messages') || [];
+      console.log('🔧 DEBUG: Existing messages count:', existingMessages.length);
+      
+      // If we already have messages loaded, don't reload (prevents duplicates)
+      if (existingMessages.length > 0) {
+        console.log('🔧 DEBUG: Messages already loaded, skipping reload');
+        return;
+      }
+      
       const response = await Services.messages.getConversation(sessionId);
       
       if (response.messages && response.messages.length > 0) {
@@ -354,6 +434,7 @@ export class ConversationPanel {
           metadata: msg.meta || {}
         }));
 
+        console.log('🔧 DEBUG: Setting', messages.length, 'messages from API');
         StateManager.setState('conversation.messages', messages);
         Logger.success(`Loaded ${messages.length} messages`);
       }
@@ -462,8 +543,140 @@ export class ConversationPanel {
     Logger.info('Conversation cleared');
   }
 
+  // Ensure input controls are visible and functional
+  ensureInputVisible() {
+    console.log('🔧 DEBUG: ensureInputVisible called');
+    console.log('🔧 DEBUG: Container:', this.container);
+    
+    // Check if the input-container exists in DOM
+    let inputContainer = this.container.querySelector('.input-container');
+    console.log('🔧 DEBUG: inputContainer found:', !!inputContainer);
+    
+    // If input container doesn't exist, the panel was cleared, recreate ONLY input part
+    if (!inputContainer) {
+      console.log('🔧 DEBUG: Input container missing, creating...');
+      
+      const inputContainerHTML = `
+        <div class="input-container">
+          <div class="input-wrapper">
+            <textarea class="message-input" id="messageInput"
+              placeholder="Teil deine Gedanken, eine Idee oder stell eine Frage..." rows="1"></textarea>
+            <div class="rich-editor-container" id="richEditorContainer" style="display: none;"></div>
+          </div>
+          <div class="input-controls">
+            <button class="toggle-editor-btn" id="toggleEditor" title="Rich Text Editor umschalten">
+              📝
+            </button>
+            <button class="send-button hover-glow" id="sendButton">
+              <svg viewBox="0 0 24 24">
+                <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      `;
+      
+      // Append to container (don't overwrite everything)
+      this.container.insertAdjacentHTML('beforeend', inputContainerHTML);
+      
+      // Re-cache element references
+      this.elements.messageInput = DomUtils.getElementById('messageInput');
+      this.elements.sendButton = DomUtils.getElementById('sendButton');
+      this.elements.richEditorContainer = DomUtils.getElementById('richEditorContainer');
+      this.elements.toggleEditor = DomUtils.getElementById('toggleEditor');
+      
+      // Re-setup event listeners for new elements
+      this.setupInputEventListeners();
+      
+      inputContainer = this.container.querySelector('.input-container');
+      console.log('🔧 DEBUG: Input container recreated');
+    }
+    
+    // Ensure visibility
+    if (inputContainer) {
+      inputContainer.style.display = 'flex';
+      inputContainer.style.visibility = 'visible';
+      inputContainer.style.opacity = '1';
+    }
+    
+    // Also ensure individual elements are visible
+    if (this.elements.messageInput) {
+      console.log('🔧 DEBUG: Making messageInput visible');
+      this.elements.messageInput.style.display = 'block';
+      this.elements.messageInput.style.visibility = 'visible';
+    }
+    
+    if (this.elements.sendButton) {
+      console.log('🔧 DEBUG: Making sendButton visible');
+      this.elements.sendButton.style.display = 'flex';
+      this.elements.sendButton.style.visibility = 'visible';
+      this.elements.sendButton.disabled = false;
+    }
+    
+    Logger.info('Input controls ensured visible');
+  }
+  
+  // Separate method to setup input event listeners
+  setupInputEventListeners() {
+    if (this.elements.sendButton) {
+      this.elements.sendButton.addEventListener('click', () => {
+        this.sendMessage();
+      });
+    }
+
+    if (this.elements.toggleEditor) {
+      this.elements.toggleEditor.addEventListener('click', () => {
+        this.toggleEditor();
+      });
+    }
+
+    if (this.elements.messageInput) {
+      this.elements.messageInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          this.sendMessage();
+        }
+      });
+
+      this.elements.messageInput.addEventListener('input', () => {
+        DomUtils.autoResize(this.elements.messageInput);
+      });
+    }
+
+    if (this.elements.richEditorContainer) {
+      this.elements.richEditorContainer.addEventListener('send', (e) => {
+        this.sendMessage(e.detail.plainText);
+      });
+    }
+    
+    console.log('🔧 DEBUG: Input event listeners setup');
+  }
+
+
+  // Input monitor - checks every 2 seconds if input elements are still there
+  startInputMonitor() {
+    this.inputMonitorInterval = setInterval(() => {
+      if (!this.isInitialized) return;
+      
+      const inputContainer = this.container.querySelector('.input-container');
+      const messageInput = document.getElementById('messageInput');
+      const sendButton = document.getElementById('sendButton');
+      
+      if (!inputContainer || !messageInput || !sendButton) {
+        console.warn('🔧 DEBUG: Input elements missing! Auto-restoring...');
+        this.ensureInputVisible();
+      }
+    }, 2000);
+    
+    console.log('🔧 DEBUG: Input monitor started');
+  }
+
   // Focus input
   focus() {
+    // First ensure input is visible
+    this.ensureInputVisible();
+    
+    // Then focus
     if (this.useRichEditor && this.richEditor) {
       this.richEditor.focus();
     } else {
@@ -477,6 +690,12 @@ export class ConversationPanel {
       this.richEditor.destroy();
       this.richEditor = null;
     }
+    
+    if (this.inputMonitorInterval) {
+      clearInterval(this.inputMonitorInterval);
+      this.inputMonitorInterval = null;
+    }
+    
     this.isInitialized = false;
     Logger.info('Conversation panel destroyed');
   }

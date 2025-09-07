@@ -531,20 +531,126 @@ export class ConversationViewer {
   continueFromHere() {
     if (!this.currentConversation) return;
 
-    // Switch to the viewed session as the current session
+    Logger.info(`Loading conversation content into main chat: ${this.currentConversation.sessionId}`);
+    
+    // Load the conversation messages into the main chat state
+    const messages = this.currentConversation.messages.map(msg => ({
+      id: msg.id || Date.now() + Math.random(),
+      content: msg.content,
+      role: msg.role,
+      timestamp: msg.created_at || new Date().toISOString(),
+      metadata: msg.classification || {}
+    }));
+    
+    // Switch to the viewed session and load messages
+    console.log('🔧 DEBUG: Setting new session ID:', this.currentConversation.sessionId);
+    console.log('🔧 DEBUG: Loading', messages.length, 'messages into state');
+    
     StateManager.setState('session.id', this.currentConversation.sessionId);
+    StateManager.setState('conversation.messages', messages);
+    
+    // DON'T recreate elements - they should already exist
+    // Just ensure they're visible and functional
+    
+    // Hide the overlay
     this.hide();
     
-    // Trigger conversation reload in main interface
-    window.agenticApp?.resetToCurrentSession?.();
+    // Show user feedback that conversation was loaded
+    const feedbackMessage = {
+      id: Date.now() + 999,
+      content: `📝 Conversation geladen (${messages.length} Nachrichten) - Du kannst jetzt hier weiterschreiben!`,
+      role: 'system',
+      timestamp: new Date().toISOString()
+    };
     
-    Logger.info(`Continuing from session: ${this.currentConversation.sessionId}`);
+    StateManager.addMessage(feedbackMessage);
+    
+    // Ensure input is visible and focus for immediate continuation
+    setTimeout(() => {
+      console.log('🔧 DEBUG: Starting input visibility fixes...');
+      
+      const conversationPanel = window.agenticApp?.components?.conversation;
+      console.log('🔧 DEBUG: ConversationPanel found:', !!conversationPanel);
+      
+      if (conversationPanel) {
+        conversationPanel.ensureInputVisible();
+        conversationPanel.focus();
+      }
+      
+      // DEBUG: Log all input containers found
+      const allInputContainers = document.querySelectorAll('.input-container');
+      console.log('🔧 DEBUG: Input containers found:', allInputContainers.length);
+      allInputContainers.forEach((container, index) => {
+        console.log(`🔧 DEBUG: Container ${index}:`, {
+          display: container.style.display,
+          visibility: container.style.visibility,
+          opacity: container.style.opacity,
+          computed: window.getComputedStyle(container).display
+        });
+        
+        container.style.display = 'flex';
+        container.style.visibility = 'visible';
+        container.style.opacity = '1';
+      });
+      
+      // DEBUG: Check specific elements
+      const messageInput = document.getElementById('messageInput');
+      const sendButton = document.getElementById('sendButton');
+      
+      console.log('🔧 DEBUG: messageInput found:', !!messageInput);
+      console.log('🔧 DEBUG: sendButton found:', !!sendButton);
+      
+      if (messageInput) {
+        console.log('🔧 DEBUG: messageInput styles:', {
+          display: messageInput.style.display,
+          visibility: messageInput.style.visibility,
+          computed: window.getComputedStyle(messageInput).display
+        });
+        messageInput.style.display = 'block';
+        messageInput.style.visibility = 'visible';
+      }
+      
+      if (sendButton) {
+        console.log('🔧 DEBUG: sendButton styles:', {
+          display: sendButton.style.display,
+          visibility: sendButton.style.visibility,
+          computed: window.getComputedStyle(sendButton).display
+        });
+        sendButton.style.display = 'block';
+        sendButton.style.visibility = 'visible';
+      }
+      
+      // Check the main conversation panel container
+      const conversationAreaElement = document.getElementById('conversationArea');
+      console.log('🔧 DEBUG: conversationArea found:', !!conversationAreaElement);
+      
+      if (conversationAreaElement) {
+        const parentPanel = conversationAreaElement.closest('.conversation-panel');
+        console.log('🔧 DEBUG: parent conversation-panel found:', !!parentPanel);
+        
+        if (parentPanel) {
+          console.log('🔧 DEBUG: parent panel styles:', {
+            display: parentPanel.style.display,
+            visibility: parentPanel.style.visibility,
+            computed: window.getComputedStyle(parentPanel).display
+          });
+          parentPanel.style.display = 'block';
+          parentPanel.style.visibility = 'visible';
+        }
+      }
+      
+      Logger.info('All input controls forced visible with debug info');
+    }, 100);
+    
+    Logger.success(`Conversation loaded into main chat with ${messages.length} messages`);
   }
 
   backToSearch() {
     this.hide();
-    // Focus search panel
-    window.agenticApp?.components?.search?.focus();
+    // Focus search panel and clear previous search
+    setTimeout(() => {
+      window.agenticApp?.components?.search?.focus();
+    }, 100);
   }
 
   showLoadingState() {
