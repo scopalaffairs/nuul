@@ -494,6 +494,7 @@ body::before {
   color: var(--text-primary);
   font-size: var(--text-base);
   resize: none;
+  width: -webkit-fill-available;
   min-height: 50px;
   max-height: 120px;
   transition: all var(--transition-normal);
@@ -1150,10 +1151,11 @@ body::before {
 }
 
 @keyframes highlightPulse {
-  0%, 100% { 
+  0%,
+  100% {
     box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.4);
   }
-  50% { 
+  50% {
     box-shadow: 0 0 0 8px rgba(59, 130, 246, 0);
   }
 }
@@ -1269,28 +1271,28 @@ body::before {
   .conversation-controls {
     flex-direction: column;
   }
-  
+
   .btn-reset-conversation,
   .btn-continue-conversation,
   .btn-find-similar {
     width: 100%;
     text-align: center;
   }
-  
+
   .tools-navigation {
     gap: var(--space-xs);
   }
-  
+
   .tool-category-btn {
     padding: var(--space-md);
     font-size: var(--text-xs);
   }
-  
+
   .subtool-button {
     padding: var(--space-sm) var(--space-lg);
     font-size: var(--text-xs);
   }
-  
+
   .message.highlighted::before {
     display: none;
   }
