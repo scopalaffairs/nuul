@@ -155,6 +155,10 @@ export class SidebarPanel {
             <span>🧭</span>
             Gedächtnis erkunden
           </button>
+          <button class="action-button hover-lift" id="openWellness">
+            <span>🧘</span>
+            Wellness Tracker
+          </button>
         </div>
       </div>
     `;
@@ -179,7 +183,8 @@ export class SidebarPanel {
       loadSession: DomUtils.getElementById('loadSession'),
       saveSession: DomUtils.getElementById('saveSession'),
       showConnections: DomUtils.getElementById('showConnections'),
-      exploreMemory: DomUtils.getElementById('exploreMemory')
+      exploreMemory: DomUtils.getElementById('exploreMemory'),
+      openWellness: DomUtils.getElementById('openWellness')
     };
   }
 
@@ -251,6 +256,10 @@ export class SidebarPanel {
 
     this.elements.exploreMemory?.addEventListener('click', () => {
       this.exploreMemory();
+    });
+
+    this.elements.openWellness?.addEventListener('click', () => {
+      this.openWellness();
     });
   }
 
@@ -654,6 +663,22 @@ export class SidebarPanel {
     } catch (error) {
       Logger.error('Memory exploration failed:', error);
       this.addSystemMessage('❌ Konnte Gedächtnis nicht erkunden', 'error');
+    }
+  }
+
+  openWellness() {
+    Logger.info('Opening wellness dashboard');
+    
+    // Import wellness dashboard dynamically
+    try {
+      // For now, show a placeholder message until wellness dashboard is implemented
+      this.addSystemMessage('🧘 Wellness Dashboard wird geöffnet...', 'system');
+      this.addSystemMessage('🌱 Wellness-Tracking ist in Entwicklung. Kommende Features: Stimmungs-Tracking, Pausen-Erinnerungen, Achtsamkeits-Übungen.', 'system');
+      
+      Logger.success('Wellness dashboard placeholder shown');
+    } catch (error) {
+      Logger.error('Failed to open wellness dashboard:', error);
+      this.addSystemMessage('❌ Wellness Dashboard konnte nicht geladen werden', 'error');
     }
   }
 
