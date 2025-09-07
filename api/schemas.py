@@ -64,6 +64,9 @@ class SearchResult(BaseModel):
     content: str
     tags: List[str]
     clusters: Optional[List[int]] = None
+    session_id: Optional[str] = None
+    message_id: Optional[str] = None
+    created_at: Optional[str] = None
 
 
 class SearchResponse(BaseModel):

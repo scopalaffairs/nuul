@@ -2,6 +2,7 @@ import { DomUtils } from '../utils/dom-utils.js';
 import Logger from '../utils/logger.js';
 import StateManager from '../services/state-manager.js';
 import Services from '../services/api-service.js';
+import { RichTextEditor } from './rich-text-editor.js';
 
 export class ConversationPanel {
   constructor(containerId) {
@@ -14,6 +15,8 @@ export class ConversationPanel {
 
     this.elements = {};
     this.isInitialized = false;
+    this.richEditor = null;
+    this.useRichEditor = false;
     
     this.init();
   }
@@ -49,13 +52,21 @@ export class ConversationPanel {
       </div>
 
       <div class="input-container">
-        <textarea class="message-input" id="messageInput"
-          placeholder="Teil deine Gedanken, eine Idee oder stell eine Frage..." rows="1"></textarea>
-        <button class="send-button hover-glow" id="sendButton">
-          <svg viewBox="0 0 24 24">
-            <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
-          </svg>
-        </button>
+        <div class="input-wrapper">
+          <textarea class="message-input" id="messageInput"
+            placeholder="Teil deine Gedanken, eine Idee oder stell eine Frage..." rows="1"></textarea>
+          <div class="rich-editor-container" id="richEditorContainer" style="display: none;"></div>
+        </div>
+        <div class="input-controls">
+          <button class="toggle-editor-btn" id="toggleEditor" title="Rich Text Editor umschalten">
+            📝
+          </button>
+          <button class="send-button hover-glow" id="sendButton">
+            <svg viewBox="0 0 24 24">
+              <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
+            </svg>
+          </button>
+        </div>
       </div>
     `;
 
@@ -64,6 +75,8 @@ export class ConversationPanel {
       conversationArea: DomUtils.getElementById('conversationArea'),
       aiThinking: DomUtils.getElementById('aiThinking'),
       messageInput: DomUtils.getElementById('messageInput'),
+      richEditorContainer: DomUtils.getElementById('richEditorContainer'),
+      toggleEditor: DomUtils.getElementById('toggleEditor'),
       sendButton: DomUtils.getElementById('sendButton')
     };
   }
@@ -72,6 +85,11 @@ export class ConversationPanel {
     // Send button click
     this.elements.sendButton.addEventListener('click', () => {
       this.sendMessage();
+    });
+
+    // Toggle editor button
+    this.elements.toggleEditor.addEventListener('click', () => {
+      this.toggleEditor();
     });
 
     // Enter key to send (Shift+Enter for new line)
@@ -85,6 +103,11 @@ export class ConversationPanel {
     // Auto-resize textarea
     this.elements.messageInput.addEventListener('input', () => {
       DomUtils.autoResize(this.elements.messageInput);
+    });
+
+    // Rich editor send event
+    this.elements.richEditorContainer.addEventListener('send', (e) => {
+      this.sendMessage(e.detail.plainText);
     });
   }
 
@@ -102,16 +125,75 @@ export class ConversationPanel {
     StateManager.subscribe('conversation.messages', (messages) => {
       this.renderMessages(messages);
     });
+
+    // Subscribe to conversation controls state
+    StateManager.subscribe('conversation.showControls', (showControls) => {
+      this.toggleConversationControls(showControls);
+    });
   }
 
-  async sendMessage() {
-    const text = this.elements.messageInput.value.trim();
+  toggleEditor() {
+    this.useRichEditor = !this.useRichEditor;
+    
+    if (this.useRichEditor) {
+      // Switch to rich text editor
+      this.elements.messageInput.style.display = 'none';
+      this.elements.richEditorContainer.style.display = 'block';
+      this.elements.toggleEditor.textContent = '📄';
+      this.elements.toggleEditor.title = 'Einfachen Texteditor verwenden';
+      
+      // Initialize rich editor if not exists
+      if (!this.richEditor) {
+        this.richEditor = new RichTextEditor('richEditorContainer', {
+          placeholder: 'Teil deine Gedanken mit formatiertem Text...',
+          maxLength: 2000
+        });
+      }
+      
+      this.richEditor.focus();
+      Logger.info('Switched to rich text editor');
+    } else {
+      // Switch to simple textarea
+      this.elements.messageInput.style.display = 'block';
+      this.elements.richEditorContainer.style.display = 'none';
+      this.elements.toggleEditor.textContent = '📝';
+      this.elements.toggleEditor.title = 'Rich Text Editor verwenden';
+      
+      // Copy content if rich editor has content
+      if (this.richEditor) {
+        const richContent = this.richEditor.getPlainText();
+        if (richContent) {
+          this.elements.messageInput.value = richContent;
+          this.richEditor.clear();
+        }
+      }
+      
+      this.elements.messageInput.focus();
+      Logger.info('Switched to simple text editor');
+    }
+  }
+
+  async sendMessage(overrideText = null) {
+    let text;
+    
+    if (overrideText) {
+      text = overrideText.trim();
+    } else if (this.useRichEditor && this.richEditor) {
+      text = this.richEditor.getPlainText().trim();
+    } else {
+      text = this.elements.messageInput.value.trim();
+    }
+    
     if (!text || StateManager.getState('ui.isAITyping')) return;
 
     try {
       // Clear input and update UI
-      this.elements.messageInput.value = '';
-      DomUtils.autoResize(this.elements.messageInput);
+      if (this.useRichEditor && this.richEditor) {
+        this.richEditor.clear();
+      } else {
+        this.elements.messageInput.value = '';
+        DomUtils.autoResize(this.elements.messageInput);
+      }
 
       // Add user message to state
       const userMessage = {
@@ -184,6 +266,11 @@ export class ConversationPanel {
 
   addMessageElement(message) {
     const messageDiv = DomUtils.createElement('div', `message ${message.role}`);
+    
+    // Add highlighting if this message is highlighted
+    if (message.isHighlighted) {
+      messageDiv.classList.add('highlighted');
+    }
 
     const contentDiv = DomUtils.createElement('div', 'message-content');
 
@@ -280,9 +367,91 @@ export class ConversationPanel {
     }
   }
 
+  // Toggle conversation controls
+  toggleConversationControls(showControls) {
+    const existingControls = this.container.querySelector('.conversation-controls');
+    
+    if (showControls && !existingControls) {
+      const controlsDiv = DomUtils.createElement('div', 'conversation-controls');
+      controlsDiv.innerHTML = `
+        <button class="btn-reset-conversation hover-glow" onclick="window.agenticApp?.resetToCurrentSession?.()">
+          🔄 Zurück zur aktuellen Session
+        </button>
+        <button class="btn-continue-conversation hover-glow" onclick="window.agenticApp?.continueFromHere?.('${StateManager.getState('conversation.viewingSession')}')">
+          ▶️ Hier weitermachen
+        </button>
+        <button class="btn-find-similar hover-glow" onclick="window.agenticApp?.findSimilarMessages?.()">
+          🔍 Ähnliche Messages
+        </button>
+      `;
+      
+      // Insert controls before input container
+      const inputContainer = this.container.querySelector('.input-container');
+      inputContainer.parentNode.insertBefore(controlsDiv, inputContainer);
+      
+    } else if (!showControls && existingControls) {
+      existingControls.remove();
+    }
+  }
+
+  // Reset to current session
+  resetToCurrentSession() {
+    StateManager.setState('conversation.showControls', false);
+    StateManager.setState('conversation.viewingSession', null);
+    this.loadConversation(); // Reload current session
+    Logger.info('Reset to current session');
+  }
+
+  // Continue from viewed session
+  continueFromHere(sessionId) {
+    // Switch to the viewed session as the current session
+    StateManager.setState('session.id', sessionId);
+    StateManager.setState('conversation.showControls', false);
+    StateManager.setState('conversation.viewingSession', null);
+    Logger.info(`Continuing from session: ${sessionId}`);
+  }
+
+  // Find similar messages
+  async findSimilarMessages() {
+    const messages = StateManager.getState('conversation.messages');
+    if (!messages || messages.length === 0) return;
+    
+    // Find the last user message
+    const lastUserMessage = messages.reverse().find(msg => msg.role === 'user');
+    if (lastUserMessage) {
+      try {
+        const response = await Services.api.get(`/api/analytics/messages/similar/${lastUserMessage.id}?limit=10`);
+        if (response.similar_messages && response.similar_messages.length > 0) {
+          const similarMessage = {
+            id: Date.now(),
+            content: `🔍 Gefunden ${response.similar_messages.length} ähnliche Messages aus anderen Conversations`,
+            role: 'system',
+            timestamp: new Date().toISOString()
+          };
+          StateManager.addMessage(similarMessage);
+          
+          // Add each similar message as context
+          response.similar_messages.slice(0, 3).forEach((sim, index) => {
+            const simMessage = {
+              id: Date.now() + index + 1,
+              content: `💬 ${Math.round(sim.similarity_score * 100)}% ähnlich: "${sim.content.substring(0, 200)}..."`,
+              role: 'system',
+              timestamp: new Date().toISOString()
+            };
+            StateManager.addMessage(simMessage);
+          });
+        }
+      } catch (error) {
+        Logger.error('Failed to find similar messages:', error);
+      }
+    }
+  }
+
   // Clear conversation
   clearConversation() {
     StateManager.clearMessages();
+    StateManager.setState('conversation.showControls', false);
+    StateManager.setState('conversation.viewingSession', null);
     this.elements.conversationArea.innerHTML = `
       <div class="message system">
         <div class="message-content">
@@ -295,12 +464,19 @@ export class ConversationPanel {
 
   // Focus input
   focus() {
-    this.elements.messageInput.focus();
+    if (this.useRichEditor && this.richEditor) {
+      this.richEditor.focus();
+    } else {
+      this.elements.messageInput.focus();
+    }
   }
 
   // Cleanup
   destroy() {
-    // Remove event listeners and cleanup
+    if (this.richEditor) {
+      this.richEditor.destroy();
+      this.richEditor = null;
+    }
     this.isInitialized = false;
     Logger.info('Conversation panel destroyed');
   }
