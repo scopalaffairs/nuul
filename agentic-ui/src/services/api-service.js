@@ -136,9 +136,7 @@ export class MessageService extends ApiService {
   }
 
   async extractKnowledge(sessionId, formatType = 'markdown') {
-    return this.post(`${this.endpoints.extractKnowledge}`, null, {
-      body: null // Send as form data
-    });
+    return this.post(`${this.endpoints.extractKnowledge}?session_id=${sessionId}&format_type=${formatType}`, {});
   }
 }
 

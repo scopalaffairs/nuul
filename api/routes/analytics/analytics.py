@@ -195,6 +195,7 @@ async def semantic_search(
                         m.created_at,
                         c.intent,
                         c.summary,
+                        conv.session_id,
                         CASE 
                             WHEN m.content ILIKE :exact_pattern THEN 100
                             WHEN c.summary ILIKE :exact_pattern THEN 95
@@ -206,6 +207,7 @@ async def semantic_search(
                         END as relevance_score
                     FROM messages m
                     LEFT JOIN classifications c ON c.message_id = m.id
+                    LEFT JOIN conversations conv ON conv.id = m.conversation_id
                     WHERE m.role = 'user'
                       AND m.content IS NOT NULL
                       AND LENGTH(m.content) > 10
@@ -255,6 +257,9 @@ async def semantic_search(
                             content=row.content,  # Already limited to 500 chars in SQL
                             tags=[],  # Skip tags for performance
                             clusters=[],
+                            session_id=getattr(row, 'session_id', None),
+                            message_id=str(row.id),
+                            created_at=row.created_at.isoformat() if row.created_at else None
                         )
                     )
 

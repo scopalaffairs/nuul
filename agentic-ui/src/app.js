@@ -301,6 +301,25 @@ export class AgenticApp {
     StateManager.initializeSession(this.sessionId);
   }
 
+  // Conversation control methods
+  resetToCurrentSession() {
+    if (this.components.conversation) {
+      this.components.conversation.resetToCurrentSession();
+    }
+  }
+
+  continueFromHere(sessionId) {
+    if (this.components.conversation) {
+      this.components.conversation.continueFromHere(sessionId);
+    }
+  }
+
+  findSimilarMessages() {
+    if (this.components.conversation) {
+      this.components.conversation.findSimilarMessages();
+    }
+  }
+
   // Get current app state
   getState() {
     return {

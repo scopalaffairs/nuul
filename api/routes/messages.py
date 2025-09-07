@@ -1275,9 +1275,47 @@ async def chat_with_ai(
     db.commit()
     db.refresh(user_message)
 
-    # 2. Get AI response with memory and RAG
+    # 2. Get AI response - SIMPLIFIED VERSION using OpenAI directly
     try:
-        ai_response_data = await get_ai_response(message.session_id, message.content)
+        import httpx
+        from decouple import config
+        
+        # Simple OpenAI API call without ML models
+        api_key = config("OPENAI_API_KEY", default=None)
+        if not api_key:
+            raise Exception("OpenAI API key not configured")
+        
+        headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        }
+        
+        payload = {
+            "model": "gpt-4",
+            "messages": [{"role": "user", "content": message.content}],
+            "temperature": 0.7,
+            "max_tokens": 1000,
+        }
+        
+        async with httpx.AsyncClient() as client:
+            response = await client.post(
+                "https://api.openai.com/v1/chat/completions",
+                headers=headers,
+                json=payload,
+                timeout=30.0,
+            )
+        
+        if response.status_code != 200:
+            raise Exception(f"OpenAI API error: {response.status_code}")
+        
+        result = response.json()
+        ai_response_content = result["choices"][0]["message"]["content"]
+        
+        ai_response_data = {
+            "response": ai_response_content,
+            "context_used": {"simple_mode": True},
+            "insights_extracted": []
+        }
 
         ai_message = Message(
             conversation_id=conversation.id,
