@@ -11,7 +11,8 @@
       "Bash(python:*)",
       "Bash(docker restart:*)",
       "Bash(docker logs:*)",
-      "Bash(node:*)"
+      "Bash(node:*)",
+      "Read(//private/tmp/**)"
     ],
     "deny": [],
     "ask": []
