@@ -16,7 +16,7 @@ from apps.conversation_intelligence import (
     find_conversation_connections
 )
 
-router = APIRouter(prefix="/api/analytics/conversations", tags=["conversation-intelligence"])
+router = APIRouter(prefix="/api/analytics/conversation-intelligence")
 
 
 @router.post("/analyze/{conversation_id}")

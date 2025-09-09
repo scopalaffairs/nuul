@@ -7,7 +7,7 @@ from apps.dynamic_clustering import DynamicClusteringSystem
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
 from schemas import ClusterInfo, ClusterUpdateResponse
 
-router = APIRouter(prefix="/api/analytics", tags=["analytics"])
+router = APIRouter(prefix="/api/analytics")
 
 
 @router.post("/cluster-update", response_model=ClusterUpdateResponse)
