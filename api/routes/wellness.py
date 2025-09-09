@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from models import get_db, WellnessSession as WellnessSessionModel
 
-router = APIRouter(prefix="/api/wellness", tags=["wellness"])
+router = APIRouter(prefix="/api/wellness")
 
 class WellnessSession(BaseModel):
     """Wellness session data model"""
