@@ -654,9 +654,14 @@ class ProductionChatGPTParser:
             if messages:
                 message_records = []
                 for i, msg in enumerate(messages):
-                    # Use incremental timestamps to preserve message order
-                    # Add seconds based on message order (1 second between messages)
-                    message_timestamp = now + timedelta(seconds=i)
+                    # Use original ChatGPT timestamp if available, otherwise use incremental timestamps
+                    if msg.get("timestamp") and msg["timestamp"] > 0:
+                        # Convert Unix timestamp to datetime
+                        message_timestamp = datetime.fromtimestamp(msg["timestamp"])
+                    else:
+                        # Fallback to incremental timestamps to preserve message order
+                        # Add seconds based on message order (1 second between messages)
+                        message_timestamp = now + timedelta(seconds=i)
                     
                     message_records.append(
                         (
