@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scopal Net Navigator - Family Constellation Graph</title>
+  <link rel="stylesheet" href="./src/styles/styles.css">
+  <style>
+    /* Constellation-specific styles */
+    .constellation-navigator {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+    
+    .nav-header h1 {
+      background: linear-gradient(135deg, #00d4aa, #007a6b);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    
+    .glass-panel {
+      backdrop-filter: blur(20px);
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    
+    .query-section input:focus {
+      border-color: #00d4aa;
+      box-shadow: 0 0 0 2px rgba(0, 212, 170, 0.2);
+    }
+    
+    .example-query:hover {
+      background: #3a3a4e !important;
+      color: #e0e0e0 !important;
+      transform: translateY(-1px);
+    }
+    
+    .sidebar::-webkit-scrollbar {
+      width: 6px;
+    }
+    
+    .sidebar::-webkit-scrollbar-track {
+      background: #1a1a1a;
+    }
+    
+    .sidebar::-webkit-scrollbar-thumb {
+      background: #3a3a4e;
+      border-radius: 3px;
+    }
+    
+    .sidebar::-webkit-scrollbar-thumb:hover {
+      background: #4a4a5e;
+    }
+    
+    /* Responsive design */
+    @media (max-width: 768px) {
+      .main-content {
+        flex-direction: column;
+      }
+      
+      .sidebar {
+        width: 100% !important;
+        height: 300px;
+        border-left: none !important;
+        border-top: 1px solid #2a2a3e;
+      }
+      
+      .query-section .query-container {
+        flex-direction: column;
+        gap: 8px;
+      }
+      
+      .nav-header h1 {
+        font-size: 20px;
+      }
+    }
+    
+    /* Loading animation */
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    
+    #loading-overlay div:last-child {
+      animation: spin 2s linear infinite;
+      font-size: 24px;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="app"></div>
+  
+  <!-- Navigation Link -->
+  <div style="position: fixed; top: 20px; left: 20px; z-index: 999;">
+    <a href="./index.html" 
+       style="color: #00d4aa; text-decoration: none; font-size: 14px; background: rgba(0, 0, 0, 0.7); padding: 8px 12px; border-radius: 6px; border: 1px solid #2a2a3e;">
+      ← Back to Portal
+    </a>
+  </div>
+
+  <!-- Initialize the Constellation Navigator -->
+  <script type="module">
+    import ConstellationNavigator from './src/constellation-navigator.js';
+    
+    // Initialize when DOM is ready
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', () => {
+        new ConstellationNavigator();
+      });
+    } else {
+      new ConstellationNavigator();
+    }
+  </script>
+</body>
+
+</html>

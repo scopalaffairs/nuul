@@ -129,6 +129,15 @@ try:
 except ImportError as e:
     logger.warning(f"⚠️ Wellness Analytics not available: {e}")
 
+# Include Constellation routes (NEW!)
+try:
+    from routes.constellation import router as constellation_router
+    
+    app.include_router(constellation_router, tags=["Constellation Navigator - NEW"])
+    logger.info("✅ Scopal Net Navigator constellation routes registered")
+except ImportError as e:
+    logger.warning(f"⚠️ Constellation routes not available: {e}")
+
 # Include Analytics routes (Legacy - needed for search functionality)
 try:
     from routes.analytics.analytics import router as analytics_router
