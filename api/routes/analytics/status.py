@@ -7,7 +7,7 @@ from models import engine
 from schemas import AnalyticsStatus
 from sqlalchemy import text
 
-router = APIRouter(prefix="/api/analytics", tags=["analytics"])
+router = APIRouter(prefix="/api/analytics")
 
 
 @router.get("/status", response_model=AnalyticsStatus)

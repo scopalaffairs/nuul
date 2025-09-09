@@ -18,7 +18,7 @@ from apps.message_intelligence import (
     find_message_similarities
 )
 
-router = APIRouter(prefix="/api/analytics/messages", tags=["message-intelligence"])
+router = APIRouter(prefix="/api/analytics/messages")
 
 
 @router.post("/embed/{message_id}")

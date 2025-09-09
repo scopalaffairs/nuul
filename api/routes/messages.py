@@ -26,7 +26,7 @@ from schemas import ConversationResponse, MessageCreate, MessageResponse
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 
-router = APIRouter(prefix="/api/messages", tags=["messages"])
+router = APIRouter(prefix="/api/messages")
 
 
 async def process_classification(message_id: str, content: str):
