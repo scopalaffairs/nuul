@@ -4,138 +4,190 @@
 
 **Agentic Knowledge System** is a production-ready, hybrid AI-human knowledge management platform that combines conversational AI, dynamic clustering, and knowledge graph visualization. It's designed for non-linear thinking and cross-domain connection discovery.
 
-### Architecture Philosophy
+### Current Architecture Status
 
-- **Clean Architecture**: Domain-driven design with clear layer separation
-- **Dependency Injection**: IoC container for loose coupling and testability
-- **Minimalist Design**: Clean, functional UI inspired by midnight themes
-- **Hybrid Intelligence**: AI-powered insights with human-in-the-loop approval
-- **Non-linear Knowledge**: Discover surprising connections between concepts
+- **Clean Architecture**: Phase 1 implemented with Domain/Application/Infrastructure layers
+- **Hybrid Legacy**: Legacy apps being gradually migrated to clean architecture
 - **Production-Ready**: Docker containerized with robust error handling
+- **Modern Frontend**: Vite + Vanilla JavaScript with D3.js visualizations
+- **Smart Analytics**: CPU-optimized ML with fallback strategies
 
-## 🏗️ System Architecture
+## 🏗️ Current System Architecture
 
-### Clean Architecture Layers
+### Clean Architecture Implementation (Phase 1 Complete)
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│                 PRESENTATION LAYER                          │
+│                 PRESENTATION LAYER ✅                       │
 ├─────────────────┬─────────────────┬─────────────────────────┤
-│   Frontend      │   FastAPI       │   Knowledge Graph       │
-│ (Vite + D3.js)  │  Controllers    │   Visualization         │
+│   Frontend      │   FastAPI       │   Controllers           │
+│ (Vite + D3.js)  │  Routes & DTOs  │  (Clean Architecture)   │
+│   Port: 5173    │   Port: 8000    │  Message/Conversation   │
 └─────────────────┴─────────────────┴─────────────────────────┘
                          │
 ┌─────────────────────────────────────────────────────────────┐
-│                 APPLICATION LAYER                           │
+│                 APPLICATION LAYER ✅                        │
 ├─────────────────┬─────────────────┬─────────────────────────┤
-│   Use Cases     │   Dependency    │   Background            │
-│  (Business      │   Injection     │   Services              │
-│   Logic)        │   Container     │   (Event Bus)           │
+│   Use Cases     │   Dependency    │   Legacy Routes         │
+│  CreateMessage  │   Injection     │   (Being Migrated)      │
+│  ChatWithAI     │   Container     │   Analytics, Import     │
 └─────────────────┴─────────────────┴─────────────────────────┘
                          │
 ┌─────────────────────────────────────────────────────────────┐
-│                  DOMAIN LAYER                               │
+│                  DOMAIN LAYER ✅                            │
 ├─────────────────┬─────────────────┬─────────────────────────┤
 │   Entities      │   Value         │   Repository            │
-│  (Core Models)  │   Objects       │   Interfaces            │
+│  Message, Conv  │   Objects       │   Interfaces            │
+│  Classification │  MessageRole    │   (Defined)             │
 └─────────────────┴─────────────────┴─────────────────────────┘
                          │
 ┌─────────────────────────────────────────────────────────────┐
-│               INFRASTRUCTURE LAYER                          │
+│               INFRASTRUCTURE LAYER 🔄                       │
 ├─────────────────┬─────────────────┬─────────────────────────┤
 │   PostgreSQL    │   Qdrant        │   External APIs         │
-│   (Repositories)│   (Vectors)     │   (OpenAI)              │
+│   + pgvector    │   Vector DB     │   OpenAI Client         │
+│   Port: 5432    │   Port: 6333    │   (In Progress)         │
 └─────────────────┴─────────────────┴─────────────────────────┘
+```
+
+### Legacy Apps Directory (Being Migrated)
+
+```
+api/apps/                           # Legacy business logic modules
+├── 🧠 conversational_agent.py      # GPT-4 + Memory + RAG
+├── 🎯 dynamic_clustering.py        # Auto-updating clusters  
+├── ⚡ simple_fast_clustering.py    # Fast pgvector clustering
+├── 🏷️ classifier.py               # OpenAI classification
+├── 🤖 ai_clustering.py            # AI-enhanced clustering
+├── 📄 chatgpt_parser.py           # Production ChatGPT import
+├── 🔗 intelligent_linker.py       # Cross-domain connections
+├── 🧠 conversation_intelligence.py # Advanced conversation analysis
+└── 💬 message_intelligence.py     # Message-level insights
 ```
 
 ## 🚀 Key Features
 
-### Core Functionality
+### Core Functionality (Currently Available)
 
 - **Conversational AI with Memory**: GPT-4 powered with conversation context and RAG
-- **Dynamic Clustering**: Auto-updating topic clusters based on new content
-- **Semantic Search**: Multi-modal search across messages, tags, and clusters
+- **Dynamic Clustering**: Auto-updating topic clusters with simple_fast_clustering.py
+- **Semantic Search**: Multi-modal search across messages, tags, and clusters  
 - **Bulk Import**: Production-grade import for ChatGPT exports, Markdown, etc.
-- **Knowledge Extraction**: Generate structured documents from conversations
+- **Message Intelligence**: Advanced message analysis and insights
+- **Conversation Intelligence**: Smart batch conversation processing
+- **Wellness Analytics**: Mental health and wellness insights from conversations
 
-### Advanced Features
+### Advanced Features (Implemented)
 
-- **Knowledge Graph Views**: Interactive visualization (Phase 1 ready to implement)
-- **AI Connection Suggestions**: GPT discovers non-obvious relationships
-- **Human-in-the-Loop**: Review and edit AI suggestions
-- **Cross-Domain Insights**: Find connections between unrelated concepts
+- **Intelligent Clustering**: Multiple clustering algorithms with CPU optimization
+- **AI Classification**: OpenAI-powered intent detection and tag extraction
+- **Cross-Domain Connections**: Discover relationships between unrelated concepts
 - **Real-time Analytics**: Live clustering and insight extraction
+- **Production Import**: Handle massive ChatGPT exports with memory efficiency
+
+### Future Features (Roadmap)
+
+- **Knowledge Graph Views**: Interactive D3.js visualization (frontend ready)
+- **AI Connection Suggestions**: Visual interface for connection discovery
+- **Human-in-the-Loop**: Review and edit AI suggestions workflow
 
 ## 🛠️ Development Stack
 
 ### Backend (Python FastAPI)
 
 ```
-FastAPI 0.104.1          # Modern async web framework
-PostgreSQL + pgvector    # Primary database with vector support
-Qdrant                   # Vector database for semantic search
-SQLAlchemy 2.0          # Modern ORM with async support
-Pydantic 2.x            # Data validation and serialization
-Sentence Transformers   # Embedding models (CPU optimized)
-OpenAI GPT-4            # Classification and conversational AI
+FastAPI 0.104.1                 # Modern async web framework
+PostgreSQL 15 + pgvector        # Primary database with vector support  
+Qdrant 1.6.4                   # Vector database for semantic search
+SQLAlchemy 2.0.23              # Modern ORM with async support
+Pydantic 2.5.0                 # Data validation and serialization
+Sentence Transformers 2.2.2    # Embedding models (CPU optimized)
+OpenAI 1.102.0                 # GPT-4 for classification and chat
+Dependency Injector 4.48.1     # IoC container for clean architecture
 ```
 
 ### Frontend (Modern JavaScript + D3)
 
 ```
-Vite 5.x                # Fast build tool with HMR
-Vanilla JavaScript      # No framework overhead
-D3.js 7.9.0             # Data visualization and graphs
-Force-Graph 1.43.5      # Interactive graph visualization
-Modern CSS3             # CSS Variables, Grid, Flexbox
-Hot Module Reload       # Fast development iteration
-Production Build        # Optimized static assets
+Vite 5.x                       # Fast build tool with HMR
+Vanilla JavaScript             # No framework overhead  
+D3.js 7.9.0                   # Data visualization and graphs
+Force-Graph 1.43.5             # Interactive graph visualization
+DOMPurify 3.2.6               # XSS protection for user content
+Marked 16.2.0                 # Markdown parsing
+Highlight.js 11.11.1          # Code syntax highlighting
 ```
 
-### Infrastructure & Architecture
+### Infrastructure & DevOps
 
 ```
-Docker Compose          # Multi-container orchestration
-PostgreSQL 15 + pgvector # Vector-enabled database
-Qdrant Vector DB        # Dedicated vector storage
-Dependency Injector     # IoC container for clean architecture
-Clean Architecture      # Domain-driven design layers
-Event Bus               # Background task processing
-Adminer                 # Database admin interface
-Production-Ready        # Health checks, restart policies
+Docker Compose                 # Multi-container orchestration
+PostgreSQL 15 + pgvector       # Vector-enabled database
+Qdrant Vector DB              # Dedicated vector storage  
+Adminer                       # Database admin interface
+Hot Module Reload             # Frontend development
+Volume Mounting               # Development file sync
 ```
 
-## 📁 Project Structure
+## 📁 Project Structure (Current State)
 
 ```
 agentic-knowledge-system/
-├── 📁 api/                     # FastAPI Backend (Clean Architecture)
-│   ├── 📁 presentation/        # Controllers, DTOs, HTTP layer
-│   ├── 📁 application/         # Use Cases (business logic)
-│   ├── 📁 domain/              # Entities, value objects, interfaces
-│   ├── 📁 infrastructure/      # Databases, external APIs, implementations
-│   ├── 📁 core/                # Dependency injection container
-│   ├── 📁 routes/              # API endpoint definitions
-│   │   └── 📁 analytics/       # Analytics-specific routes
-│   ├── 📁 apps/                # Legacy apps (being refactored)
-│   ├── 📁 middleware/          # Error handling, CORS
-│   ├── 📁 scripts/             # Utility scripts
-│   └── 🐳 Dockerfile
-├── 📁 agentic-ui/              # Vite Frontend + D3.js Visualization
-│   ├── 📁 src/                 # Source code
-│   │   ├── 📄 app.js           # Main application
-│   │   ├── 📊 dashboard.js     # Analytics dashboard
-│   │   ├── 🔍 cluster-explorer.js # Content exploration
-│   │   ├── 🕸️ knowledge-graph-explorer.js # Graph visualization
-│   │   ├── 🤖 ai-connection-service.js # AI connection suggestions
-│   │   └── 📁 styles/          # CSS modules
-│   ├── 🏠 index.html           # Main app entry
-│   ├── 📦 package.json         # Dependencies (D3, Force-Graph)
-│   └── ⚙️ vite.config.js
-├── 📁 volumes/                 # Docker volumes
-├── 🐳 docker-compose.yml       # Service orchestration
-├── 📋 README.md                # Quick start guide
-└── 🗺️ Roadmap.md               # Future development plan
+├── 📁 api/                          # FastAPI Backend
+│   ├── 📁 presentation/ ✅          # HTTP Controllers & DTOs (Clean Architecture)  
+│   │   ├── 📁 controllers/          # Message/Conversation controllers
+│   │   ├── 📁 dto/                  # Request/Response models
+│   │   └── 📁 middleware/           # Error handling
+│   ├── 📁 application/ ✅           # Use Cases (Clean Architecture)
+│   │   └── 📁 use_cases/            # CreateMessage, ChatWithAI
+│   ├── 📁 domain/ ✅                # Entities & Business Logic
+│   │   ├── 📁 entities/             # Message, Conversation, Classification
+│   │   ├── 📁 repositories/         # Repository interfaces
+│   │   └── 📁 value_objects/        # MessageRole, MessageType
+│   ├── 📁 infrastructure/ ✅        # External Services & Data
+│   │   ├── 📁 database/             # Database implementations
+│   │   └── 📁 external_apis/        # OpenAI, Qdrant clients
+│   ├── 📁 core/ ✅                  # Dependency Injection
+│   │   ├── container.py             # IoC Container
+│   │   └── exceptions.py            # Custom exceptions
+│   ├── 📁 routes/ 🔄                # API Endpoints (Legacy + New)
+│   │   ├── messages.py              # Legacy message endpoints
+│   │   ├── conversations.py         # Legacy conversation endpoints  
+│   │   ├── bulk_import.py           # Bulk import functionality
+│   │   ├── wellness.py              # Wellness analytics
+│   │   └── 📁 analytics/            # Analytics endpoints
+│   │       ├── analytics.py         # Search & clustering
+│   │       ├── clusters.py          # Cluster information
+│   │       ├── conversation_intelligence.py  # Advanced analysis
+│   │       └── message_intelligence.py       # Message insights
+│   ├── 📁 apps/ 🔄                  # Legacy Applications (Being Migrated)
+│   │   ├── conversational_agent.py  # GPT-4 + Memory + RAG
+│   │   ├── dynamic_clustering.py    # Auto-updating clusters
+│   │   ├── simple_fast_clustering.py # Fast pgvector clustering  
+│   │   ├── classifier.py            # OpenAI classification
+│   │   ├── chatgpt_parser.py        # Production ChatGPT import
+│   │   └── intelligent_linker.py    # Cross-domain connections
+│   ├── 📁 scripts/                  # Development Utilities
+│   │   ├── init_db.py               # Database initialization
+│   │   └── test_api.py              # Comprehensive API tests
+│   ├── main.py ✅                   # FastAPI app with Clean Architecture
+│   ├── config.py                    # Environment configuration
+│   ├── models.py                    # Legacy SQLAlchemy models  
+│   └── requirements.txt             # Python dependencies
+├── 📁 agentic-ui/                   # Vite Frontend
+│   ├── 📁 src/                      # Source code
+│   │   ├── app.js                   # Main application logic
+│   │   ├── dashboard.js             # Analytics dashboard
+│   │   ├── cluster-explorer.js      # Content exploration
+│   │   └── 📁 styles/               # CSS modules
+│   ├── index.html                   # Main app entry
+│   ├── package.json                 # Frontend dependencies
+│   └── vite.config.js               # Build configuration
+├── 📁 volumes/                      # Docker persistent storage
+├── docker-compose.yml               # Service orchestration
+├── README.md                        # Quick start guide
+├── Roadmap.md                       # Development roadmap
+└── CLAUDE.md                        # This file - project documentation
 ```
 
 ## 🎮 Quick Start Commands
@@ -143,30 +195,27 @@ agentic-knowledge-system/
 ### Development
 
 ```bash
-# Start all services
+# Start all services (recommended)
 docker-compose up -d
 
-# View logs
-docker-compose logs -f api
-docker-compose logs -f agentic-ui
+# View logs for debugging
+docker-compose logs -f api          # Backend logs
+docker-compose logs -f agentic-ui    # Frontend logs
 
-# Database admin
-open http://localhost:8080
-
-# Frontend
-open http://localhost:5173
-
-# API docs
-open http://localhost:8000/docs
+# Access services
+open http://localhost:5173           # Frontend (Vite dev server)
+open http://localhost:8000/docs      # API documentation  
+open http://localhost:8080           # Database admin (Adminer)
+open http://localhost:6333/dashboard # Qdrant vector DB dashboard
 ```
 
-### API Testing
+### API Testing & Usage
 
 ```bash
 # Health check
 curl http://localhost:8000/health
 
-# Send message
+# Send chat message
 curl -X POST http://localhost:8000/api/messages/chat \
   -H "Content-Type: application/json" \
   -d '{"session_id": "test", "content": "Hello AI!", "role": "user"}'
@@ -174,146 +223,265 @@ curl -X POST http://localhost:8000/api/messages/chat \
 # Semantic search
 curl "http://localhost:8000/api/analytics/search?query=AI&limit=5"
 
-# Trigger clustering
+# Trigger clustering update
 curl -X POST http://localhost:8000/api/analytics/cluster-update
+
+# Get conversation intelligence
+curl "http://localhost:8000/api/analytics/conversation-batch-insights?session_id=test"
+
+# Wellness analytics
+curl "http://localhost:8000/api/wellness/analyze?session_id=test"
 ```
 
 ### Bulk Import Examples
 
 ```bash
-# Single file
-curl -X POST http://localhost:8000/api/bulk-import/upload \
-  -F "files=@notes.md" -F "auto_tag=true"
+# Import ChatGPT conversations
+curl -X POST http://localhost:8000/api/bulk-import/chatgpt-production \
+  -F "file=@conversations.json" \
+  -F "session_id=import_session"
 
-# ChatGPT conversations
+# Import markdown files
 curl -X POST http://localhost:8000/api/bulk-import/upload \
-  -F "files=@conversations.json" -F "cluster=true"
+  -F "files=@notes.md" \
+  -F "auto_tag=true"
 
-# Entire folder as ZIP
+# Import folder as ZIP
 curl -X POST http://localhost:8000/api/bulk-import/folder \
-  -F "folder_zip=@knowledge.zip" -F "file_filter=*.md"
+  -F "folder_zip=@knowledge.zip" 
 ```
 
-## 🧠 AI & ML Components
+## 🧠 AI & ML Components (Current Implementation)
+
+### Simple Fast Clustering (`apps/simple_fast_clustering.py`)
+
+- **Purpose**: CPU-optimized clustering using existing pgvector embeddings
+- **Technology**: Direct pgvector queries, K-means clustering
+- **Performance**: Fast, memory-efficient, no heavy ML dependencies
+- **Usage**: Primary clustering system for real-time updates
 
 ### Conversational Agent (`apps/conversational_agent.py`)
 
-- GPT-4 powered responses with conversation memory
-- RAG (Retrieval Augmented Generation) using Qdrant
-- Context window management and user profiling
-- Cross-domain insight extraction
+- **Purpose**: GPT-4 powered responses with memory and RAG
+- **Technology**: OpenAI GPT-4, Qdrant vector search, conversation context
+- **Features**: Memory management, cross-domain insights, user profiling
 
 ### Dynamic Clustering (`apps/dynamic_clustering.py`)
 
-- Auto-updating clusters based on new messages
-- Hybrid TF-IDF + semantic clustering
-- Intelligent cluster naming and optimization
-- Real-time cluster health monitoring
+- **Purpose**: Auto-updating clusters based on new messages
+- **Technology**: Hybrid TF-IDF + semantic clustering, intelligent update detection
+- **Features**: Adaptive cluster count, real-time Qdrant integration
 
 ### Classification System (`apps/classifier.py`)
 
-- OpenAI GPT-3.5/GPT-4 for intent classification
-- Tag extraction and confidence scoring
-- Batch processing for bulk imports
-- Error handling and fallback strategies
+- **Purpose**: OpenAI-powered intent classification and tag extraction  
+- **Technology**: GPT-3.5/GPT-4, batch processing, confidence scoring
+- **Features**: Tag extraction, error handling, fallback strategies
 
-### Analytics Engine (`apps/main_analyzer.py`)
+### Conversation Intelligence (`apps/conversation_intelligence.py`)
 
-- Adaptive analysis (quick TF-IDF vs premium semantic)
-- CPU-optimized embedding models
-- Fallback strategies for resource constraints
-- Performance monitoring and optimization
+- **Purpose**: Advanced conversation analysis and batch processing
+- **Technology**: OpenAI API, statistical analysis, pattern recognition
+- **Features**: Batch insights, conversation metrics, trend analysis
 
-## 🔮 Roadmap Highlights
+## 🔮 Migration Status & Roadmap
 
-### Phase 1: Knowledge Graph Views (Next)
+### Phase 1: Clean Architecture Foundation ✅ (Completed)
 
-- Interactive 2D/3D graph visualization
-- Message-centric exploration views
-- AI connection suggestion interface
-- Human approval workflow for connections
+- **Domain Layer**: Entities, value objects, repository interfaces
+- **Application Layer**: Use cases and dependency injection container  
+- **Infrastructure Layer**: Database and external API implementations
+- **Presentation Layer**: Controllers and DTOs for clean separation
 
-### Phase 2: Advanced AI Features
+### Phase 2: Service Migration 🔄 (In Progress)
 
-- Cross-domain connection discovery
-- Metaphorical relationship detection
-- Project idea extraction and tracking
-- Personal insight generation
+- **Analytics Services**: Migrate clustering and classification logic
+- **AI Services**: Extract conversational agent and intelligence features
+- **Import Services**: Refactor bulk import and ChatGPT parser
+- **Route Modernization**: Update legacy routes to use clean architecture
 
-### Phase 3: Collaboration & Sharing
+### Phase 3: Advanced Features ⏳ (Planned)
 
-- Multi-user support
-- Knowledge graph sharing
-- Collaborative insight development
-- Export/import between instances
+- **Knowledge Graph UI**: Interactive D3.js graph visualization
+- **Connection Discovery**: AI-powered relationship suggestions with approval workflow
+- **Real-time Collaboration**: Multi-user support and sharing
+- **Mobile Interface**: PWA or React Native implementation
+
+### Phase 4: Production Optimization 📅 (Future)
+
+- **Performance Scaling**: Caching layers, database optimization
+- **Security Hardening**: Authentication, authorization, rate limiting
+- **Monitoring & Observability**: Metrics, logging, health checks
+- **Cloud Deployment**: Kubernetes, CI/CD, auto-scaling
 
 ## 🐛 Debugging & Development
 
-### Common Issues
+### Common Development Commands
 
 ```bash
-# Container not starting
-docker-compose logs api
-docker-compose restart
-
-# Database connection issues
-docker-compose exec postgres psql -U agent -d agentic
-
-# Frontend build issues
-cd agentic-ui && npm run dev
-
-# Python dependency issues
-cd api && pip install -r requirements.txt
-```
-
-### Development Tools
-
-- **API Documentation**: http://localhost:8000/docs
-- **Database Admin**: http://localhost:8080
-- **Qdrant Dashboard**: http://localhost:6333/dashboard
-- **Hot Reload**: Both frontend and backend support live reload
-- **Debug Scripts**: `api/scripts/` contains testing utilities
-
-## 📊 Monitoring & Analytics
-
-### Key Metrics
-
-- Message processing rate
-- Classification accuracy
-- Clustering quality score
-- Search relevance metrics
-- Memory usage and performance
-
-### Health Checks
-
-```bash
-# System health
+# Check system health
 python api/scripts/init_db.py health
 
-# Full API test suite
+# Run comprehensive API tests  
 python api/scripts/test_api.py
 
-# Database integrity
-docker-compose exec postgres pg_isready
+# Check database connection
+docker-compose exec postgres psql -U agent -d agentic
+
+# Monitor container resources
+docker stats
+
+# Check application logs
+docker-compose logs -f api | grep ERROR
 ```
 
-## 🤝 Contributing
+### Configuration Files
 
-1. **Fork & Clone**: Standard GitHub workflow
-2. **Environment**: Copy `.env.example` to `.env`
-3. **Development**: Use `docker-compose up -d` for full stack
-4. **Testing**: Run test suite with `python api/scripts/test_api.py`
-5. **Pull Request**: Include tests and documentation updates
+```bash
+# Environment variables
+.env                        # Local environment (not in git)
+api/config.py              # Configuration management
+docker-compose.yml         # Service orchestration
 
-## 🔒 Security Considerations
+# Frontend configuration  
+agentic-ui/vite.config.js  # Vite build settings
+agentic-ui/package.json    # Dependencies and scripts
+```
 
-- OpenAI API key management via environment variables
-- CORS configuration for production deployments
-- Input validation and sanitization
-- SQL injection protection via SQLAlchemy
-- Rate limiting on API endpoints
-- File upload validation and virus scanning
+### Database Management
+
+```bash
+# Access database directly
+docker-compose exec postgres psql -U agent -d agentic
+
+# Common database queries
+SELECT COUNT(*) FROM messages;
+SELECT COUNT(*) FROM conversations;  
+SELECT COUNT(*) FROM classifications;
+
+# Check pgvector extension
+SELECT * FROM pg_extension WHERE extname = 'vector';
+```
+
+## 🔒 Security & Production Considerations
+
+### Environment Variables (Required)
+
+```bash
+# Core configuration
+DATABASE_URL=postgresql://agent:secret@postgres:5432/agentic
+OPENAI_API_KEY=sk-...                    # OpenAI API access
+
+# Optional configuration
+QDRANT_URL=http://qdrant:6333            # Vector database URL
+ENVIRONMENT=development                   # development/production
+CORS_ORIGINS=*                          # CORS allowed origins
+```
+
+### Security Features
+
+- **Input Sanitization**: DOMPurify for XSS protection in frontend
+- **SQL Injection Protection**: SQLAlchemy ORM with parameterized queries
+- **API Validation**: Pydantic models for request/response validation
+- **CORS Configuration**: Configurable cross-origin resource sharing
+- **Error Handling**: No sensitive information in error responses
+
+### Production Deployment Notes
+
+- Use environment-specific configuration files
+- Enable HTTPS with proper SSL certificates
+- Implement rate limiting on API endpoints  
+- Set up monitoring and logging aggregation
+- Use secrets management for API keys
+- Implement backup strategies for PostgreSQL and Qdrant data
+
+## 🧪 Testing Strategy
+
+### Automated Testing
+
+```bash
+# API integration tests
+python api/scripts/test_api.py
+# Tests: Health, Messages, Classification, Analytics, Search
+
+# Frontend testing (manual)
+npm run dev                             # Start dev server
+# Test: Message sending, Dashboard, Cluster explorer
+```
+
+### Manual Testing Checklist
+
+- [ ] Send chat message and receive AI response
+- [ ] Upload and import ChatGPT conversation file
+- [ ] View analytics dashboard with clusters
+- [ ] Search messages with different queries
+- [ ] Test responsive design on mobile
+- [ ] Check error handling for invalid inputs
+
+### Performance Testing
+
+```bash
+# Load testing with curl
+for i in {1..10}; do
+  curl -X POST http://localhost:8000/api/messages/chat \
+    -H "Content-Type: application/json" \
+    -d "{\"session_id\": \"load_test_$i\", \"content\": \"Test message $i\", \"role\": \"user\"}" &
+done
+```
+
+## 📊 Key Metrics & Monitoring
+
+### Application Metrics
+
+- Message processing rate and response times
+- Classification accuracy and confidence scores  
+- Clustering quality and update frequency
+- Search relevance and result quality
+- Import success rates and processing times
+
+### System Metrics
+
+- Container resource usage (CPU, memory, disk)
+- Database query performance and connection pool status
+- Vector database indexing and search performance
+- API endpoint response times and error rates
+- Frontend page load times and user interactions
+
+### Development Metrics
+
+- Code coverage from automated tests
+- Clean architecture migration progress
+- Technical debt and code quality scores
+- Documentation completeness and accuracy
+
+## 🤝 Contributing & Development
+
+### Development Setup
+
+1. **Clone Repository**: `git clone <repo-url>`
+2. **Environment Setup**: Copy `.env.example` to `.env` and configure
+3. **Start Services**: `docker-compose up -d`
+4. **Initialize Database**: `python api/scripts/init_db.py init`
+5. **Run Tests**: `python api/scripts/test_api.py`
+
+### Code Standards
+
+- **Clean Architecture**: Follow domain/application/infrastructure separation
+- **Type Hints**: Use Python type hints for better code quality
+- **Async/Await**: Prefer async functions for I/O operations
+- **Error Handling**: Implement comprehensive error handling with logging
+- **Documentation**: Update CLAUDE.md when making architectural changes
+
+### Migration Guidelines
+
+- **Legacy Code**: Don't add new features to `apps/` directory  
+- **Clean Architecture**: Use dependency injection container for new services
+- **Backwards Compatibility**: Keep legacy routes working during migration
+- **Testing**: Maintain test coverage during refactoring
+- **Documentation**: Update architecture diagrams and documentation
 
 ---
 
-**💡 Pro Tip**: Use VS Code with the Claude extension for intelligent code completion and project assistance. This CLAUDE.md provides context for optimal AI-assisted development!
+**💡 Current Focus**: The system is in a hybrid state with clean architecture foundation implemented and legacy applications being gradually migrated. Priority is on maintaining stability while modernizing the codebase and adding new intelligent features.
+
+**🎯 Next Steps**: Complete Phase 2 service migration, implement knowledge graph visualization, and enhance the AI-powered connection discovery system.
