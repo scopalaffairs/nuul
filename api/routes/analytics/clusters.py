@@ -4,10 +4,14 @@ import os
 from datetime import datetime
 
 from apps.dynamic_clustering import DynamicClusteringSystem
+# Lazy import to avoid loading numpy at startup
+def get_simple_clustering_imports():
+    from apps.simple_fast_clustering import cluster_with_pgvector, get_similar_messages, SimpleFastClustering
+    return cluster_with_pgvector, get_similar_messages, SimpleFastClustering
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
 from schemas import ClusterInfo, ClusterUpdateResponse
 
-router = APIRouter(prefix="/api/analytics", tags=["analytics"])
+router = APIRouter(prefix="/api/analytics")
 
 
 @router.post("/cluster-update", response_model=ClusterUpdateResponse)
@@ -135,3 +139,80 @@ async def get_cluster_status():
 
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Cluster status error: {str(e)}")
+
+
+@router.post("/cluster-simple")
+async def simple_pgvector_clustering():
+    """Run simple fast clustering using pgvector embeddings that already exist in database"""
+    try:
+        cluster_with_pgvector, get_similar_messages, SimpleFastClustering = get_simple_clustering_imports()
+        result = await cluster_with_pgvector()
+        
+        return {
+            "success": result["success"],
+            "method": "pgvector_embeddings",
+            "message_count": result.get("message_count", 0),
+            "cluster_count": result.get("cluster_count", 0),
+            "clusters": result.get("clusters", {}),
+            "timestamp": result.get("timestamp"),
+            "description": "Simple K-means clustering using existing pgvector embeddings"
+        }
+        
+    except Exception as e:
+        raise HTTPException(
+            status_code=500, 
+            detail=f"Simple clustering error: {str(e)}"
+        )
+
+
+@router.get("/similar-messages/{message_id}")
+async def find_similar_messages(
+    message_id: str,
+    limit: int = Query(5, ge=1, le=20, description="Number of similar messages to return")
+):
+    """Find messages similar to the given message using pgvector embeddings"""
+    try:
+        cluster_with_pgvector, get_similar_messages, SimpleFastClustering = get_simple_clustering_imports()
+        similar_messages = await get_similar_messages(message_id, limit)
+        
+        return {
+            "message_id": message_id,
+            "similar_messages": similar_messages,
+            "count": len(similar_messages),
+            "method": "pgvector_cosine_similarity"
+        }
+        
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Similar messages error: {str(e)}"
+        )
+
+
+@router.get("/cluster-info-simple/{cluster_id}")
+async def get_simple_cluster_info(cluster_id: int):
+    """Get detailed information about a specific cluster from simple clustering"""
+    try:
+        cluster_with_pgvector, get_similar_messages, SimpleFastClustering = get_simple_clustering_imports()
+        clustering = SimpleFastClustering()
+        
+        # Run clustering to get current state
+        await clustering.cluster_messages()
+        
+        cluster_info = clustering.get_cluster_info(cluster_id)
+        
+        if cluster_info is None:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Cluster {cluster_id} not found"
+            )
+        
+        return cluster_info
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Cluster info error: {str(e)}"
+        )

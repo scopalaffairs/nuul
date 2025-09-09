@@ -26,7 +26,7 @@ from models import Classification, ClassificationTag, Conversation, Message, get
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-router = APIRouter(prefix="/api/bulk-import", tags=["bulk-import"])
+router = APIRouter(prefix="/api/bulk-import")
 
 
 # Schemas

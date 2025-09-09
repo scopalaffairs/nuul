@@ -6,7 +6,7 @@ from models import Classification, ClassificationTag, Conversation, Message, get
 from schemas import ConversationResponse, MessageResponse
 from sqlalchemy.orm import Session
 
-router = APIRouter(prefix="/api/conversations", tags=["conversations"])
+router = APIRouter(prefix="/api/conversations")
 
 
 

@@ -2,7 +2,7 @@ from fastapi import APIRouter, HTTPException
 from models import engine
 from sqlalchemy import text
 
-router = APIRouter(prefix="/api/analytics", tags=["analytics"])
+router = APIRouter(prefix="/api/analytics")
 
 
 @router.get("/classifications/intent-distribution")

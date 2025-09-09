@@ -1,7 +1,7 @@
 from apps.quick_analyzer_qdrant import QuickAnalyzerWithQdrant
 from fastapi import APIRouter, HTTPException, Query
 
-router = APIRouter(prefix="/api/analytics", tags=["analytics"])
+router = APIRouter(prefix="/api/analytics")
 
 
 @router.post("/suggest-tags")

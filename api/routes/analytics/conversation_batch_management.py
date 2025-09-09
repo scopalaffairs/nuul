@@ -13,7 +13,7 @@ import asyncio
 
 from apps.conversation_intelligence import ConversationIntelligenceService
 
-router = APIRouter(prefix="/api/analytics/conversations", tags=["conversation-batch-management"])
+router = APIRouter(prefix="/api/analytics/conversation-batch")
 
 
 @router.post("/batch-analyze-smart")

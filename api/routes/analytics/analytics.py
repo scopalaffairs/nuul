@@ -12,7 +12,7 @@ from sqlalchemy import text
 # from qdrant_client import QdrantClient  
 # from sentence_transformers import SentenceTransformer
 
-router = APIRouter(prefix="/api/analytics", tags=["analytics"])
+router = APIRouter(prefix="/api/analytics")
 
 
 # SEMANTIC SEARCH DISABLED FOR PERFORMANCE
