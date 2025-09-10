@@ -218,8 +218,13 @@ export class SearchPanel {
     const score = Math.round((result.score || 0) * 100);
     const typeIcon = this.getResultTypeIcon(result.type || 'message');
 
+    // Escape JSON for HTML attribute to prevent quote-related parsing errors
+    const escapedResultJson = JSON.stringify(result)
+      .replace(/'/g, '&#39;')  // Escape single quotes for HTML attribute
+      .replace(/"/g, '&quot;'); // Escape double quotes for HTML attribute
+
     return `
-      <div class="search-result-item" data-result-id="${result.id || ''}" data-result='${JSON.stringify(result)}'>
+      <div class="search-result-item" data-result-id="${result.id || ''}" data-result='${escapedResultJson}'>
         <div class="result-header">
           <span class="result-type">${typeIcon} ${result.type || 'Nachricht'}</span>
           <span class="result-score">${score}% Match</span>
@@ -256,8 +261,20 @@ export class SearchPanel {
   setupResultClickListeners() {
     this.elements.searchResultsList.querySelectorAll('.search-result-item').forEach(item => {
       item.addEventListener('click', () => {
-        const resultData = JSON.parse(item.dataset.result);
-        this.openSearchResult(resultData);
+        try {
+          // Decode HTML entities before parsing JSON
+          const escapedJson = item.dataset.result;
+          const unescapedJson = escapedJson
+            .replace(/&quot;/g, '"')  // Unescape double quotes
+            .replace(/&#39;/g, "'");  // Unescape single quotes
+          
+          const resultData = JSON.parse(unescapedJson);
+          this.openSearchResult(resultData);
+        } catch (error) {
+          console.error('🔧 DEBUG: Failed to parse search result data:', error.message);
+          console.error('🔧 DEBUG: Raw dataset.result:', item.dataset.result);
+          Logger.error('Failed to open search result:', error.message);
+        }
       });
     });
   }

@@ -2,7 +2,7 @@ export const AppConfig = {
   // API Configuration
   api: {
     baseUrl: 'http://localhost:8000',
-    timeout: 5000,
+    timeout: 30000, // Increased to 30 seconds for large conversations
     retryAttempts: 3,
     endpoints: {
       health: '/health',
