@@ -43,10 +43,21 @@ export class ApiService {
         throw new Error(`HTTP ${response.status}: ${response.statusText}`);
       }
 
-      const data = await response.json();
-      Logger.debug(`API Response: ${response.status}`, data);
+      const text = await response.text();
+      console.log(`🔧 DEBUG: Raw response length: ${text.length} chars`);
+      console.log(`🔧 DEBUG: Response preview: ${text.substring(0, 100)}...`);
       
-      return data;
+      try {
+        const data = JSON.parse(text);
+        Logger.debug(`API Response: ${response.status}`, data);
+        return data;
+      } catch (parseError) {
+        console.error(`🔧 DEBUG: JSON parse error for ${url}:`, parseError.message);
+        console.error(`🔧 DEBUG: Response text length: ${text.length}`);
+        console.error(`🔧 DEBUG: First 200 chars: ${text.substring(0, 200)}`);
+        console.error(`🔧 DEBUG: Last 200 chars: ${text.substring(text.length - 200)}`);
+        throw new Error(`JSON parsing failed: ${parseError.message}`);
+      }
     } catch (error) {
       clearTimeout(timeoutId);
       Logger.error(`API Error for ${url}:`, error);
@@ -148,8 +159,25 @@ export class MessageService extends ApiService {
 
   async getConversation(sessionId) {
     try {
-      return await this.get(`${this.endpoints.conversations}/${sessionId}`);
+      console.log(`🔧 DEBUG: getConversation called for sessionId: ${sessionId}`);
+      
+      // Use longer timeout for conversation loading (60 seconds) due to potentially large response size
+      const response = await this.request(`${this.endpoints.conversations}/${sessionId}`, {
+        method: 'GET',
+        timeout: 60000 // 60 seconds for large conversations
+      });
+      
+      console.log(`🔧 DEBUG: getConversation response received, ${response.message_count || 0} messages`);
+      return response;
     } catch (error) {
+      console.log(`🔧 DEBUG: getConversation error:`, error.name, error.message);
+      
+      // Check if it's a JSON parsing error specifically
+      if (error.message && error.message.includes('JSON')) {
+        console.error('🔧 DEBUG: JSON parsing error detected:', error.message);
+        throw new Error(`JSON parsing failed for conversation ${sessionId}: ${error.message}`);
+      }
+      
       // 404 is expected for new sessions - return empty conversation
       if (error.message && error.message.includes('404')) {
         Logger.debug(`New session - no existing conversation: ${sessionId}`);
