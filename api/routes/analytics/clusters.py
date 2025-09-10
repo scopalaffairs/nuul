@@ -3,11 +3,16 @@ import json
 import os
 from datetime import datetime
 
-from apps.dynamic_clustering import DynamicClusteringSystem
 # Lazy import to avoid loading numpy at startup
 def get_simple_clustering_imports():
     from apps.simple_fast_clustering import cluster_with_pgvector, get_similar_messages, SimpleFastClustering
     return cluster_with_pgvector, get_similar_messages, SimpleFastClustering
+
+# Legacy system - only for fallback when pgvector doesn't work
+def get_dynamic_clustering_imports():
+    from apps.dynamic_clustering import DynamicClusteringSystem
+    return DynamicClusteringSystem
+
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
 from schemas import ClusterInfo, ClusterUpdateResponse
 
@@ -18,18 +23,48 @@ router = APIRouter(prefix="/api/analytics")
 async def trigger_cluster_update(
     background_tasks: BackgroundTasks,
     force: bool = Query(False, description="Force update even if not needed"),
+    use_legacy: bool = Query(False, description="Use legacy Qdrant-based clustering"),
 ):
-    """Trigger clustering update (auto-detects if needed or force)"""
+    """Trigger clustering update using pgvector embeddings (primary) or Qdrant fallback"""
 
     def run_cluster_update():
-        """Background task for clustering"""
+        """Background task for clustering - now uses pgvector as primary"""
         try:
-            system = DynamicClusteringSystem()
-
-            if force:
-                system.last_update = None  # Force update
-
-            result = asyncio.run(system.auto_update_system())
+            if use_legacy:
+                # Fallback to legacy Qdrant system
+                print("🔄 Using legacy Qdrant-based clustering system")
+                DynamicClusteringSystem = get_dynamic_clustering_imports()
+                system = DynamicClusteringSystem()
+                
+                if force:
+                    system.last_update = None
+                
+                result = asyncio.run(system.auto_update_system())
+            else:
+                # Primary: Use pgvector-based clustering
+                print("🚀 Using pgvector-based clustering system (primary)")
+                cluster_with_pgvector, get_similar_messages, SimpleFastClustering = get_simple_clustering_imports()
+                
+                result = asyncio.run(cluster_with_pgvector())
+                
+                # Convert format to match expected response
+                if result["success"]:
+                    result.update({
+                        "updated": True,
+                        "reason": f"pgvector clustering: {result['cluster_count']} clusters created",
+                        "cluster_count": result.get("cluster_count", 0),
+                        "clusters": result.get("clusters", {}),
+                        "method": "pgvector_embeddings",
+                        "max_cluster_size": max([
+                            cluster_info["message_count"] 
+                            for cluster_info in result.get("clusters", {}).values()
+                        ]) if result.get("clusters") else 0
+                    })
+                else:
+                    result.update({
+                        "updated": False,
+                        "reason": f"pgvector clustering failed: {result.get('error', 'unknown error')}"
+                    })
 
             # Save result for retrieval
             with open("/tmp/last_cluster_result.json", "w") as f:
@@ -38,10 +73,12 @@ async def trigger_cluster_update(
             return result
 
         except Exception as e:
+            print(f"❌ Clustering error: {e}")
             error_result = {
                 "updated": False,
-                "reason": f"Error: {str(e)}",
+                "reason": f"Clustering error: {str(e)}",
                 "timestamp": datetime.utcnow().isoformat(),
+                "method": "pgvector" if not use_legacy else "qdrant_legacy"
             }
 
             with open("/tmp/last_cluster_result.json", "w") as f:
@@ -54,7 +91,7 @@ async def trigger_cluster_update(
 
     return ClusterUpdateResponse(
         updated=True,
-        reason="Clustering update started in background",
+        reason="pgvector clustering update started in background" if not use_legacy else "Legacy Qdrant clustering started",
         timestamp=datetime.utcnow(),
     )
 
@@ -107,19 +144,44 @@ async def get_cluster_status():
             with open("/tmp/last_cluster_result.json", "r") as f:
                 result = json.load(f)
 
-            # Convert to response format
+            # Convert to response format - handle both pgvector and qdrant formats
             cluster_info = []
             if "clusters" in result and result["clusters"]:
-                for cluster_id, tags in result["clusters"].items():
-                    cluster_info.append(
-                        ClusterInfo(
-                            cluster_id=int(cluster_id),
-                            tags=tags,
-                            tag_count=len(tags),
-                            total_usage=0,  # Could calculate this
-                            avg_usage=0.0,
+                for cluster_id, cluster_data in result["clusters"].items():
+                    if isinstance(cluster_data, dict):
+                        # pgvector format
+                        if "message_count" in cluster_data:
+                            cluster_info.append(
+                                ClusterInfo(
+                                    cluster_id=int(cluster_id),
+                                    tags=cluster_data.get("content_samples", ["pgvector_cluster"]),
+                                    tag_count=cluster_data.get("message_count", 0),
+                                    total_usage=cluster_data.get("message_count", 0),
+                                    avg_usage=float(cluster_data.get("message_count", 0)),
+                                )
+                            )
+                        else:
+                            # Unknown dict format - use fallback
+                            cluster_info.append(
+                                ClusterInfo(
+                                    cluster_id=int(cluster_id),
+                                    tags=["unknown_format"],
+                                    tag_count=1,
+                                    total_usage=0,
+                                    avg_usage=0.0,
+                                )
+                            )
+                    elif isinstance(cluster_data, list):
+                        # qdrant format - list of tags
+                        cluster_info.append(
+                            ClusterInfo(
+                                cluster_id=int(cluster_id),
+                                tags=cluster_data,
+                                tag_count=len(cluster_data),
+                                total_usage=0,
+                                avg_usage=0.0,
+                            )
                         )
-                    )
 
             return ClusterUpdateResponse(
                 updated=result.get("updated", False),
@@ -188,6 +250,78 @@ async def find_similar_messages(
             detail=f"Similar messages error: {str(e)}"
         )
 
+
+@router.get("/cluster-health")
+async def get_cluster_health():
+    """Get comprehensive cluster health metrics and recommendations"""
+    try:
+        cluster_with_pgvector, get_similar_messages, SimpleFastClustering = get_simple_clustering_imports()
+        clustering = SimpleFastClustering()
+        
+        # Run clustering to get current state with quality metrics
+        result = await clustering.cluster_messages()
+        
+        if not result["success"]:
+            return {
+                "status": "unhealthy",
+                "reason": result.get("error", "Clustering failed"),
+                "health_score": 0.0
+            }
+        
+        quality_metrics = result.get("quality_metrics", {})
+        
+        # Determine overall health status
+        overall_quality = quality_metrics.get("overall_quality_score", 0.0)
+        quality_grade = quality_metrics.get("quality_grade", "Unknown")
+        
+        if overall_quality > 0.8:
+            status = "excellent"
+            health_score = 1.0
+        elif overall_quality > 0.6:
+            status = "good"
+            health_score = 0.8
+        elif overall_quality > 0.4:
+            status = "fair"
+            health_score = 0.6
+        else:
+            status = "poor"
+            health_score = 0.4
+        
+        return {
+            "status": status,
+            "health_score": health_score,
+            "overall_quality": overall_quality,
+            "quality_grade": quality_grade,
+            "cluster_count": result.get("cluster_count", 0),
+            "message_count": result.get("message_count", 0),
+            "metrics": {
+                "separation_ratio": quality_metrics.get("separation_ratio", 0.0),
+                "size_balance_score": quality_metrics.get("size_balance_score", 0.0),
+                "cluster_sizes": quality_metrics.get("cluster_sizes", []),
+                "avg_intra_distance": quality_metrics.get("avg_intra_distance", 0.0),
+                "avg_inter_distance": quality_metrics.get("avg_inter_distance", 0.0)
+            },
+            "recommendations": quality_metrics.get("recommendations", []),
+            "cluster_details": [
+                {
+                    "cluster_id": int(cid),
+                    "message_count": cluster_info.get("message_count", 0),
+                    "quality_score": cluster_info.get("quality_score", 0.0),
+                    "conversation_count": len(cluster_info.get("conversation_ids", []))
+                }
+                for cid, cluster_info in result.get("clusters", {}).items()
+            ],
+            "timestamp": result.get("timestamp"),
+            "method": result.get("method", "pgvector")
+        }
+        
+    except Exception as e:
+        return {
+            "status": "error",
+            "reason": str(e),
+            "health_score": 0.0,
+            "timestamp": datetime.utcnow().isoformat()
+        }
 
 @router.get("/cluster-info-simple/{cluster_id}")
 async def get_simple_cluster_info(cluster_id: int):
