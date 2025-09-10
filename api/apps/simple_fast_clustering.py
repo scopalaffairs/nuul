@@ -167,13 +167,18 @@ class SimpleFastClustering:
         # Store results
         self.clusters = clusters
         
+        # Calculate quality metrics
+        quality_metrics = self.calculate_quality_metrics(messages, clusters)
+        
         # Create summary
         result = {
             "success": True,
             "message_count": len(messages),
             "cluster_count": len(clusters),
             "clusters": {},
-            "timestamp": datetime.utcnow().isoformat()
+            "quality_metrics": quality_metrics,
+            "timestamp": datetime.utcnow().isoformat(),
+            "method": "pgvector_kmeans"
         }
         
         for cluster_id, cluster_messages in clusters.items():
@@ -185,11 +190,12 @@ class SimpleFastClustering:
                 "message_count": len(cluster_messages),
                 "content_samples": content_samples,
                 "message_ids": [msg['id'] for msg in cluster_messages],
-                "conversation_ids": list(set(msg['conversation_id'] for msg in cluster_messages))
+                "conversation_ids": list(set(msg['conversation_id'] for msg in cluster_messages)),
+                "quality_score": quality_metrics["cluster_quality_scores"].get(cluster_id, 0.0)
             }
         
-        # Print summary
-        self.print_cluster_summary()
+        # Print summary with quality info
+        self.print_cluster_summary_with_quality(quality_metrics)
         
         return result
 
@@ -212,6 +218,190 @@ class SimpleFastClustering:
             
             if len(messages) > 2:
                 print(f"   ... and {len(messages) - 2} more messages")
+
+    def calculate_quality_metrics(self, messages: List[Dict], clusters: Dict[int, List[Dict]]) -> Dict[str, any]:
+        """Calculate cluster quality metrics using silhouette analysis and intra-cluster cohesion"""
+        np = get_numpy()
+        
+        try:
+            # Extract embeddings and cluster assignments
+            embeddings = np.array([msg['embedding'] for msg in messages])
+            n_messages = len(messages)
+            
+            # Create cluster assignment array
+            cluster_assignments = []
+            message_to_cluster = {}
+            
+            for cluster_id, cluster_messages in clusters.items():
+                for msg in cluster_messages:
+                    msg_index = next(i for i, m in enumerate(messages) if m['id'] == msg['id'])
+                    cluster_assignments.append(cluster_id)
+                    message_to_cluster[msg_index] = cluster_id
+            
+            cluster_assignments = np.array(cluster_assignments)
+            
+            # Calculate intra-cluster distances (cohesion)
+            intra_cluster_distances = {}
+            cluster_quality_scores = {}
+            
+            for cluster_id, cluster_messages in clusters.items():
+                if len(cluster_messages) < 2:
+                    intra_cluster_distances[cluster_id] = 0.0
+                    cluster_quality_scores[cluster_id] = 1.0  # Single item clusters are perfect
+                    continue
+                
+                # Get embeddings for this cluster
+                cluster_indices = [i for i, m in enumerate(messages) if m['id'] in [cm['id'] for cm in cluster_messages]]
+                cluster_embeddings = embeddings[cluster_indices]
+                
+                # Calculate pairwise distances within cluster
+                distances = []
+                for i in range(len(cluster_embeddings)):
+                    for j in range(i + 1, len(cluster_embeddings)):
+                        distance = np.linalg.norm(cluster_embeddings[i] - cluster_embeddings[j])
+                        distances.append(distance)
+                
+                avg_intra_distance = np.mean(distances) if distances else 0.0
+                intra_cluster_distances[cluster_id] = avg_intra_distance
+                
+                # Quality score (lower intra-cluster distance = higher quality)
+                # Normalize by cluster size to prevent bias towards small clusters
+                size_penalty = 1.0 + (len(cluster_messages) - 2) * 0.1  # Slight penalty for very large clusters
+                quality_score = max(0.0, 1.0 - (avg_intra_distance * size_penalty))
+                cluster_quality_scores[cluster_id] = min(1.0, quality_score)
+            
+            # Calculate inter-cluster separation
+            inter_cluster_distances = {}
+            cluster_ids = list(clusters.keys())
+            
+            for i, cluster_a in enumerate(cluster_ids):
+                for cluster_b in cluster_ids[i + 1:]:
+                    # Get centroids
+                    cluster_a_indices = [idx for idx, m in enumerate(messages) if m['id'] in [cm['id'] for cm in clusters[cluster_a]]]
+                    cluster_b_indices = [idx for idx, m in enumerate(messages) if m['id'] in [cm['id'] for cm in clusters[cluster_b]]]
+                    
+                    if cluster_a_indices and cluster_b_indices:
+                        centroid_a = np.mean(embeddings[cluster_a_indices], axis=0)
+                        centroid_b = np.mean(embeddings[cluster_b_indices], axis=0)
+                        
+                        distance = np.linalg.norm(centroid_a - centroid_b)
+                        inter_cluster_distances[f"{cluster_a}-{cluster_b}"] = distance
+            
+            # Overall quality metrics
+            avg_intra_distance = np.mean(list(intra_cluster_distances.values()))
+            avg_inter_distance = np.mean(list(inter_cluster_distances.values())) if inter_cluster_distances else 1.0
+            
+            # Separation ratio (higher is better)
+            separation_ratio = avg_inter_distance / avg_intra_distance if avg_intra_distance > 0 else float('inf')
+            
+            # Overall quality score
+            overall_quality = np.mean(list(cluster_quality_scores.values()))
+            
+            # Cluster size balance
+            cluster_sizes = [len(cluster_messages) for cluster_messages in clusters.values()]
+            size_std = np.std(cluster_sizes)
+            size_balance = 1.0 / (1.0 + size_std)  # Better balance = lower std deviation
+            
+            # Calculate quality grade
+            if overall_quality > 0.8 and separation_ratio > 2.0:
+                quality_grade = "Excellent"
+            elif overall_quality > 0.6 and separation_ratio > 1.5:
+                quality_grade = "Good"
+            elif overall_quality > 0.4 and separation_ratio > 1.0:
+                quality_grade = "Fair"
+            else:
+                quality_grade = "Poor"
+            
+            return {
+                "overall_quality_score": float(overall_quality),
+                "separation_ratio": float(separation_ratio),
+                "size_balance_score": float(size_balance),
+                "cluster_quality_scores": {k: float(v) for k, v in cluster_quality_scores.items()},
+                "intra_cluster_distances": {k: float(v) for k, v in intra_cluster_distances.items()},
+                "avg_intra_distance": float(avg_intra_distance),
+                "avg_inter_distance": float(avg_inter_distance),
+                "quality_grade": quality_grade,
+                "cluster_sizes": cluster_sizes,
+                "recommendations": self.generate_recommendations(quality_grade, separation_ratio, size_balance)
+            }
+            
+        except Exception as e:
+            print(f"⚠️ Quality metrics calculation failed: {e}")
+            return {
+                "overall_quality_score": 0.5,
+                "separation_ratio": 1.0,
+                "size_balance_score": 0.5,
+                "cluster_quality_scores": {cid: 0.5 for cid in clusters.keys()},
+                "quality_grade": "Unknown",
+                "cluster_sizes": [len(messages) for messages in clusters.values()],
+                "error": str(e),
+                "recommendations": ["Unable to calculate quality metrics"]
+            }
+
+    def generate_recommendations(self, quality_grade: str, separation_ratio: float, size_balance: float) -> List[str]:
+        """Generate optimization recommendations based on quality metrics"""
+        recommendations = []
+        
+        if quality_grade == "Poor":
+            if separation_ratio < 1.0:
+                recommendations.append("Consider increasing the number of clusters - current clusters may be too broad")
+            if size_balance < 0.3:
+                recommendations.append("Cluster sizes are highly imbalanced - consider rebalancing")
+            recommendations.append("Overall clustering quality is poor - try different clustering parameters")
+        
+        elif quality_grade == "Fair":
+            if separation_ratio < 1.5:
+                recommendations.append("Cluster separation could be improved with more clusters")
+            if size_balance < 0.5:
+                recommendations.append("Consider improving cluster size balance")
+        
+        elif quality_grade == "Good":
+            recommendations.append("Good clustering quality achieved")
+            if separation_ratio > 3.0:
+                recommendations.append("Very good cluster separation - consider if clusters could be merged")
+        
+        else:  # Excellent
+            recommendations.append("Excellent clustering quality achieved")
+            recommendations.append("Current configuration appears optimal")
+        
+        return recommendations
+
+    def print_cluster_summary_with_quality(self, quality_metrics: Dict[str, any]):
+        """Print enhanced summary with quality metrics"""
+        print(f"\n🏷️  ENHANCED CLUSTERING SUMMARY")
+        print("=" * 60)
+        
+        # Print basic cluster info
+        for cluster_id, messages in self.clusters.items():
+            quality_score = quality_metrics["cluster_quality_scores"].get(cluster_id, 0.0)
+            quality_indicator = "🟢" if quality_score > 0.8 else "🟡" if quality_score > 0.6 else "🔴"
+            
+            print(f"\n{quality_indicator} Cluster {cluster_id}: {len(messages)} messages (Quality: {quality_score:.2f})")
+            
+            # Show unique conversation count
+            unique_conversations = set(msg['conversation_id'] for msg in messages)
+            print(f"   Conversations: {len(unique_conversations)}")
+            
+            # Show sample content
+            for i, msg in enumerate(messages[:2]):
+                content_preview = msg['content'][:60] + "..." if len(msg['content']) > 60 else msg['content']
+                print(f"   {i+1}. {content_preview}")
+            
+            if len(messages) > 2:
+                print(f"   ... and {len(messages) - 2} more messages")
+        
+        # Print quality metrics
+        print(f"\n📊 QUALITY METRICS:")
+        print(f"   Overall Quality: {quality_metrics['overall_quality_score']:.2f} ({quality_metrics['quality_grade']})")
+        print(f"   Separation Ratio: {quality_metrics['separation_ratio']:.2f}")
+        print(f"   Size Balance: {quality_metrics['size_balance_score']:.2f}")
+        print(f"   Cluster Sizes: {quality_metrics['cluster_sizes']}")
+        
+        print(f"\n💡 RECOMMENDATIONS:")
+        for rec in quality_metrics['recommendations']:
+            print(f"   • {rec}")
+        
+        print("=" * 60)
 
     async def search_similar_messages(self, query_text: str, limit: int = 5) -> List[Dict]:
         """Suche ähnliche Messages basierend auf embedding similarity"""

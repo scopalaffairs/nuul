@@ -12,7 +12,12 @@ from pydoc import text
 from typing import Any, Dict, List, Optional
 
 from apps.classifier import classify_text
-from apps.dynamic_clustering import auto_cluster_update
+
+# Clustering imports - pgvector primary, qdrant fallback
+def get_clustering_imports():
+    from apps.simple_fast_clustering import cluster_with_pgvector
+    from apps.dynamic_clustering import auto_cluster_update
+    return cluster_with_pgvector, auto_cluster_update
 from fastapi import (
     APIRouter,
     BackgroundTasks,
@@ -331,11 +336,22 @@ class BulkImportManager:
             if cluster and job.progress["processed"] > 0:
                 try:
                     print(
-                        f"🧠 Triggering clustering for {job.progress['processed']} new messages..."
+                        f"🧠 Triggering pgvector clustering for {job.progress['processed']} new messages..."
                     )
-                    await auto_cluster_update()
-                    job.results["clustering_triggered"] = True
-                    print("✅ Clustering update completed")
+                    # Try pgvector clustering first, fallback to qdrant
+                    cluster_with_pgvector, auto_cluster_update = get_clustering_imports()
+                    try:
+                        result = await cluster_with_pgvector()
+                        job.results["clustering_triggered"] = True
+                        job.results["clustering_method"] = "pgvector"
+                        job.results["clusters_created"] = result.get("cluster_count", 0)
+                        print(f"✅ pgvector clustering completed: {result.get('cluster_count', 0)} clusters")
+                    except Exception as pgv_error:
+                        print(f"⚠️ pgvector clustering failed: {pgv_error}, trying qdrant fallback...")
+                        await auto_cluster_update()
+                        job.results["clustering_triggered"] = True
+                        job.results["clustering_method"] = "qdrant_fallback"
+                        print("✅ Qdrant fallback clustering completed")
                 except Exception as e:
                     error_msg = f"Clustering failed: {str(e)}"
                     job.error_log.append(error_msg)
@@ -815,8 +831,18 @@ async def import_chatgpt_production(
                         and final_result["metrics"]["conversations_processed"] > 0
                     ):
                         try:
-                            await auto_cluster_update()
-                            job.results["clustering_triggered"] = True
+                            # Try pgvector clustering first, fallback to qdrant
+                            cluster_with_pgvector, auto_cluster_update = get_clustering_imports()
+                            try:
+                                result = await cluster_with_pgvector()
+                                job.results["clustering_triggered"] = True
+                                job.results["clustering_method"] = "pgvector"
+                                job.results["clusters_created"] = result.get("cluster_count", 0)
+                            except Exception as pgv_error:
+                                print(f"⚠️ pgvector clustering failed: {pgv_error}, trying qdrant fallback...")
+                                await auto_cluster_update()
+                                job.results["clustering_triggered"] = True
+                                job.results["clustering_method"] = "qdrant_fallback"
                         except Exception as e:
                             job.error_log.append(f"Clustering failed: {str(e)}")
                 else:
