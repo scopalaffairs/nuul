@@ -43,11 +43,31 @@
   font-size: 0.85rem;
   display: flex;
   gap: 1rem;
+  flex-wrap: wrap;
 }
 
 .conversation-meta span:not(:last-child)::after {
   content: "•";
   margin-left: 1rem;
+}
+
+.conversation-source {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0.5rem;
+  background: var(--surface-glass);
+  border-radius: 6px;
+  font-weight: 500;
+}
+
+.source-icon {
+  font-size: 0.9rem;
+}
+
+.source-label {
+  color: var(--text-primary);
+  font-size: 0.8rem;
   color: var(--text-muted);
 }
 

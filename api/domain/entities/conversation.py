@@ -19,11 +19,12 @@ class Conversation:
     """
     id: UUID
     session_id: str
-    title: Optional[str]
     created_at: datetime
     updated_at: datetime
     meta: Dict[str, Any]
     messages: List[Message]
+    title: Optional[str] = None
+    source: str = "direct"  # chatgpt, file, direct
 
     def __post_init__(self):
         """Enforce business invariants after initialization."""
