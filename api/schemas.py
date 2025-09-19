@@ -65,6 +65,7 @@ class SearchResult(BaseModel):
     tags: List[str]
     clusters: Optional[List[int]] = None
     session_id: Optional[str] = None
+    conversation_id: Optional[str] = None  # Added for frontend navigation
     message_id: Optional[str] = None
     created_at: Optional[str] = None
 
