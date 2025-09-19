@@ -181,42 +181,98 @@ async def semantic_search(
                 search_method = "qdrant_semantic_search"
                 print(f"✅ Semantic search processed {len(results)} results")
         
-        # Fast database search (skip vector search for performance)
+        # Enhanced database search - ALL CONTENT SOURCES
         if not results:
-            print("⚡ Running optimized database search...")
+            print("🔍 Running ENHANCED global search (all messages, titles, tags, metadata)...")
             with engine.connect() as conn:
-                # RELEVANCE-OPTIMIZED: Better relevance ranking
-                fast_search_query = text(
+                # COMPREHENSIVE SEARCH: All data sources with relevance ranking
+                enhanced_search_query = text(
                     """
-                    SELECT DISTINCT
-                        m.id,
-                        LEFT(m.content, 500) as content,  -- Limit content length
-                        m.role,
-                        m.created_at,
-                        c.intent,
-                        c.summary,
-                        conv.session_id,
-                        CASE 
-                            WHEN m.content ILIKE :exact_pattern THEN 100
-                            WHEN c.summary ILIKE :exact_pattern THEN 95
-                            WHEN c.intent ILIKE :exact_pattern THEN 90
-                            WHEN m.content ~* :word_regex THEN 85  -- Word boundary regex
-                            WHEN c.summary ILIKE :word_pattern THEN 80
-                            WHEN m.content ILIKE :query_pattern THEN 50
-                            ELSE 30
-                        END as relevance_score
-                    FROM messages m
-                    LEFT JOIN classifications c ON c.message_id = m.id
-                    LEFT JOIN conversations conv ON conv.id = m.conversation_id
-                    WHERE m.role = 'user'
-                      AND m.content IS NOT NULL
-                      AND LENGTH(m.content) > 10
-                      AND (
-                        m.content ILIKE :query_pattern
-                        OR COALESCE(c.summary, '') ILIKE :query_pattern  
-                        OR COALESCE(c.intent, '') ILIKE :query_pattern
-                      )
-                    ORDER BY relevance_score DESC, m.created_at DESC
+                    WITH search_results AS (
+                        SELECT DISTINCT
+                            m.id,
+                            LEFT(m.content, 500) as content,
+                            m.role,
+                            m.created_at,
+                            m.conversation_id,  -- Added for frontend navigation
+                            c.intent,
+                            c.summary,
+                            conv.session_id,
+                            conv.title,
+                            c.id as classification_id,
+                            CASE 
+                                -- Exact matches get highest priority
+                                WHEN m.content ILIKE :exact_pattern THEN 
+                                    CASE WHEN conv.session_id LIKE 'bulk_import%' THEN 105 ELSE 100 END
+                                WHEN COALESCE(conv.title, '') ILIKE :exact_pattern THEN 98
+                                WHEN COALESCE(c.summary, '') ILIKE :exact_pattern THEN 95
+                                WHEN COALESCE(c.intent, '') ILIKE :exact_pattern THEN 90
+                                
+                                -- Word boundary matches
+                                WHEN m.content ~* :word_regex THEN 
+                                    CASE WHEN conv.session_id LIKE 'bulk_import%' THEN 90 ELSE 85 END
+                                WHEN COALESCE(conv.title, '') ~* :word_regex THEN 83
+                                WHEN COALESCE(c.summary, '') ~* :word_regex THEN 80
+                                
+                                -- Substring matches
+                                WHEN m.content ILIKE :query_pattern THEN 
+                                    CASE WHEN conv.session_id LIKE 'bulk_import%' THEN 70 ELSE 60 END
+                                -- ERROR-RESILIENT: hashtag-agnostic content search (e.g., "chatgpt" finds "#chatGPT")
+                                WHEN m.content ILIKE :query_no_hash_pattern AND :query_no_hash_pattern != :query_pattern THEN 
+                                    CASE WHEN conv.session_id LIKE 'bulk_import%' THEN 68 ELSE 58 END
+                                WHEN COALESCE(conv.title, '') ILIKE :query_pattern THEN 58
+                                WHEN COALESCE(c.summary, '') ILIKE :query_pattern THEN 55
+                                WHEN COALESCE(c.intent, '') ILIKE :query_pattern THEN 50
+                                
+                                -- File title/source_file matches (high priority for bulk imports)
+                                WHEN COALESCE(m.meta->>'source_file', '') ILIKE :exact_pattern THEN 
+                                    CASE WHEN conv.session_id LIKE 'bulk_import%' THEN 95 ELSE 85 END
+                                -- ERROR-RESILIENT: filename without extension (e.g., "volvo" → "Volvo.md")
+                                WHEN COALESCE(m.meta->>'source_file', '') ILIKE :filename_pattern THEN 
+                                    CASE WHEN conv.session_id LIKE 'bulk_import%' THEN 88 ELSE 78 END
+                                WHEN COALESCE(m.meta->>'source_file', '') ILIKE :query_pattern THEN 
+                                    CASE WHEN conv.session_id LIKE 'bulk_import%' THEN 85 ELSE 75 END
+                                    
+                                -- Metadata JSON search (general)
+                                WHEN COALESCE(m.meta::text, '') ILIKE :query_pattern THEN 40
+                                WHEN COALESCE(conv.meta::text, '') ILIKE :query_pattern THEN 38
+                                
+                                ELSE 30
+                            END as relevance_score
+                        FROM messages m
+                        LEFT JOIN classifications c ON c.message_id = m.id
+                        LEFT JOIN conversations conv ON conv.id = m.conversation_id
+                        WHERE m.role IN ('user', 'assistant')  -- INCLUDE ALL MESSAGES
+                          AND m.content IS NOT NULL
+                          AND LENGTH(m.content) > 5  -- Relaxed length requirement
+                          AND (
+                            -- Message content
+                            m.content ILIKE :query_pattern
+                            -- ERROR-RESILIENT: hashtag-agnostic content search
+                            OR (m.content ILIKE :query_no_hash_pattern AND :query_no_hash_pattern != :query_pattern)
+                            -- Classification data
+                            OR COALESCE(c.summary, '') ILIKE :query_pattern  
+                            OR COALESCE(c.intent, '') ILIKE :query_pattern
+                            -- Conversation titles
+                            OR COALESCE(conv.title, '') ILIKE :query_pattern
+                            -- Tags (separate check)
+                            OR EXISTS(SELECT 1 FROM classification_tags ct WHERE ct.classification_id = c.id AND ct.tag ILIKE :query_pattern)
+                            -- File source/title from metadata (KEY ADDITION!)
+                            OR COALESCE(m.meta->>'source_file', '') ILIKE :exact_pattern
+                            OR COALESCE(m.meta->>'source_file', '') ILIKE :filename_pattern
+                            OR COALESCE(m.meta->>'source_file', '') ILIKE :query_pattern
+                            -- Metadata JSON fields (general)
+                            OR COALESCE(m.meta::text, '') ILIKE :query_pattern
+                            OR COALESCE(conv.meta::text, '') ILIKE :query_pattern
+                          )
+                    )
+                    SELECT 
+                        sr.*,
+                        ARRAY_AGG(DISTINCT ct.tag) FILTER (WHERE ct.tag IS NOT NULL) as tags
+                    FROM search_results sr
+                    LEFT JOIN classification_tags ct ON ct.classification_id = sr.classification_id
+                    GROUP BY sr.id, sr.content, sr.role, sr.created_at, sr.conversation_id, sr.intent, sr.summary, sr.session_id, sr.title, sr.classification_id, sr.relevance_score
+                    ORDER BY sr.relevance_score DESC, sr.created_at DESC
                     LIMIT :limit
                 """
                 )
@@ -227,12 +283,22 @@ async def semantic_search(
                 word_pattern = f"% {query} %"  # Word boundary match
                 query_pattern = f"%{query}%"  # General substring
                 
+                # ERROR-RESILIENT PATTERNS for better UX
+                # Remove hashtag for content matching
+                query_no_hash = query.lstrip('#')
+                query_no_hash_pattern = f"%{query_no_hash}%"
+                
+                # Filename without extension matching (e.g., "volvo" matches "Volvo.md")
+                filename_pattern = f"%{query}.md%" if not query.endswith('.md') else query_pattern
+                
                 result = conn.execute(
-                    fast_search_query, {
+                    enhanced_search_query, {
                         "exact_pattern": exact_pattern,
                         "word_regex": word_regex,
                         "word_pattern": word_pattern, 
                         "query_pattern": query_pattern,
+                        "query_no_hash_pattern": query_no_hash_pattern,
+                        "filename_pattern": filename_pattern,
                         "limit": limit
                     }
                 )
@@ -240,7 +306,7 @@ async def semantic_search(
                 db_results = result.fetchall()
                 print(f"📊 Database found {len(db_results)} text search results")
 
-                # Process results using database-calculated relevance scores
+                # Process enhanced search results with all metadata
                 for i, row in enumerate(db_results):
                     # Use database relevance score (0-100) converted to 0-1 scale
                     db_relevance = getattr(row, 'relevance_score', 50)
@@ -249,21 +315,34 @@ async def semantic_search(
                     # Ensure minimum reasonable score
                     score = max(score, 0.3)
 
+                    # Clean up tags from the query result
+                    clean_tags = []
+                    if hasattr(row, 'tags') and row.tags:
+                        clean_tags = [
+                            tag for tag in row.tags 
+                            if tag and tag.strip() and tag != "error"
+                        ]
+
+                    # Add role indicator to content for clarity
+                    role_prefix = "🤖 " if row.role == "assistant" else "👤 "
+                    display_content = f"{role_prefix}{row.content}"
+
                     results.append(
                         SearchResult(
                             rank=i + 1,
                             score=score,
-                            type="relevance_match",
-                            content=row.content,  # Already limited to 500 chars in SQL
-                            tags=[],  # Skip tags for performance
+                            type=f"enhanced_{row.role}_match",
+                            content=display_content,  # Already limited to 500 chars in SQL
+                            tags=clean_tags[:5],  # Include tags from enhanced search
                             clusters=[],
                             session_id=getattr(row, 'session_id', None),
+                            conversation_id=str(getattr(row, 'conversation_id', None)) if getattr(row, 'conversation_id', None) else None,
                             message_id=str(row.id),
                             created_at=row.created_at.isoformat() if row.created_at else None
                         )
                     )
 
-                search_method = "relevance_optimized_search"
+                search_method = "enhanced_global_search"
                 print(f"✅ Relevance search processed {len(results)} results")
 
         # DISABLED: Dynamic clustering is too slow with 34k tags
@@ -284,13 +363,14 @@ async def semantic_search(
             with engine.connect() as conn:
                 broad_query = text(
                     """
-                    SELECT m.content, m.role, m.created_at, c.intent,
+                    SELECT m.id, m.content, m.role, m.created_at, m.conversation_id, c.intent, conv.session_id,
                            ARRAY_AGG(DISTINCT ct.tag) FILTER (WHERE ct.tag IS NOT NULL AND ct.tag != 'error') as tags
                     FROM messages m
                     LEFT JOIN classifications c ON c.message_id = m.id
                     LEFT JOIN classification_tags ct ON ct.classification_id = c.id
-                    WHERE m.role = 'user' AND m.content IS NOT NULL
-                    GROUP BY m.id, m.content, m.role, m.created_at, c.intent
+                    LEFT JOIN conversations conv ON conv.id = m.conversation_id
+                    WHERE m.role IN ('user', 'assistant') AND m.content IS NOT NULL
+                    GROUP BY m.id, m.content, m.role, m.created_at, m.conversation_id, c.intent, conv.session_id
                     ORDER BY m.created_at DESC
                     LIMIT :limit
                 """
@@ -307,18 +387,22 @@ async def semantic_search(
                             if tag and tag.strip() and tag != "error"
                         ]
 
+                    # Add role indicator for broad search too
+                    role_prefix = "🤖 " if row.role == "assistant" else "👤 "
+                    display_content = f"{role_prefix}{(row.content[:300] + '...' if len(row.content) > 300 else row.content)}"
+
                     results.append(
                         SearchResult(
                             rank=i + 1,
                             score=0.2,
                             type="recent_message",
-                            content=(
-                                row.content[:300] + "..."
-                                if len(row.content) > 300
-                                else row.content
-                            ),
+                            content=display_content,
                             tags=clean_tags[:5],
                             clusters=[],
+                            session_id=getattr(row, 'session_id', None),
+                            conversation_id=str(getattr(row, 'conversation_id', None)) if getattr(row, 'conversation_id', None) else None,
+                            message_id=str(getattr(row, 'id', None)) if getattr(row, 'id', None) else None,
+                            created_at=row.created_at.isoformat() if row.created_at else None
                         )
                     )
 
