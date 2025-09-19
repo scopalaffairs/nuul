@@ -9,6 +9,34 @@ from sqlalchemy.orm import Session
 router = APIRouter(prefix="/api/conversations")
 
 
+def determine_conversation_source(messages: List[Message]) -> str:
+    """
+    Determine conversation source based on message types and metadata.
+    Priority: message metadata > message_type > fallback to 'direct'
+    """
+    if not messages:
+        return "direct"
+    
+    # Check message meta sources first (highest priority)
+    for message in messages:
+        if message.meta and isinstance(message.meta, dict):
+            meta_source = message.meta.get('source')
+            if meta_source:
+                if 'chatgpt' in meta_source.lower():
+                    return "chatgpt"
+                elif 'bulk' in meta_source.lower() or 'file' in meta_source.lower():
+                    return "file"
+    
+    # Check message types
+    message_types = set(msg.message_type for msg in messages if msg.message_type)
+    
+    if any('chatgpt' in mt.lower() for mt in message_types):
+        return "chatgpt"
+    elif any(mt in ['bulk_import', 'file_import'] for mt in message_types):
+        return "file"
+    
+    # Default fallback
+    return "direct"
 
 
 @router.get("", response_model=List[ConversationResponse])
@@ -91,11 +119,15 @@ async def list_conversations(
                 )
             )
         
+        # Determine source from preview messages
+        detected_source = determine_conversation_source(messages)
+        
         conversation_responses.append(
             ConversationResponse(
                 id=str(conversation.id),
                 session_id=conversation.session_id,
                 title=conversation.title,
+                source=detected_source,
                 created_at=conversation.created_at,
                 updated_at=conversation.updated_at,
                 messages=message_responses,  # Preview messages
@@ -171,10 +203,14 @@ async def get_conversation(conversation_id: str, db: Session = Depends(get_db)):
             )
         )
 
+    # Determine correct source from messages
+    detected_source = determine_conversation_source(messages)
+    
     return ConversationResponse(
         id=str(conversation.id),
         session_id=conversation.session_id,
         title=conversation.title,
+        source=detected_source,
         created_at=conversation.created_at,
         updated_at=conversation.updated_at,
         messages=message_responses,

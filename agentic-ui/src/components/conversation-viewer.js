@@ -222,6 +222,10 @@ export class ConversationViewer {
         sessionId,
         messages: response.messages,
         meta: response.meta || {},
+        source: response.source || 'direct',
+        title: response.title,
+        created_at: response.created_at,
+        updated_at: response.updated_at,
         ...options
       };
 
@@ -244,11 +248,23 @@ export class ConversationViewer {
   renderConversation() {
     if (!this.currentConversation) return;
 
-    const { sessionId, messages, meta, highlightMessageId } = this.currentConversation;
+    const { sessionId, messages, meta, source, title, highlightMessageId } = this.currentConversation;
 
     // Update header
-    this.elements.title.textContent = meta.title || `Conversation ${sessionId.substring(0, 8)}`;
+    this.elements.title.textContent = title || meta.title || `Conversation ${sessionId.substring(0, 8)}`;
+    
+    // Get source info from conversation source field
+    console.log('🔧 DEBUG: Source value:', source);
+    console.log('🔧 DEBUG: Full conversation data:', this.currentConversation);
+    
+    const sourceInfo = this.getSourceInfo(source);
+    console.log('🔧 DEBUG: Source info:', sourceInfo);
+    
     this.elements.meta.innerHTML = `
+      <span class="conversation-source">
+        <span class="source-icon">${sourceInfo.icon}</span>
+        <span class="source-label">${sourceInfo.label}</span>
+      </span>
       <span class="session-id">Session: ${sessionId.substring(0, 8)}</span>
       <span class="message-count">${messages.length} Nachrichten</span>
       ${meta.created_at ? `<span class="created-date">Erstellt: ${this.formatDate(meta.created_at)}</span>` : ''}
@@ -440,6 +456,25 @@ export class ConversationViewer {
       month: 'long',
       day: 'numeric'
     });
+  }
+
+  getSourceInfo(source) {
+    const sourceMap = {
+      'chatgpt': {
+        icon: '🤖',
+        label: 'ChatGPT Import'
+      },
+      'file': {
+        icon: '📄',
+        label: 'Datei Import'
+      },
+      'direct': {
+        icon: '💬',
+        label: 'Direkte Eingabe'
+      }
+    };
+
+    return sourceMap[source] || sourceMap['direct'];
   }
 
   updatePagination(totalPages) {

@@ -35,6 +35,7 @@ class ConversationResponse(BaseModel):
     id: str
     session_id: str
     title: Optional[str]
+    source: str = "direct"  # chatgpt, file, direct
     created_at: datetime
     updated_at: datetime
     messages: List[MessageResponse]
