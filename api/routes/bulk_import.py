@@ -261,32 +261,16 @@ class BulkImportManager:
         session_id = f"bulk_import_{job_id}"
 
         try:
-            # Create conversation for this bulk import
             from models import SessionLocal
 
             db = SessionLocal()
 
-            conversation = Conversation(
-                session_id=session_id,
-                title=f"Bulk Import - {len(files)} files",
-                meta={
-                    "import_job_id": job_id,
-                    "file_count": len(files),
-                    "auto_tag": auto_tag,
-                    "cluster": cluster,
-                },
-            )
-            db.add(conversation)
-            db.commit()
-            db.refresh(conversation)
-
-            # Process each file
+            # Process each file - each will create its own conversation
             all_message_ids = []
             for file_idx, file in enumerate(files):
                 try:
                     message_ids = await self._process_single_file(
                         file,
-                        conversation.id,
                         job,
                         db,
                         auto_tag=False,  # Don't classify during processing
@@ -325,11 +309,11 @@ class BulkImportManager:
             job.status = "completed" if job.progress["errors"] == 0 else "partial"
             job.completed_at = datetime.utcnow()
             job.results = {
-                "conversation_id": str(conversation.id),
                 "session_id": session_id,
                 "files_processed": job.progress["processed"],
                 "files_failed": job.progress["errors"],
                 "total_messages": job.progress.get("total_messages", 0),
+                "individual_conversations_created": True,
             }
 
             # Trigger clustering if requested and we processed files successfully
@@ -369,7 +353,6 @@ class BulkImportManager:
     async def _process_single_file(
         self,
         file: UploadFile,
-        conversation_id: uuid.UUID,
         job: BulkImportStatus,
         db: Session,
         auto_tag: bool,
@@ -405,13 +388,29 @@ class BulkImportManager:
         else:
             raise ValueError(f"Unsupported file type: {file_ext}")
 
-        # Store messages in database
+        # Store messages in database - each message gets its own conversation
         stored_message_data = []
         for msg_data in messages:
             try:
-                # Create message
+                # Create individual conversation for this message
+                individual_conversation = Conversation(
+                    session_id=f"bulk_import_individual_{uuid.uuid4()}",
+                    title=f"Document: {msg_data['source_file']}",
+                    meta={
+                        "source_file": msg_data["source_file"],
+                        "bulk_import": True,
+                        "original_bulk_session": job.job_id,
+                        "file_type": msg_data.get("file_type", "unknown"),
+                        **{k: v for k, v in msg_data.items() if k not in ["content", "source_file"]},
+                    },
+                )
+                db.add(individual_conversation)
+                db.commit()
+                db.refresh(individual_conversation)
+
+                # Create message linked to individual conversation
                 db_message = Message(
-                    conversation_id=conversation_id,
+                    conversation_id=individual_conversation.id,
                     role="user",
                     content=msg_data["content"],
                     message_type="bulk_import",
