@@ -115,6 +115,9 @@ export class WellnessDashboard {
                   </select>
                 </div>
                 <div class="chart-container timeline-container">
+                  <div class="timeline-zoom-controls">
+                    <button class="zoom-btn" id="resetZoomBtn" title="Reset Zoom">⌂</button>
+                  </div>
                   <canvas id="timelineChart"></canvas>
                 </div>
               </div>
@@ -212,6 +215,11 @@ export class WellnessDashboard {
       this.updateTimelineChart(activeView, range);
     });
 
+    // Reset zoom control
+    document.getElementById("resetZoomBtn").addEventListener("click", () => {
+      this.resetTimelineZoom();
+    });
+
     // Close on overlay click
     document
       .getElementById("wellnessOverlay")
@@ -292,7 +300,7 @@ export class WellnessDashboard {
         fetch(`${this.apiBaseUrl}/api/wellness/stats`),
         fetch(`${this.apiBaseUrl}/api/wellness/trends?days=7`), // Match default tab (7 Days)
         fetch(`${this.apiBaseUrl}/api/wellness/sessions?days=7`),
-        fetch(`${this.apiBaseUrl}/api/wellness/sessions?days=365`), // Get more data for timeline
+        fetch(`${this.apiBaseUrl}/api/wellness/sessions?days=30`), // Match default timeline range (30 days)
       ]);
 
       let statsData = null;
@@ -318,12 +326,13 @@ export class WellnessDashboard {
 
       // Store all sessions data for timeline
       this.allSessionsData = allSessionsData;
+      this.currentDataRange = 30; // Track initial data range (30 days)
 
       // Update UI with loaded data
       this.updateStats(statsData);
       this.updateCharts(statsData, trendsData);
       this.updateRecentSessions(sessionsData);
-      this.updateTimelineChart("scatter", "all"); // Initialize timeline
+      this.updateTimelineChart("scatter", "30"); // Initialize timeline with default range
       this.updateTimestamp();
 
       console.log("✅ Wellness data loaded");
@@ -518,16 +527,24 @@ export class WellnessDashboard {
       hasData: !!this.allSessionsData,
     });
 
-    if (!this.allSessionsData || !this.allSessionsData.sessions) {
-      // Try to fetch data if not available
+    // Check if we need to fetch more data for the requested range
+    const requestedDays = range === "all" ? 1825 : parseInt(range);
+    const currentDataDays = this.currentDataRange || 30; // Track how much data we have
+
+    if (
+      !this.allSessionsData ||
+      !this.allSessionsData.sessions ||
+      requestedDays > currentDataDays
+    ) {
+      // Try to fetch data if not available or need more data
       try {
-        const days = range === "all" ? 3650 : parseInt(range); // 10 years for "all"
-        console.log("📡 Fetching timeline data for", days, "days");
+        console.log("📡 Fetching timeline data for", requestedDays, "days");
         const response = await fetch(
-          `${this.apiBaseUrl}/api/wellness/sessions?days=${days}`
+          `${this.apiBaseUrl}/api/wellness/sessions?days=${requestedDays}`
         );
         if (response.ok) {
           this.allSessionsData = await response.json();
+          this.currentDataRange = requestedDays; // Track current data range
           console.log(
             "✅ Fetched sessions:",
             this.allSessionsData.sessions?.length || 0
@@ -656,19 +673,52 @@ export class WellnessDashboard {
             },
           },
           tooltip: {
+            backgroundColor: "rgba(26, 29, 33, 0.95)",
+            borderColor: "rgba(255, 255, 255, 0.2)",
+            borderWidth: 1,
+            titleColor: "#f8fafc",
+            bodyColor: "#cbd5e1",
+            cornerRadius: 8,
+            displayColors: true,
+            titleFont: { size: 14, weight: "bold" },
+            bodyFont: { size: 12 },
+            padding: 12,
             callbacks: {
               title: (context) => {
                 const session = context[0].raw.session;
-                return `${session.activity} Session`;
+                return `🧘 ${session.activity} Session`;
               },
               label: (context) => {
                 const session = context.raw.session;
+                const sessionDate = new Date(session.date + "T" + session.time);
+                const weekday = sessionDate.toLocaleDateString("de-DE", {
+                  weekday: "long",
+                });
+                const formattedDate = sessionDate.toLocaleDateString("de-DE");
+                const formattedTime = sessionDate.toLocaleTimeString("de-DE", {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                });
+
+                // Calculate duration in hours and minutes
+                const hours = Math.floor(session.duration / 60);
+                const minutes = session.duration % 60;
+
                 return [
-                  `Date: ${session.date}`,
-                  `Time: ${session.time}`,
-                  `Duration: ${session.duration} minutes`,
-                  session.preset ? `Preset: ${session.preset}` : "",
+                  `📅 ${weekday}, ${formattedDate}`,
+                  `⏰ ${formattedTime}`,
+                  `⏱️ ${session.duration} Minuten`,
+                  session.preset ? `🎯 Preset: ${session.preset}` : "",
+                  session.teacher ? `👨‍🏫 Teacher: ${session.teacher}` : "",
+                  session.location ? `📍 ${session.location}` : "",
                 ].filter(Boolean);
+              },
+              afterBody: (context) => {
+                const session = context[0].raw.session;
+                if (session.notes) {
+                  return [`📝 ${session.notes}`];
+                }
+                return [];
               },
             },
           },
@@ -677,14 +727,18 @@ export class WellnessDashboard {
           x: {
             type: "linear",
             position: "bottom",
-            grid: { color: "rgba(255, 255, 255, 0.1)" },
+            grid: {
+              color: "rgba(255, 255, 255, 0.1)",
+              drawBorder: false,
+            },
             ticks: {
               color: "#cbd5e1",
-              font: { size: 10 },
+              font: { size: 11 },
+              maxTicksLimit: 8,
               callback: function (value) {
                 // Convert timestamp back to readable date
                 const date = new Date(value);
-                return date.toLocaleDateString("en-US", {
+                return date.toLocaleDateString("de-DE", {
                   month: "short",
                   day: "numeric",
                   year:
@@ -696,24 +750,50 @@ export class WellnessDashboard {
             },
             title: {
               display: true,
-              text: "Date",
+              text: "Datum",
               color: "#f8fafc",
+              font: { size: 12, weight: "bold" },
             },
           },
           y: {
             beginAtZero: true,
-            grid: { color: "rgba(255, 255, 255, 0.1)" },
-            ticks: { color: "#cbd5e1", font: { size: 10 } },
+            max: Math.max(
+              350,
+              Math.max(...filteredSessions.map((s) => s.duration)) * 1.1
+            ), // Dynamic max with minimum
+            grid: {
+              color: "rgba(255, 255, 255, 0.1)",
+              drawBorder: false,
+            },
+            ticks: {
+              color: "#cbd5e1",
+              font: { size: 11 },
+              stepSize: 30,
+              callback: function (value) {
+                // Show hours and minutes for better readability
+                if (value >= 60) {
+                  const hours = Math.floor(value / 60);
+                  const minutes = value % 60;
+                  return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`;
+                }
+                return `${value}m`;
+              },
+            },
             title: {
               display: true,
-              text: "Duration (minutes)",
+              text: "Dauer",
               color: "#f8fafc",
+              font: { size: 12, weight: "bold" },
             },
           },
         },
         interaction: {
           intersect: false,
           mode: "point",
+        },
+        animation: {
+          duration: 750,
+          easing: "easeInOutQuart",
         },
       },
     });
@@ -944,6 +1024,18 @@ export class WellnessDashboard {
       setTimeout(() => notification.remove(), 300);
     }, 3000);
   }
+
+  resetTimelineZoom() {
+    if (this.charts.timeline && this.charts.timeline.options.scales) {
+      // Reset to original scale ranges
+      delete this.charts.timeline.options.scales.x.min;
+      delete this.charts.timeline.options.scales.x.max;
+      delete this.charts.timeline.options.scales.y.min;
+      delete this.charts.timeline.options.scales.y.max;
+
+      this.charts.timeline.update("none");
+    }
+  }
 }
 
 // Add CSS styles
@@ -1112,7 +1204,42 @@ wellnessStyles.textContent = `
   }
 
   .timeline-container {
-    height: 300px; /* Taller for timeline */
+    height: 500px; /* Much taller for better accessibility */
+    position: relative;
+  }
+
+  .timeline-container canvas {
+    cursor: grab;
+  }
+
+  .timeline-container canvas:active {
+    cursor: grabbing;
+  }
+
+  .timeline-zoom-controls {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    z-index: 10;
+  }
+
+  .zoom-btn {
+    width: 30px;
+    height: 30px;
+    border: none;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.1);
+    color: #f8fafc;
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .zoom-btn:hover {
+    background: rgba(255, 255, 255, 0.2);
   }
 
   .wellness-card {
@@ -1261,6 +1388,32 @@ wellnessStyles.textContent = `
     .consistency-score {
       flex-direction: column;
       text-align: center;
+    }
+    
+    .timeline-container {
+      height: 400px; /* Smaller on mobile */
+    }
+    
+    .timeline-controls {
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    
+    .timeline-range {
+      width: 100%;
+      margin-top: 8px;
+    }
+    
+    .timeline-zoom-controls {
+      top: 5px;
+      right: 5px;
+      gap: 3px;
+    }
+    
+    .zoom-btn {
+      width: 25px;
+      height: 25px;
+      font-size: 12px;
     }
   }
 `;
