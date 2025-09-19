@@ -8,8 +8,9 @@ from fastapi import APIRouter, BackgroundTasks, Query
 from models import engine
 from schemas import SearchResponse, SearchResult
 from sqlalchemy import text
+
 # Semantic search dependencies disabled for performance
-# from qdrant_client import QdrantClient  
+# from qdrant_client import QdrantClient
 # from sentence_transformers import SentenceTransformer
 
 router = APIRouter(prefix="/api/analytics")
@@ -26,7 +27,8 @@ def create_pgvector_semantic_search_query():
     Pure pgvector-based semantic search query for future use
     Requires 'embedding' column of type vector(1536) in messages table
     """
-    return text("""
+    return text(
+        """
         SELECT m.id,
                m.content,
                m.role,
@@ -45,7 +47,8 @@ def create_pgvector_semantic_search_query():
         GROUP BY m.id, m.content, m.role, m.created_at, c.intent, c.summary, m.embedding
         ORDER BY distance ASC
         LIMIT :limit;
-    """)
+    """
+    )
 
 
 @router.post("/run-analysis")
@@ -116,17 +119,18 @@ async def semantic_search(
         # DISABLE semantic search for performance - use only database search
         print("⚡ Using fast database search only (semantic search disabled)")
         vector_results = []
-        
+
         if vector_results:
             print(f"🎯 Qdrant found {len(vector_results)} semantic results")
-            
+
             # Get message IDs for database lookup
             message_ids = [r["message_id"] for r in vector_results]
-            
+
             with engine.connect() as conn:
                 # Create SQL query with message IDs and preserve similarity scores
                 placeholders = ", ".join([f":id_{i}" for i in range(len(message_ids))])
-                semantic_query = text(f"""
+                semantic_query = text(
+                    f"""
                     SELECT DISTINCT
                         m.id,
                         m.content,
@@ -143,27 +147,29 @@ async def semantic_search(
                       AND m.content IS NOT NULL
                       AND LENGTH(m.content) > 10
                     GROUP BY m.id, m.content, m.role, m.created_at, c.intent, c.summary
-                """)
-                
+                """
+                )
+
                 # Create parameters dict for message IDs
                 params = {f"id_{i}": message_ids[i] for i in range(len(message_ids))}
-                
+
                 result = conn.execute(semantic_query, params)
                 db_results = result.fetchall()
-                
+
                 # Create a score lookup dict
                 score_lookup = {r["message_id"]: r["score"] for r in vector_results}
-                
+
                 # Process results with Qdrant similarity scores
                 for row in db_results:
                     message_id = str(row.id)
                     similarity_score = score_lookup.get(message_id, 0.5)
-                    
+
                     # Clean up tags
                     clean_tags = []
                     if row.tags:
                         clean_tags = [
-                            tag for tag in row.tags 
+                            tag
+                            for tag in row.tags
                             if tag and tag.strip() and tag != "error"
                         ]
 
@@ -177,13 +183,15 @@ async def semantic_search(
                             clusters=[],
                         )
                     )
-                
+
                 search_method = "qdrant_semantic_search"
                 print(f"✅ Semantic search processed {len(results)} results")
-        
+
         # Enhanced database search - ALL CONTENT SOURCES
         if not results:
-            print("🔍 Running ENHANCED global search (all messages, titles, tags, metadata)...")
+            print(
+                "🔍 Running ENHANCED global search (all messages, titles, tags, metadata)..."
+            )
             with engine.connect() as conn:
                 # COMPREHENSIVE SEARCH: All data sources with relevance ranking
                 enhanced_search_query = text(
@@ -279,28 +287,31 @@ async def semantic_search(
 
                 # Create different pattern types for better relevance
                 exact_pattern = query  # Exact match
-                word_regex = fr'\b{query}\b'  # Word boundary regex
+                word_regex = rf"\b{query}\b"  # Word boundary regex
                 word_pattern = f"% {query} %"  # Word boundary match
                 query_pattern = f"%{query}%"  # General substring
-                
+
                 # ERROR-RESILIENT PATTERNS for better UX
                 # Remove hashtag for content matching
-                query_no_hash = query.lstrip('#')
+                query_no_hash = query.lstrip("#")
                 query_no_hash_pattern = f"%{query_no_hash}%"
-                
+
                 # Filename without extension matching (e.g., "volvo" matches "Volvo.md")
-                filename_pattern = f"%{query}.md%" if not query.endswith('.md') else query_pattern
-                
+                filename_pattern = (
+                    f"%{query}.md%" if not query.endswith(".md") else query_pattern
+                )
+
                 result = conn.execute(
-                    enhanced_search_query, {
+                    enhanced_search_query,
+                    {
                         "exact_pattern": exact_pattern,
                         "word_regex": word_regex,
-                        "word_pattern": word_pattern, 
+                        "word_pattern": word_pattern,
                         "query_pattern": query_pattern,
                         "query_no_hash_pattern": query_no_hash_pattern,
                         "filename_pattern": filename_pattern,
-                        "limit": limit
-                    }
+                        "limit": limit,
+                    },
                 )
 
                 db_results = result.fetchall()
@@ -309,17 +320,18 @@ async def semantic_search(
                 # Process enhanced search results with all metadata
                 for i, row in enumerate(db_results):
                     # Use database relevance score (0-100) converted to 0-1 scale
-                    db_relevance = getattr(row, 'relevance_score', 50)
+                    db_relevance = getattr(row, "relevance_score", 50)
                     score = min(db_relevance / 100.0, 1.0)
-                    
+
                     # Ensure minimum reasonable score
                     score = max(score, 0.3)
 
                     # Clean up tags from the query result
                     clean_tags = []
-                    if hasattr(row, 'tags') and row.tags:
+                    if hasattr(row, "tags") and row.tags:
                         clean_tags = [
-                            tag for tag in row.tags 
+                            tag
+                            for tag in row.tags
                             if tag and tag.strip() and tag != "error"
                         ]
 
@@ -331,14 +343,20 @@ async def semantic_search(
                         SearchResult(
                             rank=i + 1,
                             score=score,
-                            type=f"enhanced_{row.role}_match",
+                            type=f"{row.role}_match",
                             content=display_content,  # Already limited to 500 chars in SQL
                             tags=clean_tags[:5],  # Include tags from enhanced search
                             clusters=[],
-                            session_id=getattr(row, 'session_id', None),
-                            conversation_id=str(getattr(row, 'conversation_id', None)) if getattr(row, 'conversation_id', None) else None,
+                            session_id=getattr(row, "session_id", None),
+                            conversation_id=(
+                                str(getattr(row, "conversation_id", None))
+                                if getattr(row, "conversation_id", None)
+                                else None
+                            ),
                             message_id=str(row.id),
-                            created_at=row.created_at.isoformat() if row.created_at else None
+                            created_at=(
+                                row.created_at.isoformat() if row.created_at else None
+                            ),
                         )
                     )
 
@@ -399,10 +417,20 @@ async def semantic_search(
                             content=display_content,
                             tags=clean_tags[:5],
                             clusters=[],
-                            session_id=getattr(row, 'session_id', None),
-                            conversation_id=str(getattr(row, 'conversation_id', None)) if getattr(row, 'conversation_id', None) else None,
-                            message_id=str(getattr(row, 'id', None)) if getattr(row, 'id', None) else None,
-                            created_at=row.created_at.isoformat() if row.created_at else None
+                            session_id=getattr(row, "session_id", None),
+                            conversation_id=(
+                                str(getattr(row, "conversation_id", None))
+                                if getattr(row, "conversation_id", None)
+                                else None
+                            ),
+                            message_id=(
+                                str(getattr(row, "id", None))
+                                if getattr(row, "id", None)
+                                else None
+                            ),
+                            created_at=(
+                                row.created_at.isoformat() if row.created_at else None
+                            ),
                         )
                     )
 
