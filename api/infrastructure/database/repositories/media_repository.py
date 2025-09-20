@@ -15,11 +15,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy.sql import select, update, delete, insert
 
-from ....core.exceptions import MediaNotFoundError, RepositoryError
-from ....domain.entities.media import Media, MediaRendition
-from ....domain.repositories.media_repository import MediaRepository
-from ....domain.value_objects.visibility import Visibility
-from ...database.models import MediaModel, MediaRenditionModel, MediaAliasModel
+from core.exceptions import MediaNotFoundError, RepositoryError
+from domain.entities.media import Media, MediaRendition
+from domain.repositories.media_repository import MediaRepository
+from domain.value_objects.visibility import Visibility
+from infrastructure.database.models import MediaModel, MediaRenditionModel, MediaAliasModel
 
 
 class SQLMediaRepository(MediaRepository):

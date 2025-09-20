@@ -10,12 +10,12 @@ from datetime import datetime
 from typing import List, Optional
 from uuid import UUID
 
-from ...core.exceptions import ValidationError, MediaNotFoundError, RepositoryError
-from ...domain.entities.media import Media, MediaRendition
-from ...domain.repositories.media_repository import MediaRepository
-from ...domain.value_objects.visibility import Visibility
-from ...infrastructure.services.media_service import (
-    MediaService, ProcessingResult, guess_mime_type
+from core.exceptions import ValidationError, MediaNotFoundError, RepositoryError
+from domain.entities.media import Media, MediaRendition
+from domain.repositories.media_repository import MediaRepository
+from domain.value_objects.visibility import Visibility
+from infrastructure.services.production_media_service import (
+    ProductionMediaService, ProcessingResult
 )
 
 
@@ -68,7 +68,7 @@ class MediaUploadUseCase:
     def __init__(
         self,
         media_repository: MediaRepository,
-        media_service: MediaService
+        media_service: ProductionMediaService
     ):
         """
         Initialize media upload use case.
@@ -394,7 +394,7 @@ class MediaUploadUseCase:
 
 def create_media_upload_use_case(
     media_repository: MediaRepository,
-    media_service: MediaService
+    media_service: ProductionMediaService
 ) -> MediaUploadUseCase:
     """
     Factory function for creating MediaUploadUseCase.

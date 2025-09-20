@@ -9,10 +9,51 @@ services:
       - "8000:8000"
     volumes:
       - ./api:/app
+    env_file:
+      - ./api/.env
     environment:
-      - DATABASE_URL=postgresql://agent:secret@postgres:5432/agentic
+      # Core Application
       - PYTHONPATH=/app
+      - ENVIRONMENT=${ENVIRONMENT:-development}
+      - DEBUG=${DEBUG:-true}
+      
+      # Database
+      - DATABASE_URL=postgresql://agent:secret@postgres:5432/agentic
+      - DB_POOL_SIZE=${DB_POOL_SIZE:-10}
+      - DB_MAX_OVERFLOW=${DB_MAX_OVERFLOW:-20}
+      - DB_POOL_TIMEOUT=${DB_POOL_TIMEOUT:-30}
+      - DB_ECHO=${DB_ECHO:-false}
+      
+      # AI Services
       - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - QDRANT_URL=http://qdrant:6333
+      
+      # Storage Configuration
+      - STORAGE_BACKEND=${STORAGE_BACKEND:-local}
+      - LOCAL_STORAGE_PATH=${LOCAL_STORAGE_PATH:-/tmp/agentic_media_dev}
+      
+      # AWS S3 Configuration (when STORAGE_BACKEND=s3)
+      - S3_ACCESS_KEY=${S3_ACCESS_KEY}
+      - S3_SECRET_KEY=${S3_SECRET_KEY}
+      - S3_BUCKET=${S3_BUCKET}
+      - S3_REGION=${S3_REGION:-eu-central-1}
+      - S3_ENDPOINT_URL=${S3_ENDPOINT_URL}
+      
+      # CDN and Media Settings
+      - CDN_BASE_URL=${CDN_BASE_URL}
+      - MAX_UPLOAD_MB=${MAX_UPLOAD_MB:-200}
+      - ALLOWED_MIMES=${ALLOWED_MIMES:-image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,audio/mpeg,audio/wav,audio/flac,application/pdf}
+      - PRESIGN_TTL_S=${PRESIGN_TTL_S:-900}
+      - DEFAULT_OWNER_ID=${DEFAULT_OWNER_ID:-00000000-0000-0000-0000-000000000001}
+      
+      # Security Settings
+      - VIRUS_SCANNING_ENABLED=${VIRUS_SCANNING_ENABLED:-false}
+      - STRIP_EXIF=${STRIP_EXIF:-false}
+      - IMAGE_QUALITY=${IMAGE_QUALITY:-85}
+      
+      # API Settings
+      - CORS_ORIGINS=${CORS_ORIGINS:-*}
+      - CLUSTERING_TEMP_DIR=${CLUSTERING_TEMP_DIR:-/tmp}
     depends_on:
       postgres:
         condition: service_healthy

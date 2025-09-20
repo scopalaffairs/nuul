@@ -9,14 +9,14 @@ from typing import List, Optional, Dict, Any
 from uuid import uuid4
 
 from sqlalchemy import (
-    Column, DateTime, Integer, String, Text, Boolean, 
+    Column, DateTime, Integer, String, Text, Boolean, Float,
     ForeignKey, Index, CheckConstraint, JSON
 )
 from sqlalchemy.dialects.postgresql import UUID, ARRAY
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import relationship, Mapped, mapped_column
 
-from ...models import Base  # Use existing Base from main models
+from models import Base  # Use existing Base from main models
 
 
 class MediaModel(Base):
@@ -48,7 +48,7 @@ class MediaModel(Base):
     # Optional metadata
     exif: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSON, nullable=True)
     ocr_text: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    image_embedding: Mapped[Optional[List[float]]] = mapped_column(ARRAY(float), nullable=True)
+    image_embedding: Mapped[Optional[List[float]]] = mapped_column(ARRAY(Float), nullable=True)
     
     # Relationships
     renditions: Mapped[List["MediaRenditionModel"]] = relationship(
@@ -165,7 +165,7 @@ class MediaEmbeddingModel(Base):
     )
     
     # Vector embedding (would use pgvector in production)
-    embedding: Mapped[List[float]] = mapped_column(ARRAY(float), nullable=False)
+    embedding: Mapped[List[float]] = mapped_column(ARRAY(Float), nullable=False)
     model_name: Mapped[str] = mapped_column(String(100), nullable=False, default="clip-vit-base-patch32")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
     

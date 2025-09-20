@@ -13,7 +13,9 @@
       "Bash(docker logs:*)",
       "Bash(node:*)",
       "Read(//private/tmp/**)",
-      "Read(//tmp/**)"
+      "Read(//tmp/**)",
+      "Bash(chmod:*)",
+      "Bash(ln:*)"
     ],
     "deny": [],
     "ask": []

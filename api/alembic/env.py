@@ -8,8 +8,15 @@ target_metadata = Base.metadata
 
 
 def include_object(obj, name, type_, reflected, compare_to):
-    # Erlaube NUR unsere neuen Tabellen/Indizes (Prefix 'media' ODER exakte Liste)
-    allowed_tables = {"media", "media_renditions", "media_aliases"}
+    # Erlaube NUR unsere neuen Media-Tabellen/Indizes
+    allowed_tables = {
+        "media", 
+        "media_renditions", 
+        "media_aliases",
+        "media_embeddings",
+        "media_access_log", 
+        "media_processing_queue"
+    }
     if type_ == "table":
         return name in allowed_tables
     if type_ in {"index", "constraint"}:

@@ -14,17 +14,17 @@ from fastapi import (
 )
 from fastapi.responses import JSONResponse, RedirectResponse
 
-from ...application.use_cases.media_upload_usecase import (
+from application.use_cases.media_upload_usecase import (
     MediaUploadUseCase, MediaUploadRequest, MediaBatchUploadRequest
 )
-from ...core.media_dependencies import get_media_upload_use_case
-from ...core.exceptions import ValidationError, MediaNotFoundError, RepositoryError
-from ...domain.value_objects.visibility import Visibility
-from ...infrastructure.services.media_service import guess_mime_type
-from ..dto.media_dto import (
+from core.media_dependencies import get_media_upload_use_case
+from core.exceptions import ValidationError, MediaNotFoundError, RepositoryError
+from domain.value_objects.visibility import Visibility
+from infrastructure.services.production_media_service import guess_mime_type
+from presentation.dto.media_dto import (
     MediaUploadResponse, MediaBatchUploadResponse, MediaUrlResponse
 )
-from ..middleware.error_handler import handle_domain_error
+from presentation.middleware.error_handler import handle_domain_error
 
 
 router = APIRouter(prefix="/api/media", tags=["media"])
@@ -78,7 +78,9 @@ async def upload_media(
         )
         
         # Execute upload use case
+        logger.debug(f"🔍 Executing media upload use case")
         result = await media_upload_use_case.execute(request)
+        logger.debug(f"🔍 Upload use case completed successfully")
         
         # Schedule background tasks for additional processing
         if result.media.is_image() and not result.media.image_embedding:
@@ -94,20 +96,33 @@ async def upload_media(
             )
         
         # Generate response with URLs
+        logger.debug(f"🔍 Generating URLs for media: {result.media.sha256}")
         urls = await _generate_media_urls(result.media, media_upload_use_case)
+        logger.debug(f"🔍 URLs generated successfully: {urls}")
+        
+        # Build response safely
+        logger.debug(f"🔍 Building response for media: {result.media.sha256}")
+        
+        # Handle visibility safely
+        visibility_value = "private"  # default
+        if hasattr(result.media, 'visibility'):
+            if hasattr(result.media.visibility, 'value'):
+                visibility_value = result.media.visibility.value
+            else:
+                visibility_value = str(result.media.visibility)
         
         return MediaUploadResponse(
             id=result.media.sha256,
             alias=alias,
             mime=result.media.mime,
             size_bytes=result.media.size_bytes,
-            width=result.media.width,
-            height=result.media.height,
-            visibility=result.media.visibility.value,
+            width=getattr(result.media, 'width', None),
+            height=getattr(result.media, 'height', None),
+            visibility=visibility_value,
             created_at=result.media.created_at,
             urls=urls,
-            renditions_created=len(result.renditions_created),
-            processing_time_ms=result.processing_time_ms
+            renditions_created=len(result.renditions_created) if hasattr(result, 'renditions_created') else 0,
+            processing_time_ms=getattr(result, 'processing_time_ms', 0)
         )
         
     except ValidationError as e:
@@ -339,12 +354,29 @@ async def get_media_info(
     Returns metadata, EXIF data, rendition info, and processing status.
     """
     try:
-        # Get media information (would need to implement in use case)
-        # For now, return placeholder
+        media = await media_upload_use_case.get_media_info(id_or_alias)
+        
         return JSONResponse(
             content={
-                "id_or_alias": id_or_alias,
-                "message": "Media info endpoint - implementation needed in use case"
+                "id": media.sha256,
+                "filename": media.filename,
+                "mime": media.mime,
+                "size_bytes": media.size_bytes,
+                "width": media.width,
+                "height": media.height,
+                "visibility": media.visibility.value,
+                "created_at": media.created_at.isoformat(),
+                "has_exif": bool(media.exif_data),
+                "has_ocr_text": bool(media.ocr_text),
+                "renditions": [
+                    {
+                        "kind": r.kind,
+                        "width": r.width,
+                        "height": r.height,
+                        "size_bytes": r.size_bytes
+                    }
+                    for r in media.renditions
+                ]
             }
         )
         
@@ -354,6 +386,95 @@ async def get_media_info(
         
     except Exception as e:
         logger.error(f"Unexpected error in get_media_info: {e}")
+        raise HTTPException(status_code=500, detail="Internal server error")
+
+
+@router.post("/render-tokens")
+async def render_media_tokens(
+    content: str = Form(..., description="Content containing [img[...]] tokens"),
+    max_tokens: int = Form(50, description="Maximum tokens to process"),
+    css_class_prefix: str = Form("media-", description="CSS class prefix for generated HTML")
+) -> JSONResponse:
+    """
+    Render media tokens in content to HTML.
+    
+    Processes [img[...]] tokens and converts them to proper HTML img tags
+    with presigned URLs and proper attributes.
+    
+    Example input: "Check this image: [img[my-alias|thumb_256|Alt text]]"
+    Example output: "Check this image: <img src='...' alt='Alt text' class='media-thumb-256' loading='lazy' />"
+    """
+    try:
+        from core.media_dependencies import get_media_repository, get_media_service
+        from infrastructure.services.media_token_renderer import MediaTokenRenderer
+        
+        # Get dependencies
+        media_repository = get_media_repository()
+        media_service = get_media_service()
+        
+        # Create renderer
+        renderer = MediaTokenRenderer(
+            media_repository=media_repository,
+            media_service=media_service
+        )
+        
+        # Render content
+        result = await renderer.render_content(
+            content=content,
+            css_class_prefix=css_class_prefix,
+            max_tokens=max_tokens
+        )
+        
+        return JSONResponse(
+            content={
+                "rendered_content": result.rendered_content,
+                "tokens_processed": result.tokens_processed,
+                "tokens_resolved": result.tokens_resolved,
+                "failed_tokens": result.failed_tokens,
+                "warnings": result.warnings
+            }
+        )
+        
+    except ValidationError as e:
+        logger.warning(f"Validation error in render_media_tokens: {e}")
+        raise HTTPException(status_code=400, detail=str(e))
+        
+    except Exception as e:
+        logger.error(f"Unexpected error in render_media_tokens: {e}")
+        raise HTTPException(status_code=500, detail="Internal server error")
+
+
+@router.post("/validate-token")
+async def validate_media_token(
+    token: str = Form(..., description="Media token to validate")
+) -> JSONResponse:
+    """
+    Validate media token syntax.
+    
+    Checks if a media token has valid syntax and can be parsed.
+    """
+    try:
+        from infrastructure.services.media_token_renderer import MediaTokenRenderer
+        from core.media_dependencies import get_media_repository, get_media_service
+        
+        # Create renderer for validation
+        media_repository = get_media_repository()
+        media_service = get_media_service()
+        renderer = MediaTokenRenderer(media_repository, media_service)
+        
+        # Validate token
+        is_valid, error_message = renderer.validate_token_syntax(token)
+        
+        return JSONResponse(
+            content={
+                "token": token,
+                "is_valid": is_valid,
+                "error_message": error_message
+            }
+        )
+        
+    except Exception as e:
+        logger.error(f"Unexpected error in validate_media_token: {e}")
         raise HTTPException(status_code=500, detail="Internal server error")
 
 
@@ -454,12 +575,16 @@ async def _generate_media_urls(media, media_upload_use_case) -> Dict[str, str]:
         )
         
         # Include renditions that exist
-        for rendition in media.renditions:
-            urls[rendition.kind] = await media_upload_use_case.resolve_presigned_url(
-                id_or_alias=media.sha256,
-                kind=rendition.kind,
-                ttl_seconds=900
-            )
+        if hasattr(media, 'renditions') and media.renditions:
+            for rendition in media.renditions:
+                try:
+                    urls[rendition.kind] = await media_upload_use_case.resolve_presigned_url(
+                        id_or_alias=media.sha256,
+                        kind=rendition.kind,
+                        ttl_seconds=900
+                    )
+                except Exception as e:
+                    logger.debug(f"Failed to generate URL for rendition {rendition.kind}: {e}")
     
     except Exception as e:
         logger.warning(f"Failed to generate some URLs for media {media.sha256}: {e}")

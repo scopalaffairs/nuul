@@ -251,7 +251,7 @@ def storage_adapter_factory():
     Returns:
         Configured storage adapter instance
     """
-    from ..infrastructure.services.storage_adapters import create_storage_adapter
+    from infrastructure.services.storage_adapters import create_storage_adapter
     
     settings = get_media_settings()
     
@@ -268,7 +268,7 @@ def media_service_factory():
     Returns:
         Configured MediaService instance
     """
-    from ..infrastructure.services.media_service import MediaService
+    from infrastructure.services.media_service import MediaService
     
     settings = get_media_settings()
     storage_adapter = storage_adapter_factory()
@@ -290,8 +290,8 @@ def media_repository_factory():
     Returns:
         Configured MediaRepository instance
     """
-    from ..infrastructure.database.repositories.media_repository import SQLMediaRepository
-    from ..infrastructure.database.session import get_session
+    from infrastructure.database.repositories.media_repository import SQLMediaRepository
+    from infrastructure.database.session import get_session
     
     # This would need to be integrated with the existing session management
     # For now, return a placeholder

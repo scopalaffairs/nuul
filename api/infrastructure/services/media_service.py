@@ -16,9 +16,9 @@ from uuid import UUID, uuid4
 from PIL import Image, ImageOps, ExifTags
 from PIL.ExifTags import TAGS, GPSTAGS
 
-from ...domain.entities.media import Media, MediaRendition
-from ...domain.value_objects.visibility import Visibility
-from .storage_adapters import StorageAdapter
+from domain.entities.media import Media, MediaRendition
+from domain.value_objects.visibility import Visibility
+from infrastructure.services.storage_adapters import StorageAdapter
 
 
 class ScanResult(NamedTuple):
