@@ -25,6 +25,7 @@ from presentation.controllers.conversation_controller import (
 
 # Presentation Layer imports
 from presentation.controllers.message_controller import router as message_router
+from presentation.controllers.media_controller import router as media_router
 from presentation.middleware.error_handler import setup_error_handling
 
 # Configure logging
@@ -128,6 +129,14 @@ try:
     logger.info("✅ Wellness Analytics routes registered")
 except ImportError as e:
     logger.warning(f"⚠️ Wellness Analytics not available: {e}")
+
+# Include Media routes (NEW!)
+try:
+    app.include_router(media_router, tags=["Media Storage - NEW"])
+    logger.info("✅ Media Storage routes registered")
+except ImportError as e:
+    logger.warning(f"⚠️ Media Storage not available: {e}")
+    logger.info("💡 Install 'boto3' and 'Pillow' packages to enable media features")
 
 # Include Analytics routes (Legacy - needed for search functionality)
 try:
