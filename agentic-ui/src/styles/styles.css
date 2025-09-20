@@ -906,3 +906,122 @@ body::before {
   background: rgba(59, 130, 246, 0.3);
   color: var(--text-primary);
 }
+
+/* Media Components Styles */
+.presigned-image {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+  box-shadow: var(--shadow-subtle);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.presigned-image:hover {
+  transform: scale(1.02);
+  box-shadow: var(--shadow-medium);
+}
+
+.presigned-image-loading {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 100px;
+  min-height: 60px;
+  background: var(--surface-glass);
+  border: 1px dashed var(--border-subtle);
+  border-radius: 8px;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  gap: 0.5rem;
+  animation: pulse 1.5s ease-in-out infinite;
+}
+
+.presigned-image-error {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 100px;
+  min-height: 60px;
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px dashed rgba(239, 68, 68, 0.3);
+  border-radius: 8px;
+  color: #ef4444;
+  font-size: 0.85rem;
+  gap: 0.5rem;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.presigned-image-error:hover {
+  background: rgba(239, 68, 68, 0.15);
+}
+
+.token-image-container {
+  display: inline-block;
+  margin: 0.25rem;
+  vertical-align: middle;
+  max-width: 100%;
+}
+
+.token-text {
+  white-space: pre-wrap;
+}
+
+.token-image {
+  max-width: 300px;
+  max-height: 200px;
+  object-fit: cover;
+}
+
+/* Message images specific styling */
+.message-image {
+  max-width: 400px;
+  max-height: 300px;
+  object-fit: cover;
+  margin: 0.5rem 0;
+}
+
+/* Animation for loading spinner */
+@keyframes spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+.loading-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid transparent;
+  border-top: 2px solid var(--accent-blue);
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+/* Media responsive design */
+@media (max-width: 768px) {
+  .token-image {
+    max-width: 250px;
+    max-height: 150px;
+  }
+
+  .message-image {
+    max-width: 300px;
+    max-height: 200px;
+  }
+
+  .token-image-container {
+    margin: 0.125rem;
+  }
+}

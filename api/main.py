@@ -67,20 +67,19 @@ app = FastAPI(
     license_info={"name": "MIT", "url": "https://opensource.org/licenses/MIT"},
 )
 
-# Setup comprehensive error handling
+# CORS Middleware - Must be added BEFORE error handling middleware
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # Allow all origins for development
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],  # Explicitly include OPTIONS
+    allow_headers=["*"],  # Allow all headers
+)
+
+# Setup comprehensive error handling AFTER CORS
 setup_error_handling(app)
 
 logger.info("🏗️  Clean Architecture initialized with dependency injection")
-
-
-# CORS Middleware
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.cors_origins,
-    allow_credentials=settings.cors_allow_credentials,
-    allow_methods=settings.cors_allow_methods,
-    allow_headers=settings.cors_allow_headers,
-)
 
 # Include Clean Architecture routers (Phase 1) - TEMPORARILY DISABLED
 # app.include_router(message_router, tags=["Messages - Clean Architecture"])

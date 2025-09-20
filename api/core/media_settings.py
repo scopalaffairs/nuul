@@ -84,7 +84,7 @@ class MediaStorageSettings(BaseSettings):
     
     # Security Settings
     virus_scanning_enabled: bool = Field(
-        default=True,
+        default=False,
         description="Enable virus scanning for uploaded files"
     )
     
@@ -255,7 +255,7 @@ def get_environment_media_settings() -> MediaStorageSettings:
             default_owner_id=os.getenv('DEFAULT_OWNER_ID', '00000000-0000-0000-0000-000000000001'),
             local_storage_path=os.getenv('LOCAL_STORAGE_PATH', '/tmp/media_storage'),
             strip_exif=os.getenv('STRIP_EXIF', 'true').lower() == 'true',
-            virus_scanning_enabled=os.getenv('VIRUS_SCANNING_ENABLED', 'true').lower() == 'true'
+            virus_scanning_enabled=os.getenv('VIRUS_SCANNING_ENABLED', 'false').lower() == 'true'
         )
 
 

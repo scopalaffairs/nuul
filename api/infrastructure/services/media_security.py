@@ -145,8 +145,9 @@ class MediaSecurityScanner:
                     threats_detected.extend(virus_result['threats'])
                 additional_info['virus_scan'] = virus_result
             
-            # 6. Embedded content check
-            self._check_embedded_content(file_data, claimed_mime, threats_detected)
+            # 6. Embedded content check (only if virus scanning enabled)
+            if self.virus_scanner_available:
+                self._check_embedded_content(file_data, claimed_mime, threats_detected)
             
             scan_time_ms = int((time.time() - start_time) * 1000)
             

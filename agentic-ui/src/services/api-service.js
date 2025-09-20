@@ -203,13 +203,27 @@ export class AnalyticsService extends ApiService {
 
   async search(query, limit = 10, searchType = null) {
     try {
-      const params = { query, limit };
-      
+      // Validate query before sending
+      if (!query || typeof query !== 'string') {
+        Logger.debug('Invalid search query provided');
+        return { results: [], result_count: 0, message: 'Invalid search query' };
+      }
+
+      // Basic query cleaning (additional safety layer)
+      const cleanQuery = query.trim();
+      if (cleanQuery.length < 1) {
+        Logger.debug('Search query too short');
+        return { results: [], result_count: 0, message: 'Search query too short' };
+      }
+
+      const params = { query: cleanQuery, limit };
+
       // Only add search_type if it's explicitly provided and supported
       if (searchType && ['dynamic'].includes(searchType)) {
         params.search_type = searchType;
       }
-      
+
+      Logger.debug(`Executing search API call with params:`, params);
       return await this.get(this.endpoints.analytics.search, params);
     } catch (error) {
       // Handle common search errors gracefully
@@ -217,6 +231,13 @@ export class AnalyticsService extends ApiService {
         Logger.debug(`Search validation error for query: "${query}"`);
         return { results: [], result_count: 0, message: 'Invalid search query' };
       }
+
+      // Handle CORS errors specifically
+      if (error.message && error.message.includes('Failed to fetch')) {
+        Logger.error(`Network error during search - likely CORS issue for query: "${query}"`);
+        return { results: [], result_count: 0, message: 'Network error - please try again' };
+      }
+
       throw error;
     }
   }

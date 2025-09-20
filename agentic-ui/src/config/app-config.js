@@ -17,7 +17,8 @@ export const AppConfig = {
         clusters: '/api/analytics/clusters',
         clusterUpdate: '/api/analytics/cluster-update'
       },
-      bulkImport: '/api/bulk-import/upload'
+      bulkImport: '/api/bulk-import/upload',
+      media: '/api/media'
     }
   },
 
