@@ -354,8 +354,8 @@ export class ConversationViewer {
       </div>
     `;
 
-    // Create message content container
-    const messageContentContainer = DomUtils.createElement('div', { class: 'message-content' });
+    // Create message content container with markdown styling
+    const messageContentContainer = DomUtils.createElement('div', { class: 'message-content markdown-content' });
 
     // Process message content with token rendering and other enhancements
     let processedContent = message.content;
@@ -399,9 +399,13 @@ export class ConversationViewer {
     } else {
       // No image tokens - use standard rendering
       if (message.role === 'assistant') {
-        messageContentContainer.innerHTML = markdownRenderer.render(processedContent);
+        // Render markdown and set as innerHTML (this ensures proper HTML parsing)
+        const markdownHTML = markdownRenderer.render(processedContent);
+        messageContentContainer.innerHTML = markdownHTML;
       } else {
-        messageContentContainer.innerHTML = DomUtils.formatText(processedContent);
+        // Format plain text for user messages
+        const formattedText = DomUtils.formatText(processedContent);
+        messageContentContainer.innerHTML = formattedText;
       }
     }
 
