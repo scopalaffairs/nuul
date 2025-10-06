@@ -31,6 +31,81 @@ router = APIRouter(prefix="/api/media", tags=["media"])
 logger = logging.getLogger(__name__)
 
 
+@router.get("/health")
+async def media_health_check() -> JSONResponse:
+    """
+    Check media storage health and connectivity.
+
+    Returns:
+    - S3/storage backend status
+    - Connectivity test results
+    - Storage statistics
+    - Configuration limits
+
+    HTTP 200: Healthy
+    HTTP 503: Unhealthy/degraded
+    """
+    try:
+        from core.media_settings import get_media_settings
+        from core.media_dependencies import get_media_service
+
+        settings = get_media_settings()
+        media_service = get_media_service()
+
+        # Test storage connectivity
+        storage_adapter = media_service.storage
+
+        # Attempt to access storage
+        can_access = True
+        connectivity_error = None
+
+        try:
+            # Test S3 connectivity if using S3
+            if settings.storage_backend == 's3':
+                # Simple bucket access test
+                await storage_adapter.test_connectivity() if hasattr(storage_adapter, 'test_connectivity') else True
+        except Exception as e:
+            can_access = False
+            connectivity_error = str(e)
+
+        health_status = "healthy" if can_access else "degraded"
+
+        return JSONResponse(
+            status_code=200 if can_access else 503,
+            content={
+                "status": health_status,
+                "storage_backend": settings.storage_backend,
+                "bucket": settings.s3_bucket if settings.storage_backend == 's3' else None,
+                "region": settings.s3_region if settings.storage_backend == 's3' else None,
+                "connectivity": {
+                    "can_access": can_access,
+                    "error": connectivity_error
+                },
+                "limits": {
+                    "max_upload_mb": settings.max_upload_mb,
+                    "allowed_mimes": settings.allowed_mimes_list[:10],  # First 10 for brevity
+                    "presign_ttl_seconds": settings.presign_ttl_s
+                },
+                "configuration": {
+                    "virus_scanning_enabled": settings.virus_scanning_enabled,
+                    "strip_exif": settings.strip_exif,
+                    "image_quality": settings.image_quality
+                }
+            }
+        )
+
+    except Exception as e:
+        logger.error(f"Health check failed: {e}")
+        return JSONResponse(
+            status_code=503,
+            content={
+                "status": "unhealthy",
+                "error": str(e),
+                "message": "Media service health check failed"
+            }
+        )
+
+
 @router.post("", response_model=MediaUploadResponse, status_code=status.HTTP_201_CREATED)
 async def upload_media(
     background_tasks: BackgroundTasks,

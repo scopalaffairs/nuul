@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Design Tokens Visual Canary</title>
+  <link rel="stylesheet" href="/src/styles/design-tokens.css">
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: var(--font-family-base);
+      background: var(--color-primary-dark);
+      color: var(--color-text-primary);
+      padding: var(--space-2xl);
+      line-height: var(--line-height-base);
+    }
+
+    .header {
+      margin-bottom: var(--space-3xl);
+      text-align: center;
+      padding: var(--space-xl);
+      background: var(--color-surface-glass);
+      border-radius: var(--radius-xl);
+      border: 1px solid var(--color-border-subtle);
+    }
+
+    .header h1 {
+      font-size: var(--font-size-3xl);
+      font-weight: var(--font-weight-bold);
+      margin-bottom: var(--space-md);
+      background: linear-gradient(135deg, var(--color-accent-blue), var(--color-accent-purple));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .header p {
+      font-size: var(--font-size-base);
+      color: var(--color-text-secondary);
+    }
+
+    .section {
+      margin-bottom: var(--space-3xl);
+      padding: var(--space-xl);
+      background: var(--color-surface-glass);
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--color-border-subtle);
+    }
+
+    .section h2 {
+      font-size: var(--font-size-2xl);
+      font-weight: var(--font-weight-semibold);
+      margin-bottom: var(--space-lg);
+      color: var(--color-accent-cyan);
+    }
+
+    .token-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: var(--space-md);
+      margin-bottom: var(--space-lg);
+    }
+
+    .token-swatch {
+      padding: var(--space-lg);
+      border-radius: var(--radius-md);
+      border: 1px solid var(--color-border-subtle);
+      text-align: center;
+      transition: var(--transition-all);
+      cursor: default;
+    }
+
+    .token-swatch:hover {
+      border-color: var(--color-border-strong);
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-medium);
+    }
+
+    .token-label {
+      font-size: var(--font-size-sm);
+      color: var(--color-text-secondary);
+      margin-top: var(--space-sm);
+      font-family: var(--font-family-mono);
+    }
+
+    .typography-demo p {
+      margin-bottom: var(--space-md);
+    }
+
+    .spacing-demo {
+      display: flex;
+      align-items: flex-end;
+      gap: var(--space-md);
+      padding: var(--space-lg);
+      background: var(--color-primary-medium);
+      border-radius: var(--radius-md);
+    }
+
+    .spacing-bar {
+      background: var(--color-accent-cyan);
+      border-radius: var(--radius-sm);
+      transition: var(--transition-transform);
+    }
+
+    .spacing-bar:hover {
+      transform: scaleY(1.1);
+    }
+
+    .button-demo {
+      display: flex;
+      gap: var(--space-md);
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      padding: var(--button-padding-y) var(--button-padding-x);
+      border-radius: var(--button-radius);
+      font-weight: var(--button-font-weight);
+      border: none;
+      cursor: pointer;
+      transition: var(--transition-all);
+      font-size: var(--font-size-base);
+    }
+
+    .btn-primary {
+      background: var(--color-accent-blue);
+      color: white;
+    }
+
+    .btn-primary:hover {
+      background: var(--color-accent-blue-hover);
+      transform: translateY(-1px);
+      box-shadow: var(--shadow-md);
+    }
+
+    .btn-secondary {
+      background: var(--color-surface-glass);
+      color: var(--color-text-primary);
+      border: 1px solid var(--color-border-subtle);
+    }
+
+    .btn-secondary:hover {
+      background: var(--color-surface-glass-hover);
+    }
+
+    .shadow-demo {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: var(--space-lg);
+    }
+
+    .shadow-box {
+      height: 100px;
+      background: var(--color-surface-elevated);
+      border-radius: var(--radius-lg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: var(--font-size-sm);
+      color: var(--color-text-muted);
+    }
+
+    .radius-demo {
+      display: flex;
+      gap: var(--space-md);
+      flex-wrap: wrap;
+    }
+
+    .radius-box {
+      width: 100px;
+      height: 100px;
+      background: var(--color-accent-purple);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: var(--font-size-xs);
+      color: white;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>🎨 Design Tokens Canary</h1>
+    <p>Visual regression testing page for all design tokens</p>
+    <p style="margin-top: var(--space-sm); font-size: var(--font-size-sm); color: var(--color-text-muted);">
+      Last Updated: 2025-10-06 | Version: 1.0.0
+    </p>
+  </div>
+
+  <!-- COLORS -->
+  <section class="section">
+    <h2>🌈 Color Tokens</h2>
+
+    <h3 style="margin-bottom: var(--space-md); color: var(--color-text-secondary);">Primary Palette</h3>
+    <div class="token-grid">
+      <div class="token-swatch" style="background: var(--color-primary-dark);">
+        <div class="token-label">primary-dark</div>
+      </div>
+      <div class="token-swatch" style="background: var(--color-primary-medium);">
+        <div class="token-label">primary-medium</div>
+      </div>
+      <div class="token-swatch" style="background: var(--color-primary-light);">
+        <div class="token-label">primary-light</div>
+      </div>
+    </div>
+
+    <h3 style="margin: var(--space-lg) 0 var(--space-md); color: var(--color-text-secondary);">Accent Colors</h3>
+    <div class="token-grid">
+      <div class="token-swatch" style="background: var(--color-accent-blue);">
+        <div class="token-label">accent-blue</div>
+      </div>
+      <div class="token-swatch" style="background: var(--color-accent-purple);">
+        <div class="token-label">accent-purple</div>
+      </div>
+      <div class="token-swatch" style="background: var(--color-accent-cyan);">
+        <div class="token-label">accent-cyan</div>
+      </div>
+      <div class="token-swatch" style="background: var(--color-accent-red);">
+        <div class="token-label">accent-red</div>
+      </div>
+      <div class="token-swatch" style="background: var(--color-accent-green);">
+        <div class="token-label">accent-green</div>
+      </div>
+      <div class="token-swatch" style="background: var(--color-accent-yellow);">
+        <div class="token-label">accent-yellow</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TYPOGRAPHY -->
+  <section class="section">
+    <h2>📝 Typography Tokens</h2>
+    <div class="typography-demo">
+      <p style="font-size: var(--font-size-xs);">Extra Small Text (xs) - 0.7rem</p>
+      <p style="font-size: var(--font-size-sm);">Small Text (sm) - 0.85rem</p>
+      <p style="font-size: var(--font-size-base);">Base Text (base) - 0.95rem</p>
+      <p style="font-size: var(--font-size-lg);">Large Text (lg) - 1.1rem</p>
+      <p style="font-size: var(--font-size-xl);">Extra Large Text (xl) - 1.25rem</p>
+      <p style="font-size: var(--font-size-2xl);">2XL Text (2xl) - 1.5rem</p>
+      <p style="font-size: var(--font-size-3xl);">3XL Text (3xl) - 2rem</p>
+    </div>
+
+    <div style="margin-top: var(--space-xl);">
+      <h3 style="margin-bottom: var(--space-md); color: var(--color-text-secondary);">Font Weights</h3>
+      <p style="font-weight: var(--font-weight-light);">Light (300)</p>
+      <p style="font-weight: var(--font-weight-normal);">Normal (400)</p>
+      <p style="font-weight: var(--font-weight-medium);">Medium (500)</p>
+      <p style="font-weight: var(--font-weight-semibold);">Semibold (600)</p>
+      <p style="font-weight: var(--font-weight-bold);">Bold (700)</p>
+    </div>
+  </section>
+
+  <!-- SPACING -->
+  <section class="section">
+    <h2>📏 Spacing Tokens</h2>
+    <div class="spacing-demo">
+      <div class="spacing-bar" style="width: var(--space-xs); height: 40px;" title="xs - 4px"></div>
+      <div class="spacing-bar" style="width: var(--space-sm); height: 50px;" title="sm - 8px"></div>
+      <div class="spacing-bar" style="width: var(--space-md); height: 60px;" title="md - 16px"></div>
+      <div class="spacing-bar" style="width: var(--space-lg); height: 70px;" title="lg - 24px"></div>
+      <div class="spacing-bar" style="width: var(--space-xl); height: 80px;" title="xl - 32px"></div>
+      <div class="spacing-bar" style="width: var(--space-2xl); height: 90px;" title="2xl - 48px"></div>
+    </div>
+  </section>
+
+  <!-- SHADOWS -->
+  <section class="section">
+    <h2>🌑 Shadow Tokens</h2>
+    <div class="shadow-demo">
+      <div class="shadow-box" style="box-shadow: var(--shadow-subtle);">subtle</div>
+      <div class="shadow-box" style="box-shadow: var(--shadow-medium);">medium</div>
+      <div class="shadow-box" style="box-shadow: var(--shadow-strong);">strong</div>
+    </div>
+  </section>
+
+  <!-- BORDER RADIUS -->
+  <section class="section">
+    <h2>⚪ Border Radius Tokens</h2>
+    <div class="radius-demo">
+      <div class="radius-box" style="border-radius: var(--radius-sm);">sm</div>
+      <div class="radius-box" style="border-radius: var(--radius-md);">md</div>
+      <div class="radius-box" style="border-radius: var(--radius-lg);">lg</div>
+      <div class="radius-box" style="border-radius: var(--radius-xl);">xl</div>
+      <div class="radius-box" style="border-radius: var(--radius-full);">full</div>
+    </div>
+  </section>
+
+  <!-- BUTTONS -->
+  <section class="section">
+    <h2>🔘 Button Tokens</h2>
+    <div class="button-demo">
+      <button class="btn btn-primary">Primary Button</button>
+      <button class="btn btn-secondary">Secondary Button</button>
+      <button class="btn btn-primary" disabled>Disabled Button</button>
+    </div>
+  </section>
+
+  <!-- TRANSITIONS -->
+  <section class="section">
+    <h2>⚡ Transition Tokens</h2>
+    <div style="display: flex; gap: var(--space-md);">
+      <div class="token-swatch" style="
+        background: var(--color-accent-blue);
+        transition: var(--transition-fast);
+      ">Fast (150ms)</div>
+      <div class="token-swatch" style="
+        background: var(--color-accent-purple);
+        transition: var(--transition-base);
+      ">Base (250ms)</div>
+      <div class="token-swatch" style="
+        background: var(--color-accent-cyan);
+        transition: var(--transition-slow);
+      ">Slow (350ms)</div>
+    </div>
+  </section>
+
+  <footer style="text-align: center; margin-top: var(--space-3xl); padding: var(--space-xl); color: var(--color-text-muted); font-size: var(--font-size-sm);">
+    <p>This page is used for visual regression testing.</p>
+    <p style="margin-top: var(--space-sm);">Any visual changes should be intentional and approved.</p>
+  </footer>
+</body>
+</html>

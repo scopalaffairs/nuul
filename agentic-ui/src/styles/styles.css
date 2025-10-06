@@ -1,5 +1,8 @@
 /* Minimalist Agentic Knowledge Interface - Integrated Styles */
 
+/* Import design tokens (single source of truth) */
+@import "./design-tokens.css";
+
 /* Import conversation viewer styles */
 @import "./conversation-viewer.css";
 
@@ -9,22 +12,22 @@
 /* Import highlight.js syntax highlighting theme */
 @import "highlight.js/styles/github-dark.css";
 
+/* Legacy token aliases for backward compatibility */
 :root {
-  /* Minimalist Color Palette inspired by Midnight */
-  --primary-dark: #0a0b0d;
-  --primary-medium: #1a1d21;
-  --primary-light: #2a2f35;
-  --accent-blue: #3b82f6;
-  --accent-purple: #8b5cf6;
-  --accent-cyan: #06b6d4;
-  --text-primary: #f8fafc;
-  --text-secondary: #cbd5e1;
-  --text-muted: #64748b;
-  --surface-glass: rgba(255, 255, 255, 0.05);
-  --surface-glass-hover: rgba(255, 255, 255, 0.1);
-  --border-subtle: rgba(255, 255, 255, 0.1);
-  --shadow-subtle: 0 4px 20px rgba(0, 0, 0, 0.3);
-  --shadow-medium: 0 8px 32px rgba(0, 0, 0, 0.4);
+  --primary-dark: var(--color-primary-dark);
+  --primary-medium: var(--color-primary-medium);
+  --primary-light: var(--color-primary-light);
+  --accent-blue: var(--color-accent-blue);
+  --accent-purple: var(--color-accent-purple);
+  --accent-cyan: var(--color-accent-cyan);
+  --text-primary: var(--color-text-primary);
+  --text-secondary: var(--color-text-secondary);
+  --text-muted: var(--color-text-muted);
+  --surface-glass: var(--color-surface-glass);
+  --surface-glass-hover: var(--color-surface-glass-hover);
+  --border-subtle: var(--color-border-subtle);
+  --shadow-subtle: var(--shadow-subtle);
+  --shadow-medium: var(--shadow-medium);
 }
 
 * {
