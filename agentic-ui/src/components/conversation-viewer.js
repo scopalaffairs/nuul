@@ -52,7 +52,9 @@ export class ConversationViewer {
       },
       scrollPosition: 0,
       virtualizedMessages: [],
-      visibleRange: { start: 0, end: 50 }
+      visibleRange: { start: 0, end: 50 },
+      searchMatches: [],
+      currentMatchIndex: -1
     };
     this.searchTerms = [];
     this.keyboardShortcuts = new Map();
@@ -89,8 +91,10 @@ export class ConversationViewer {
                   id="cvSearchInput"
                   placeholder="Suche (⌘K)"
                   aria-label="Conversation durchsuchen"
+                  aria-describedby="cvSearchCount"
+                  role="searchbox"
                 />
-                <span class="cv-search-count" id="cvSearchCount"></span>
+                <span class="cv-search-count" id="cvSearchCount" role="status" aria-live="polite"></span>
               </div>
               <button class="cv-btn-action" id="cvBtnExport" title="Exportieren" aria-label="Conversation exportieren">
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
@@ -234,33 +238,53 @@ export class ConversationViewer {
   }
 
   setupKeyboardShortcuts() {
-    // Define shortcuts
-    this.keyboardShortcuts.set('Escape', () => this.hide());
-    this.keyboardShortcuts.set('/', () => this.focusSearch());
-    this.keyboardShortcuts.set('k', (e) => {
-      if (e.metaKey || e.ctrlKey) {
-        e.preventDefault();
-        this.focusSearch();
-      }
-    });
-    this.keyboardShortcuts.set('f', (e) => {
-      if (e.metaKey || e.ctrlKey) {
-        e.preventDefault();
-        this.focusSearch();
-      }
-    });
-    this.keyboardShortcuts.set('j', () => this.navigateMessages('next'));
-    this.keyboardShortcuts.set('k', () => this.navigateMessages('prev'));
-    this.keyboardShortcuts.set('[', () => this.navigateThreads('prev'));
-    this.keyboardShortcuts.set(']', () => this.navigateThreads('next'));
-
     // Global keyboard handler
     this._keydownHandler = (e) => {
       if (!this.isVisible()) return;
 
-      const handler = this.keyboardShortcuts.get(e.key);
-      if (handler) {
-        handler(e);
+      // Escape: Close viewer or clear search
+      if (e.key === 'Escape') {
+        if (this.state.filterState.searchQuery) {
+          this.elements.searchInput.value = '';
+          this.handleSearch('');
+        } else {
+          this.hide();
+        }
+        return;
+      }
+
+      // Cmd/Ctrl + K: Focus search
+      if (e.key === 'k' && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        this.focusSearch();
+        return;
+      }
+
+      // Cmd/Ctrl + F: Focus search
+      if (e.key === 'f' && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        this.focusSearch();
+        return;
+      }
+
+      // Enter: Next search result (Shift+Enter: Previous)
+      if (e.key === 'Enter' && this.state.searchMatches.length > 0) {
+        e.preventDefault();
+        if (e.shiftKey) {
+          this.navigateToMatch('prev');
+        } else {
+          this.navigateToMatch('next');
+        }
+        return;
+      }
+
+      // j/k navigation (when search not focused)
+      if (document.activeElement !== this.elements.searchInput) {
+        if (e.key === 'j') {
+          this.navigateMessages('next');
+        } else if (e.key === 'k') {
+          this.navigateMessages('prev');
+        }
       }
     };
 
@@ -273,6 +297,23 @@ export class ConversationViewer {
     Logger.debug('Right rail toggled');
   }
 
+  // Normalization utility for search (case-insensitive + diacritic-tolerant)
+  normalizeForSearch(text) {
+    if (!text) return '';
+    // NFKD decomposition separates base characters from diacritics
+    let normalized = text.normalize('NFKD')
+      .replace(/\p{Diacritic}/gu, '')  // Remove diacritics
+      .replace(/ß/g, 'ss');            // German ß normalization
+    // Use German locale for proper lowercasing
+    return normalized.toLocaleLowerCase('de');
+  }
+
+  // Extract plain text from message card content element
+  extractPlainText(contentEl) {
+    if (!contentEl) return '';
+    return contentEl.textContent || '';
+  }
+
   // Search handler with debounce
   handleSearch(query) {
     this.state.filterState.searchQuery = query;
@@ -280,13 +321,100 @@ export class ConversationViewer {
     if (!query) {
       this.clearSearchHighlights();
       this.elements.searchCount.textContent = '';
+      this.state.searchMatches = [];
+      this.state.currentMatchIndex = -1;
       return;
     }
 
-    const matches = this.highlightSearchMatches(query);
-    this.elements.searchCount.textContent = matches > 0 ? `${matches} Treffer` : 'Keine Treffer';
+    // First, clear previous highlights
+    this.clearSearchHighlights();
 
-    Logger.debug(`Search: "${query}" - ${matches} matches`);
+    // Normalize query for case-insensitive + diacritic-tolerant search
+    const normalizedQuery = this.normalizeForSearch(query.trim());
+    this.searchTerms = [query.trim()]; // Store original for highlight preservation
+
+    const messageCards = Array.from(this.elements.messagesContainer.querySelectorAll('.cv-message-card'));
+    this.state.searchMatches = [];
+
+    messageCards.forEach((card, cardIndex) => {
+      const contentEl = card.querySelector('.cv-message-content');
+      if (!contentEl) return;
+
+      // Store original HTML for restoration
+      if (!card.dataset.originalContent) {
+        card.dataset.originalContent = contentEl.innerHTML;
+      }
+
+      // Get full text content (not fragmented)
+      const rawText = this.extractPlainText(contentEl);
+      const normalizedText = this.normalizeForSearch(rawText);
+
+      // Check if normalized search query exists in normalized text
+      if (normalizedText.includes(normalizedQuery)) {
+        // Mark card as match
+        card.classList.add('cv-search-match');
+
+        // Store match reference
+        this.state.searchMatches.push({
+          card,
+          contentEl,
+          index: cardIndex,
+          rawText,
+          normalizedText
+        });
+
+        // Highlight all occurrences in the content (Unicode-safe)
+        this.highlightTextInElement(contentEl, normalizedQuery, rawText, normalizedText);
+      } else {
+        card.classList.remove('cv-search-match');
+      }
+    });
+
+    // Update counter and navigate to first match
+    const matchCount = this.state.searchMatches.length;
+    if (matchCount > 0) {
+      this.state.currentMatchIndex = 0;
+      this.elements.searchCount.textContent = `1 / ${matchCount}`;
+      this.scrollToCurrentMatch();
+    } else {
+      this.elements.searchCount.textContent = 'Keine Treffer';
+      this.state.currentMatchIndex = -1;
+    }
+
+    Logger.debug(`Search: "${query}" - ${matchCount} matches`);
+  }
+
+  // Navigate between search matches
+  navigateToMatch(direction) {
+    if (this.state.searchMatches.length === 0) return;
+
+    if (direction === 'next') {
+      this.state.currentMatchIndex = (this.state.currentMatchIndex + 1) % this.state.searchMatches.length;
+    } else {
+      this.state.currentMatchIndex = this.state.currentMatchIndex - 1;
+      if (this.state.currentMatchIndex < 0) {
+        this.state.currentMatchIndex = this.state.searchMatches.length - 1;
+      }
+    }
+
+    this.elements.searchCount.textContent = `${this.state.currentMatchIndex + 1} / ${this.state.searchMatches.length}`;
+    this.scrollToCurrentMatch();
+  }
+
+  // Scroll to current match
+  scrollToCurrentMatch() {
+    if (this.state.currentMatchIndex < 0 || this.state.currentMatchIndex >= this.state.searchMatches.length) return;
+
+    const match = this.state.searchMatches[this.state.currentMatchIndex];
+
+    // Remove previous focus
+    this.state.searchMatches.forEach(m => m.card.classList.remove('cv-message-focused'));
+
+    // Add focus to current match
+    match.card.classList.add('cv-message-focused');
+
+    // Scroll into view
+    match.card.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
   // Focus search input
@@ -295,53 +423,25 @@ export class ConversationViewer {
     this.elements.searchInput.select();
   }
 
-  // Search highlighting methods
-  highlightSearchMatches(query) {
-    if (!query || !this.elements.messagesContainer) return 0;
-
-    const searchTerms = query.toLowerCase().split(/\s+/).filter(Boolean);
-    this.searchTerms = searchTerms;
-
-    let totalMatches = 0;
-    const messageCards = this.elements.messagesContainer.querySelectorAll('.cv-message-card');
-
-    messageCards.forEach(card => {
-      const contentEl = card.querySelector('.cv-message-content');
-      if (!contentEl) return;
-
-      // Get text content
-      const text = contentEl.textContent.toLowerCase();
-
-      // Check if any search term matches
-      const hasMatch = searchTerms.some(term => text.includes(term));
-
-      if (hasMatch) {
-        card.classList.add('cv-search-match');
-
-        // Count matches
-        searchTerms.forEach(term => {
-          const regex = new RegExp(term, 'gi');
-          const matches = text.match(regex);
-          if (matches) totalMatches += matches.length;
-        });
-
-        // Highlight text (simple version - could be improved with mark.js)
-        this.highlightTextInElement(contentEl, searchTerms);
-      } else {
-        card.classList.remove('cv-search-match');
-      }
-    });
-
-    return totalMatches;
-  }
-
-  highlightTextInElement(element, searchTerms) {
-    // Simple text highlighting - walks text nodes and wraps matches
+  // Highlight text in element (Unicode-safe, diacritic-tolerant)
+  highlightTextInElement(element, normalizedQuery, rawText, normalizedText) {
     const walker = document.createTreeWalker(
       element,
       NodeFilter.SHOW_TEXT,
-      null,
-      false
+      {
+        acceptNode: (node) => {
+          // Skip if parent is already a highlight mark
+          if (node.parentElement?.classList.contains('cv-search-highlight')) {
+            return NodeFilter.FILTER_REJECT;
+          }
+          // Skip code blocks and pre elements to avoid breaking syntax highlighting
+          const parent = node.parentElement;
+          if (parent?.tagName === 'CODE' || parent?.tagName === 'PRE') {
+            return NodeFilter.FILTER_SKIP;
+          }
+          return NodeFilter.FILTER_ACCEPT;
+        }
+      }
     );
 
     const nodesToReplace = [];
@@ -349,46 +449,110 @@ export class ConversationViewer {
 
     while (node = walker.nextNode()) {
       const text = node.textContent;
-      let hasMatch = false;
-      let newHTML = text;
+      const normalizedNodeText = this.normalizeForSearch(text);
 
-      searchTerms.forEach(term => {
-        const regex = new RegExp(`(${this.escapeRegex(term)})`, 'gi');
-        if (regex.test(text)) {
-          hasMatch = true;
-          newHTML = newHTML.replace(regex, '<mark class="cv-search-highlight">$1</mark>');
-        }
-      });
-
-      if (hasMatch) {
-        nodesToReplace.push({ node, html: newHTML });
+      if (normalizedNodeText.includes(normalizedQuery)) {
+        nodesToReplace.push({ node, text, normalizedNodeText });
       }
     }
 
-    // Replace nodes
-    nodesToReplace.forEach(({ node, html }) => {
-      const span = document.createElement('span');
-      span.innerHTML = html;
-      node.parentNode.replaceChild(span, node);
+    // Replace text nodes with highlighted versions (Unicode-safe)
+    nodesToReplace.forEach(({ node, text, normalizedNodeText }) => {
+      const fragment = document.createDocumentFragment();
+
+      // Find all match positions in the normalized text
+      let lastIndex = 0;
+      let normalizedIndex = normalizedNodeText.indexOf(normalizedQuery);
+
+      while (normalizedIndex !== -1) {
+        // Map normalized index to original text position (Unicode-safe)
+        const actualStartIndex = this.mapNormalizedIndexToOriginal(
+          text,
+          normalizedNodeText,
+          normalizedIndex
+        );
+        const actualEndIndex = this.mapNormalizedIndexToOriginal(
+          text,
+          normalizedNodeText,
+          normalizedIndex + normalizedQuery.length
+        );
+
+        // Add text before match
+        if (actualStartIndex > lastIndex) {
+          fragment.appendChild(document.createTextNode(text.substring(lastIndex, actualStartIndex)));
+        }
+
+        // Add highlighted match with original text (preserves diacritics)
+        const mark = document.createElement('mark');
+        mark.className = 'cv-search-highlight cv-hit';
+        mark.textContent = text.substring(actualStartIndex, actualEndIndex);
+        fragment.appendChild(mark);
+
+        lastIndex = actualEndIndex;
+        normalizedIndex = normalizedNodeText.indexOf(normalizedQuery, normalizedIndex + normalizedQuery.length);
+      }
+
+      // Add remaining text
+      if (lastIndex < text.length) {
+        fragment.appendChild(document.createTextNode(text.substring(lastIndex)));
+      }
+
+      node.parentNode.replaceChild(fragment, node);
     });
+  }
+
+  // Map normalized string index to original text index (Unicode-safe)
+  mapNormalizedIndexToOriginal(originalText, normalizedText, normalizedIndex) {
+    // Build normalized version character by character to track positions
+    let originalIndex = 0;
+    let currentNormalizedPos = 0;
+
+    // Convert to arrays for proper Unicode handling
+    const originalChars = Array.from(originalText);
+
+    for (let i = 0; i < originalChars.length; i++) {
+      if (currentNormalizedPos >= normalizedIndex) {
+        return originalIndex;
+      }
+
+      const char = originalChars[i];
+      const normalizedChar = this.normalizeForSearch(char);
+
+      currentNormalizedPos += normalizedChar.length;
+      originalIndex += char.length;
+    }
+
+    return originalIndex;
   }
 
   clearSearchHighlights() {
     if (!this.elements.messagesContainer) return;
 
-    // Remove search match class
-    const matches = this.elements.messagesContainer.querySelectorAll('.cv-search-match');
-    matches.forEach(el => el.classList.remove('cv-search-match'));
+    const messageCards = this.elements.messagesContainer.querySelectorAll('.cv-message-card');
 
-    // Remove highlight marks
-    const highlights = this.elements.messagesContainer.querySelectorAll('.cv-search-highlight');
-    highlights.forEach(mark => {
-      const text = document.createTextNode(mark.textContent);
-      mark.parentNode.replaceChild(text, mark);
+    messageCards.forEach(card => {
+      // Remove classes
+      card.classList.remove('cv-search-match', 'cv-message-focused');
+
+      // Restore original content if it was saved
+      const contentEl = card.querySelector('.cv-message-content');
+      if (contentEl && card.dataset.originalContent) {
+        contentEl.innerHTML = card.dataset.originalContent;
+        delete card.dataset.originalContent;
+      } else if (contentEl) {
+        // Fallback: manually remove highlights
+        const highlights = contentEl.querySelectorAll('.cv-search-highlight');
+        highlights.forEach(mark => {
+          const text = document.createTextNode(mark.textContent);
+          mark.parentNode.replaceChild(text, mark);
+        });
+      }
     });
 
-    // Clear search terms
+    // Clear state
     this.searchTerms = [];
+    this.state.searchMatches = [];
+    this.state.currentMatchIndex = -1;
   }
 
   escapeRegex(str) {
@@ -791,6 +955,25 @@ export class ConversationViewer {
     if (classificationElement) {
       messageWrapper.appendChild(classificationElement);
     }
+
+    // Add "Show More" functionality for long messages (> 1000 chars)
+    if (message.content.length > 1000) {
+      const showMoreBtn = DomUtils.createElement('button', { class: 'cv-show-more-btn' });
+      showMoreBtn.textContent = 'Mehr anzeigen';
+      showMoreBtn.setAttribute('aria-expanded', 'false');
+
+      // Initially truncate content
+      messageContentContainer.classList.add('cv-message-truncated');
+
+      showMoreBtn.addEventListener('click', () => {
+        const isExpanded = messageContentContainer.classList.toggle('cv-message-truncated');
+        showMoreBtn.textContent = isExpanded ? 'Mehr anzeigen' : 'Weniger anzeigen';
+        showMoreBtn.setAttribute('aria-expanded', !isExpanded);
+      });
+
+      messageWrapper.appendChild(showMoreBtn);
+    }
+
     messageWrapper.appendChild(messageActions);
 
     return messageWrapper;
