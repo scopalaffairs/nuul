@@ -295,6 +295,106 @@ export class ConversationViewer {
     this.elements.searchInput.select();
   }
 
+  // Search highlighting methods
+  highlightSearchMatches(query) {
+    if (!query || !this.elements.messagesContainer) return 0;
+
+    const searchTerms = query.toLowerCase().split(/\s+/).filter(Boolean);
+    this.searchTerms = searchTerms;
+
+    let totalMatches = 0;
+    const messageCards = this.elements.messagesContainer.querySelectorAll('.cv-message-card');
+
+    messageCards.forEach(card => {
+      const contentEl = card.querySelector('.cv-message-content');
+      if (!contentEl) return;
+
+      // Get text content
+      const text = contentEl.textContent.toLowerCase();
+
+      // Check if any search term matches
+      const hasMatch = searchTerms.some(term => text.includes(term));
+
+      if (hasMatch) {
+        card.classList.add('cv-search-match');
+
+        // Count matches
+        searchTerms.forEach(term => {
+          const regex = new RegExp(term, 'gi');
+          const matches = text.match(regex);
+          if (matches) totalMatches += matches.length;
+        });
+
+        // Highlight text (simple version - could be improved with mark.js)
+        this.highlightTextInElement(contentEl, searchTerms);
+      } else {
+        card.classList.remove('cv-search-match');
+      }
+    });
+
+    return totalMatches;
+  }
+
+  highlightTextInElement(element, searchTerms) {
+    // Simple text highlighting - walks text nodes and wraps matches
+    const walker = document.createTreeWalker(
+      element,
+      NodeFilter.SHOW_TEXT,
+      null,
+      false
+    );
+
+    const nodesToReplace = [];
+    let node;
+
+    while (node = walker.nextNode()) {
+      const text = node.textContent;
+      let hasMatch = false;
+      let newHTML = text;
+
+      searchTerms.forEach(term => {
+        const regex = new RegExp(`(${this.escapeRegex(term)})`, 'gi');
+        if (regex.test(text)) {
+          hasMatch = true;
+          newHTML = newHTML.replace(regex, '<mark class="cv-search-highlight">$1</mark>');
+        }
+      });
+
+      if (hasMatch) {
+        nodesToReplace.push({ node, html: newHTML });
+      }
+    }
+
+    // Replace nodes
+    nodesToReplace.forEach(({ node, html }) => {
+      const span = document.createElement('span');
+      span.innerHTML = html;
+      node.parentNode.replaceChild(span, node);
+    });
+  }
+
+  clearSearchHighlights() {
+    if (!this.elements.messagesContainer) return;
+
+    // Remove search match class
+    const matches = this.elements.messagesContainer.querySelectorAll('.cv-search-match');
+    matches.forEach(el => el.classList.remove('cv-search-match'));
+
+    // Remove highlight marks
+    const highlights = this.elements.messagesContainer.querySelectorAll('.cv-search-highlight');
+    highlights.forEach(mark => {
+      const text = document.createTextNode(mark.textContent);
+      mark.parentNode.replaceChild(text, mark);
+    });
+
+    // Clear search terms
+    this.searchTerms = [];
+  }
+
+  escapeRegex(str) {
+    return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
   // Keyboard navigation between messages
   navigateMessages(direction) {
     const messages = Array.from(this.elements.messagesContainer.querySelectorAll('.cv-message-card'));
