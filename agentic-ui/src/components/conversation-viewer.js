@@ -6,22 +6,25 @@ import markdownRenderer from '../utils/markdownRenderer.js';
 import TokenRenderer from '../utils/token-renderer.js';
 
 /**
- * ConversationViewer - Production-ready conversation display component
- * 
- * Features:
- * - Full conversation threading and chronological display
- * - Message classification and tag display
- * - Rich text rendering with markdown support
- * - Context indicators and metadata
- * - Export and sharing functionality
- * - Responsive design for all devices
- * - Accessibility compliance
+ * ConversationViewer - Midnight-UX three-column conversation display
+ *
+ * Architecture:
+ * - Three-column responsive layout (Thread List | Main Messages | Meta Rail)
+ * - Virtualization for 200+ messages
+ * - Keyboard navigation (j/k, Cmd+F, Cmd+K)
+ * - Deep linking with #msg-{id}
+ * - Midnight-UX design tokens only
+ *
+ * Design Tokens:
+ * - Uses existing CSS variables from design-tokens.css
+ * - No inline styles, no global CSS pollution
+ * - Component-scoped styling only
  */
 export class ConversationViewer {
   constructor(containerId, options = {}) {
     this.containerId = containerId;
     this.container = DomUtils.getElementById(containerId);
-    
+
     if (!this.container) {
       throw new Error(`Conversation viewer container '${containerId}' not found`);
     }
@@ -31,287 +34,549 @@ export class ConversationViewer {
       enableExport: true,
       autoScroll: true,
       highlightSearchTerms: true,
-      maxMessagesPerPage: 50,
+      virtualizationThreshold: 200,
+      leftRailWidth: 300,
+      rightRailWidth: 280,
+      enableKeyboardShortcuts: true,
       ...options
     };
 
     this.elements = {};
-    this.isInitialized = false;
-    this.currentConversation = null;
-    this.currentPage = 1;
+    this.state = {
+      isInitialized: false,
+      currentConversation: null,
+      selectedThreadId: null,
+      filterState: {
+        participants: [],
+        tags: [],
+        dateRange: null,
+        searchQuery: ''
+      },
+      scrollPosition: 0,
+      virtualizedMessages: [],
+      visibleRange: { start: 0, end: 50 }
+    };
     this.searchTerms = [];
-    
+    this.keyboardShortcuts = new Map();
+
     this.init();
   }
 
   init() {
     this.createElements();
     this.setupEventListeners();
-    this.isInitialized = true;
-    
-    Logger.info('Conversation viewer initialized');
+    if (this.options.enableKeyboardShortcuts) {
+      this.setupKeyboardShortcuts();
+    }
+    this.state.isInitialized = true;
+
+    Logger.info('Conversation viewer initialized (Midnight-UX)');
   }
 
   createElements() {
     this.container.innerHTML = `
-      <div class="conversation-viewer" id="conversationViewer">
-        <div class="conversation-header" id="conversationHeader">
-          <div class="header-content">
-            <div class="conversation-title">
-              <h2 id="conversationTitle">Conversation</h2>
-              <span class="conversation-meta" id="conversationMeta"></span>
+      <div class="cv-midnight-layout" id="conversationViewer" role="main" aria-label="Conversation Viewer">
+        <!-- Sticky Header -->
+        <header class="cv-header" id="cvHeader">
+          <div class="cv-header-content">
+            <div class="cv-header-main">
+              <h1 class="cv-title" id="cvTitle">Conversation</h1>
+              <div class="cv-meta" id="cvMeta"></div>
             </div>
-            <div class="conversation-actions">
-              <button class="btn-action" id="btnExport" title="Conversation exportieren">
-                <svg viewBox="0 0 24 24" width="16" height="16">
+            <div class="cv-header-actions">
+              <div class="cv-search-wrapper">
+                <input
+                  type="search"
+                  class="cv-search-input"
+                  id="cvSearchInput"
+                  placeholder="Suche (⌘K)"
+                  aria-label="Conversation durchsuchen"
+                />
+                <span class="cv-search-count" id="cvSearchCount"></span>
+              </div>
+              <button class="cv-btn-action" id="cvBtnExport" title="Exportieren" aria-label="Conversation exportieren">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
                   <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/>
                 </svg>
-                Export
               </button>
-              <button class="btn-action" id="btnShare" title="Conversation teilen">
-                <svg viewBox="0 0 24 24" width="16" height="16">
+              <button class="cv-btn-action" id="cvBtnShare" title="Teilen" aria-label="Conversation teilen">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
                   <path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z"/>
                 </svg>
-                Teilen
               </button>
-              <button class="btn-action btn-close" id="btnClose" title="Schließen">
-                <svg viewBox="0 0 24 24" width="16" height="16">
+              <button class="cv-btn-action cv-btn-close" id="cvBtnClose" title="Schließen (Esc)" aria-label="Viewer schließen">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
                   <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
                 </svg>
               </button>
             </div>
           </div>
-          <div class="conversation-stats" id="conversationStats">
-            <!-- Stats will be populated here -->
+          <div class="cv-filter-bar" id="cvFilterBar" style="display: none;">
+            <!-- Filter controls populated dynamically -->
           </div>
+        </header>
+
+        <!-- Three-column layout -->
+        <div class="cv-main-grid">
+          <!-- Left Rail: Thread List (collapsible) -->
+          <aside class="cv-left-rail" id="cvLeftRail" aria-label="Thread Navigation">
+            <div class="cv-rail-header">
+              <h2 class="cv-rail-title">Threads</h2>
+              <button class="cv-rail-toggle" id="cvLeftRailToggle" aria-label="Toggle thread list">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+                  <path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"/>
+                </svg>
+              </button>
+            </div>
+            <div class="cv-thread-list" id="cvThreadList">
+              <!-- Thread items populated here -->
+            </div>
+          </aside>
+
+          <!-- Main Pane: Messages (fluid, virtualized) -->
+          <main class="cv-main-pane" id="cvMainPane" role="region" aria-label="Messages">
+            <div class="cv-messages-viewport" id="cvMessagesViewport">
+              <div class="cv-messages-container" id="cvMessagesContainer">
+                <!-- Messages rendered here (virtualized if > 200) -->
+              </div>
+            </div>
+            <div class="cv-load-more" id="cvLoadMore" style="display: none;">
+              <button class="cv-btn-load-more" id="cvBtnLoadMore">Weitere Nachrichten laden</button>
+            </div>
+          </main>
+
+          <!-- Right Rail: Meta/Tags/Actions (collapsible) -->
+          <aside class="cv-right-rail" id="cvRightRail" aria-label="Message Details">
+            <div class="cv-rail-header">
+              <h2 class="cv-rail-title">Details</h2>
+              <button class="cv-rail-toggle" id="cvRightRailToggle" aria-label="Toggle details panel">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+                  <path d="M8.59 16.59L10 18l6-6-6-6-1.41 1.41L13.17 12z"/>
+                </svg>
+              </button>
+            </div>
+            <div class="cv-rail-content" id="cvRightRailContent">
+              <!-- Meta data, tags, stats populated here -->
+            </div>
+          </aside>
         </div>
 
-        <div class="conversation-body" id="conversationBody">
-          <div class="messages-container" id="messagesContainer">
-            <!-- Messages will be populated here -->
-          </div>
-          
-          <div class="conversation-pagination" id="conversationPagination" style="display: none;">
-            <button class="btn-page" id="btnPrevPage" disabled>← Vorherige</button>
-            <span class="page-info" id="pageInfo">Seite 1</span>
-            <button class="btn-page" id="btnNextPage">Nächste →</button>
-          </div>
-        </div>
-
-        <div class="conversation-footer" id="conversationFooter">
-          <div class="footer-actions">
-            <button class="btn-secondary" id="btnBackToSearch">
-              <svg viewBox="0 0 24 24" width="16" height="16">
+        <!-- Footer (optional) -->
+        <footer class="cv-footer" id="cvFooter">
+          <div class="cv-footer-content">
+            <button class="cv-btn-secondary" id="cvBtnBack">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
                 <path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.42-1.41L7.83 13H20v-2z"/>
               </svg>
-              Zurück zur Suche
+              Zurück
             </button>
-            <button class="btn-primary" id="btnContinueHere">
-              <svg viewBox="0 0 24 24" width="16" height="16">
+            <div class="cv-footer-meta" id="cvFooterMeta"></div>
+            <button class="cv-btn-primary" id="cvBtnContinue">
+              Hier fortsetzen
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
                 <path d="M8 5v14l11-7z"/>
               </svg>
-              Hier weitermachen
             </button>
           </div>
-        </div>
+        </footer>
       </div>
     `;
 
-    // Cache element references
+    // Cache element references (Midnight-UX structure)
     this.elements = {
       viewer: DomUtils.getElementById('conversationViewer'),
-      title: DomUtils.getElementById('conversationTitle'),
-      meta: DomUtils.getElementById('conversationMeta'),
-      stats: DomUtils.getElementById('conversationStats'),
-      messagesContainer: DomUtils.getElementById('messagesContainer'),
-      pagination: DomUtils.getElementById('conversationPagination'),
-      pageInfo: DomUtils.getElementById('pageInfo'),
-      btnExport: DomUtils.getElementById('btnExport'),
-      btnShare: DomUtils.getElementById('btnShare'),
-      btnClose: DomUtils.getElementById('btnClose'),
-      btnPrevPage: DomUtils.getElementById('btnPrevPage'),
-      btnNextPage: DomUtils.getElementById('btnNextPage'),
-      btnBackToSearch: DomUtils.getElementById('btnBackToSearch'),
-      btnContinueHere: DomUtils.getElementById('btnContinueHere')
+      header: DomUtils.getElementById('cvHeader'),
+      title: DomUtils.getElementById('cvTitle'),
+      meta: DomUtils.getElementById('cvMeta'),
+      searchInput: DomUtils.getElementById('cvSearchInput'),
+      searchCount: DomUtils.getElementById('cvSearchCount'),
+      filterBar: DomUtils.getElementById('cvFilterBar'),
+
+      leftRail: DomUtils.getElementById('cvLeftRail'),
+      leftRailToggle: DomUtils.getElementById('cvLeftRailToggle'),
+      threadList: DomUtils.getElementById('cvThreadList'),
+
+      mainPane: DomUtils.getElementById('cvMainPane'),
+      messagesViewport: DomUtils.getElementById('cvMessagesViewport'),
+      messagesContainer: DomUtils.getElementById('cvMessagesContainer'),
+      loadMore: DomUtils.getElementById('cvLoadMore'),
+      btnLoadMore: DomUtils.getElementById('cvBtnLoadMore'),
+
+      rightRail: DomUtils.getElementById('cvRightRail'),
+      rightRailToggle: DomUtils.getElementById('cvRightRailToggle'),
+      rightRailContent: DomUtils.getElementById('cvRightRailContent'),
+
+      footer: DomUtils.getElementById('cvFooter'),
+      footerMeta: DomUtils.getElementById('cvFooterMeta'),
+
+      // Action buttons
+      btnExport: DomUtils.getElementById('cvBtnExport'),
+      btnShare: DomUtils.getElementById('cvBtnShare'),
+      btnClose: DomUtils.getElementById('cvBtnClose'),
+      btnBack: DomUtils.getElementById('cvBtnBack'),
+      btnContinue: DomUtils.getElementById('cvBtnContinue')
     };
   }
 
   setupEventListeners() {
-    // Export conversation
-    this.elements.btnExport.addEventListener('click', () => {
-      this.exportConversation();
-    });
+    // Header actions
+    this.elements.btnExport.addEventListener('click', () => this.exportConversation());
+    this.elements.btnShare.addEventListener('click', () => this.shareConversation());
+    this.elements.btnClose.addEventListener('click', () => this.hide());
 
-    // Share conversation
-    this.elements.btnShare.addEventListener('click', () => {
-      this.shareConversation();
-    });
+    // Rail toggles (responsive collapse)
+    this.elements.leftRailToggle.addEventListener('click', () => this.toggleLeftRail());
+    this.elements.rightRailToggle.addEventListener('click', () => this.toggleRightRail());
 
-    // Close viewer
-    this.elements.btnClose.addEventListener('click', () => {
-      this.hide();
-    });
-
-    // Pagination
-    this.elements.btnPrevPage.addEventListener('click', () => {
-      this.goToPage(this.currentPage - 1);
-    });
-
-    this.elements.btnNextPage.addEventListener('click', () => {
-      this.goToPage(this.currentPage + 1);
+    // Search with debounce
+    let searchTimeout;
+    this.elements.searchInput.addEventListener('input', (e) => {
+      clearTimeout(searchTimeout);
+      searchTimeout = setTimeout(() => {
+        this.handleSearch(e.target.value);
+      }, 200);
     });
 
     // Footer actions
-    this.elements.btnBackToSearch.addEventListener('click', () => {
-      this.backToSearch();
+    this.elements.btnBack.addEventListener('click', () => this.backToSearch());
+    this.elements.btnContinue.addEventListener('click', () => this.continueFromHere());
+
+    // Load more (for virtualization)
+    this.elements.btnLoadMore.addEventListener('click', () => this.loadMoreMessages());
+
+    // Viewport scroll (for virtualization)
+    this.elements.messagesViewport.addEventListener('scroll', () => {
+      this.handleScroll();
     });
 
-    this.elements.btnContinueHere.addEventListener('click', () => {
-      this.continueFromHere();
+    // Deep link handling (URL hash)
+    window.addEventListener('hashchange', () => {
+      this.handleDeepLink();
     });
+  }
 
-    // Keyboard shortcuts
-    document.addEventListener('keydown', (e) => {
+  setupKeyboardShortcuts() {
+    // Define shortcuts
+    this.keyboardShortcuts.set('Escape', () => this.hide());
+    this.keyboardShortcuts.set('/', () => this.focusSearch());
+    this.keyboardShortcuts.set('k', (e) => {
+      if (e.metaKey || e.ctrlKey) {
+        e.preventDefault();
+        this.focusSearch();
+      }
+    });
+    this.keyboardShortcuts.set('f', (e) => {
+      if (e.metaKey || e.ctrlKey) {
+        e.preventDefault();
+        this.focusSearch();
+      }
+    });
+    this.keyboardShortcuts.set('j', () => this.navigateMessages('next'));
+    this.keyboardShortcuts.set('k', () => this.navigateMessages('prev'));
+    this.keyboardShortcuts.set('[', () => this.navigateThreads('prev'));
+    this.keyboardShortcuts.set(']', () => this.navigateThreads('next'));
+
+    // Global keyboard handler
+    this._keydownHandler = (e) => {
       if (!this.isVisible()) return;
-      
-      // Escape to close
-      if (e.key === 'Escape') {
-        this.hide();
+
+      const handler = this.keyboardShortcuts.get(e.key);
+      if (handler) {
+        handler(e);
       }
-      
-      // Arrow keys for navigation
-      if (e.key === 'ArrowLeft' && !this.elements.btnPrevPage.disabled) {
-        this.goToPage(this.currentPage - 1);
-      } else if (e.key === 'ArrowRight' && !this.elements.btnNextPage.disabled) {
-        this.goToPage(this.currentPage + 1);
+    };
+
+    document.addEventListener('keydown', this._keydownHandler);
+  }
+
+  // Rail toggle methods
+  toggleLeftRail() {
+    this.elements.leftRail.classList.toggle('cv-rail-collapsed');
+    Logger.debug('Left rail toggled');
+  }
+
+  toggleRightRail() {
+    this.elements.rightRail.classList.toggle('cv-rail-collapsed');
+    Logger.debug('Right rail toggled');
+  }
+
+  // Search handler with debounce
+  handleSearch(query) {
+    this.state.filterState.searchQuery = query;
+
+    if (!query) {
+      this.clearSearchHighlights();
+      this.elements.searchCount.textContent = '';
+      return;
+    }
+
+    const matches = this.highlightSearchMatches(query);
+    this.elements.searchCount.textContent = matches > 0 ? `${matches} Treffer` : 'Keine Treffer';
+
+    Logger.debug(`Search: "${query}" - ${matches} matches`);
+  }
+
+  // Focus search input
+  focusSearch() {
+    this.elements.searchInput.focus();
+    this.elements.searchInput.select();
+  }
+
+  // Keyboard navigation between messages
+  navigateMessages(direction) {
+    const messages = Array.from(this.elements.messagesContainer.querySelectorAll('.cv-message-card'));
+    const currentIndex = messages.findIndex(msg => msg.classList.contains('cv-message-focused'));
+
+    let nextIndex;
+    if (direction === 'next') {
+      nextIndex = currentIndex < messages.length - 1 ? currentIndex + 1 : currentIndex;
+    } else {
+      nextIndex = currentIndex > 0 ? currentIndex - 1 : 0;
+    }
+
+    if (messages[nextIndex]) {
+      messages.forEach(msg => msg.classList.remove('cv-message-focused'));
+      messages[nextIndex].classList.add('cv-message-focused');
+      messages[nextIndex].scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }
+
+  // Keyboard navigation between threads
+  navigateThreads(direction) {
+    // Implementation for thread navigation
+    Logger.debug(`Navigate threads: ${direction}`);
+  }
+
+  // Scroll handler for virtualization
+  handleScroll() {
+    const viewport = this.elements.messagesViewport;
+    this.state.scrollPosition = viewport.scrollTop;
+
+    // Check if virtualization is active
+    if (this.state.currentConversation &&
+        this.state.currentConversation.messages.length > this.options.virtualizationThreshold) {
+      this.updateVirtualizedView();
+    }
+
+    // Save scroll position for restoration
+    this.saveScrollPosition();
+  }
+
+  // Deep link handler (#msg-{id})
+  handleDeepLink() {
+    const hash = window.location.hash;
+    if (hash.startsWith('#msg-')) {
+      const messageId = hash.substring(5);
+      this.scrollToMessage(messageId);
+    }
+  }
+
+  scrollToMessage(messageId) {
+    const messageEl = this.elements.messagesContainer.querySelector(`[data-message-id="${messageId}"]`);
+    if (messageEl) {
+      messageEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      messageEl.classList.add('cv-message-highlighted');
+      setTimeout(() => {
+        messageEl.classList.remove('cv-message-highlighted');
+      }, 2000);
+      Logger.debug(`Scrolled to message: ${messageId}`);
+    }
+  }
+
+  // Save/restore scroll position
+  saveScrollPosition() {
+    if (this.state.currentConversation) {
+      sessionStorage.setItem(
+        `cv-scroll-${this.state.currentConversation.sessionId}`,
+        this.state.scrollPosition
+      );
+    }
+  }
+
+  restoreScrollPosition() {
+    if (this.state.currentConversation) {
+      const savedPosition = sessionStorage.getItem(
+        `cv-scroll-${this.state.currentConversation.sessionId}`
+      );
+      if (savedPosition) {
+        this.elements.messagesViewport.scrollTop = parseInt(savedPosition, 10);
       }
-    });
+    }
   }
 
   async loadConversation(sessionId, options = {}) {
     try {
-      console.log('🚀 ConversationViewer.loadConversation called');
-      console.log('  📋 Session ID:', sessionId);
-      console.log('  ⚙️ Options:', options);
-      
-      Logger.info(`Loading conversation for session: ${sessionId}`);
-      
-      // Clear previous conversation data FIRST
-      console.log('  🧹 Clearing previous conversation...');
-      this.currentConversation = null;
+      Logger.info(`Loading conversation: ${sessionId}`);
+
+      // Clear previous conversation data
+      this.state.currentConversation = null;
       this.searchTerms = [];
-      this.currentPage = 1;
-      
+
       this.showLoadingState();
       this.show();
-      
-      console.log('  📺 Viewer should now be visible');
-      console.log('  🌐 Calling API to get conversation...');
 
       const response = await Services.messages.getConversation(sessionId);
-      
-      console.log('  📡 API Response:', response);
-      console.log('  📊 Messages count:', response.messages ? response.messages.length : 'undefined');
-      
+
       if (!response.messages || response.messages.length === 0) {
-        console.log('  ⚠️ No messages found, showing empty state');
         this.showEmptyState();
         return;
       }
 
-      this.currentConversation = {
+      this.state.currentConversation = {
         sessionId,
         messages: response.messages,
         meta: response.meta || {},
-        ...options
+        highlightMessageId: options.highlightMessageId || null
       };
 
       this.searchTerms = options.searchTerms || [];
-      console.log('  🔍 Search terms for highlighting:', this.searchTerms);
-      
-      console.log('  🎨 Rendering conversation...');
+
+      // Render all three columns
       this.renderConversation();
-      
-      Logger.success(`Loaded conversation with ${response.messages.length} messages`);
-      console.log('  ✅ Conversation loaded successfully');
+
+      // Handle deep link if present
+      if (options.highlightMessageId || window.location.hash) {
+        setTimeout(() => this.handleDeepLink(), 100);
+      } else {
+        this.restoreScrollPosition();
+      }
+
+      Logger.success(`Loaded conversation: ${response.messages.length} messages`);
 
     } catch (error) {
       Logger.error('Failed to load conversation:', error);
-      console.error('  ❌ Error loading conversation:', error);
       this.showErrorState(error.message);
     }
   }
 
   renderConversation() {
-    if (!this.currentConversation) return;
+    if (!this.state.currentConversation) return;
 
-    const { sessionId, messages, meta, highlightMessageId } = this.currentConversation;
+    const { sessionId, messages, meta, highlightMessageId } = this.state.currentConversation;
 
-    // Update header
-    this.elements.title.textContent = meta.title || `Conversation ${sessionId.substring(0, 8)}`;
-    this.elements.meta.innerHTML = `
-      <span class="session-id">Session: ${sessionId.substring(0, 8)}</span>
-      <span class="message-count">${messages.length} Nachrichten</span>
-      ${meta.created_at ? `<span class="created-date">Erstellt: ${this.formatDate(meta.created_at)}</span>` : ''}
-    `;
+    // Render header
+    this.renderHeader(sessionId, messages, meta);
 
-    // Update stats
-    this.renderStats(messages);
+    // Render left rail (thread list - future: multiple threads)
+    this.renderThreadList(sessionId);
 
-    // Paginate messages if needed
-    const totalPages = Math.ceil(messages.length / this.options.maxMessagesPerPage);
-    const startIndex = (this.currentPage - 1) * this.options.maxMessagesPerPage;
-    const endIndex = startIndex + this.options.maxMessagesPerPage;
-    const pageMessages = messages.slice(startIndex, endIndex);
+    // Render main pane (messages)
+    this.renderMessages(messages, highlightMessageId);
 
-    // Render messages
-    this.renderMessages(pageMessages, highlightMessageId);
+    // Render right rail (meta data, tags, stats)
+    this.renderMetaRail(messages, meta);
 
-    // Update pagination
-    this.updatePagination(totalPages);
-
-    // Auto-scroll to highlighted message or bottom
-    if (highlightMessageId) {
-      setTimeout(() => {
-        const highlightedMsg = this.elements.messagesContainer.querySelector(`[data-message-id="${highlightMessageId}"]`);
-        if (highlightedMsg) {
-          highlightedMsg.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-      }, 100);
-    } else if (this.options.autoScroll) {
-      setTimeout(() => {
-        DomUtils.scrollToBottom(this.elements.messagesContainer);
-      }, 100);
-    }
+    // Render footer
+    this.renderFooter(messages);
   }
 
-  renderStats(messages) {
-    const userMessages = messages.filter(msg => msg.role === 'user').length;
-    const aiMessages = messages.filter(msg => msg.role === 'assistant').length;
-    const totalTags = messages.reduce((acc, msg) => {
-      if (msg.classification && msg.classification.tags) {
-        return acc + msg.classification.tags.length;
-      }
-      return acc;
-    }, 0);
+  renderHeader(sessionId, messages, meta) {
+    this.elements.title.textContent = meta.title || `Conversation ${sessionId.substring(0, 8)}`;
+    this.elements.meta.innerHTML = `
+      <span class="cv-meta-item">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
+          <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
+        </svg>
+        ${messages.length} Nachrichten
+      </span>
+      ${meta.created_at ? `
+      <span class="cv-meta-item">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
+          <path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"/>
+        </svg>
+        ${this.formatDate(meta.created_at)}
+      </span>` : ''}
+    `;
+  }
 
-    this.elements.stats.innerHTML = `
-      <div class="stat-item">
-        <span class="stat-icon">👤</span>
-        <span class="stat-value">${userMessages}</span>
-        <span class="stat-label">Benutzer</span>
-      </div>
-      <div class="stat-item">
-        <span class="stat-icon">🤖</span>
-        <span class="stat-value">${aiMessages}</span>
-        <span class="stat-label">KI</span>
-      </div>
-      <div class="stat-item">
-        <span class="stat-icon">🏷️</span>
-        <span class="stat-value">${totalTags}</span>
-        <span class="stat-label">Tags</span>
+  renderThreadList(sessionId) {
+    // For now, single thread view. Future: support multiple threads
+    this.elements.threadList.innerHTML = `
+      <div class="cv-thread-item cv-thread-active" data-thread-id="${sessionId}">
+        <div class="cv-thread-info">
+          <div class="cv-thread-title">${sessionId.substring(0, 8)}</div>
+          <div class="cv-thread-meta">Aktive Conversation</div>
+        </div>
       </div>
     `;
+  }
+
+  renderMetaRail(messages, meta) {
+    const stats = this.computeStats(messages);
+    const tags = this.extractAllTags(messages);
+
+    this.elements.rightRailContent.innerHTML = `
+      <div class="cv-meta-section">
+        <h3 class="cv-meta-section-title">Statistiken</h3>
+        <div class="cv-stats-grid">
+          <div class="cv-stat-card">
+            <div class="cv-stat-icon">👤</div>
+            <div class="cv-stat-value">${stats.userMessages}</div>
+            <div class="cv-stat-label">Nutzer</div>
+          </div>
+          <div class="cv-stat-card">
+            <div class="cv-stat-icon">🤖</div>
+            <div class="cv-stat-value">${stats.aiMessages}</div>
+            <div class="cv-stat-label">KI</div>
+          </div>
+          <div class="cv-stat-card">
+            <div class="cv-stat-icon">🏷️</div>
+            <div class="cv-stat-value">${tags.length}</div>
+            <div class="cv-stat-label">Tags</div>
+          </div>
+          <div class="cv-stat-card">
+            <div class="cv-stat-icon">🔗</div>
+            <div class="cv-stat-value">${messages.length}</div>
+            <div class="cv-stat-label">Gesamt</div>
+          </div>
+        </div>
+      </div>
+
+      ${tags.length > 0 ? `
+      <div class="cv-meta-section">
+        <h3 class="cv-meta-section-title">Tags</h3>
+        <div class="cv-tag-cloud">
+          ${tags.map(tag => `<span class="cv-tag">${tag}</span>`).join('')}
+        </div>
+      </div>` : ''}
+
+      ${meta.model ? `
+      <div class="cv-meta-section">
+        <h3 class="cv-meta-section-title">Modell</h3>
+        <div class="cv-model-badge">${meta.model}</div>
+      </div>` : ''}
+    `;
+  }
+
+  renderFooter(messages) {
+    const tokenCount = messages.reduce((sum, msg) => sum + (msg.tokens || msg.content.length / 4), 0);
+
+    this.elements.footerMeta.innerHTML = `
+      <span class="cv-footer-meta-item">
+        ~${Math.round(tokenCount)} Tokens
+      </span>
+      <span class="cv-footer-meta-item">
+        ${messages.length} Nachrichten
+      </span>
+    `;
+  }
+
+  computeStats(messages) {
+    return {
+      userMessages: messages.filter(msg => msg.role === 'user').length,
+      aiMessages: messages.filter(msg => msg.role === 'assistant').length,
+      systemMessages: messages.filter(msg => msg.role === 'system').length
+    };
+  }
+
+  extractAllTags(messages) {
+    const tagSet = new Set();
+    messages.forEach(msg => {
+      if (msg.classification && msg.classification.tags) {
+        msg.classification.tags.forEach(tag => tagSet.add(tag));
+      }
+    });
+    return Array.from(tagSet);
   }
 
   renderMessages(messages, highlightMessageId = null) {
