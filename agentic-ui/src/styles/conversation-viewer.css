@@ -167,13 +167,13 @@
 }
 
 /* =====================================================================
-   MAIN GRID: Three-column responsive layout
+   MAIN GRID: Two-column responsive layout (Messages + Right Rail)
    ===================================================================== */
 
 .cv-main-grid {
   flex: 1;
   display: grid;
-  grid-template-columns: 300px 1fr 280px;
+  grid-template-columns: 1fr 280px;
   gap: 0;
   overflow: hidden;
   max-width: var(--container-2xl);
@@ -181,92 +181,7 @@
   width: 100%;
 }
 
-/* =====================================================================
-   LEFT RAIL: Thread List (collapsible)
-   ===================================================================== */
-
-.cv-left-rail {
-  background: var(--color-surface-solid);
-  border-right: 1px solid var(--color-border-subtle);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  transition: transform var(--transition-base), width var(--transition-base);
-}
-
-.cv-left-rail.cv-rail-collapsed {
-  width: 0;
-  transform: translateX(-100%);
-}
-
-.cv-rail-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: var(--space-md);
-  border-bottom: 1px solid var(--color-border-subtle);
-  background: var(--color-surface-glass);
-}
-
-.cv-rail-title {
-  font-size: var(--font-size-base);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-text-primary);
-  margin: 0;
-}
-
-.cv-rail-toggle {
-  background: none;
-  border: none;
-  color: var(--color-text-muted);
-  cursor: pointer;
-  padding: var(--space-xs);
-  border-radius: var(--radius-sm);
-  transition: var(--transition-colors);
-}
-
-.cv-rail-toggle:hover {
-  background: var(--color-surface-glass-hover);
-  color: var(--color-text-primary);
-}
-
-.cv-thread-list {
-  flex: 1;
-  overflow-y: auto;
-  padding: var(--space-sm);
-}
-
-.cv-thread-item {
-  background: var(--color-surface-glass);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-md);
-  padding: var(--space-md);
-  margin-bottom: var(--space-sm);
-  cursor: pointer;
-  transition: var(--transition-all);
-}
-
-.cv-thread-item:hover {
-  background: var(--color-surface-glass-hover);
-  border-color: var(--color-accent-blue);
-}
-
-.cv-thread-item.cv-thread-active {
-  border-left: 3px solid var(--color-accent-cyan);
-  background: var(--color-surface-glass-active);
-}
-
-.cv-thread-title {
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
-  color: var(--color-text-primary);
-  margin-bottom: var(--space-xs);
-}
-
-.cv-thread-meta {
-  font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
-}
+/* Left Rail removed - Two-column layout only */
 
 /* =====================================================================
    MAIN PANE: Messages (fluid, virtualized)
@@ -573,6 +488,38 @@
   transform: translateX(100%);
 }
 
+/* Right rail header */
+.cv-rail-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--space-md);
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-surface-glass);
+}
+
+.cv-rail-title {
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+  margin: 0;
+}
+
+.cv-rail-toggle {
+  background: none;
+  border: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  padding: var(--space-xs);
+  border-radius: var(--radius-sm);
+  transition: var(--transition-colors);
+}
+
+.cv-rail-toggle:hover {
+  background: var(--color-surface-glass-hover);
+  color: var(--color-text-primary);
+}
+
 .cv-rail-content {
   flex: 1;
   overflow-y: auto;
@@ -781,7 +728,7 @@
 /* Tablet (< 1280px): Right rail collapses to slide-over */
 @media (max-width: 1279px) {
   .cv-main-grid {
-    grid-template-columns: 280px 1fr;
+    grid-template-columns: 1fr;
   }
 
   .cv-right-rail {
@@ -801,26 +748,10 @@
   }
 }
 
-/* Mobile (< 768px): Left rail collapses, single column */
+/* Mobile (< 768px): Single column, right rail as slide-over */
 @media (max-width: 767px) {
   .cv-main-grid {
     grid-template-columns: 1fr;
-  }
-
-  .cv-left-rail {
-    position: fixed;
-    left: 0;
-    top: 0;
-    height: 100vh;
-    width: 280px;
-    z-index: var(--z-popover);
-    box-shadow: var(--shadow-xl);
-    transform: translateX(-100%);
-    transition: transform var(--transition-slow);
-  }
-
-  .cv-left-rail:not(.cv-rail-collapsed) {
-    transform: translateX(0);
   }
 
   .cv-header-content {

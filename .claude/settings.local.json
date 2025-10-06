@@ -16,7 +16,8 @@
       "Read(//tmp/**)",
       "Bash(chmod:*)",
       "Bash(ln:*)",
-      "Bash(cat:*)"
+      "Bash(cat:*)",
+      "Bash(git add:*)"
     ],
     "deny": [],
     "ask": []

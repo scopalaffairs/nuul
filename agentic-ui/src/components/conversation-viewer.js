@@ -6,10 +6,10 @@ import markdownRenderer from '../utils/markdownRenderer.js';
 import TokenRenderer from '../utils/token-renderer.js';
 
 /**
- * ConversationViewer - Midnight-UX three-column conversation display
+ * ConversationViewer - Midnight-UX two-column conversation display
  *
  * Architecture:
- * - Three-column responsive layout (Thread List | Main Messages | Meta Rail)
+ * - Two-column responsive layout (Main Messages | Meta Rail)
  * - Virtualization for 200+ messages
  * - Keyboard navigation (j/k, Cmd+F, Cmd+K)
  * - Deep linking with #msg-{id}
@@ -35,7 +35,6 @@ export class ConversationViewer {
       autoScroll: true,
       highlightSearchTerms: true,
       virtualizationThreshold: 200,
-      leftRailWidth: 300,
       rightRailWidth: 280,
       enableKeyboardShortcuts: true,
       ...options
@@ -45,7 +44,6 @@ export class ConversationViewer {
     this.state = {
       isInitialized: false,
       currentConversation: null,
-      selectedThreadId: null,
       filterState: {
         participants: [],
         tags: [],
@@ -116,23 +114,8 @@ export class ConversationViewer {
           </div>
         </header>
 
-        <!-- Three-column layout -->
+        <!-- Two-column layout: Messages + Right Rail -->
         <div class="cv-main-grid">
-          <!-- Left Rail: Thread List (collapsible) -->
-          <aside class="cv-left-rail" id="cvLeftRail" aria-label="Thread Navigation">
-            <div class="cv-rail-header">
-              <h2 class="cv-rail-title">Threads</h2>
-              <button class="cv-rail-toggle" id="cvLeftRailToggle" aria-label="Toggle thread list">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
-                  <path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"/>
-                </svg>
-              </button>
-            </div>
-            <div class="cv-thread-list" id="cvThreadList">
-              <!-- Thread items populated here -->
-            </div>
-          </aside>
-
           <!-- Main Pane: Messages (fluid, virtualized) -->
           <main class="cv-main-pane" id="cvMainPane" role="region" aria-label="Messages">
             <div class="cv-messages-viewport" id="cvMessagesViewport">
@@ -182,7 +165,7 @@ export class ConversationViewer {
       </div>
     `;
 
-    // Cache element references (Midnight-UX structure)
+    // Cache element references (Two-column layout)
     this.elements = {
       viewer: DomUtils.getElementById('conversationViewer'),
       header: DomUtils.getElementById('cvHeader'),
@@ -191,10 +174,6 @@ export class ConversationViewer {
       searchInput: DomUtils.getElementById('cvSearchInput'),
       searchCount: DomUtils.getElementById('cvSearchCount'),
       filterBar: DomUtils.getElementById('cvFilterBar'),
-
-      leftRail: DomUtils.getElementById('cvLeftRail'),
-      leftRailToggle: DomUtils.getElementById('cvLeftRailToggle'),
-      threadList: DomUtils.getElementById('cvThreadList'),
 
       mainPane: DomUtils.getElementById('cvMainPane'),
       messagesViewport: DomUtils.getElementById('cvMessagesViewport'),
@@ -224,8 +203,7 @@ export class ConversationViewer {
     this.elements.btnShare.addEventListener('click', () => this.shareConversation());
     this.elements.btnClose.addEventListener('click', () => this.hide());
 
-    // Rail toggles (responsive collapse)
-    this.elements.leftRailToggle.addEventListener('click', () => this.toggleLeftRail());
+    // Right rail toggle (responsive collapse)
     this.elements.rightRailToggle.addEventListener('click', () => this.toggleRightRail());
 
     // Search with debounce
@@ -289,12 +267,7 @@ export class ConversationViewer {
     document.addEventListener('keydown', this._keydownHandler);
   }
 
-  // Rail toggle methods
-  toggleLeftRail() {
-    this.elements.leftRail.classList.toggle('cv-rail-collapsed');
-    Logger.debug('Left rail toggled');
-  }
-
+  // Rail toggle method
   toggleRightRail() {
     this.elements.rightRail.classList.toggle('cv-rail-collapsed');
     Logger.debug('Right rail toggled');
@@ -457,9 +430,6 @@ export class ConversationViewer {
     // Render header
     this.renderHeader(sessionId, messages, meta);
 
-    // Render left rail (thread list - future: multiple threads)
-    this.renderThreadList(sessionId);
-
     // Render main pane (messages)
     this.renderMessages(messages, highlightMessageId);
 
@@ -489,17 +459,7 @@ export class ConversationViewer {
     `;
   }
 
-  renderThreadList(sessionId) {
-    // For now, single thread view. Future: support multiple threads
-    this.elements.threadList.innerHTML = `
-      <div class="cv-thread-item cv-thread-active" data-thread-id="${sessionId}">
-        <div class="cv-thread-info">
-          <div class="cv-thread-title">${sessionId.substring(0, 8)}</div>
-          <div class="cv-thread-meta">Aktive Conversation</div>
-        </div>
-      </div>
-    `;
-  }
+  // renderThreadList removed - left rail no longer exists
 
   renderMetaRail(messages, meta) {
     const stats = this.computeStats(messages);
