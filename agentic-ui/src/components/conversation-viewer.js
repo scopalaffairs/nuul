@@ -377,6 +377,20 @@ export class ConversationViewer {
     }
   }
 
+  // Virtualization methods (placeholder for future implementation)
+  updateVirtualizedView() {
+    // TODO: Implement virtual scrolling for large message lists
+    // For now, we render all messages (optimization for 200+ messages deferred)
+    Logger.debug('Virtualization not yet implemented - rendering all messages');
+  }
+
+  loadMoreMessages() {
+    // TODO: Implement pagination/lazy loading
+    // For now, all messages are loaded at once
+    Logger.debug('Load more messages - not yet implemented');
+    DomUtils.hide(this.elements.loadMore);
+  }
+
   async loadConversation(sessionId, options = {}) {
     try {
       Logger.info(`Loading conversation: ${sessionId}`);
