@@ -15,7 +15,8 @@
       "Read(//private/tmp/**)",
       "Read(//tmp/**)",
       "Bash(chmod:*)",
-      "Bash(ln:*)"
+      "Bash(ln:*)",
+      "Bash(cat:*)"
     ],
     "deny": [],
     "ask": []

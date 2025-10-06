@@ -2,6 +2,7 @@
 services:
 
   api:
+    container_name: api
     build:
       context: ./api
       dockerfile: Dockerfile
@@ -9,6 +10,7 @@ services:
       - "8000:8000"
     volumes:
       - ./api:/app
+      - /Users/mother/projects/wiki/wiki/tiddlers/images:/app/external_media:ro
     env_file:
       - ./api/.env
     environment:
