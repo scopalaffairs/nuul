@@ -560,27 +560,26 @@ export class ConversationViewer {
 
   createMessageElement(message, isHighlighted = false) {
     const timestamp = this.formatTimestamp(message.created_at);
-    const highlightClass = isHighlighted ? 'message-highlighted' : '';
     const avatarIcon = message.role === 'user' ? '👤' : message.role === 'assistant' ? '🤖' : '📄';
 
-    // Create main message wrapper
+    // Create main message wrapper with proper class handling
     const messageWrapper = DomUtils.createElement('div', {
-      class: `message-wrapper ${message.role} ${highlightClass}`,
+      class: DomUtils.cx('cv-message-card', `cv-role-${message.role}`, isHighlighted && 'cv-message-highlighted'),
       'data-message-id': message.id
     });
 
     // Create message header
-    const messageHeader = DomUtils.createElement('div', { class: 'message-header' });
+    const messageHeader = DomUtils.createElement('div', { class: 'cv-message-header' });
     messageHeader.innerHTML = `
-      <div class="message-avatar">${avatarIcon}</div>
-      <div class="message-info">
-        <span class="message-role">${this.getRoleDisplayName(message.role)}</span>
-        <span class="message-timestamp">${timestamp}</span>
+      <div class="cv-message-avatar">${avatarIcon}</div>
+      <div class="cv-message-info">
+        <span class="cv-message-role">${this.getRoleDisplayName(message.role)}</span>
+        <span class="cv-message-timestamp">${timestamp}</span>
       </div>
     `;
 
     // Create message content container with markdown styling
-    const messageContentContainer = DomUtils.createElement('div', { class: 'message-content markdown-content' });
+    const messageContentContainer = DomUtils.createElement('div', { class: 'cv-message-content' });
 
     // Process message content with token rendering and other enhancements
     let processedContent = message.content;
@@ -638,14 +637,14 @@ export class ConversationViewer {
     const classificationElement = this.createClassificationElement(message.classification);
 
     // Create message actions
-    const messageActions = DomUtils.createElement('div', { class: 'message-actions' });
+    const messageActions = DomUtils.createElement('div', { class: 'cv-message-actions' });
     messageActions.innerHTML = `
-      <button class="btn-message-action" title="Nachricht kopieren">
+      <button class="cv-message-action-btn" title="Nachricht kopieren">
         <svg viewBox="0 0 24 24" width="14" height="14">
           <path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/>
         </svg>
       </button>
-      <button class="btn-message-action" title="Ähnliches suchen">
+      <button class="cv-message-action-btn" title="Ähnliches suchen">
         <svg viewBox="0 0 24 24" width="14" height="14">
           <path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>
         </svg>
@@ -653,8 +652,8 @@ export class ConversationViewer {
     `;
 
     // Add event listeners for actions
-    const copyBtn = messageActions.querySelector('.btn-message-action:first-child');
-    const searchBtn = messageActions.querySelector('.btn-message-action:last-child');
+    const copyBtn = messageActions.querySelector('.cv-message-action-btn:first-child');
+    const searchBtn = messageActions.querySelector('.cv-message-action-btn:last-child');
 
     copyBtn.addEventListener('click', () => {
       navigator.clipboard.writeText(message.content).then(() => {
@@ -688,31 +687,31 @@ export class ConversationViewer {
 
     const { intent, confidence, summary, tags } = classification;
 
-    const classificationDiv = DomUtils.createElement('div', { class: 'message-classification' });
+    const classificationDiv = DomUtils.createElement('div', { class: 'cv-message-classification' });
 
     if (intent) {
-      const intentDiv = DomUtils.createElement('div', { class: 'classification-intent' });
+      const intentDiv = DomUtils.createElement('div', { class: 'cv-classification-intent' });
       intentDiv.innerHTML = `
-        <span class="intent-label">Intent:</span>
-        <span class="intent-value">${intent}</span>
-        ${confidence ? `<span class="confidence-score">${Math.round(confidence)}%</span>` : ''}
+        <span class="cv-intent-label">Intent:</span>
+        <span class="cv-intent-value">${intent}</span>
+        ${confidence ? `<span class="cv-confidence-score">${Math.round(confidence)}%</span>` : ''}
       `;
       classificationDiv.appendChild(intentDiv);
     }
 
     if (summary) {
-      const summaryDiv = DomUtils.createElement('div', { class: 'classification-summary' });
+      const summaryDiv = DomUtils.createElement('div', { class: 'cv-classification-summary' });
       summaryDiv.innerHTML = `
-        <span class="summary-label">Zusammenfassung:</span>
-        <span class="summary-value">${summary}</span>
+        <span class="cv-summary-label">Zusammenfassung:</span>
+        <span class="cv-summary-value">${summary}</span>
       `;
       classificationDiv.appendChild(summaryDiv);
     }
 
     if (tags && tags.length > 0) {
-      const tagsDiv = DomUtils.createElement('div', { class: 'classification-tags' });
+      const tagsDiv = DomUtils.createElement('div', { class: 'cv-classification-tags' });
       tags.forEach(tag => {
-        const tagSpan = DomUtils.createElement('span', { class: 'tag' });
+        const tagSpan = DomUtils.createElement('span', { class: 'cv-tag' });
         tagSpan.textContent = tag;
         tagsDiv.appendChild(tagSpan);
       });
