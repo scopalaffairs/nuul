@@ -1172,33 +1172,47 @@ export class ConversationViewer {
   continueFromHere() {
     if (!this.state.currentConversation) return;
 
-    Logger.info(`Loading conversation content into main chat: ${this.state.currentConversation.sessionId}`);
+    Logger.info(`[ConversationViewer] Hydrating main chat with session: ${this.state.currentConversation.sessionId}`);
 
-    // Load the conversation messages into the main chat state
-    const messages = this.state.currentConversation.messages.map(msg => ({
-      id: msg.id || Date.now() + Math.random(),
-      content: msg.content,
-      role: msg.role,
-      timestamp: msg.created_at || new Date().toISOString(),
-      metadata: msg.classification || {}
-    }));
+    // Use SessionContext hydration mechanism
+    const sessionContext = window.sessionContext;
+    if (sessionContext) {
+      // Hydrate with session context
+      const chatContext = sessionContext.hydrateMainChat(
+        this.state.currentConversation.sessionId,
+        {
+          insightSummary: this.generateInsightSummary()
+        }
+      );
 
-    // Switch to the viewed session and load messages
-    StateManager.setState('session.id', this.state.currentConversation.sessionId);
-    StateManager.setState('conversation.messages', messages);
+      Logger.success(`[ConversationViewer] Session hydrated: ${chatContext.contextMessages.length} messages`);
+    } else {
+      // Fallback to old method if session context not available
+      Logger.warn('[ConversationViewer] SessionContext not available, using fallback');
+
+      const messages = this.state.currentConversation.messages.map(msg => ({
+        id: msg.id || Date.now() + Math.random(),
+        content: msg.content,
+        role: msg.role,
+        timestamp: msg.created_at || new Date().toISOString(),
+        metadata: msg.classification || {}
+      }));
+
+      StateManager.setState('session.id', this.state.currentConversation.sessionId);
+      StateManager.setState('conversation.messages', messages);
+
+      const feedbackMessage = {
+        id: Date.now() + 999,
+        content: `📝 Conversation geladen (${messages.length} Nachrichten) - Du kannst jetzt hier weiterschreiben!`,
+        role: 'system',
+        timestamp: new Date().toISOString()
+      };
+
+      StateManager.addMessage(feedbackMessage);
+    }
 
     // Hide the conversation viewer overlay
     this.hide();
-
-    // Add system message to indicate conversation was loaded
-    const feedbackMessage = {
-      id: Date.now() + 999,
-      content: `📝 Conversation geladen (${messages.length} Nachrichten) - Du kannst jetzt hier weiterschreiben!`,
-      role: 'system',
-      timestamp: new Date().toISOString()
-    };
-
-    StateManager.addMessage(feedbackMessage);
 
     // Focus the input after a short delay to allow rendering
     setTimeout(() => {
@@ -1208,8 +1222,17 @@ export class ConversationViewer {
         conversationPanel.focus();
       }
     }, 100);
+  }
 
-    Logger.success(`Conversation loaded into main chat with ${messages.length} messages`);
+  generateInsightSummary() {
+    if (!this.state.currentConversation) return null;
+
+    const messages = this.state.currentConversation.messages;
+    const userMessages = messages.filter(m => m.role === 'user').length;
+    const aiMessages = messages.filter(m => m.role === 'assistant').length;
+    const tags = this.extractAllTags(messages);
+
+    return `Session with ${messages.length} messages (${userMessages} user, ${aiMessages} AI), ${tags.length} unique tags`;
   }
 
   backToSearch() {

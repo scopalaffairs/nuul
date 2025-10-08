@@ -253,6 +253,43 @@ export class AnalyticsService extends ApiService {
   async getClusterDetails(clusterId) {
     return this.get(`${this.endpoints.analytics.clusters}/${clusterId}`);
   }
+
+  // Analytics Lens API endpoints
+  async getSessionMetrics(sessionId) {
+    try {
+      return await this.get(`${this.endpoints.analytics.sessionMetrics}/${sessionId}`);
+    } catch (error) {
+      Logger.warn('[AnalyticsService] Session metrics not available:', error);
+      return null;
+    }
+  }
+
+  async getSessionTimeline(sessionId) {
+    try {
+      return await this.get(`${this.endpoints.analytics.sessionTimeline}/${sessionId}`);
+    } catch (error) {
+      Logger.warn('[AnalyticsService] Session timeline not available:', error);
+      return null;
+    }
+  }
+
+  async getSessionTopics(sessionId) {
+    try {
+      return await this.get(`${this.endpoints.analytics.sessionTopics}/${sessionId}`);
+    } catch (error) {
+      Logger.warn('[AnalyticsService] Session topics not available:', error);
+      return null;
+    }
+  }
+
+  async getConversationInsights(sessionId) {
+    try {
+      return await this.get(`${this.endpoints.analytics.conversationInsights}`, { session_id: sessionId });
+    } catch (error) {
+      Logger.warn('[AnalyticsService] Conversation insights not available:', error);
+      return { insights: {} };
+    }
+  }
 }
 
 export class BulkImportService extends ApiService {
