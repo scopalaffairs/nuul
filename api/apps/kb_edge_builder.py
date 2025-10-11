@@ -1,0 +1,438 @@
+"""
+Knowledge Base Edge Builder - Incremental Top-K Neighbor Computation
+
+Computes and stores pre-computed relationships (edges) between messages based on:
+- 70% semantic similarity (vector embeddings)
+- 20% shared tags
+- 10% same conversation
+
+Design principles:
+- Incremental: Only process new/updated messages
+- Cached: Store results for fast lookup
+- Deterministic: Reproducible weights
+- Low-compute: Batch processing with minimal LLM calls
+"""
+
+import asyncio
+import time
+from datetime import datetime, timedelta
+from typing import List, Dict, Set, Tuple, Optional
+from uuid import UUID
+
+from sqlalchemy import text, select, and_, func
+from sqlalchemy.orm import Session
+
+from models import Message, KBEdge, KBEdgeUpdateLog, Classification, ClassificationTag, get_db
+
+
+class KBEdgeBuilder:
+    """Incremental knowledge graph edge builder"""
+
+    def __init__(self, k: int = 12, min_weight: float = 0.1):
+        """
+        Args:
+            k: Number of top neighbors to compute per item
+            min_weight: Minimum weight threshold for edge storage
+        """
+        self.k = k
+        self.min_weight = min_weight
+
+    async def build_edges_incremental(
+        self,
+        db: Session,
+        message_ids: Optional[List[UUID]] = None,
+        force: bool = False
+    ) -> Dict:
+        """
+        Build edges incrementally for new/updated messages.
+
+        Args:
+            db: Database session
+            message_ids: Specific messages to process (None = all unprocessed)
+            force: Force rebuild even if already computed
+
+        Returns:
+            Stats about the computation
+        """
+        start_time = time.time()
+        stats = {
+            "messages_processed": 0,
+            "edges_created": 0,
+            "edges_updated": 0,
+            "total_time_ms": 0,
+            "avg_time_per_message_ms": 0
+        }
+
+        # Get messages to process
+        if message_ids:
+            messages_to_process = db.query(Message).filter(Message.id.in_(message_ids)).all()
+        else:
+            # Get messages without edges or outdated edges
+            messages_to_process = self._get_unprocessed_messages(db, force)
+
+        if not messages_to_process:
+            print("No messages to process")
+            return stats
+
+        print(f"📊 Processing {len(messages_to_process)} messages (K={self.k})")
+
+        # Batch process messages
+        for i, message in enumerate(messages_to_process):
+            msg_start = time.time()
+
+            edges_created, edges_updated = await self._compute_edges_for_message(db, message)
+
+            msg_time_ms = int((time.time() - msg_start) * 1000)
+
+            # Update log
+            log_entry = db.query(KBEdgeUpdateLog).filter(
+                KBEdgeUpdateLog.message_id == message.id
+            ).first()
+
+            if log_entry:
+                log_entry.last_computed = datetime.utcnow()
+                log_entry.edge_count = edges_created + edges_updated
+                log_entry.computation_time_ms = msg_time_ms
+            else:
+                log_entry = KBEdgeUpdateLog(
+                    message_id=message.id,
+                    last_computed=datetime.utcnow(),
+                    edge_count=edges_created + edges_updated,
+                    computation_time_ms=msg_time_ms
+                )
+                db.add(log_entry)
+
+            db.commit()
+
+            stats["messages_processed"] += 1
+            stats["edges_created"] += edges_created
+            stats["edges_updated"] += edges_updated
+
+            if (i + 1) % 10 == 0:
+                print(f"  Progress: {i + 1}/{len(messages_to_process)} messages")
+
+        stats["total_time_ms"] = int((time.time() - start_time) * 1000)
+        stats["avg_time_per_message_ms"] = (
+            stats["total_time_ms"] // stats["messages_processed"]
+            if stats["messages_processed"] > 0
+            else 0
+        )
+
+        print(f"✅ Complete: {stats['messages_processed']} messages, "
+              f"{stats['edges_created']} edges created, "
+              f"{stats['edges_updated']} updated in {stats['total_time_ms']}ms")
+
+        return stats
+
+    def _get_unprocessed_messages(self, db: Session, force: bool) -> List[Message]:
+        """Get messages that need edge computation"""
+        if force:
+            # All messages with embeddings
+            return db.query(Message).filter(Message.embedding.isnot(None)).all()
+
+        # Messages without log entries or updated since last computation
+        subquery = db.query(KBEdgeUpdateLog.message_id).subquery()
+        return db.query(Message).filter(
+            and_(
+                Message.embedding.isnot(None),
+                Message.id.notin_(subquery)
+            )
+        ).all()
+
+    async def _compute_edges_for_message(
+        self,
+        db: Session,
+        message: Message
+    ) -> Tuple[int, int]:
+        """
+        Compute top-K edges for a single message.
+
+        Returns:
+            (edges_created, edges_updated)
+        """
+        if message.embedding is None:
+            return 0, 0
+
+        # Get top-K semantic neighbors via pgvector
+        semantic_neighbors = self._get_semantic_neighbors(db, message)
+
+        # Get shared tag information
+        message_tags = self._get_message_tags(db, message.id)
+
+        # Get conversation info
+        message_conv_id = message.conversation_id
+
+        # Build edges with blended weights
+        edges_created = 0
+        edges_updated = 0
+
+        for neighbor_id, semantic_score in semantic_neighbors:
+            if neighbor_id == message.id:
+                continue  # Skip self
+
+            # Compute weight components
+            semantic_weight = semantic_score  # Already 0-1 from cosine similarity
+
+            # Shared tag weight
+            neighbor_tags = self._get_message_tags(db, neighbor_id)
+            shared_tags = message_tags & neighbor_tags
+            shared_tag_weight = min(len(shared_tags) / max(len(message_tags), 1), 1.0) if message_tags else 0
+
+            # Same conversation weight
+            neighbor_msg = db.query(Message).filter(Message.id == neighbor_id).first()
+            conversation_weight = 1.0 if neighbor_msg and neighbor_msg.conversation_id == message_conv_id else 0
+
+            # Blended weight: w = 0.7*semantic + 0.2*shared_tag + 0.1*same_conversation
+            blended_weight = (
+                0.7 * semantic_weight +
+                0.2 * shared_tag_weight +
+                0.1 * conversation_weight
+            )
+
+            if blended_weight < self.min_weight:
+                continue
+
+            # Generate reasons
+            reasons = []
+            if semantic_weight > 0.5:
+                reasons.append(f"Similar content (cosine: {semantic_weight:.2f})")
+            if shared_tags:
+                reasons.append(f"Shared tags: {', '.join(list(shared_tags)[:3])}")
+            if conversation_weight > 0:
+                reasons.append("Same conversation")
+
+            # Check if edge exists
+            existing_edge = db.query(KBEdge).filter(
+                and_(
+                    KBEdge.source_id == message.id,
+                    KBEdge.target_id == neighbor_id
+                )
+            ).first()
+
+            if existing_edge:
+                # Update existing edge
+                existing_edge.weight = blended_weight
+                existing_edge.semantic_weight = semantic_weight
+                existing_edge.shared_tag_weight = shared_tag_weight
+                existing_edge.conversation_weight = conversation_weight
+                existing_edge.reasons = reasons
+                existing_edge.updated_at = datetime.utcnow()
+                edges_updated += 1
+            else:
+                # Create new edge
+                new_edge = KBEdge(
+                    source_id=message.id,
+                    target_id=neighbor_id,
+                    weight=blended_weight,
+                    semantic_weight=semantic_weight,
+                    shared_tag_weight=shared_tag_weight,
+                    conversation_weight=conversation_weight,
+                    reasons=reasons
+                )
+                db.add(new_edge)
+                edges_created += 1
+
+        db.commit()
+        return edges_created, edges_updated
+
+    def _get_semantic_neighbors(
+        self,
+        db: Session,
+        message: Message,
+        k: Optional[int] = None
+    ) -> List[Tuple[UUID, float]]:
+        """
+        Get top-K semantic neighbors using pgvector cosine similarity.
+
+        Returns:
+            List of (message_id, similarity_score) tuples
+        """
+        if k is None:
+            k = self.k
+
+        # pgvector cosine similarity query
+        # Note: <=> is cosine distance, we convert to similarity (1 - distance)
+        # Use CAST to avoid :: syntax issues with SQLAlchemy parameter binding
+        query = text("""
+            SELECT
+                id,
+                1 - (embedding <=> CAST(:target_embedding AS vector)) as similarity
+            FROM messages
+            WHERE
+                embedding IS NOT NULL
+                AND id != :message_id
+            ORDER BY embedding <=> CAST(:target_embedding AS vector)
+            LIMIT :k
+        """)
+
+        # Convert numpy array to pgvector format [1.0,2.0,3.0,...]
+        import numpy as np
+        if isinstance(message.embedding, np.ndarray):
+            embedding_list = message.embedding.tolist()
+        else:
+            embedding_list = message.embedding
+        embedding_text = '[' + ','.join(map(str, embedding_list)) + ']'
+
+        result = db.execute(
+            query,
+            {
+                "target_embedding": embedding_text,
+                "message_id": str(message.id),
+                "k": k
+            }
+        )
+
+        return [(row[0], row[1]) for row in result]
+
+    def _get_message_tags(self, db: Session, message_id: UUID) -> Set[str]:
+        """Get all tags for a message"""
+        tags = db.query(ClassificationTag.tag).join(
+            Classification,
+            Classification.id == ClassificationTag.classification_id
+        ).filter(
+            Classification.message_id == message_id
+        ).all()
+
+        return {tag[0].lower() for tag in tags}
+
+    async def get_related_items(
+        self,
+        db: Session,
+        message_id: UUID,
+        k: int = 12,
+        min_weight: float = 0.1
+    ) -> List[Dict]:
+        """
+        Get related items for a message (cached from kb_edge).
+
+        Returns:
+            List of related items with metadata
+        """
+        edges = db.query(KBEdge).filter(
+            and_(
+                KBEdge.source_id == message_id,
+                KBEdge.weight >= min_weight
+            )
+        ).order_by(KBEdge.weight.desc()).limit(k).all()
+
+        # Fetch message details
+        related = []
+        for edge in edges:
+            target_msg = db.query(Message).filter(Message.id == edge.target_id).first()
+            if target_msg:
+                related.append({
+                    "id": str(edge.target_id),
+                    "content": target_msg.content[:200],  # Truncate for preview
+                    "weight": edge.weight,
+                    "reasons": edge.reasons,
+                    "created_at": target_msg.created_at.isoformat() if target_msg.created_at else None
+                })
+
+        return related
+
+    async def get_ego_graph(
+        self,
+        db: Session,
+        message_id: UUID,
+        depth: int = 1,
+        min_weight: float = 0.1
+    ) -> Dict:
+        """
+        Get ego graph (node + neighbors up to depth).
+
+        Returns:
+            {nodes: [...], edges: [...]}
+        """
+        nodes = {}
+        edges = []
+        visited = set()
+        to_process = [(message_id, 0)]  # (id, current_depth)
+
+        while to_process:
+            current_id, current_depth = to_process.pop(0)
+
+            if current_id in visited or current_depth > depth:
+                continue
+
+            visited.add(current_id)
+
+            # Add node
+            msg = db.query(Message).filter(Message.id == current_id).first()
+            if msg:
+                nodes[str(current_id)] = {
+                    "id": str(current_id),
+                    "content": msg.content[:100],
+                    "created_at": msg.created_at.isoformat() if msg.created_at else None,
+                    "depth": current_depth
+                }
+
+            # Get edges
+            if current_depth < depth:
+                msg_edges = db.query(KBEdge).filter(
+                    and_(
+                        KBEdge.source_id == current_id,
+                        KBEdge.weight >= min_weight
+                    )
+                ).all()
+
+                for edge in msg_edges:
+                    edges.append({
+                        "source": str(edge.source_id),
+                        "target": str(edge.target_id),
+                        "weight": edge.weight,
+                        "reasons": edge.reasons
+                    })
+
+                    # Add neighbors to process
+                    if edge.target_id not in visited:
+                        to_process.append((edge.target_id, current_depth + 1))
+
+        return {
+            "nodes": list(nodes.values()),
+            "edges": edges
+        }
+
+
+async def build_edges_batch(
+    message_ids: Optional[List[UUID]] = None,
+    force: bool = False,
+    k: int = 12
+):
+    """
+    Convenience function to build edges in batch.
+
+    Usage:
+        await build_edges_batch()  # Process all unprocessed
+        await build_edges_batch(force=True)  # Rebuild all
+        await build_edges_batch(message_ids=[uuid1, uuid2])  # Specific messages
+    """
+    db = next(get_db())
+    builder = KBEdgeBuilder(k=k)
+
+    try:
+        stats = await builder.build_edges_incremental(db, message_ids, force)
+        return stats
+    finally:
+        db.close()
+
+
+if __name__ == "__main__":
+    # CLI usage for batch processing
+    import sys
+
+    async def main():
+        if len(sys.argv) > 1 and sys.argv[1] == "--force":
+            print("🔄 Force rebuilding all edges...")
+            stats = await build_edges_batch(force=True)
+        else:
+            print("🔄 Building edges for unprocessed messages...")
+            stats = await build_edges_batch()
+
+        print(f"\n📊 Final Stats:")
+        print(f"  Messages: {stats['messages_processed']}")
+        print(f"  Edges Created: {stats['edges_created']}")
+        print(f"  Edges Updated: {stats['edges_updated']}")
+        print(f"  Total Time: {stats['total_time_ms']}ms")
+        print(f"  Avg per Message: {stats['avg_time_per_message_ms']}ms")
+
+    asyncio.run(main())

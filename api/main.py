@@ -137,6 +137,15 @@ except ImportError as e:
     logger.warning(f"⚠️ Media Storage not available: {e}")
     logger.info("💡 Install 'boto3' and 'Pillow' packages to enable media features")
 
+# Include Knowledge Graph routes (NEW!)
+try:
+    from routes.knowledge_graph import router as knowledge_graph_router
+
+    app.include_router(knowledge_graph_router, tags=["Knowledge Graph - NEW"])
+    logger.info("✅ Knowledge Graph routes registered")
+except ImportError as e:
+    logger.warning(f"⚠️ Knowledge Graph not available: {e}")
+
 # Include Analytics routes (Legacy - needed for search functionality)
 try:
     from routes.analytics.analytics import router as analytics_router

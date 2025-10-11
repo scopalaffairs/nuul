@@ -2,10 +2,11 @@ import os
 import uuid
 from datetime import datetime
 
-from sqlalchemy import JSON, Column, DateTime, Integer, String, Text, create_engine
+from sqlalchemy import JSON, ARRAY, Column, DateTime, Float, Integer, String, Text, create_engine
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
+from pgvector.sqlalchemy import Vector
 
 # Database setup
 DATABASE_URL = os.getenv(
@@ -39,6 +40,10 @@ class Message(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
     meta = Column(JSON, default={})
 
+    # pgvector embedding for semantic search
+    embedding = Column(Vector(1536))
+    embedded_at = Column(DateTime)
+
 
 class Classification(Base):
     __tablename__ = "classifications"
@@ -69,6 +74,37 @@ class WellnessSession(Base):
     preset = Column(String(255), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     meta = Column(JSON, default={})
+
+
+class KBEdge(Base):
+    """Knowledge Base Edge - Pre-computed relationships between messages"""
+    __tablename__ = "kb_edge"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    source_id = Column(UUID(as_uuid=True), nullable=False)
+    target_id = Column(UUID(as_uuid=True), nullable=False)
+
+    # Blended weight: w = 0.7*semantic + 0.2*shared_tag + 0.1*same_conversation
+    weight = Column(Float, nullable=False)
+    semantic_weight = Column(Float, nullable=False, default=0)
+    shared_tag_weight = Column(Float, nullable=False, default=0)
+    conversation_weight = Column(Float, nullable=False, default=0)
+
+    # Reasons for connection
+    reasons = Column(ARRAY(Text), default=[])
+
+    computed_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class KBEdgeUpdateLog(Base):
+    """Track when each message last had its edges computed"""
+    __tablename__ = "kb_edge_update_log"
+
+    message_id = Column(UUID(as_uuid=True), primary_key=True)
+    last_computed = Column(DateTime, default=datetime.utcnow)
+    edge_count = Column(Integer, default=0)
+    computation_time_ms = Column(Integer, default=0)
 
 
 # Dependency function
