@@ -150,8 +150,16 @@ export class SearchPanel {
   }
 
   async performSearch() {
-    const query = this.elements.searchInput.value.trim();
-    if (!query) {
+    const rawQuery = this.elements.searchInput.value.trim();
+    if (!rawQuery) {
+      this.hideSearchResults();
+      return;
+    }
+
+    // Clean and validate search query
+    const query = this.sanitizeSearchQuery(rawQuery);
+    if (!query || query.length < 2) {
+      Logger.debug(`Search query too short or invalid after sanitization: "${rawQuery}" -> "${query}"`);
       this.hideSearchResults();
       return;
     }
@@ -164,17 +172,18 @@ export class SearchPanel {
 
     try {
       this.showLoadingState();
-      
+
+      Logger.debug(`Performing search with sanitized query: "${query}"`);
       const response = await Services.analytics.search(query, 10);
       const results = response.results || [];
-      
+
       this.displaySearchResults(results, query);
-      
+
       Logger.debug(`Search completed: ${results.length} results for "${query}"`);
-      
+
     } catch (error) {
       Logger.error('Search failed:', error);
-      this.displaySearchError();
+      this.displaySearchError(error.message);
     }
   }
 
@@ -347,13 +356,32 @@ export class SearchPanel {
     }
   }
 
-  displaySearchError() {
+  displaySearchError(errorMessage = null) {
     this.elements.resultsCount.textContent = '0 Ergebnisse';
+
+    // Determine user-friendly error message
+    let userMessage = 'Fehler beim Suchen';
+    let suggestion = 'Versuche es erneut';
+
+    if (errorMessage) {
+      if (errorMessage.includes('Failed to fetch') || errorMessage.includes('CORS')) {
+        userMessage = 'Verbindungsfehler';
+        suggestion = 'Prüfe deine Internetverbindung und versuche es erneut';
+      } else if (errorMessage.includes('Network error')) {
+        userMessage = 'Netzwerkfehler';
+        suggestion = 'Warte einen Moment und versuche es erneut';
+      } else if (errorMessage.includes('Invalid search query')) {
+        userMessage = 'Ungültige Suchanfrage';
+        suggestion = 'Verwende andere Suchbegriffe ohne Sonderzeichen';
+      }
+    }
+
     this.elements.searchResultsList.innerHTML = `
       <div class="search-error">
         <div class="error-icon">❌</div>
-        <div class="error-text">Fehler beim Suchen</div>
-        <div class="error-suggestion">Versuche es erneut</div>
+        <div class="error-text">${userMessage}</div>
+        <div class="error-suggestion">${suggestion}</div>
+        ${errorMessage ? `<div class="error-details" style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.5rem;">Technischer Fehler: ${errorMessage}</div>` : ''}
       </div>
     `;
   }
@@ -386,22 +414,60 @@ export class SearchPanel {
   }
 
   // Cleanup
+  /**
+   * Sanitize search query to prevent URL encoding issues and invalid characters
+   * @param {string} query - Raw search query
+   * @returns {string} - Sanitized query safe for API calls
+   */
+  sanitizeSearchQuery(query) {
+    if (!query || typeof query !== 'string') {
+      return '';
+    }
+
+    // Remove or replace problematic characters
+    let sanitized = query
+      // Remove standalone brackets that could be tokens
+      .replace(/\[\s*\]/g, '')
+      // Replace incomplete image tokens with searchable text
+      .replace(/\[img\[\s*\]\s*\]/g, 'image')
+      .replace(/\[img\[([^\]]*)\]\]/g, 'image $1')
+      // Remove other problematic brackets
+      .replace(/[\[\]]/g, '')
+      // Replace multiple spaces with single space
+      .replace(/\s+/g, ' ')
+      // Trim whitespace
+      .trim();
+
+    // Ensure minimum length
+    if (sanitized.length < 2) {
+      return '';
+    }
+
+    // Ensure maximum length (prevent overly long queries)
+    if (sanitized.length > 100) {
+      sanitized = sanitized.substring(0, 100).trim();
+    }
+
+    Logger.debug(`Sanitized search query: "${query}" -> "${sanitized}"`);
+    return sanitized;
+  }
+
   destroy() {
     if (this.searchTimeout) {
       clearTimeout(this.searchTimeout);
     }
-    
+
     if (this.conversationViewer) {
       this.conversationViewer.destroy();
       this.conversationViewer = null;
     }
-    
+
     // Remove viewer container
     const viewerContainer = document.getElementById('conversationViewerContainer');
     if (viewerContainer) {
       viewerContainer.remove();
     }
-    
+
     this.isInitialized = false;
     Logger.info('Search panel destroyed');
   }

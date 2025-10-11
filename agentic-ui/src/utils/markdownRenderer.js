@@ -154,8 +154,20 @@ class MarkdownRenderer {
     const renderer = new marked.Renderer();
 
     // Custom code block renderer mit highlight.js
-    renderer.code = (code, infostring, escaped) => {
-      const lang = (infostring || "").match(/\S*/)[0];
+    // Supports both old (code, infostring, escaped) and new ({text, lang}) API
+    renderer.code = (codeOrToken, infostring, escaped) => {
+      // Handle both API formats
+      let code, lang;
+
+      if (typeof codeOrToken === 'object' && codeOrToken !== null) {
+        // New API: single token object
+        code = codeOrToken.text || codeOrToken.raw || '';
+        lang = (codeOrToken.lang || '').match(/\S*/)[0];
+      } else {
+        // Old API: separate parameters
+        code = codeOrToken;
+        lang = (infostring || "").match(/\S*/)[0];
+      }
 
       let highlightedCode;
       let detectedLang = lang;
@@ -219,11 +231,27 @@ class MarkdownRenderer {
     };
 
     // Custom link renderer (sicherheit)
-    renderer.link = (href, title, text) => {
+    // Supports both old (href, title, text) and new ({href, title, text}) API
+    renderer.link = (hrefOrToken, title, text) => {
+      // Handle both API formats
+      let href, linkTitle, linkText;
+
+      if (typeof hrefOrToken === 'object' && hrefOrToken !== null) {
+        // New API: single token object
+        href = hrefOrToken.href;
+        linkTitle = hrefOrToken.title;
+        linkText = hrefOrToken.text;
+      } else {
+        // Old API: separate parameters
+        href = hrefOrToken;
+        linkTitle = title;
+        linkText = text;
+      }
+
       // Input validation - href kann null/undefined sein
       if (!href || typeof href !== "string") {
-        console.warn("Invalid href in link:", { href, title, text });
-        return text || "Invalid Link";
+        console.warn("Invalid href in link:", { href, title: linkTitle, text: linkText });
+        return linkText || "Invalid Link";
       }
 
       // Nur sichere Protokolle erlauben
@@ -232,21 +260,21 @@ class MarkdownRenderer {
         const url = new URL(href, typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
         if (!safeProtocols.includes(url.protocol)) {
           console.warn("Unsafe protocol in link:", url.protocol);
-          return text;
+          return linkText;
         }
       } catch (e) {
         console.warn("Invalid URL in link:", href, e.message);
-        return text;
+        return linkText;
       }
 
-      const titleAttr = title ? ` title="${this.escapeHtml(title)}"` : "";
+      const titleAttr = linkTitle ? ` title="${this.escapeHtml(linkTitle)}"` : "";
       const target = href.startsWith("http")
         ? ' target="_blank" rel="noopener noreferrer"'
         : "";
 
       return `<a href="${this.escapeHtml(
         href
-      )}"${titleAttr}${target}>${text}</a>`;
+      )}"${titleAttr}${target}>${linkText}</a>`;
     };
 
     // marked konfigurieren

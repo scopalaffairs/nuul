@@ -1,7 +1,43 @@
 export class DomUtils {
-  static createElement(tag, className, content) {
+  /**
+   * Class name builder - combines strings, arrays, and conditional objects
+   * Usage: cx('base', { 'active': isActive }, conditional && 'extra')
+   */
+  static cx(...args) {
+    return args.flat().filter(Boolean).map(a => {
+      if (typeof a === 'string') return a;
+      if (Array.isArray(a)) return a.filter(Boolean).join(' ');
+      if (a && typeof a === 'object') {
+        // Object syntax like { foo: true, bar: condition }
+        return Object.keys(a).filter(k => a[k]).join(' ');
+      }
+      return '';
+    }).filter(Boolean).join(' ');
+  }
+
+  /**
+   * Create element - supports both signatures:
+   * 1. createElement(tag, className, content) - legacy string signature
+   * 2. createElement(tag, attributes) - object with attributes including 'class'
+   */
+  static createElement(tag, classNameOrAttrs, content) {
     const element = document.createElement(tag);
-    if (className) element.className = className;
+
+    // Handle object attributes (new signature)
+    if (typeof classNameOrAttrs === 'object' && classNameOrAttrs !== null) {
+      Object.entries(classNameOrAttrs).forEach(([key, value]) => {
+        if (key === 'class') {
+          element.className = value;
+        } else {
+          element.setAttribute(key, value);
+        }
+      });
+    }
+    // Handle string className (legacy signature)
+    else if (classNameOrAttrs) {
+      element.className = classNameOrAttrs;
+    }
+
     if (content) element.innerHTML = content;
     return element;
   }

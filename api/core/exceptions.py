@@ -101,6 +101,26 @@ class ClassificationAlreadyExistsError(ClassificationError):
         )
 
 
+class MediaError(DomainError):
+    """Base exception for media-related errors."""
+    pass
+
+
+class MediaNotFoundError(MediaError):
+    """Raised when a requested media item cannot be found."""
+    
+    def __init__(self, identifier: str, identifier_type: str = "id"):
+        super().__init__(
+            f"Media not found with {identifier_type}: {identifier}",
+            {"identifier": identifier, "identifier_type": identifier_type}
+        )
+
+
+class MediaValidationError(MediaError, ValidationError):
+    """Raised when media validation fails."""
+    pass
+
+
 # Application layer exceptions
 class ApplicationError(Exception):
     """
@@ -187,6 +207,11 @@ class ExternalAPIError(InfrastructureError):
 
 class NetworkError(InfrastructureError):
     """Raised when network connectivity issues occur."""
+    pass
+
+
+class RepositoryError(InfrastructureError):
+    """Raised when repository operations fail."""
     pass
 
 

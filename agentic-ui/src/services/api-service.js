@@ -203,13 +203,27 @@ export class AnalyticsService extends ApiService {
 
   async search(query, limit = 10, searchType = null) {
     try {
-      const params = { query, limit };
-      
+      // Validate query before sending
+      if (!query || typeof query !== 'string') {
+        Logger.debug('Invalid search query provided');
+        return { results: [], result_count: 0, message: 'Invalid search query' };
+      }
+
+      // Basic query cleaning (additional safety layer)
+      const cleanQuery = query.trim();
+      if (cleanQuery.length < 1) {
+        Logger.debug('Search query too short');
+        return { results: [], result_count: 0, message: 'Search query too short' };
+      }
+
+      const params = { query: cleanQuery, limit };
+
       // Only add search_type if it's explicitly provided and supported
       if (searchType && ['dynamic'].includes(searchType)) {
         params.search_type = searchType;
       }
-      
+
+      Logger.debug(`Executing search API call with params:`, params);
       return await this.get(this.endpoints.analytics.search, params);
     } catch (error) {
       // Handle common search errors gracefully
@@ -217,6 +231,13 @@ export class AnalyticsService extends ApiService {
         Logger.debug(`Search validation error for query: "${query}"`);
         return { results: [], result_count: 0, message: 'Invalid search query' };
       }
+
+      // Handle CORS errors specifically
+      if (error.message && error.message.includes('Failed to fetch')) {
+        Logger.error(`Network error during search - likely CORS issue for query: "${query}"`);
+        return { results: [], result_count: 0, message: 'Network error - please try again' };
+      }
+
       throw error;
     }
   }
@@ -231,6 +252,43 @@ export class AnalyticsService extends ApiService {
 
   async getClusterDetails(clusterId) {
     return this.get(`${this.endpoints.analytics.clusters}/${clusterId}`);
+  }
+
+  // Analytics Lens API endpoints
+  async getSessionMetrics(sessionId) {
+    try {
+      return await this.get(`${this.endpoints.analytics.sessionMetrics}/${sessionId}`);
+    } catch (error) {
+      Logger.warn('[AnalyticsService] Session metrics not available:', error);
+      return null;
+    }
+  }
+
+  async getSessionTimeline(sessionId) {
+    try {
+      return await this.get(`${this.endpoints.analytics.sessionTimeline}/${sessionId}`);
+    } catch (error) {
+      Logger.warn('[AnalyticsService] Session timeline not available:', error);
+      return null;
+    }
+  }
+
+  async getSessionTopics(sessionId) {
+    try {
+      return await this.get(`${this.endpoints.analytics.sessionTopics}/${sessionId}`);
+    } catch (error) {
+      Logger.warn('[AnalyticsService] Session topics not available:', error);
+      return null;
+    }
+  }
+
+  async getConversationInsights(sessionId) {
+    try {
+      return await this.get(`${this.endpoints.analytics.conversationInsights}`, { session_id: sessionId });
+    } catch (error) {
+      Logger.warn('[AnalyticsService] Conversation insights not available:', error);
+      return { insights: {} };
+    }
   }
 }
 

@@ -401,6 +401,159 @@ CORS_ORIGINS=*                          # CORS allowed origins
 - Use secrets management for API keys
 - Implement backup strategies for PostgreSQL and Qdrant data
 
+## 📁 Bulk Media Upload Tool
+
+### Production-Ready Media Bulk Upload (`api/scripts/media_bulk_upload.py`)
+
+**Purpose**: Industrial-strength bulk upload tool for existing media files with enterprise features
+
+**Key Features**:
+- **Recursive Directory Scanning**: Automatically discovers all media files in a directory tree
+- **Intelligent Alias Management**: Uses filenames as aliases with case-insensitive collision detection
+- **Idempotent Uploads**: SHA256-based deduplication prevents duplicate uploads
+- **Resumable Operations**: JSONL state file enables interrupted upload recovery
+- **Parallel Processing**: Configurable concurrency (1-50 concurrent uploads)
+- **Retry Logic**: Exponential backoff for network failures and server errors
+- **Comprehensive Reporting**: CSV reports with detailed upload status and metadata
+- **Production Logging**: Structured logging with debug, info, warning, and error levels
+
+**Usage Examples**:
+
+```bash
+# Basic upload of photo directory
+python -m api.scripts.media_bulk_upload \
+  --dir /path/to/photos \
+  --api-base http://localhost:8000 \
+  --visibility private
+
+# Production upload with custom settings
+python -m api.scripts.media_bulk_upload \
+  --dir /media/company_assets \
+  --api-base https://api.company.com \
+  --visibility org \
+  --concurrency 10 \
+  --state company_upload.jsonl \
+  --report company_upload_report.csv \
+  --api-token $API_TOKEN
+
+# Dry run to preview upload operations
+python -m api.scripts.media_bulk_upload \
+  --dir /test/media \
+  --dry-run \
+  --debug
+
+# Resume interrupted upload
+python -m api.scripts.media_bulk_upload \
+  --dir /media/archive \
+  --state archive_upload.jsonl \
+  --report archive_report.csv
+
+# Handle alias conflicts by renaming
+python -m api.scripts.media_bulk_upload \
+  --dir /mixed/media \
+  --on-alias-conflict rename \
+  --ignore '*.tmp' \
+  --ignore '.*'
+```
+
+**Docker Usage**:
+
+```bash
+# Using Docker Compose environment
+docker-compose exec api python -m scripts.media_bulk_upload \
+  --dir /app/media \
+  --api-base http://api:8000 \
+  --visibility private \
+  --concurrency 6
+```
+
+**Configuration Options**:
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `--dir` | Required | Directory to scan recursively |
+| `--api-base` | `http://localhost:8000` | API server base URL |
+| `--api-token` | ENV: `API_TOKEN` | Bearer token for authentication |
+| `--visibility` | `private` | Media visibility (private/org/public) |
+| `--concurrency` | `6` | Concurrent upload limit (1-50) |
+| `--max-size-mb` | `200` | Maximum file size in MB |
+| `--timeout` | `30` | Request timeout in seconds |
+| `--max-retries` | `3` | Maximum retry attempts |
+| `--state` | `.bulk_state.jsonl` | State file for resumable uploads |
+| `--report` | `bulk_report.csv` | CSV report output file |
+| `--on-alias-conflict` | `skip` | Collision strategy (skip/rename/overwrite) |
+| `--ignore` | Multiple | File patterns to ignore |
+| `--dry-run` | `false` | Preview mode without uploads |
+| `--force` | `false` | Re-upload previously processed files |
+| `--debug` | `false` | Enable detailed debug logging |
+
+**Alias Collision Strategies**:
+
+- **Skip** (default): Skip files with duplicate aliases and log warnings
+- **Rename**: Append numeric suffixes (e.g., `photo-1.jpg`, `photo-2.jpg`)
+- **Overwrite**: Use the new file, replacing the alias mapping
+
+**State File Format** (JSONL):
+
+```jsonl
+{"path": "/media/photo.jpg", "alias": "photo.jpg", "sha256": "abc123...", "size": 1024000, "mime": "image/jpeg", "status": "uploaded", "message": "Uploaded successfully", "id": "abc123...", "ts": "2025-09-21T16:27:52Z"}
+{"path": "/media/doc.pdf", "alias": "doc.pdf", "sha256": "def456...", "size": 500000, "mime": "application/pdf", "status": "error", "message": "Unsupported file type", "id": null, "ts": "2025-09-21T16:27:53Z"}
+```
+
+**Report CSV Format**:
+
+```csv
+path,alias,sha256,size,mime,status,id,message
+/media/photo.jpg,photo.jpg,abc123...,1024000,image/jpeg,uploaded,abc123...,Uploaded successfully
+/media/doc.pdf,doc.pdf,def456...,500000,application/pdf,error,,Unsupported file type
+```
+
+**File Discovery Rules**:
+
+- **Included**: All files in directory tree (recursive)
+- **Excluded**: Hidden files (.*), temporary files (*.tmp, ~$*), system files (.DS_Store, Thumbs.db)
+- **Size Limit**: Files exceeding `--max-size-mb` are skipped with warnings
+- **Custom Ignores**: Additional patterns via `--ignore` flags
+
+**Upload Status Types**:
+
+- `uploaded`: Successfully uploaded to server
+- `duplicate`: File already exists (SHA256 match), skipped
+- `skipped`: File excluded by rules or collision strategy
+- `error`: Upload failed (network, server, or validation error)
+
+**Error Handling**:
+
+- **4xx Client Errors**: No retry, immediate failure (bad request, authentication, etc.)
+- **5xx Server Errors**: Exponential backoff retry (0.5s → 1s → 2s → 4s)
+- **Network Errors**: Automatic retry with timeout and connection error handling
+- **File System Errors**: Graceful handling with detailed error messages
+
+**Performance Characteristics**:
+
+- **Memory Efficient**: Streaming SHA256 calculation and file processing
+- **Network Optimized**: HTTP/2 support, connection pooling, and keep-alive
+- **CPU Adaptive**: Magic library for MIME detection with mimetypes fallback
+- **Progress Tracking**: Real-time progress bars and ETA calculations
+
+**Production Deployment**:
+
+```bash
+# Large archive upload with monitoring
+python -m api.scripts.media_bulk_upload \
+  --dir /archives/2024 \
+  --api-base https://api.company.com \
+  --api-token $MEDIA_UPLOAD_TOKEN \
+  --visibility org \
+  --concurrency 20 \
+  --max-size-mb 500 \
+  --state archives_2024.jsonl \
+  --report archives_2024_report.csv \
+  --timeout 60 \
+  --max-retries 5 \
+  2>&1 | tee upload.log
+```
+
 ## 🧪 Testing Strategy
 
 ### Automated Testing
@@ -409,6 +562,9 @@ CORS_ORIGINS=*                          # CORS allowed origins
 # API integration tests
 python api/scripts/test_api.py
 # Tests: Health, Messages, Classification, Analytics, Search
+
+# Media bulk upload testing
+python -m api.scripts.media_bulk_upload --dir test_media --dry-run
 
 # Frontend testing (manual)
 npm run dev                             # Start dev server
