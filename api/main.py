@@ -146,6 +146,15 @@ try:
 except ImportError as e:
     logger.warning(f"⚠️ Knowledge Graph not available: {e}")
 
+# Include KB Suggestions routes (NEW!)
+try:
+    from routes.kb_suggestions import router as kb_suggestions_router
+
+    app.include_router(kb_suggestions_router, tags=["KB Suggestions - NEW"])
+    logger.info("✅ KB Suggestions routes registered")
+except ImportError as e:
+    logger.warning(f"⚠️ KB Suggestions not available: {e}")
+
 # Include Analytics routes (Legacy - needed for search functionality)
 try:
     from routes.analytics.analytics import router as analytics_router

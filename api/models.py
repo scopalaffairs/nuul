@@ -93,6 +93,9 @@ class KBEdge(Base):
     # Reasons for connection
     reasons = Column(ARRAY(Text), default=[])
 
+    # Suggestion metadata (for LLM-suggested edges)
+    suggestion_metadata = Column(JSON, default={})
+
     computed_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
@@ -105,6 +108,21 @@ class KBEdgeUpdateLog(Base):
     last_computed = Column(DateTime, default=datetime.utcnow)
     edge_count = Column(Integer, default=0)
     computation_time_ms = Column(Integer, default=0)
+
+
+class KBSuggestionCache(Base):
+    """LLM suggestion cache with SHA256 deduplication"""
+    __tablename__ = "kb_suggestion_cache"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    message_id = Column(UUID(as_uuid=True), nullable=False)
+    input_hash = Column(String(64), nullable=False, unique=True)
+    suggestions = Column(JSON, nullable=False, default=[])
+    prompt_version = Column(String(20), default='v1')
+    model_used = Column(String(50))
+    tokens_used = Column(Integer)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    last_suggested_at = Column(DateTime, default=datetime.utcnow)
 
 
 # Dependency function
