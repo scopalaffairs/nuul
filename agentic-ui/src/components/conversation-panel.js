@@ -18,7 +18,8 @@ export class ConversationPanel {
     this.isInitialized = false;
     this.richEditor = null;
     this.useRichEditor = false;
-    
+    this.memoryEnabled = true; // T7: Memory prelude enabled by default
+
     this.init();
   }
 
@@ -53,6 +54,14 @@ export class ConversationPanel {
         </div>
       </div>
 
+      <!-- T7: Memory Prelude Toggle -->
+      <div class="memory-toggle-container">
+        <span class="memory-toggle-label">
+          <span>🧠</span> Memory Prelude
+        </span>
+        <div class="memory-toggle-switch active" id="memoryToggle"></div>
+      </div>
+
       <div class="input-container">
         <div class="input-wrapper">
           <textarea class="message-input" id="messageInput"
@@ -79,7 +88,8 @@ export class ConversationPanel {
       messageInput: DomUtils.getElementById('messageInput'),
       richEditorContainer: DomUtils.getElementById('richEditorContainer'),
       toggleEditor: DomUtils.getElementById('toggleEditor'),
-      sendButton: DomUtils.getElementById('sendButton')
+      sendButton: DomUtils.getElementById('sendButton'),
+      memoryToggle: DomUtils.getElementById('memoryToggle') // T7: Memory toggle element
     };
   }
 
@@ -92,6 +102,11 @@ export class ConversationPanel {
     // Toggle editor button
     this.elements.toggleEditor.addEventListener('click', () => {
       this.toggleEditor();
+    });
+
+    // T7: Memory toggle
+    this.elements.memoryToggle.addEventListener('click', () => {
+      this.toggleMemory();
     });
 
     // Enter key to send (Shift+Enter for new line)
@@ -141,9 +156,21 @@ export class ConversationPanel {
     });
   }
 
+  toggleMemory() {
+    this.memoryEnabled = !this.memoryEnabled;
+
+    if (this.memoryEnabled) {
+      this.elements.memoryToggle.classList.add('active');
+      Logger.info('Memory prelude enabled');
+    } else {
+      this.elements.memoryToggle.classList.remove('active');
+      Logger.info('Memory prelude disabled');
+    }
+  }
+
   toggleEditor() {
     this.useRichEditor = !this.useRichEditor;
-    
+
     if (this.useRichEditor) {
       // Switch to rich text editor
       this.elements.messageInput.style.display = 'none';
@@ -215,12 +242,17 @@ export class ConversationPanel {
       StateManager.addMessage(userMessage);
       StateManager.setAITyping(true);
 
-      // Send to API
+      // Send to API with memory prelude flag (T7)
       const sessionId = StateManager.getState('session.id');
       console.log('🔧 DEBUG: Sending message with sessionId:', sessionId);
       console.log('🔧 DEBUG: Message text:', text);
-      
-      const response = await Services.messages.sendMessage(sessionId, text);
+      console.log('🔧 DEBUG: Memory enabled:', this.memoryEnabled);
+
+      const metadata = {
+        enable_memory: this.memoryEnabled
+      };
+
+      const response = await Services.messages.sendMessage(sessionId, text, 'user', 'text', metadata);
       console.log('🔧 DEBUG: Full API Response:', JSON.stringify(response, null, 2));
       console.log('🔧 DEBUG: Response keys:', Object.keys(response));
       console.log('🔧 DEBUG: Response.success:', response.success);

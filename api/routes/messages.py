@@ -1295,28 +1295,47 @@ async def chat_with_ai(
     db.commit()
     db.refresh(user_message)
 
-    # 2. Get AI response - SIMPLIFIED VERSION using OpenAI directly
+    # 2. Memory Prelude (T7) - Fetch personalization context
+    memory_enabled = message.meta.get("enable_memory", True) if message.meta else True
+    memory_prelude_text = ""
+
+    if memory_enabled:
+        try:
+            from apps.memory_prelude import MemoryPrelude
+            memory = MemoryPrelude(db, message.session_id)
+            memory_prelude_text = await memory.compose(enabled=True)
+        except Exception as e:
+            print(f"⚠️  Memory prelude failed: {e}")
+            memory_prelude_text = ""
+
+    # 3. Get AI response with memory prelude
     try:
         import httpx
         from decouple import config
-        
-        # Simple OpenAI API call without ML models
+
+        # Simple OpenAI API call with memory prelude
         api_key = config("OPENAI_API_KEY", default=None)
         if not api_key:
             raise Exception("OpenAI API key not configured")
-        
+
         headers = {
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
         }
-        
+
+        # Build messages with memory prelude
+        messages = []
+        if memory_prelude_text:
+            messages.append({"role": "system", "content": memory_prelude_text})
+        messages.append({"role": "user", "content": message.content})
+
         payload = {
             "model": "gpt-4",
-            "messages": [{"role": "user", "content": message.content}],
+            "messages": messages,
             "temperature": 0.7,
             "max_tokens": 1000,
         }
-        
+
         async with httpx.AsyncClient() as client:
             response = await client.post(
                 "https://api.openai.com/v1/chat/completions",
@@ -1324,16 +1343,19 @@ async def chat_with_ai(
                 json=payload,
                 timeout=30.0,
             )
-        
+
         if response.status_code != 200:
             raise Exception(f"OpenAI API error: {response.status_code}")
-        
+
         result = response.json()
         ai_response_content = result["choices"][0]["message"]["content"]
-        
+
         ai_response_data = {
             "response": ai_response_content,
-            "context_used": {"simple_mode": True},
+            "context_used": {
+                "memory_enabled": memory_enabled,
+                "memory_prelude_length": len(memory_prelude_text)
+            },
             "insights_extracted": []
         }
 
@@ -1346,7 +1368,8 @@ async def chat_with_ai(
                 "context_used": ai_response_data.get("context_used", {}),
                 "insights_extracted": ai_response_data.get("insights_extracted", []),
                 "model": "gpt-4",
-                "has_memory": True,
+                "has_memory": memory_enabled,
+                "memory_prelude_used": len(memory_prelude_text) > 0
             },
         )
         db.add(ai_message)

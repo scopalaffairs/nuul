@@ -109,12 +109,13 @@ export class ApiService {
 }
 
 export class MessageService extends ApiService {
-  async sendMessage(sessionId, content, role = 'user', messageType = 'text') {
+  async sendMessage(sessionId, content, role = 'user', messageType = 'text', metadata = {}) {
     const payload = {
       session_id: sessionId,
       content,
       role,
-      message_type: messageType
+      message_type: messageType,
+      meta: metadata // T7: Include metadata (enable_memory flag)
     };
 
     console.log('🔧 DEBUG: sendMessage called with sessionId:', sessionId);

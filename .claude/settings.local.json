@@ -18,7 +18,8 @@
       "Bash(ln:*)",
       "Bash(cat:*)",
       "Bash(git add:*)",
-      "Bash(git commit:*)"
+      "Bash(git commit:*)",
+      "Bash(python3:*)"
     ],
     "deny": [],
     "ask": []

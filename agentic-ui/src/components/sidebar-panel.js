@@ -22,13 +22,25 @@ export class SidebarPanel {
     this.createElements();
     this.setupEventListeners();
     this.setupStateSubscriptions();
+    this.loadTopThemes(); // T8: Load top themes
     this.isInitialized = true;
-    
+
     Logger.info('Sidebar panel initialized');
   }
 
   createElements() {
     this.container.innerHTML = `
+      <!-- T8: Top Themes Widget -->
+      <div class="top-themes-widget glass-panel">
+        <div class="top-themes-header">
+          <span class="top-themes-title">🔥 Top Themes</span>
+          <button class="refresh-themes" id="refreshThemes" title="Themes aktualisieren">↻</button>
+        </div>
+        <div id="topThemesList" class="top-themes-list">
+          <div class="theme-loading">Lade Themes...</div>
+        </div>
+      </div>
+
       <!-- Session Status -->
       <div class="control-panel glass-panel">
         <h3 class="panel-title">
@@ -189,6 +201,14 @@ export class SidebarPanel {
   }
 
   setupEventListeners() {
+    // T8: Refresh themes button
+    const refreshBtn = document.getElementById('refreshThemes');
+    if (refreshBtn) {
+      refreshBtn.addEventListener('click', () => {
+        this.loadTopThemes();
+      });
+    }
+
     // Category toggle buttons
     document.querySelectorAll('.tool-category-btn').forEach(btn => {
       btn.addEventListener('click', (e) => {
@@ -749,6 +769,62 @@ export class SidebarPanel {
 
   getStats() {
     return StateManager.getState('session');
+  }
+
+  // T8: Load top themes from API
+  async loadTopThemes() {
+    const themesList = document.getElementById('topThemesList');
+    if (!themesList) return;
+
+    try {
+      themesList.innerHTML = '<div class="theme-loading">Lade Themes...</div>';
+
+      const response = await fetch('http://localhost:8000/api/analytics/top-themes?limit=3');
+      const data = await response.json();
+
+      if (data.success && data.themes && data.themes.length > 0) {
+        themesList.innerHTML = data.themes.map(theme => `
+          <div class="theme-tile" data-theme="${theme.theme}">
+            <div class="theme-name">${theme.theme}</div>
+            <div class="theme-stats">
+              <span class="theme-stat">
+                <span>📝</span> ${theme.message_count} messages
+              </span>
+              <span class="theme-stat">
+                <span>🔗</span> ${theme.avg_connectivity.toFixed(1)} connections
+              </span>
+            </div>
+          </div>
+        `).join('');
+
+        // Add click handlers to theme tiles
+        document.querySelectorAll('.theme-tile').forEach(tile => {
+          tile.addEventListener('click', () => {
+            const theme = tile.dataset.theme;
+            Logger.info(`Searching for theme: ${theme}`);
+
+            // Trigger search in search panel
+            const searchInput = document.getElementById('globalSearchInput');
+            if (searchInput) {
+              searchInput.value = theme;
+              searchInput.dispatchEvent(new Event('input'));
+              // Trigger search
+              const searchBtn = document.getElementById('globalSearchButton');
+              if (searchBtn) {
+                searchBtn.click();
+              }
+            }
+          });
+        });
+
+        Logger.success(`Loaded ${data.themes.length} top themes`);
+      } else {
+        themesList.innerHTML = '<div class="theme-empty">Keine Themes gefunden</div>';
+      }
+    } catch (error) {
+      Logger.error('Failed to load top themes:', error);
+      themesList.innerHTML = '<div class="theme-error">Fehler beim Laden</div>';
+    }
   }
 
   // Cleanup

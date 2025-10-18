@@ -9,7 +9,7 @@ export class SearchPanel {
   constructor(containerId) {
     this.containerId = containerId;
     this.container = DomUtils.getElementById(containerId);
-    
+
     if (!this.container) {
       throw new Error(`Search panel container '${containerId}' not found`);
     }
@@ -19,7 +19,8 @@ export class SearchPanel {
     this.searchTimeout = null;
     this.currentQuery = '';
     this.conversationViewer = null;
-    
+    this.searchMode = 'hybrid'; // T1: Default to hybrid search
+
     this.init();
   }
 
@@ -71,11 +72,15 @@ export class SearchPanel {
       <div class="search-panel-header">
         <span class="search-panel-icon">🔍</span>
         <span class="search-panel-title">Globale Suche</span>
+        <div class="search-mode-toggle">
+          <button class="mode-btn active" data-mode="hybrid" title="Hybrid Search (RRF)">🧠 Hybrid</button>
+          <button class="mode-btn" data-mode="lexical" title="Lexical Only">📝 Text</button>
+        </div>
       </div>
       <div class="global-search-container">
         <div class="search-input-wrapper">
           <textarea class="global-search-input" id="globalSearchInput" rows="1"
-            placeholder="Durchsuche alle Inhalte..."></textarea>
+            placeholder="Durchsuche alle Inhalte... (Hybrid RRF aktiviert)"></textarea>
           <button class="search-button hover-glow" id="globalSearchButton">
             <svg viewBox="0 0 24 24">
               <path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z" />
@@ -133,6 +138,26 @@ export class SearchPanel {
     this.elements.searchInput.addEventListener('input', () => {
       DomUtils.autoResize(this.elements.searchInput);
     });
+
+    // T1: Search mode toggle
+    const modeButtons = this.container.querySelectorAll('.mode-btn');
+    modeButtons.forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        modeButtons.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        this.searchMode = btn.dataset.mode;
+        this.elements.searchInput.placeholder =
+          this.searchMode === 'hybrid'
+            ? 'Durchsuche alle Inhalte... (Hybrid RRF aktiviert)'
+            : 'Durchsuche alle Inhalte... (Text-Suche)';
+        Logger.info(`Search mode changed to: ${this.searchMode}`);
+
+        // Re-search if there's a query
+        if (this.currentQuery) {
+          this.performSearch();
+        }
+      });
+    });
   }
 
   handleSearchInput() {
@@ -173,8 +198,8 @@ export class SearchPanel {
     try {
       this.showLoadingState();
 
-      Logger.debug(`Performing search with sanitized query: "${query}"`);
-      const response = await Services.analytics.search(query, 10);
+      Logger.debug(`Performing search with sanitized query: "${query}" (mode: ${this.searchMode})`);
+      const response = await Services.analytics.search(query, 10, this.searchMode);
       const results = response.results || [];
 
       this.displaySearchResults(results, query);
