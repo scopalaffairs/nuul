@@ -3,6 +3,9 @@ import "./styles/styles.css";
 import AgenticApp from './app.js';
 import Logger from './utils/logger.js';
 import { WellnessDashboard } from './wellness-dashboard.js';
+import { RelatedContentWidget } from './components/related-content-widget.js';
+import { KnowledgeGraphExplorer } from './knowledge-graph-explorer.js';
+import enhanceWithKBIntegration from './knowledge-graph-kb-integration.js';
 
 // Simple initialization that leverages the new modular structure
 class RefactoredMainInterface {
@@ -22,13 +25,27 @@ class RefactoredMainInterface {
       // Initialize wellness dashboard
       this.wellnessDashboard = new WellnessDashboard();
       window.wellnessDashboard = this.wellnessDashboard;
-      
+
+      // Initialize Related Content Widget
+      this.relatedContentWidget = new RelatedContentWidget();
+      window.relatedContentWidget = this.relatedContentWidget;
+
+      // Initialize Knowledge Graph Explorer
+      this.knowledgeGraphExplorer = new KnowledgeGraphExplorer();
+      window.knowledgeGraphExplorer = this.knowledgeGraphExplorer;
+
+      // Enhance Knowledge Graph with KB integration
+      setTimeout(() => {
+        enhanceWithKBIntegration(this.knowledgeGraphExplorer);
+        Logger.success('Knowledge Graph enhanced with KB integration');
+      }, 100);
+
       // Setup wellness button
       this.setupWellnessButton();
-      
+
       // Make methods available for backward compatibility
       this.setupBackwardCompatibility();
-      
+
       Logger.success('Refactored Agentic Interface loaded successfully! 🧠✨');
       
     } catch (error) {
@@ -78,7 +95,9 @@ class RefactoredMainInterface {
       clearSession: () => this.app.clearSession(),
       search: (query) => this.app.search(query),
       openWellness: () => this.wellnessDashboard.show(),
-      
+      openRelatedContent: (messageId) => this.relatedContentWidget.show(messageId),
+      openKnowledgeGraph: () => this.knowledgeGraphExplorer.show(),
+
       // State access
       getState: () => this.app.getState(),
       
