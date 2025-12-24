@@ -236,6 +236,78 @@ async def root():
     }
 
 
+# Background task: Batch classification
+async def batch_classify_unclassified_messages():
+    """
+    Background task that runs every 5 minutes to classify unclassified messages.
+    Cost optimization: Batch processing reduces per-message overhead.
+    """
+    import asyncio
+    from sqlalchemy import text
+    from models import get_db
+    from apps.classifier import classify_text
+    from models import Classification, ClassificationTag
+    import uuid
+
+    while True:
+        try:
+            await asyncio.sleep(300)  # 5 minutes
+
+            db = next(get_db())
+            try:
+                # Find unclassified messages
+                query = text("""
+                    SELECT m.id, m.content
+                    FROM messages m
+                    LEFT JOIN classifications c ON c.message_id = m.id
+                    WHERE c.id IS NULL
+                        AND m.role = 'user'
+                        AND LENGTH(TRIM(m.content)) >= 10
+                    LIMIT 50
+                """)
+                result = db.execute(query)
+                unclassified = result.fetchall()
+
+                if unclassified:
+                    logger.info(f"🏷️ Batch classifying {len(unclassified)} messages...")
+
+                    for row in unclassified:
+                        try:
+                            # Classify message
+                            classification_data = await classify_text(row.content)
+
+                            # Store classification
+                            classification = Classification(
+                                message_id=uuid.UUID(str(row.id)),
+                                intent=classification_data.get("intent", "unknown"),
+                                confidence=classification_data.get("confidence", 0),
+                                summary=classification_data.get("summary", "")
+                            )
+                            db.add(classification)
+                            db.commit()
+                            db.refresh(classification)
+
+                            # Store tags
+                            for tag in classification_data.get("tags", []):
+                                tag_obj = ClassificationTag(
+                                    classification_id=classification.id,
+                                    tag=tag
+                                )
+                                db.add(tag_obj)
+
+                            db.commit()
+                        except Exception as e:
+                            logger.error(f"Classification failed for message {row.id}: {e}")
+                            db.rollback()
+
+                    logger.info(f"✅ Batch classification completed: {len(unclassified)} messages")
+            finally:
+                db.close()
+
+        except Exception as e:
+            logger.error(f"Batch classification error: {e}")
+
+
 # Application startup event
 @app.on_event("startup")
 async def startup_event():
@@ -246,6 +318,12 @@ async def startup_event():
     logger.info("⚙️  Application Layer: Use cases and workflows ✅")
     logger.info("🌐 Presentation Layer: Controllers and DTOs ✅")
     logger.info("🔧 Infrastructure Layer: Contracts defined (Phase 2) 🔄")
+
+    # Start background task for batch classification
+    import asyncio
+    asyncio.create_task(batch_classify_unclassified_messages())
+    logger.info("🏷️ Background task started: Batch classification (every 5 min)")
+
     logger.info("✨ API ready for requests!")
 
 

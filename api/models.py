@@ -84,11 +84,19 @@ class KBEdge(Base):
     source_id = Column(UUID(as_uuid=True), nullable=False)
     target_id = Column(UUID(as_uuid=True), nullable=False)
 
-    # Blended weight: w = 0.7*semantic + 0.2*shared_tag + 0.1*same_conversation
-    weight = Column(Float, nullable=False)
+    # Layer 1: Base similarity weights
     semantic_weight = Column(Float, nullable=False, default=0)
     shared_tag_weight = Column(Float, nullable=False, default=0)
     conversation_weight = Column(Float, nullable=False, default=0)
+
+    # Layer 2: Deep LLM analysis (Phase 2)
+    deep_analysis_weight = Column(Float, default=0)  # LLM-discovered boost
+    connection_type = Column(String(100))  # aspiration_to_action, wound_to_recovery, etc.
+    relationship_axis = Column(ARRAY(String))  # ["dream", "project"], ["trauma", "healing"]
+    deep_explanation = Column(Text)  # Why this connection exists beyond vectors
+
+    # Final blended weight: base + deep boost
+    weight = Column(Float, nullable=False)
 
     # Reasons for connection
     reasons = Column(ARRAY(Text), default=[])
@@ -123,6 +131,28 @@ class KBSuggestionCache(Base):
     tokens_used = Column(Integer)
     created_at = Column(DateTime, default=datetime.utcnow)
     last_suggested_at = Column(DateTime, default=datetime.utcnow)
+
+
+class EmbeddingCache(Base):
+    """
+    Cache for OpenAI embeddings to reduce API costs
+    Uses SHA256 content hash for deduplication
+    """
+    __tablename__ = "embedding_cache"
+
+    content_hash = Column(String(64), primary_key=True)  # SHA256 hash
+    content = Column(Text, nullable=False)
+    embedding = Column(Vector(1536), nullable=False)
+
+    # Cache management
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    last_accessed_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    hit_count = Column(Integer, default=0, nullable=False)
+    ttl_hours = Column(Integer, default=24, nullable=False)
+
+    # Metadata
+    model_used = Column(String(50), default="text-embedding-3-small")
+    tokens_used = Column(Integer)
 
 
 # Dependency function

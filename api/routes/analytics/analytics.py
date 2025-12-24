@@ -7,11 +7,16 @@ from apps.dynamic_clustering import DynamicClusteringSystem
 from apps.hybrid_search import hybrid_search
 from apps.message_intelligence import MessageIntelligenceService
 from fastapi import APIRouter, BackgroundTasks, Query
+from infrastructure.cache.embedding_cache import EmbeddingCacheService
 from models import engine, get_db
 from schemas import SearchResponse, SearchResult
 from sqlalchemy import text
 
 router = APIRouter(prefix="/api/analytics")
+
+# Cost optimization constants
+MIN_CONTENT_LENGTH = 10  # Skip embedding for very short queries
+embedding_cache_service = EmbeddingCacheService(default_ttl_hours=24)
 
 
 # HYBRID SEARCH ENABLED (North Star Spec)
@@ -129,17 +134,41 @@ async def semantic_search(
         if search_type == "hybrid":
             # Generate query embedding for semantic search
             query_embedding = None
-            try:
-                intelligence_service = MessageIntelligenceService()
-                response = await intelligence_service.openai_client.embeddings.create(
-                    model="text-embedding-3-small",
-                    input=query.strip()
-                )
-                query_embedding = response.data[0].embedding
-                print(f"  ✅ Query embedding generated ({len(query_embedding)} dims)")
-            except Exception as e:
-                print(f"  ⚠️  Embedding generation failed: {e}, falling back to lexical-only")
+
+            # Skip embedding for very short queries (cost optimization)
+            if len(query.strip()) < MIN_CONTENT_LENGTH:
+                print(f"  ⏩ Query too short ({len(query)} chars), skipping embedding (cost optimization)")
                 query_embedding = None
+            else:
+                try:
+                    # Use embedding cache to avoid duplicate API calls
+                    db_session = next(get_db())
+                    try:
+                        async def create_embedding(text: str, **kwargs):
+                            """Wrapper for OpenAI embedding API"""
+                            intelligence_service = MessageIntelligenceService()
+                            response = await intelligence_service.openai_client.embeddings.create(
+                                model="text-embedding-3-small",
+                                input=text.strip()
+                            )
+                            import numpy as np
+                            return np.array(response.data[0].embedding)
+
+                        # Get or create embedding (cached)
+                        query_embedding = await embedding_cache_service.get_or_create_embedding(
+                            db=db_session,
+                            content=query.strip(),
+                            embedding_function=create_embedding
+                        )
+
+                        # Convert numpy array to list for database query
+                        query_embedding = query_embedding.tolist() if hasattr(query_embedding, 'tolist') else query_embedding
+                        print(f"  ✅ Query embedding ready ({len(query_embedding)} dims, cached)")
+                    finally:
+                        db_session.close()
+                except Exception as e:
+                    print(f"  ⚠️  Embedding generation failed: {e}, falling back to lexical-only")
+                    query_embedding = None
 
             # Run hybrid search with RRF
             db_session = next(get_db())

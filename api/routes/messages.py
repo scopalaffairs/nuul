@@ -518,8 +518,8 @@ async def create_message(
     db.commit()
     db.refresh(db_message)
 
-    # Trigger async classification
-    asyncio.create_task(process_classification(str(db_message.id), message.content))
+    # Trigger async classification (FIXED: use background_tasks instead of asyncio.create_task)
+    background_tasks.add_task(process_classification, str(db_message.id), message.content)
 
     # Trigger analytics update in background - use pgvector clustering
     def run_pgvector_clustering():
@@ -537,7 +537,7 @@ async def create_message(
                 return asyncio.run(auto_cluster_update())
             except Exception as e2:
                 print(f"❌ Both clustering methods failed: {e2}")
-                
+
     background_tasks.add_task(run_pgvector_clustering)
 
     return {
