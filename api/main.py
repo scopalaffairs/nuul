@@ -155,6 +155,16 @@ try:
 except ImportError as e:
     logger.warning(f"⚠️ KB Suggestions not available: {e}")
 
+# Include Deep Analysis routes (PHASE 2!)
+try:
+    from routes.deep_analysis import router as deep_analysis_router
+
+    app.include_router(deep_analysis_router, tags=["Deep Analysis Layer 2 - PHASE 2"])
+    logger.info("✅ Deep Analysis Layer 2 routes registered")
+    logger.info("   → Discover: dream→project, trauma→healing, chaos→clarity")
+except ImportError as e:
+    logger.warning(f"⚠️ Deep Analysis not available: {e}")
+
 # Include Analytics routes (Legacy - needed for search functionality)
 try:
     from routes.analytics.analytics import router as analytics_router
@@ -308,6 +318,105 @@ async def batch_classify_unclassified_messages():
             logger.error(f"Batch classification error: {e}")
 
 
+# Background task: Deep connection analysis (Layer 2)
+async def batch_deep_analyze_messages():
+    """
+    Background task that runs hourly to perform deep LLM analysis on messages.
+    Layer 2: Discovers non-obvious connections (dream→project, trauma→healing).
+    """
+    import asyncio
+    from datetime import datetime
+    from sqlalchemy import text
+    from models import get_db, Message
+    from apps.deep_connection_analyzer import DeepConnectionAnalyzer
+    from apps.message_intelligence import MessageIntelligenceService
+
+    # Initialize deep analyzer
+    intelligence_service = MessageIntelligenceService()
+    deep_analyzer = DeepConnectionAnalyzer(
+        openai_client=intelligence_service.openai_client,
+        model="gpt-4o-mini",  # Cost-effective for batch processing
+        min_cosine_threshold=0.2,
+        min_confidence_threshold=0.6
+    )
+
+    while True:
+        try:
+            await asyncio.sleep(3600)  # 1 hour
+
+            db = next(get_db())
+            try:
+                # Find messages needing deep analysis
+                # Priority: Messages with KB edges but no deep analysis yet
+                query = text("""
+                    SELECT DISTINCT m.id, m.content, m.created_at
+                    FROM messages m
+                    JOIN kb_edge e ON e.source_id = m.id
+                    WHERE m.deep_analyzed_at IS NULL
+                        AND m.role = 'user'
+                        AND LENGTH(TRIM(m.content)) >= 20
+                        AND m.embedding IS NOT NULL
+                    ORDER BY m.created_at DESC
+                    LIMIT 20
+                """)
+                result = db.execute(query)
+                messages_to_analyze = result.fetchall()
+
+                if messages_to_analyze:
+                    logger.info(
+                        f"🧠 Deep analyzing {len(messages_to_analyze)} messages "
+                        f"(Layer 2: dream→project, trauma→healing)"
+                    )
+
+                    for row in messages_to_analyze:
+                        try:
+                            message_id = row.id
+
+                            # Perform deep analysis on top-K candidates
+                            deep_connections = await deep_analyzer.analyze_message_batch(
+                                message_id=message_id,
+                                top_k=15,
+                                db=db
+                            )
+
+                            if deep_connections:
+                                # Update KB edges with deep analysis
+                                updated_count = await deep_analyzer.update_kb_edges_with_deep_analysis(
+                                    message_id=message_id,
+                                    deep_connections=deep_connections,
+                                    db=db
+                                )
+
+                                logger.info(
+                                    f"  ✅ Message {message_id}: "
+                                    f"{len(deep_connections)} deep connections, "
+                                    f"{updated_count} edges updated"
+                                )
+
+                            # Mark as analyzed
+                            message = db.query(Message).filter(Message.id == message_id).first()
+                            if message:
+                                message.deep_analyzed_at = datetime.utcnow()
+                                db.commit()
+
+                        except Exception as e:
+                            logger.error(f"Deep analysis failed for message {row.id}: {e}")
+                            db.rollback()
+
+                    logger.info(
+                        f"✅ Deep analysis batch completed: "
+                        f"{len(messages_to_analyze)} messages analyzed"
+                    )
+                else:
+                    logger.debug("No messages needing deep analysis")
+
+            finally:
+                db.close()
+
+        except Exception as e:
+            logger.error(f"Deep analysis background task error: {e}")
+
+
 # Application startup event
 @app.on_event("startup")
 async def startup_event():
@@ -319,10 +428,14 @@ async def startup_event():
     logger.info("🌐 Presentation Layer: Controllers and DTOs ✅")
     logger.info("🔧 Infrastructure Layer: Contracts defined (Phase 2) 🔄")
 
-    # Start background task for batch classification
+    # Start background tasks
     import asyncio
     asyncio.create_task(batch_classify_unclassified_messages())
     logger.info("🏷️ Background task started: Batch classification (every 5 min)")
+
+    asyncio.create_task(batch_deep_analyze_messages())
+    logger.info("🧠 Background task started: Deep analysis Layer 2 (hourly)")
+    logger.info("   → Discovers: dream→project, trauma→healing, chaos→clarity")
 
     logger.info("✨ API ready for requests!")
 

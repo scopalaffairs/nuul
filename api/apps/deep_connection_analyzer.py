@@ -1,0 +1,440 @@
+"""
+Deep Connection Analyzer - LLM-Driven Knowledge Linking
+
+Discovers non-obvious, metaphorical, and cross-domain connections
+that pure vector similarity cannot find.
+
+Vision: "Vom Traum zum Projekt, von der Notiz zum Buch, vom Trauma zur Heilung"
+
+Key Innovation:
+- Connection types are DYNAMICALLY DISCOVERED by LLM
+- NOT predefined categories
+- LLM creates new connection types as it finds meaningful patterns
+"""
+import asyncio
+import json
+import logging
+from datetime import datetime
+from typing import Dict, List, Optional, Tuple
+from uuid import UUID
+
+from openai import AsyncOpenAI
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from models import Message, KBEdge, get_db
+
+logger = logging.getLogger(__name__)
+
+
+class DeepConnectionAnalyzer:
+    """
+    Layer 2 Analysis: Discovers deep conceptual relationships using LLM
+
+    Examples of discovered connection types:
+    - aspiration_to_action: Dream journal → Project plan
+    - wound_to_recovery: Trauma reflection → Healing practice
+    - concept_to_implementation: Abstract idea → Concrete code
+    - question_to_answer: Early confusion → Later understanding
+    - problem_to_solution: Bug report → Fix implementation
+    - inspiration_to_creation: Idea spark → Finished work
+    - chaos_to_clarity: Confused thoughts → Clear framework
+    - fear_to_courage: Initial hesitation → Bold action
+
+    NOTE: These are examples. LLM discovers new types organically.
+    """
+
+    def __init__(
+        self,
+        openai_client: AsyncOpenAI,
+        model: str = "gpt-4o-mini",
+        min_cosine_threshold: float = 0.2,
+        min_confidence_threshold: float = 0.6
+    ):
+        """
+        Initialize deep connection analyzer
+
+        Args:
+            openai_client: Async OpenAI client
+            model: LLM model to use (gpt-4o-mini recommended for cost)
+            min_cosine_threshold: Minimum Layer 1 similarity to analyze
+            min_confidence_threshold: Minimum confidence for connection
+        """
+        self.openai_client = openai_client
+        self.model = model
+        self.min_cosine_threshold = min_cosine_threshold
+        self.min_confidence_threshold = min_confidence_threshold
+
+    async def analyze_deep_connection(
+        self,
+        source_message: Message,
+        target_message: Message,
+        cosine_similarity: float,
+        db: Session
+    ) -> Optional[Dict]:
+        """
+        Analyze deep connection between two messages using LLM
+
+        Args:
+            source_message: Source message
+            target_message: Target message
+            cosine_similarity: Layer 1 cosine similarity score
+            db: Database session for context lookup
+
+        Returns:
+            Connection analysis dict or None if no deep connection found
+        """
+        # Skip if cosine similarity is too low (no point analyzing)
+        if cosine_similarity < self.min_cosine_threshold:
+            logger.debug(
+                f"Skipping deep analysis: cosine too low "
+                f"({cosine_similarity:.3f} < {self.min_cosine_threshold})"
+            )
+            return None
+
+        # Get additional context (tags, conversation info)
+        source_context = await self._get_message_context(source_message, db)
+        target_context = await self._get_message_context(target_message, db)
+
+        # Build prompt for LLM
+        prompt = self._build_analysis_prompt(
+            source_message=source_message,
+            target_message=target_message,
+            source_context=source_context,
+            target_context=target_context,
+            cosine_similarity=cosine_similarity
+        )
+
+        try:
+            # Call LLM for deep analysis
+            response = await self.openai_client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": (
+                            "You are an expert at discovering deep, non-obvious "
+                            "connections between ideas, conversations, and knowledge. "
+                            "You find metaphorical, developmental, cross-domain, and "
+                            "temporal relationships that simple vector similarity misses."
+                        )
+                    },
+                    {
+                        "role": "user",
+                        "content": prompt
+                    }
+                ],
+                temperature=0.3,  # Lower temperature for consistent analysis
+                response_format={"type": "json_object"}
+            )
+
+            # Parse response
+            result = json.loads(response.choices[0].message.content)
+
+            # Validate result
+            if not result.get("has_deep_connection"):
+                logger.debug("LLM found no deep connection")
+                return None
+
+            confidence = result.get("confidence", 0.0)
+            if confidence < self.min_confidence_threshold:
+                logger.debug(
+                    f"Confidence too low: {confidence:.2f} < {self.min_confidence_threshold}"
+                )
+                return None
+
+            # Add metadata
+            result["cosine_similarity"] = cosine_similarity
+            result["analyzed_at"] = datetime.utcnow().isoformat()
+            result["model_used"] = self.model
+
+            logger.info(
+                f"🧠 Deep connection found: {result['connection_type']} "
+                f"(confidence: {confidence:.2f})"
+            )
+
+            return result
+
+        except Exception as e:
+            logger.error(f"Deep analysis failed: {e}")
+            return None
+
+    def _build_analysis_prompt(
+        self,
+        source_message: Message,
+        target_message: Message,
+        source_context: Dict,
+        target_context: Dict,
+        cosine_similarity: float
+    ) -> str:
+        """
+        Build LLM prompt for connection analysis
+
+        The prompt encourages dynamic connection type discovery
+        """
+        # Time delta for temporal analysis
+        time_delta = None
+        if source_message.created_at and target_message.created_at:
+            delta = target_message.created_at - source_message.created_at
+            time_delta = f"{delta.days} days" if delta.days > 0 else "same day"
+
+        prompt = f"""Analyze the deep relationship between these two pieces of content.
+
+**SOURCE CONTENT** (created {source_message.created_at}):
+{source_message.content[:800]}
+
+Context:
+- Tags: {source_context.get('tags', [])}
+- Intent: {source_context.get('intent', 'unknown')}
+- Summary: {source_context.get('summary', 'N/A')}
+
+**TARGET CONTENT** (created {target_message.created_at}):
+{target_message.content[:800]}
+
+Context:
+- Tags: {target_context.get('tags', [])}
+- Intent: {target_context.get('intent', 'unknown')}
+- Summary: {target_context.get('summary', 'N/A')}
+
+**METADATA:**
+- Time gap: {time_delta or 'unknown'}
+- Vector similarity: {cosine_similarity:.3f} (Layer 1)
+
+**YOUR TASK:**
+Discover if there's a DEEP connection that goes beyond surface similarity.
+
+Look for:
+1. **Developmental relationships**: Early stage → Later development
+   - Dream → Project
+   - Problem → Solution
+   - Confusion → Clarity
+   - Fear → Courage
+
+2. **Transformational arcs**: Journey of change
+   - Trauma → Healing
+   - Chaos → Order
+   - Question → Understanding
+   - Struggle → Mastery
+
+3. **Cross-domain parallels**: Metaphorical connections
+   - Abstract concept → Concrete implementation
+   - Theory → Practice
+   - Inspiration → Creation
+   - Learning → Teaching
+
+4. **Temporal evolution**: How ideas/feelings evolve
+   - Initial thought → Refined insight
+   - Raw emotion → Processed understanding
+   - Observation → Action
+
+5. **ANY OTHER deep pattern you discover**
+   - DON'T limit yourself to these examples
+   - CREATE NEW connection types as you find meaningful patterns
+
+Return JSON:
+{{
+    "has_deep_connection": true/false,
+    "connection_type": "descriptive_name_in_snake_case",
+    "confidence": 0.0-1.0,
+    "explanation": "Why these are deeply connected beyond surface similarity (2-3 sentences)",
+    "relationship_axis": ["from_state", "to_state"],
+    "suggested_weight_boost": 0.0-0.3,
+    "connection_category": "developmental|transformational|cross_domain|temporal|metaphorical|other",
+    "discovered_pattern": "Brief description if this is a new pattern type you identified"
+}}
+
+**IMPORTANT:**
+- Only return has_deep_connection=true if there's MEANINGFUL depth beyond vectors
+- Be creative with connection_type - don't force into predefined categories
+- If you discover a unique pattern, use a NEW connection_type name
+- Confidence should reflect how certain you are about this connection
+- suggested_weight_boost: how much to increase the base cosine similarity (0.0-0.3)
+"""
+
+        return prompt
+
+    async def _get_message_context(
+        self,
+        message: Message,
+        db: Session
+    ) -> Dict:
+        """Get additional context for a message (tags, classification)"""
+        try:
+            query = text("""
+                SELECT
+                    c.intent,
+                    c.summary,
+                    ARRAY_AGG(DISTINCT ct.tag) FILTER (WHERE ct.tag IS NOT NULL) as tags
+                FROM messages m
+                LEFT JOIN classifications c ON c.message_id = m.id
+                LEFT JOIN classification_tags ct ON ct.classification_id = c.id
+                WHERE m.id = :message_id
+                GROUP BY m.id, c.intent, c.summary
+            """)
+
+            result = db.execute(query, {"message_id": str(message.id)}).fetchone()
+
+            if result:
+                return {
+                    "intent": result.intent,
+                    "summary": result.summary,
+                    "tags": result.tags or []
+                }
+            else:
+                return {"intent": None, "summary": None, "tags": []}
+
+        except Exception as e:
+            logger.error(f"Failed to get message context: {e}")
+            return {"intent": None, "summary": None, "tags": []}
+
+    async def analyze_message_batch(
+        self,
+        message_id: UUID,
+        top_k: int = 20,
+        db: Session = None
+    ) -> List[Dict]:
+        """
+        Analyze top-K cosine candidates for deep connections
+
+        Args:
+            message_id: Source message ID
+            top_k: Number of top candidates to analyze
+            db: Database session
+
+        Returns:
+            List of deep connections found
+        """
+        if db is None:
+            db = next(get_db())
+
+        logger.info(f"🧠 Deep analyzing message {message_id} (top-{top_k} candidates)")
+
+        try:
+            # Get source message
+            source_message = db.query(Message).filter(Message.id == message_id).first()
+            if not source_message:
+                logger.error(f"Message {message_id} not found")
+                return []
+
+            # Get top-K neighbors from Layer 1 (KB edges)
+            candidates_query = text("""
+                SELECT
+                    e.target_id,
+                    e.semantic_weight as cosine_similarity,
+                    m.content,
+                    m.created_at
+                FROM kb_edge e
+                JOIN messages m ON m.id = e.target_id
+                WHERE e.source_id = :message_id
+                    AND e.semantic_weight >= :min_threshold
+                ORDER BY e.semantic_weight DESC
+                LIMIT :top_k
+            """)
+
+            candidates = db.execute(candidates_query, {
+                "message_id": str(message_id),
+                "min_threshold": self.min_cosine_threshold,
+                "top_k": top_k
+            }).fetchall()
+
+            if not candidates:
+                logger.info(f"No candidates found for message {message_id}")
+                return []
+
+            logger.info(f"Found {len(candidates)} candidates to analyze")
+
+            # Analyze each candidate
+            deep_connections = []
+            for row in candidates:
+                target_message = db.query(Message).filter(
+                    Message.id == row.target_id
+                ).first()
+
+                if not target_message:
+                    continue
+
+                # Perform deep analysis
+                analysis = await self.analyze_deep_connection(
+                    source_message=source_message,
+                    target_message=target_message,
+                    cosine_similarity=row.cosine_similarity,
+                    db=db
+                )
+
+                if analysis:
+                    analysis["target_id"] = str(target_message.id)
+                    deep_connections.append(analysis)
+
+                # Small delay to avoid rate limits
+                await asyncio.sleep(0.5)
+
+            logger.info(
+                f"✅ Deep analysis complete: {len(deep_connections)}/{len(candidates)} "
+                f"deep connections found"
+            )
+
+            return deep_connections
+
+        except Exception as e:
+            logger.error(f"Batch deep analysis failed: {e}")
+            return []
+
+    async def update_kb_edges_with_deep_analysis(
+        self,
+        message_id: UUID,
+        deep_connections: List[Dict],
+        db: Session
+    ) -> int:
+        """
+        Update KB edges with deep analysis results
+
+        Args:
+            message_id: Source message ID
+            deep_connections: List of deep connection analysis results
+            db: Database session
+
+        Returns:
+            Number of edges updated
+        """
+        updated_count = 0
+
+        try:
+            for conn in deep_connections:
+                target_id = UUID(conn["target_id"])
+
+                # Find existing edge
+                edge = db.query(KBEdge).filter(
+                    KBEdge.source_id == message_id,
+                    KBEdge.target_id == target_id
+                ).first()
+
+                if not edge:
+                    logger.warning(f"Edge not found: {message_id} -> {target_id}")
+                    continue
+
+                # Update with deep analysis
+                edge.deep_analysis_weight = conn.get("suggested_weight_boost", 0.0)
+                edge.connection_type = conn.get("connection_type")
+                edge.relationship_axis = conn.get("relationship_axis")
+                edge.deep_explanation = conn.get("explanation")
+
+                # Recalculate final weight (base + deep boost)
+                base_weight = (
+                    0.7 * edge.semantic_weight +
+                    0.2 * edge.shared_tag_weight +
+                    0.1 * edge.conversation_weight
+                )
+                edge.weight = min(1.0, base_weight + edge.deep_analysis_weight)
+
+                edge.updated_at = datetime.utcnow()
+
+                updated_count += 1
+
+            db.commit()
+            logger.info(f"✅ Updated {updated_count} KB edges with deep analysis")
+
+        except Exception as e:
+            logger.error(f"Failed to update KB edges: {e}")
+            db.rollback()
+
+        return updated_count

@@ -40,9 +40,12 @@ class Message(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
     meta = Column(JSON, default={})
 
-    # pgvector embedding for semantic search
+    # pgvector embedding for semantic search (Layer 1)
     embedding = Column(Vector(1536))
     embedded_at = Column(DateTime)
+
+    # Layer 2: Deep LLM analysis tracking
+    deep_analyzed_at = Column(DateTime)  # When deep analysis was performed
 
 
 class Classification(Base):
