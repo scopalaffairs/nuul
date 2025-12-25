@@ -75,18 +75,25 @@ export function enhanceWithKBIntegration(knowledgeGraphExplorer) {
    * Enhanced processKnowledgeData with KB integration
    */
   explorer.processKnowledgeData = async function(data) {
-    // Call original processing
+    // Call original processing FIRST
     originalProcessData.call(this, data);
+
+    console.log(`🔗 KB Integration: Processing ${this.nodes.length} nodes`);
+
+    // If no nodes were created, don't try to load KB edges
+    if (this.nodes.length === 0) {
+      console.warn('⚠️ No nodes to process for KB integration');
+      return;
+    }
 
     // Extract message IDs
     const messageIds = this.nodes
-      .filter(node => node.type === 'message')
-      .map(node => {
-        // Extract UUID from node ID (format: msg_uuid)
-        const match = node.id.match(/msg_(.+)/);
-        return match ? match[1] : null;
-      })
-      .filter(id => id !== null);
+      .filter(node => node.type === 'message' && node.message_id)
+      .map(node => node.message_id)
+      .filter(id => {
+        // Only include valid UUIDs
+        return /^[a-f0-9-]{36}$/.test(id);
+      });
 
     if (messageIds.length > 0) {
       console.log(`🔗 Fetching KB edges for ${messageIds.length} messages...`);

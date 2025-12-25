@@ -100,11 +100,14 @@ export class SidebarPanel {
               <span class="expand-icon">▼</span>
             </button>
             <div class="tool-submenu" id="analytics-submenu" style="display: none;">
-              <button class="subtool-button" id="openDashboard">
-                <span>🏁</span> Dashboard öffnen
+              <button class="subtool-button" id="openKnowledgeGraph">
+                <span>🕸️</span> Knowledge Graph
               </button>
               <button class="subtool-button" id="showClusters">
                 <span>🧩</span> Cluster anzeigen
+              </button>
+              <button class="subtool-button" id="openDashboard">
+                <span>📊</span> Dashboard (alt)
               </button>
               <button class="subtool-button" id="viewStats">
                 <span>📈</span> Statistiken
@@ -185,6 +188,7 @@ export class SidebarPanel {
       extractInsights: DomUtils.getElementById('extractInsights'),
       findSimilarContent: DomUtils.getElementById('findSimilarContent'),
       analyzePatterns: DomUtils.getElementById('analyzePatterns'),
+      openKnowledgeGraph: DomUtils.getElementById('openKnowledgeGraph'),
       openDashboard: DomUtils.getElementById('openDashboard'),
       showClusters: DomUtils.getElementById('showClusters'),
       viewStats: DomUtils.getElementById('viewStats'),
@@ -231,6 +235,10 @@ export class SidebarPanel {
     });
 
     // Analytics tools
+    this.elements.openKnowledgeGraph?.addEventListener('click', () => {
+      this.openKnowledgeGraph();
+    });
+
     this.elements.openDashboard?.addEventListener('click', () => {
       this.openDashboard();
     });
@@ -362,17 +370,47 @@ export class SidebarPanel {
     }
   }
 
+  openKnowledgeGraph() {
+    Logger.info('Opening D3.js Knowledge Graph');
+
+    try {
+      if (window.knowledgeGraphExplorer) {
+        window.knowledgeGraphExplorer.show();
+        this.addSystemMessage('🕸️ Knowledge Graph geöffnet! Erkunde dein Wissen visuell.', 'success');
+      } else {
+        this.addSystemMessage('⏳ Knowledge Graph wird geladen...', 'system');
+        setTimeout(() => {
+          if (window.knowledgeGraphExplorer) {
+            window.knowledgeGraphExplorer.show();
+            this.addSystemMessage('✅ Knowledge Graph bereit!', 'success');
+          } else {
+            this.addSystemMessage('❌ Knowledge Graph noch nicht verfügbar', 'error');
+          }
+        }, 1000);
+      }
+    } catch (error) {
+      Logger.error('Failed to open knowledge graph:', error);
+      this.addSystemMessage('❌ Fehler beim Öffnen des Knowledge Graph', 'error');
+    }
+  }
+
   openDashboard() {
     Logger.info('Opening analytics dashboard');
-    
-    // Import dashboard dynamically to avoid circular dependencies
-    import('../dashboard.js').then(({ DashboardModule }) => {
-      const dashboard = new DashboardModule();
-      dashboard.show();
-    }).catch(error => {
-      Logger.error('Failed to load dashboard:', error);
-      this.addSystemMessage('❌ Dashboard konnte nicht geladen werden', 'error');
-    });
+
+    try {
+      // Open the old dashboard module
+      import('../dashboard.js').then(({ DashboardModule }) => {
+        const dashboard = new DashboardModule();
+        dashboard.show();
+        this.addSystemMessage('📊 Dashboard geöffnet!', 'success');
+      }).catch(error => {
+        Logger.error('Failed to load dashboard:', error);
+        this.addSystemMessage('❌ Dashboard konnte nicht geladen werden', 'error');
+      });
+    } catch (error) {
+      Logger.error('Failed to open dashboard:', error);
+      this.addSystemMessage('❌ Fehler beim Öffnen des Dashboards', 'error');
+    }
   }
 
   async findSimilarContent() {
@@ -436,23 +474,32 @@ export class SidebarPanel {
 
   async showClusters() {
     try {
-      this.addSystemMessage('🧩 Lade Cluster-Informationen...', 'system');
-      
-      const response = await Services.analytics.getClusters();
-      
-      if (response.clusters && response.clusters.length > 0) {
-        this.addSystemMessage(`🧩 ${response.clusters.length} thematische Cluster gefunden:`, 'success');
-        
-        response.clusters.slice(0, 5).forEach((cluster, index) => {
-          const tags = cluster.tags ? cluster.tags.slice(0, 2).join(', ') : 'Unbenannt';
-          this.addSystemMessage(`${index + 1}. ${tags} (${cluster.tag_count || 0} Elemente)`, 'system');
-        });
+      this.addSystemMessage('🧩 Öffne Knowledge Graph mit Clustern...', 'system');
+
+      // Open the Knowledge Graph Explorer which shows clusters
+      if (window.knowledgeGraphExplorer) {
+        await window.knowledgeGraphExplorer.show();
+        this.addSystemMessage('🕸️ Knowledge Graph geöffnet! Cluster werden visualisiert.', 'success');
       } else {
-        this.addSystemMessage('🤔 Keine Cluster verfügbar. Clustering kann über Analytics gestartet werden.', 'system');
+        // Fallback: Just show cluster info in chat
+        const response = await Services.analytics.getClusters();
+
+        if (response.clusters && response.clusters.length > 0) {
+          this.addSystemMessage(`🧩 ${response.clusters.length} thematische Cluster gefunden:`, 'success');
+
+          response.clusters.slice(0, 5).forEach((cluster, index) => {
+            const tags = cluster.tags ? cluster.tags.slice(0, 2).join(', ') : 'Unbenannt';
+            this.addSystemMessage(`${index + 1}. ${tags} (${cluster.tag_count || 0} Elemente)`, 'system');
+          });
+
+          this.addSystemMessage('💡 Tipp: Knowledge Graph für bessere Visualisierung wird geladen...', 'system');
+        } else {
+          this.addSystemMessage('🤔 Keine Cluster verfügbar. Clustering kann über Analytics gestartet werden.', 'system');
+        }
       }
     } catch (error) {
-      Logger.error('Cluster loading failed:', error);
-      this.addSystemMessage('❌ Fehler beim Laden der Cluster', 'error');
+      Logger.error('Cluster visualization failed:', error);
+      this.addSystemMessage('❌ Fehler beim Visualisieren der Cluster', 'error');
     }
   }
 
