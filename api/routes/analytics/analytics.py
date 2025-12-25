@@ -104,7 +104,7 @@ async def run_knowledge_analysis(background_tasks: BackgroundTasks):
 @router.get("/search", response_model=SearchResponse)
 async def semantic_search(
     query: str = Query(..., description="Search query"),
-    limit: int = Query(10, ge=1, le=50, description="Maximum number of results"),
+    limit: int = Query(200, ge=1, le=500, description="Maximum number of results"),
     search_type: str = Query(
         "hybrid", regex="^(hybrid|quick|lexical)$", description="Search method: hybrid (RRF), quick (lexical-only), lexical (legacy)"
     ),
