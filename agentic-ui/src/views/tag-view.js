@@ -8,12 +8,15 @@
  * - Tag statistics
  */
 
+import { TagRenderer } from '../utils/tag-renderer.js';
+
 export class TagView {
   constructor(apiBaseUrl = 'http://localhost:8000') {
     this.apiBaseUrl = apiBaseUrl;
     this.tagName = null;
     this.messages = [];
     this.relatedTags = [];
+    this.tagStats = null;
     this.isLoading = false;
 
     console.log('🏷️ TagView initialized');
@@ -51,9 +54,9 @@ export class TagView {
     this.isLoading = true;
 
     try {
-      // Search all messages with this tag
-      const searchResponse = await fetch(
-        `${this.apiBaseUrl}/api/analytics/search?query=${encodeURIComponent(this.tagName)}&limit=200`,
+      // Get all messages with this tag using the dedicated tag API endpoint
+      const messagesResponse = await fetch(
+        `${this.apiBaseUrl}/api/analytics/tags/messages/${encodeURIComponent(this.tagName)}?limit=200`,
         {
           method: 'GET',
           headers: { 'Content-Type': 'application/json' },
@@ -61,56 +64,57 @@ export class TagView {
         }
       );
 
-      if (searchResponse.ok) {
-        const data = await searchResponse.json();
-        this.messages = data.results || [];
+      if (messagesResponse.ok) {
+        const data = await messagesResponse.json();
+        this.messages = data.messages || [];
         console.log(`✅ Found ${this.messages.length} messages with tag: ${this.tagName}`);
       } else {
-        console.warn(`⚠️ Search API returned ${searchResponse.status}`);
+        console.warn(`⚠️ Tag messages API returned ${messagesResponse.status}`);
         this.messages = [];
       }
 
-      // TODO: Get related tags when backend endpoint is ready
-      // const cooccurrenceResponse = await fetch(
-      //   `${this.apiBaseUrl}/api/analytics/tags/cooccurrence/${encodeURIComponent(this.tagName)}`
-      // );
-      // if (cooccurrenceResponse.ok) {
-      //   const data = await cooccurrenceResponse.json();
-      //   this.relatedTags = data.tags || [];
-      // }
+      // Get related tags using co-occurrence API
+      const cooccurrenceResponse = await fetch(
+        `${this.apiBaseUrl}/api/analytics/tags/cooccurrence/${encodeURIComponent(this.tagName)}?limit=10`,
+        {
+          method: 'GET',
+          headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(10000)
+        }
+      );
 
-      // For now, extract related tags from messages
-      this.extractRelatedTags();
+      if (cooccurrenceResponse.ok) {
+        const data = await cooccurrenceResponse.json();
+        this.relatedTags = data || [];
+        console.log(`✅ Found ${this.relatedTags.length} related tags`);
+      } else {
+        console.warn(`⚠️ Co-occurrence API returned ${cooccurrenceResponse.status}`);
+        this.relatedTags = [];
+      }
+
+      // Get tag statistics
+      const statsResponse = await fetch(
+        `${this.apiBaseUrl}/api/analytics/tags/stats`,
+        {
+          method: 'GET',
+          headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(10000)
+        }
+      );
+
+      if (statsResponse.ok) {
+        this.tagStats = await statsResponse.json();
+        console.log('✅ Loaded tag statistics');
+      }
 
     } catch (error) {
       console.error('❌ Failed to load tag data:', error);
       this.messages = [];
       this.relatedTags = [];
+      this.tagStats = null;
     } finally {
       this.isLoading = false;
     }
-  }
-
-  /**
-   * Extract related tags from loaded messages
-   */
-  extractRelatedTags() {
-    const tagCounts = new Map();
-
-    this.messages.forEach(msg => {
-      const tags = msg.tags || [];
-      tags.forEach(tag => {
-        if (tag !== this.tagName) {
-          tagCounts.set(tag, (tagCounts.get(tag) || 0) + 1);
-        }
-      });
-    });
-
-    // Sort by frequency and take top 10
-    this.relatedTags = Array.from(tagCounts.entries())
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 10)
-      .map(([tag, count]) => ({ tag, count }));
   }
 
   /**
@@ -144,7 +148,15 @@ export class TagView {
             <h1>🏷️ ${this.escapeHTML(this.tagName)}</h1>
           </div>
           <div class="tag-stats">
-            ${this.messages.length} message${this.messages.length !== 1 ? 's' : ''}
+            <div class="stat-primary">
+              ${this.messages.length} message${this.messages.length !== 1 ? 's' : ''}
+            </div>
+            ${this.tagStats ? `
+              <div class="stat-secondary">
+                ${this.tagStats.unique_tags} total tags ·
+                ${this.tagStats.average_tags_per_message.toFixed(1)} avg per message
+              </div>
+            ` : ''}
           </div>
         </header>
 
@@ -165,14 +177,7 @@ export class TagView {
             <aside class="related-tags">
               <h3>Related Tags</h3>
               <div class="tag-list">
-                ${this.relatedTags.map(({ tag, count }) => `
-                  <a href="/tag/${encodeURIComponent(tag)}"
-                     class="tag tag-clickable"
-                     title="${count} message${count !== 1 ? 's' : ''}">
-                    ${this.escapeHTML(tag)}
-                    <span class="tag-count">${count}</span>
-                  </a>
-                `).join('')}
+                ${TagRenderer.renderWithCooccurrence(this.relatedTags)}
               </div>
             </aside>
           ` : ''}
@@ -200,12 +205,11 @@ export class TagView {
 
         ${msg.tags && msg.tags.length > 0 ? `
           <div class="message-tags">
-            ${msg.tags.map(tag => `
-              <a href="/tag/${encodeURIComponent(tag)}"
-                 class="tag ${tag === this.tagName ? 'tag-current' : 'tag-clickable'}">
-                ${this.escapeHTML(tag)}
-              </a>
-            `).join('')}
+            ${TagRenderer.render(msg.tags, {
+              clickable: true,
+              size: 'small',
+              variant: 'default'
+            })}
           </div>
         ` : ''}
 

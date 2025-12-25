@@ -183,6 +183,16 @@ try:
 except ImportError as e:
     logger.warning(f"⚠️ Deep Analysis not available: {e}")
 
+# Include Tag Analytics routes (NEW!)
+try:
+    from routes.analytics.tags import router as tags_router
+
+    app.include_router(tags_router, tags=["Tag Analytics - NEW"])
+    logger.info("✅ Tag Analytics routes registered")
+    logger.info("   → All tags, frequent tags, co-occurrence, tag cloud")
+except ImportError as e:
+    logger.warning(f"⚠️ Tag Analytics not available: {e}")
+
 # Include Analytics routes (Legacy - needed for search functionality)
 try:
     from routes.analytics.analytics import router as analytics_router
@@ -190,7 +200,7 @@ try:
     from routes.bulk_import import router as bulk_import_router
     from routes.conversations import router as legacy_conversations_router
     from routes.messages import router as legacy_messages_router
-    
+
     app.include_router(analytics_router, tags=["Analytics - Legacy"])
     app.include_router(clusters_router, tags=["Clusters - Legacy"])
     app.include_router(bulk_import_router, tags=["Bulk Import - Legacy"])

@@ -1,6 +1,7 @@
 // knowledge-graph-explorer.js - Complete MVP Implementation
 import * as d3 from "d3";
 import markdownRenderer from "./utils/markdownRenderer.js";
+import { TagRenderer } from "./utils/tag-renderer.js";
 import "./styles/knowledge-graph-explorer.css";
 
 class KnowledgeGraphExplorer {
@@ -1920,10 +1921,10 @@ class KnowledgeGraphExplorer {
         </div>
         <div class="node-meta">
           <div>
-            ${node.tags
-              .slice(0, 3)
-              .map((tag) => `<span class="tag">${tag}</span>`)
-              .join("")}
+            ${TagRenderer.render(node.tags.slice(0, 3), {
+              clickable: true,
+              size: 'small'
+            })}
           </div>
           <span>${new Date(node.created_at).toLocaleDateString()}</span>
         </div>
@@ -2091,9 +2092,10 @@ class KnowledgeGraphExplorer {
         <div class="node-tags-section">
           <h4>Tags</h4>
           <div class="tags-list">
-            ${this.selectedNode.tags
-              .map((tag) => `<span class="tag">${tag}</span>`)
-              .join("")}
+            ${TagRenderer.render(this.selectedNode.tags, {
+              clickable: true,
+              size: 'small'
+            })}
           </div>
         </div>
         `

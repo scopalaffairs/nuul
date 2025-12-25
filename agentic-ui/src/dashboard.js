@@ -1,5 +1,6 @@
 import { ClusterExplorer } from "./cluster-explorer.js";
 import { KnowledgeGraphExplorer } from "./knowledge-graph-explorer.js";
+import { TagRenderer } from "./utils/tag-renderer.js";
 import "./styles/dashboard-streamlined.css";
 
 export class DashboardModule {
@@ -366,16 +367,10 @@ export class DashboardModule {
               } tags</span>
             </div>
             <div class="cluster-tags">
-              ${(cluster.tags || [])
-                .slice(0, 8)
-                .map(
-                  (tag) => `
-                <span class="tag">${
-                  typeof tag === "string" ? tag : tag.tag || tag
-                }</span>
-              `
-                )
-                .join("")}
+              ${TagRenderer.render((cluster.tags || []).slice(0, 8), {
+                clickable: true,
+                size: 'small'
+              })}
             </div>
             <div class="cluster-actions">
               <button class="explore-btn hover-glow" onclick="event.stopPropagation(); dashboard.openCluster(${
