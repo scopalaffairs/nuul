@@ -17,25 +17,53 @@
       <h1 class="portal-title text-gradient">Kn🦉EdgeGraph</h1>
     </header>
 
-    <!-- Main Content -->
+    <!-- Main Content - Route-based views -->
     <main class="content-grid">
-      <!-- Main Column: Search + Conversation -->
-      <div class="main-column">
-        <!-- Global Search Panel -->
-        <section class="search-panel" id="globalSearchContainer">
-          <!-- Content will be populated by SearchPanel component -->
-        </section>
+      <!-- View: Chat (default - route: /) -->
+      <div id="view-chat" class="view-container">
+        <!-- Main Column: Search + Conversation -->
+        <div class="main-column">
+          <!-- Global Search Panel -->
+          <section class="search-panel" id="globalSearchContainer">
+            <!-- Content will be populated by SearchPanel component -->
+          </section>
 
-        <!-- Conversation Panel -->
-        <section class="conversation-panel glass-panel" id="conversationArea">
-          <!-- Content will be populated by ConversationPanel component -->
-        </section>
+          <!-- Conversation Panel -->
+          <section class="conversation-panel glass-panel" id="conversationArea">
+            <!-- Content will be populated by ConversationPanel component -->
+          </section>
+        </div>
+
+        <!-- Right Meta Rail (collapsible) -->
+        <aside class="meta-rail" id="sidebar">
+          <!-- Content will be populated by SidebarPanel component -->
+        </aside>
       </div>
 
-      <!-- Right Meta Rail (collapsible) -->
-      <aside class="meta-rail" id="sidebar">
-        <!-- Content will be populated by SidebarPanel component -->
-      </aside>
+      <!-- View: Search (route: /search) -->
+      <div id="view-search" class="view-container hidden">
+        <!-- Content will be populated by SearchPanel in full-page mode -->
+      </div>
+
+      <!-- View: Tag (route: /tag/:tagname) -->
+      <div id="view-tag" class="view-container hidden">
+        <!-- Content will be populated by TagView component -->
+      </div>
+
+      <!-- View: Message (route: /message/:id) -->
+      <div id="view-message" class="view-container hidden">
+        <!-- Content will be populated by MessageView component -->
+      </div>
+
+      <!-- View: Knowledge Graph (route: /graph) -->
+      <div id="view-graph" class="view-container hidden">
+        <!-- Content will be populated by KnowledgeGraphClean component -->
+      </div>
+
+      <!-- View: Memory Settings (route: /settings/memory) -->
+      <div id="view-memory" class="view-container hidden">
+        <!-- Content will be populated by MemorySettingsView component -->
+      </div>
     </main>
 
     <!-- Session Indicator -->
