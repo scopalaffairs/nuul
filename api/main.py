@@ -193,6 +193,16 @@ try:
 except ImportError as e:
     logger.warning(f"⚠️ Tag Analytics not available: {e}")
 
+# Include Statistics routes (NEW!)
+try:
+    from routes.analytics.stats import router as stats_router
+
+    app.include_router(stats_router, tags=["Statistics - NEW"])
+    logger.info("✅ Statistics routes registered")
+    logger.info("   → Overview, intent distribution, confidence metrics, activity timeline")
+except ImportError as e:
+    logger.warning(f"⚠️ Statistics not available: {e}")
+
 # Include Analytics routes (Legacy - needed for search functionality)
 try:
     from routes.analytics.analytics import router as analytics_router

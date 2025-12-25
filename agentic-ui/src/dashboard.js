@@ -228,17 +228,17 @@ export class DashboardModule {
       let statsData = {};
       try {
         const statsResponse = await fetch(
-          `${this.apiBaseUrl}/api/analytics/stats`,
+          `${this.apiBaseUrl}/api/analytics/stats/overview`,
           {
             method: "GET",
             headers: { "Content-Type": "application/json" },
-            timeout: 5000,
+            signal: AbortSignal.timeout(5000),
           }
         );
 
         if (statsResponse.ok) {
           statsData = await statsResponse.json();
-          console.log("✅ Stats loaded:", statsData);
+          console.log("✅ Real stats loaded from API:", statsData);
         } else {
           console.warn("⚠️ Stats endpoint failed:", statsResponse.status);
         }
@@ -286,24 +286,24 @@ export class DashboardModule {
   updateStats(stats) {
     console.log("📊 Updating stats with:", stats);
 
+    // Use new stats structure from /api/analytics/stats/overview
     document.getElementById("totalMessages").textContent =
-      stats.messages || stats.total_messages || 0;
+      stats.total_messages || 0;
     document.getElementById("totalConversations").textContent =
-      stats.conversations || stats.total_conversations || 0;
+      stats.total_conversations || 0;
     document.getElementById("uniqueTags").textContent = stats.unique_tags || 0;
     document.getElementById("recentMessages").textContent = `${
-      stats.recent_messages_7d || stats.recent_messages || 0
+      stats.recent_messages_7d || 0
     } this week`;
     document.getElementById("bulkImported").textContent = `${
-      stats.bulk_import_messages || 0
+      stats.bulk_imported || 0
     } bulk imported`;
     document.getElementById("totalTags").textContent = `${
-      stats.tags || stats.total_tags || 0
+      stats.total_tags || 0
     } total`;
 
-    const totalMsgs = stats.messages || stats.total_messages || 0;
-    const totalClass =
-      stats.classifications || stats.total_classifications || 0;
+    const totalMsgs = stats.total_messages || 0;
+    const totalClass = stats.total_classifications || 0;
     const coverage =
       totalMsgs > 0 ? ((totalClass / totalMsgs) * 100).toFixed(1) : 0;
 
@@ -956,45 +956,34 @@ export class DashboardModule {
 
       const tagsEl = document.getElementById("popularTags");
 
-      try {
-        const response = await fetch(
-          `${this.apiBaseUrl}/api/analytics/search?query=*&limit=1`,
-          {
-            signal: AbortSignal.timeout(3000),
-          }
-        );
-
-        if (response.ok) {
-          console.log("✅ Search endpoint available for tag extraction");
+      // Fetch real tag data from API
+      const response = await fetch(
+        `${this.apiBaseUrl}/api/analytics/tags/frequent?limit=10`,
+        {
+          signal: AbortSignal.timeout(5000),
         }
-      } catch (e) {
-        console.log("⚠️ Search endpoint not available");
+      );
+
+      if (!response.ok) {
+        throw new Error(`Tag API returned ${response.status}`);
       }
 
-      const mockTags = [
-        { tag: "project_idea", count: 15 },
-        { tag: "startup", count: 12 },
-        { tag: "ai", count: 10 },
-        { tag: "creative", count: 8 },
-        { tag: "technical", count: 6 },
-        { tag: "business", count: 5 },
-        { tag: "development", count: 4 },
-        { tag: "innovation", count: 3 },
-        { tag: "planning", count: 2 },
-        { tag: "research", count: 1 },
-      ];
+      const tags = await response.json();
 
-      tagsEl.innerHTML = mockTags
-        .map(
-          (item) => `
-        <span class="tag ${item.count > 10 ? "high-usage" : ""}">${item.tag} (${
-            item.count
-          })</span>
-      `
-        )
-        .join("");
+      if (!tags || tags.length === 0) {
+        tagsEl.innerHTML = '<div class="loading-placeholder">No tags found</div>';
+        console.log("⚠️ No tags available");
+        return;
+      }
 
-      console.log("✅ Tags loaded (placeholder data)");
+      // Render real tags with TagRenderer
+      tagsEl.innerHTML = TagRenderer.render(tags, {
+        clickable: true,
+        showCount: true,
+        size: 'small'
+      });
+
+      console.log(`✅ Loaded ${tags.length} popular tags from API`);
     } catch (error) {
       console.error("❌ Failed to load tags:", error);
       const tagsEl = document.getElementById("popularTags");
