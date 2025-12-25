@@ -13,7 +13,7 @@ from core.container import get_get_conversation_use_case
 from core.exceptions import ValidationError, ApplicationError, ConversationNotFoundError
 
 
-router = APIRouter(prefix="/api/conversations", tags=["conversations"])
+router = APIRouter(prefix="/conversations", tags=["conversations"])
 
 
 @router.get("/{identifier}", response_model=Dict[str, Any])

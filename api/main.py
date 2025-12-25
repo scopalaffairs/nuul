@@ -81,11 +81,19 @@ setup_error_handling(app)
 
 logger.info("🏗️  Clean Architecture initialized with dependency injection")
 
-# Include Clean Architecture routers (Phase 1) - TEMPORARILY DISABLED
-# app.include_router(message_router, tags=["Messages - Clean Architecture"])
-# Note: Conversation router disabled to avoid conflicts with legacy data
-# app.include_router(conversation_router, tags=["Conversations - Clean Architecture"])
-logger.info("⚠️ Clean Architecture routes temporarily disabled - using legacy endpoints")
+# Include Clean Architecture routers (Phase 1) with /api/v2 prefix
+app.include_router(
+    message_router,
+    prefix="/api/v2",
+    tags=["Messages - Clean Architecture v2"]
+)
+app.include_router(
+    conversation_router,
+    prefix="/api/v2",
+    tags=["Conversations - Clean Architecture v2"]
+)
+logger.info("✅ Clean Architecture routes enabled at /api/v2/* (new)")
+logger.info("✅ Legacy routes remain at /api/* for backward compatibility")
 
 # Include Conversation Intelligence routes (NEW!)
 try:
@@ -236,8 +244,10 @@ async def root():
         "endpoints": {
             "docs": "/docs",
             "health": "/health",
-            "clean_messages": "/api/messages",
-            "clean_conversations": "/api/conversations",
+            "v2_messages": "/api/v2/messages (Clean Architecture)",
+            "v2_conversations": "/api/v2/conversations (Clean Architecture)",
+            "legacy_messages": "/api/messages (Legacy - backward compatibility)",
+            "legacy_analytics": "/api/analytics/* (Legacy)",
         },
         "next_phase": {
             "phase": "Phase 2",

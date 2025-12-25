@@ -15,7 +15,7 @@ from presentation.dto.message_dto import MessageCreateDTO, ChatRequestDTO
 from presentation.middleware.error_handler import handle_domain_error
 
 
-router = APIRouter(prefix="/api/messages", tags=["messages"])
+router = APIRouter(prefix="/messages", tags=["messages"])
 
 
 @router.post("", response_model=Dict[str, Any])
