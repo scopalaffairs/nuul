@@ -163,6 +163,16 @@ try:
 except ImportError as e:
     logger.warning(f"⚠️ KB Suggestions not available: {e}")
 
+# Include Memory Management routes (NEW!)
+try:
+    from routes.memory import router as memory_router
+
+    app.include_router(memory_router, tags=["Memory Management - NEW"])
+    logger.info("✅ Memory Management routes registered")
+    logger.info("   → Persona, Preferences, Projects, Lexicon")
+except ImportError as e:
+    logger.warning(f"⚠️ Memory Management not available: {e}")
+
 # Include Deep Analysis routes (PHASE 2!)
 try:
     from routes.deep_analysis import router as deep_analysis_router
