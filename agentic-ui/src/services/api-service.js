@@ -202,7 +202,7 @@ export class AnalyticsService extends ApiService {
     return this.get(this.endpoints.analytics.stats);
   }
 
-  async search(query, limit = 10, searchType = null) {
+  async search(query, limit = 200, searchType = null) {
     try {
       // Validate query before sending
       if (!query || typeof query !== 'string') {

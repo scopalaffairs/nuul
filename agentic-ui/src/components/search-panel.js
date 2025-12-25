@@ -21,6 +21,11 @@ export class SearchPanel {
     this.conversationViewer = null;
     // Removed manual search mode - backend auto-selects best method
 
+    // Pagination state
+    this.allResults = [];
+    this.currentPage = 1;
+    this.resultsPerPage = 20;
+
     this.init();
   }
 
@@ -177,8 +182,12 @@ export class SearchPanel {
       this.showLoadingState();
 
       Logger.debug(`Performing intelligent search with query: "${query}"`);
-      const response = await Services.analytics.search(query, 10); // Backend auto-selects best method
+      const response = await Services.analytics.search(query, 200); // Increased limit for better results
       const results = response.results || [];
+
+      // Store all results for pagination
+      this.allResults = results;
+      this.currentPage = 1;
 
       this.displaySearchResults(results, query);
 
@@ -202,7 +211,15 @@ export class SearchPanel {
   }
 
   displaySearchResults(results, query) {
-    this.elements.resultsCount.textContent = `${results.length} Ergebnisse für "${query}"`;
+    // Calculate pagination
+    const totalResults = results.length;
+    const totalPages = Math.ceil(totalResults / this.resultsPerPage);
+    const startIndex = (this.currentPage - 1) * this.resultsPerPage;
+    const endIndex = Math.min(startIndex + this.resultsPerPage, totalResults);
+    const paginatedResults = results.slice(startIndex, endIndex);
+
+    // Update results count with pagination info
+    this.elements.resultsCount.textContent = `${totalResults} Ergebnisse für "${query}" (Seite ${this.currentPage}/${totalPages})`;
 
     if (results.length === 0) {
       this.elements.searchResultsList.innerHTML = `
@@ -215,20 +232,36 @@ export class SearchPanel {
       return;
     }
 
-    const resultsHTML = results.map(result => this.createSearchResultHTML(result, query)).join('');
-    this.elements.searchResultsList.innerHTML = resultsHTML;
+    // Render paginated results
+    const resultsHTML = paginatedResults.map(result =>
+      this.createSearchResultHTML(result, query)
+    ).join('');
+
+    // Add pagination controls if needed
+    const paginationHTML = totalPages > 1 ? this.createPaginationHTML(totalPages) : '';
+
+    this.elements.searchResultsList.innerHTML = resultsHTML + paginationHTML;
 
     // Add click listeners to results
     this.setupResultClickListeners();
+
+    // Add pagination click listeners
+    if (totalPages > 1) {
+      this.setupPaginationListeners();
+    }
   }
 
   createSearchResultHTML(result, query) {
-    const snippet = DomUtils.highlightSearchTerms(
-      result.content || result.summary || '', 
-      query
-    );
+    const content = result.content || result.summary || '';
+    const snippet = DomUtils.highlightSearchTerms(content, query);
     const score = Math.round((result.score || 0) * 100);
     const typeIcon = this.getResultTypeIcon(result.type || 'message');
+
+    // Auto-expand if search term is found in content
+    const queryLower = query.toLowerCase();
+    const contentLower = content.toLowerCase();
+    const isMatch = contentLower.includes(queryLower);
+    const expandedClass = isMatch ? 'expanded' : 'collapsed';
 
     // Escape JSON for HTML attribute to prevent quote-related parsing errors
     const escapedResultJson = JSON.stringify(result)
@@ -236,10 +269,13 @@ export class SearchPanel {
       .replace(/"/g, '&quot;'); // Escape double quotes for HTML attribute
 
     return `
-      <div class="search-result-item" data-result-id="${result.id || ''}" data-result='${escapedResultJson}'>
+      <div class="search-result-item ${expandedClass}" data-result-id="${result.id || ''}" data-result='${escapedResultJson}'>
         <div class="result-header">
           <span class="result-type">${typeIcon} ${result.type || 'Nachricht'}</span>
           <span class="result-score">${score}% Match</span>
+          <button class="result-expand-toggle" onclick="event.stopPropagation(); this.closest('.search-result-item').classList.toggle('expanded')">
+            ${isMatch ? '▼ Collapse' : '▶ Expand'}
+          </button>
         </div>
         <div class="result-content">${snippet}</div>
         <div class="result-meta">
@@ -279,13 +315,64 @@ export class SearchPanel {
           const unescapedJson = escapedJson
             .replace(/&quot;/g, '"')  // Unescape double quotes
             .replace(/&#39;/g, "'");  // Unescape single quotes
-          
+
           const resultData = JSON.parse(unescapedJson);
           this.openSearchResult(resultData);
         } catch (error) {
           console.error('🔧 DEBUG: Failed to parse search result data:', error.message);
           console.error('🔧 DEBUG: Raw dataset.result:', item.dataset.result);
           Logger.error('Failed to open search result:', error.message);
+        }
+      });
+    });
+  }
+
+  createPaginationHTML(totalPages) {
+    const maxPageButtons = 5;
+    let startPage = Math.max(1, this.currentPage - Math.floor(maxPageButtons / 2));
+    let endPage = Math.min(totalPages, startPage + maxPageButtons - 1);
+
+    // Adjust startPage if we're near the end
+    if (endPage - startPage < maxPageButtons - 1) {
+      startPage = Math.max(1, endPage - maxPageButtons + 1);
+    }
+
+    const pages = [];
+    for (let i = startPage; i <= endPage; i++) {
+      pages.push(i);
+    }
+
+    return `
+      <div class="search-pagination">
+        <button class="pagination-btn" data-page="1" ${this.currentPage === 1 ? 'disabled' : ''}>
+          ⟨⟨ First
+        </button>
+        <button class="pagination-btn" data-page="${this.currentPage - 1}" ${this.currentPage === 1 ? 'disabled' : ''}>
+          ⟨ Prev
+        </button>
+        ${pages.map(page => `
+          <button class="pagination-btn ${page === this.currentPage ? 'active' : ''}" data-page="${page}">
+            ${page}
+          </button>
+        `).join('')}
+        <button class="pagination-btn" data-page="${this.currentPage + 1}" ${this.currentPage === totalPages ? 'disabled' : ''}>
+          Next ⟩
+        </button>
+        <button class="pagination-btn" data-page="${totalPages}" ${this.currentPage === totalPages ? 'disabled' : ''}>
+          Last ⟩⟩
+        </button>
+      </div>
+    `;
+  }
+
+  setupPaginationListeners() {
+    this.elements.searchResultsList.querySelectorAll('.pagination-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const page = parseInt(btn.dataset.page);
+        if (page && !btn.disabled) {
+          this.currentPage = page;
+          this.displaySearchResults(this.allResults, this.currentQuery);
         }
       });
     });
