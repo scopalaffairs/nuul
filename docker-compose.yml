@@ -10,7 +10,7 @@ services:
       - "8000:8000"
     volumes:
       - ./api:/app
-      - ./volumes/media:/app/media_storage
+      - ./volumes/media:/media_storage
       - /Users/mother/projects/wiki/wiki/tiddlers/images:/app/external_media:ro
     env_file:
       - ./api/.env
@@ -33,7 +33,7 @@ services:
 
       # Storage Configuration
       - STORAGE_BACKEND=${STORAGE_BACKEND:-local}
-      - MEDIA_STORAGE_PATH=/app/media_storage
+      - MEDIA_STORAGE_PATH=/media_storage
       
       # AWS S3 Configuration (when STORAGE_BACKEND=s3)
       - S3_ACCESS_KEY=${S3_ACCESS_KEY}

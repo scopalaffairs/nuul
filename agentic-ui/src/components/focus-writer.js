@@ -255,7 +255,8 @@ export class FocusWriter {
       // Insert image at end of document to avoid replacing content
       const endPos = this.editor.state.doc.content.size;
       this.editor.chain()
-        .focus(endPos)
+        .focus()
+        .setTextSelection(endPos)
         .setImage({ src: imageUrl })
         .run();
 
@@ -325,7 +326,8 @@ export class FocusWriter {
       // Insert video at end of document to avoid replacing content
       const endPos = this.editor.state.doc.content.size;
       this.editor.chain()
-        .focus(endPos)
+        .focus()
+        .setTextSelection(endPos)
         .setVideo({ src: videoUrl })
         .run();
 
@@ -362,13 +364,13 @@ export class FocusWriter {
       // Insert PDF using custom extension (clickable in edit mode)
       // Insert at end of document to avoid replacing content
       const endPos = this.editor.state.doc.content.size;
-      this.editor.chain()
-        .focus(endPos)
-        .setPDF({
+      this.editor.commands.insertContentAt(endPos, {
+        type: 'pdf',
+        attrs: {
           src: pdfUrl,
           filename: file.name
-        })
-        .run();
+        }
+      });
 
       this.updateSaveIndicator('saved');
       console.log('✅ PDF uploaded and inserted:', pdfUrl);
@@ -402,10 +404,12 @@ export class FocusWriter {
 
       // Insert audio at end of document to avoid replacing content
       const endPos = this.editor.state.doc.content.size;
-      this.editor.chain()
-        .focus(endPos)
-        .setAudio({ src: audioUrl })
-        .run();
+      this.editor.commands.insertContentAt(endPos, {
+        type: 'audio',
+        attrs: {
+          src: audioUrl
+        }
+      });
 
       this.updateSaveIndicator('saved');
       console.log('✅ Audio uploaded and inserted:', audioUrl);
