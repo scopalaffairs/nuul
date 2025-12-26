@@ -40,11 +40,25 @@
   /* border-radius: 6px; */
   cursor: pointer;
   transition: all 0.2s ease;
+  font-size: 1.1rem;
 }
 
 .refresh-btn:hover {
   background: rgba(255, 255, 255, 0.05);
-  transform: rotate(180deg);
+}
+
+/* Smooth rotation for chevron */
+.rotate {
+  -moz-transition: all 0.2s linear;
+  -webkit-transition: all 0.2s linear;
+  transition: all 0.2s linear;
+  display: inline-block;
+}
+
+.rotate.down {
+  -moz-transform: rotate(90deg);
+  -webkit-transform: rotate(90deg);
+  transform: rotate(90deg);
 }
 
 /* Loading & Empty States */

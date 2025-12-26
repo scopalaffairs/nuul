@@ -30,12 +30,14 @@ export class ContextPanel {
           <h3>📚 Context & Assoziationen</h3>
           <div style="display: flex; gap: 0.5rem;">
             <button class="refresh-btn" id="refreshContext" title="Context aktualisieren">
-              🔄
+              <i class="fa-solid fa-sync"></i>
             </button>
             <button class="refresh-btn" id="toggleCollapse" title="${
               this.isCollapsed ? "Erweitern" : "Minimieren"
             }">
-              ${this.isCollapsed ? "⬇️" : "↑"}
+              <i class="fa-solid fa-chevron-right rotate ${
+                this.isCollapsed ? "" : "down"
+              }"></i>
             </button>
           </div>
         </div>
@@ -593,7 +595,7 @@ export class ContextPanel {
     this.isCollapsed = !this.isCollapsed;
 
     const panel = document.querySelector(".context-panel");
-    const toggleBtn = document.getElementById("toggleCollapse");
+    const toggleIcon = document.querySelector("#toggleCollapse .rotate");
 
     if (panel) {
       if (this.isCollapsed) {
@@ -603,8 +605,12 @@ export class ContextPanel {
       }
     }
 
+    if (toggleIcon) {
+      toggleIcon.classList.toggle("down");
+    }
+
+    const toggleBtn = document.getElementById("toggleCollapse");
     if (toggleBtn) {
-      toggleBtn.textContent = this.isCollapsed ? "▾" : "▴";
       toggleBtn.title = this.isCollapsed ? "Erweitern" : "Minimieren";
     }
   }
