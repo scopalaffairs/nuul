@@ -36,30 +36,17 @@ export const PDF = Node.create({
   renderHTML({ HTMLAttributes }) {
     const { src, filename } = HTMLAttributes;
 
-    return ['div', {
-      'data-type': 'pdf',
-      'class': 'pdf-preview',
-      'style': 'padding: 1rem; background: rgba(59, 130, 246, 0.1); border: 2px solid rgba(59, 130, 246, 0.3); border-radius: 8px; margin: 1rem 0; cursor: pointer;',
-    }, [
-      ['div', {
-        'style': 'display: flex; align-items: center; gap: 0.75rem;',
-      }, [
-        ['div', { 'style': 'font-size: 2rem;' }, '📄'],
-        ['div', { 'style': 'flex: 1;' }, [
-          ['div', {
-            'style': 'font-weight: 600; color: #3b82f6; margin-bottom: 0.25rem;',
-          }, filename],
-          ['div', {
-            'style': 'font-size: 0.875rem; color: #94a3b8;',
-          }, 'PDF-Dokument'],
-        ]],
-        ['div', {
-          'class': 'pdf-open-button',
-          'style': 'padding: 0.5rem 1rem; background: #3b82f6; color: white; border-radius: 6px; font-weight: 500; white-space: nowrap;',
-          'data-url': src,
-        }, '📖 Öffnen'],
-      ]],
-    ]];
+    // Simple structure for Markdown serialization (no nested arrays!)
+    // addNodeView() handles the rich display
+    return [
+      'div',
+      {
+        'data-type': 'pdf',
+        'data-src': src,
+        'data-filename': filename,
+      },
+      `📄 ${filename || 'PDF'}`,
+    ];
   },
 
   addNodeView() {

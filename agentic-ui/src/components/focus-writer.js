@@ -194,6 +194,43 @@ export class FocusWriter {
     });
   }
 
+  insertMediaNode(type, attrs) {
+    /**
+     * Insert media node robustly - handles NodeSelection (doesn't replace!)
+     *
+     * Problem: setImage() etc. REPLACE selected nodes instead of inserting
+     * Solution: insertContentAt at proper position (after NodeSelection or at cursor)
+     */
+    const editor = this.editor;
+    const { selection } = editor.state;
+
+    // Position: if NodeSelection, insert AFTER the node, else at cursor
+    const pos = selection?.node ? selection.to : selection.from;
+
+    // Insert media node
+    const ok = editor.chain().focus().insertContentAt(pos, { type, attrs }).run();
+
+    if (!ok) {
+      console.warn(`[FocusWriter] insertContentAt failed for type="${type}".`);
+      console.warn('Available nodes:', Object.keys(editor.schema.nodes));
+      console.warn('Tried to insert:', { type, attrs });
+      return false;
+    }
+
+    // Add spacing based on whether node is inline or block
+    const isInline = editor.schema.nodes[type]?.isInline ?? false;
+
+    if (isInline) {
+      // Inline nodes (like image with inline: true) - add space
+      editor.chain().focus().insertContent(' ').run();
+    } else {
+      // Block nodes (pdf, video, audio) - add line break
+      editor.chain().focus().enter().run();
+    }
+
+    return true;
+  }
+
   addLink() {
     const url = prompt('URL eingeben:');
     if (url) {
@@ -252,8 +289,12 @@ export class FocusWriter {
       const data = await response.json();
       const imageUrl = `${API_BASE}/api/media/render/${data.media_id}`;
 
-      // Insert image at current cursor position
-      this.editor.chain().focus().setImage({ src: imageUrl }).run();
+      console.log('✅ Image uploaded:', imageUrl);
+
+      // Insert image using robust helper (handles NodeSelection)
+      const ok = this.insertMediaNode('image', { src: imageUrl });
+
+      console.log('Image insert result:', ok);
 
       this.updateSaveIndicator('saved');
     } catch (error) {
@@ -318,8 +359,8 @@ export class FocusWriter {
       const data = await response.json();
       const videoUrl = `${API_BASE}/api/media/render/${data.media_id}`;
 
-      // Insert video at current cursor position
-      this.editor.chain().focus().setVideo({ src: videoUrl }).run();
+      // Insert video using robust helper (handles NodeSelection)
+      this.insertMediaNode('video', { src: videoUrl });
 
       this.updateSaveIndicator('saved');
       console.log('✅ Video uploaded and inserted:', videoUrl);
@@ -351,8 +392,8 @@ export class FocusWriter {
       const data = await response.json();
       const pdfUrl = `${API_BASE}/api/media/render/${data.media_id}`;
 
-      // Insert PDF at current cursor position
-      this.editor.chain().focus().setPDF({ src: pdfUrl, filename: file.name }).run();
+      // Insert PDF using robust helper (handles NodeSelection)
+      this.insertMediaNode('pdf', { src: pdfUrl, filename: file.name });
 
       this.updateSaveIndicator('saved');
       console.log('✅ PDF uploaded and inserted:', pdfUrl);
@@ -384,8 +425,8 @@ export class FocusWriter {
       const data = await response.json();
       const audioUrl = `${API_BASE}/api/media/render/${data.media_id}`;
 
-      // Insert audio at current cursor position
-      this.editor.chain().focus().setAudio({ src: audioUrl }).run();
+      // Insert audio using robust helper (handles NodeSelection)
+      this.insertMediaNode('audio', { src: audioUrl });
 
       this.updateSaveIndicator('saved');
       console.log('✅ Audio uploaded and inserted:', audioUrl);
