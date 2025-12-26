@@ -19,7 +19,7 @@ from models import get_db, Message
 from apps.kb_edge_builder import KBEdgeBuilder, build_edges_batch
 
 
-router = APIRouter(prefix="/api/kb", tags=["knowledge-graph"])
+router = APIRouter(prefix="/api/kb")
 
 
 # Response Models

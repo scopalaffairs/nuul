@@ -19,7 +19,7 @@ from apps.kb_suggestion_service import (
 )
 
 
-router = APIRouter(prefix="/api/kb", tags=["kb-suggestions"])
+router = APIRouter(prefix="/api/kb")
 
 
 # Request/Response Models

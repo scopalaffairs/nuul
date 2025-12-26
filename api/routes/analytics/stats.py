@@ -16,7 +16,7 @@ from sqlalchemy import text, func
 
 from models import engine
 
-router = APIRouter(prefix="/api/analytics/stats", tags=["Analytics Statistics"])
+router = APIRouter(prefix="/api/analytics/stats")
 
 
 # ============================================================================

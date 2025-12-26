@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from models import get_db, engine
 
-router = APIRouter(prefix="/api/memory", tags=["Memory Management"])
+router = APIRouter(prefix="/api/memory")
 
 
 # ============================================================================
