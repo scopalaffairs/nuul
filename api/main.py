@@ -1,32 +1,21 @@
 """
-Agentic Knowledge API - Clean Architecture Implementation
+Agentic Knowledge API - Simplified Architecture
 
-Production-ready FastAPI application with Clean Architecture:
-- Domain Layer: Business entities and rules
-- Application Layer: Use cases and workflows
-- Infrastructure Layer: External services and data persistence
-- Presentation Layer: HTTP controllers and DTOs
+Production-ready FastAPI application with pragmatic structure:
+- Infrastructure Layer: Database, external services, resilience
+- Apps Layer: Business logic modules (analytics, ML, intelligence)
+- Routes Layer: FastAPI endpoints with Pydantic validation
 
-Phase 1 Implementation: Core message and conversation functionality
-with dependency injection and proper error handling.
+Hybrid approach: Simple modules for fast iteration, structured infrastructure for stability.
 """
 
 import logging
 from datetime import datetime
 
-# Clean Architecture imports
 from config import get_environment_settings
-from core.container import configure_container_from_env, container
+from core.container import configure_container_from_env
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from presentation.controllers.conversation_controller import (
-    router as conversation_router,
-)
-
-# Presentation Layer imports
-from presentation.controllers.message_controller import router as message_router
-from presentation.controllers.media_controller import router as media_router
-from presentation.middleware.error_handler import setup_error_handling
 
 # Configure logging
 logging.basicConfig(
@@ -43,31 +32,31 @@ configure_container_from_env()
 # FastAPI app with enhanced metadata
 app = FastAPI(
     title=settings.api_title,
-    version="2.0.0",  # Phase 1 Clean Architecture
+    version="2.0.0",  # Simplified Architecture
     description="""
-    Agentic Knowledge API - Clean Architecture Implementation
-    
+    Agentic Knowledge API - Pragmatic Hybrid Architecture
+
     ## Features
-    - ✅ Clean Architecture with Domain/Application/Infrastructure layers
-    - ✅ Dependency Injection with testable components
+    - ✅ Simplified structure for maintainability
+    - ✅ Pydantic validation with SQLAlchemy ORM
     - ✅ Comprehensive error handling and logging
     - ✅ Message and conversation management
     - ✅ AI-powered chat with memory and context
-    - 🔄 Analytics and clustering (legacy routes - Phase 2 refactor)
-    - 🔄 Bulk import functionality (legacy routes - Phase 2 refactor)
-    
+    - ✅ Analytics, clustering, and intelligence features
+    - ✅ Bulk import functionality
+
     ## Architecture
-    - **Domain Layer**: Business entities, value objects, and rules
-    - **Application Layer**: Use cases orchestrating business workflows
-    - **Infrastructure Layer**: Database, external APIs, and technical concerns  
-    - **Presentation Layer**: HTTP controllers and request/response handling
+    - **Infrastructure**: Database, external APIs, resilience patterns
+    - **Apps**: Business logic modules (classifier, clustering, intelligence)
+    - **Routes**: FastAPI endpoints with direct business logic calls
+    - **Schemas**: Pydantic models for validation
     """,
     debug=getattr(settings, "debug", False),
     contact={"name": "Agentic Knowledge System", "email": "support@agentic.dev"},
     license_info={"name": "MIT", "url": "https://opensource.org/licenses/MIT"},
 )
 
-# CORS Middleware - Must be added BEFORE error handling middleware
+# CORS Middleware
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],  # Allow all origins for development
@@ -76,24 +65,7 @@ app.add_middleware(
     allow_headers=["*"],  # Allow all headers
 )
 
-# Setup comprehensive error handling AFTER CORS
-setup_error_handling(app)
-
-logger.info("🏗️  Clean Architecture initialized with dependency injection")
-
-# Include Clean Architecture routers (Phase 1) with /api/v2 prefix
-app.include_router(
-    message_router,
-    prefix="/api/v2",
-    tags=["Messages - Clean Architecture v2"]
-)
-app.include_router(
-    conversation_router,
-    prefix="/api/v2",
-    tags=["Conversations - Clean Architecture v2"]
-)
-logger.info("✅ Clean Architecture routes enabled at /api/v2/* (new)")
-logger.info("✅ Legacy routes remain at /api/* for backward compatibility")
+logger.info("🏗️  Simplified architecture initialized")
 
 # Include Conversation Intelligence routes (NEW!)
 try:
@@ -137,13 +109,8 @@ try:
 except ImportError as e:
     logger.warning(f"⚠️ Wellness Analytics not available: {e}")
 
-# Include Media routes (NEW!)
-try:
-    app.include_router(media_router, tags=["Media Storage - NEW"])
-    logger.info("✅ Media Storage routes registered")
-except ImportError as e:
-    logger.warning(f"⚠️ Media Storage not available: {e}")
-    logger.info("💡 Install 'boto3' and 'Pillow' packages to enable media features")
+# Media routes removed (was part of Clean Architecture layer)
+# TODO: Migrate media functionality to routes/ if needed
 
 # Include Knowledge Graph routes (NEW!)
 try:
@@ -223,11 +190,11 @@ except ImportError as e:
 logger.info("✅ All routes registered (Phase 2 refactor planned)")
 
 
-# Enhanced Health check endpoint
+# Health check endpoint
 @app.get("/health", tags=["System"])
 async def health_check():
     """
-    Comprehensive health check for the Clean Architecture API.
+    Comprehensive health check for the API.
 
     Returns system status, version info, architecture details, and resilience status.
     """
@@ -245,18 +212,17 @@ async def health_check():
         "status": overall_status,
         "timestamp": datetime.utcnow().isoformat(),
         "version": "2.0.0",
-        "architecture": "Clean Architecture - Phase 1",
-        "features": {
-            "domain_layer": "✅ Entities, Value Objects, Business Rules",
-            "application_layer": "✅ Use Cases, Command/Query Handlers",
-            "infrastructure_layer": "🔄 Database, External APIs (Phase 2)",
-            "presentation_layer": "✅ Controllers, DTOs, Error Handling",
+        "architecture": "Simplified Hybrid Architecture",
+        "layers": {
+            "infrastructure": "✅ Database, External APIs, Resilience",
+            "apps": "✅ Business Logic Modules (Classifier, Clustering, Intelligence)",
+            "routes": "✅ FastAPI Endpoints with Pydantic Validation",
         },
         "components": {
-            "dependency_injection": "✅ Container configured",
-            "error_handling": "✅ Global exception handling",
+            "database": "✅ PostgreSQL + pgvector",
+            "error_handling": "✅ Comprehensive exception handling",
             "logging": "✅ Structured logging",
-            "validation": "✅ Pydantic DTOs",
+            "validation": "✅ Pydantic schemas",
         },
         "resilience": {
             "circuit_breakers": circuit_breakers,
@@ -266,37 +232,33 @@ async def health_check():
     }
 
 
-# Enhanced Root endpoint
+# Root endpoint
 @app.get("/", tags=["System"])
 async def root():
     """
-    API root with Clean Architecture information.
+    API root with architecture information.
     """
     return {
-        "message": "Agentic Knowledge API - Clean Architecture",
+        "message": "Agentic Knowledge API - Simplified Hybrid Architecture",
         "version": "2.0.0",
-        "phase": "Phase 1 - Core Refactoring Complete",
+        "philosophy": "Pragmatic over Purist",
         "architecture": {
-            "pattern": "Clean Architecture",
-            "layers": ["Domain", "Application", "Infrastructure", "Presentation"],
+            "pattern": "Hybrid - Simple modules for speed, structured infrastructure for stability",
+            "layers": ["Infrastructure", "Apps", "Routes"],
             "benefits": [
-                "Testable business logic",
-                "Framework independence",
-                "Database independence",
-                "External service independence",
+                "Fast iteration on ML/analytics features",
+                "Maintainable and understandable code",
+                "Production-grade resilience patterns",
+                "Minimal overhead, maximum clarity",
             ],
         },
         "endpoints": {
             "docs": "/docs",
             "health": "/health",
-            "v2_messages": "/api/v2/messages (Clean Architecture)",
-            "v2_conversations": "/api/v2/conversations (Clean Architecture)",
-            "legacy_messages": "/api/messages (Legacy - backward compatibility)",
-            "legacy_analytics": "/api/analytics/* (Legacy)",
-        },
-        "next_phase": {
-            "phase": "Phase 2",
-            "scope": "Service extraction, resilience patterns, infrastructure implementations",
+            "messages": "/api/messages",
+            "conversations": "/api/conversations",
+            "analytics": "/api/analytics/*",
+            "bulk_import": "/api/bulk-import/*",
         },
     }
 
@@ -524,11 +486,10 @@ async def batch_deep_analyze_messages():
 async def startup_event():
     """Initialize application on startup."""
     logger.info("🚀 Agentic Knowledge API starting up...")
-    logger.info("📋 Clean Architecture - Phase 1 Implementation")
-    logger.info("🏗️  Domain Layer: Business entities and rules ✅")
-    logger.info("⚙️  Application Layer: Use cases and workflows ✅")
-    logger.info("🌐 Presentation Layer: Controllers and DTOs ✅")
-    logger.info("🔧 Infrastructure Layer: Contracts defined (Phase 2) 🔄")
+    logger.info("📋 Simplified Hybrid Architecture - Pragmatic over Purist")
+    logger.info("🏗️  Infrastructure: Database, External APIs, Resilience ✅")
+    logger.info("⚙️  Apps: Business Logic Modules ✅")
+    logger.info("🌐 Routes: FastAPI Endpoints with Pydantic ✅")
 
     # Start background tasks
     import asyncio
@@ -547,7 +508,7 @@ async def startup_event():
 async def shutdown_event():
     """Cleanup on application shutdown."""
     logger.info("🛑 Agentic Knowledge API shutting down...")
-    logger.info("👋 Clean Architecture shutdown complete")
+    logger.info("👋 Shutdown complete")
 
 
 if __name__ == "__main__":
