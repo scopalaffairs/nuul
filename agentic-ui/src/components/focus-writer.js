@@ -1,33 +1,33 @@
 /**
  * FocusWriter - Tiptap-based Markdown Editor for Knowledge Base
- * 
+ *
  * Focus Writer style: Minimalistisch, ungestört, mit intelligentem Context
  */
 
-import { Editor } from '@tiptap/core';
-import StarterKit from '@tiptap/starter-kit';
-import Placeholder from '@tiptap/extension-placeholder';
-import Image from '@tiptap/extension-image';
-import Link from '@tiptap/extension-link';
-import { Markdown } from 'tiptap-markdown';
-import { marked } from 'marked';
-import { Video } from './tiptap-video-extension.js';
-import { Iframe } from './tiptap-iframe-extension.js';
-import { Audio } from './tiptap-audio-extension.js';
-import { PDF } from './tiptap-pdf-extension.js';
+import { Editor } from "@tiptap/core";
+import StarterKit from "@tiptap/starter-kit";
+import Placeholder from "@tiptap/extension-placeholder";
+import Image from "@tiptap/extension-image";
+import Link from "@tiptap/extension-link";
+import { Markdown } from "tiptap-markdown";
+import { marked } from "marked";
+import { Video } from "./tiptap-video-extension.js";
+import { Iframe } from "./tiptap-iframe-extension.js";
+import { Audio } from "./tiptap-audio-extension.js";
+import { PDF } from "./tiptap-pdf-extension.js";
 
 export class FocusWriter {
   constructor(options = {}) {
-    this.containerId = options.containerId || 'focus-writer-container';
+    this.containerId = options.containerId || "focus-writer-container";
     this.onSave = options.onSave || null;
     this.onContentChange = options.onContentChange || null;
     this.autosaveDelay = options.autosaveDelay || 3000; // 3 seconds
-    
+
     this.editor = null;
     this.autosaveTimer = null;
     this.currentNoteId = null;
     this.isDirty = false;
-    
+
     this.init();
   }
 
@@ -83,7 +83,7 @@ export class FocusWriter {
 
     // Initialize Tiptap
     this.editor = new Editor({
-      element: document.getElementById('tiptapEditor'),
+      element: document.getElementById("tiptapEditor"),
       extensions: [
         StarterKit.configure({
           heading: {
@@ -91,7 +91,7 @@ export class FocusWriter {
           },
         }),
         Placeholder.configure({
-          placeholder: 'Schreib deine Gedanken, Notizen, Träume... Drag & Drop für Bilder, Videos, Audio, PDFs...',
+          placeholder: "...",
         }),
         Image.configure({
           inline: true,
@@ -111,14 +111,19 @@ export class FocusWriter {
           transformCopiedText: true, // Copy as markdown
         }),
       ],
-      content: '',
-      autofocus: 'end',
+      content: "",
+      autofocus: "end",
       editorProps: {
         attributes: {
-          class: 'focus-writer-editor',
+          class: "focus-writer-editor",
         },
         handleDrop: (view, event, slice, moved) => {
-          if (!moved && event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files.length > 0) {
+          if (
+            !moved &&
+            event.dataTransfer &&
+            event.dataTransfer.files &&
+            event.dataTransfer.files.length > 0
+          ) {
             event.preventDefault();
             this.handleFileDrop(event.dataTransfer.files);
             return true;
@@ -128,7 +133,7 @@ export class FocusWriter {
       },
       onUpdate: ({ editor }) => {
         this.isDirty = true;
-        this.updateSaveIndicator('unsaved');
+        this.updateSaveIndicator("unsaved");
         this.scheduleAutosave();
 
         if (this.onContentChange) {
@@ -140,45 +145,45 @@ export class FocusWriter {
 
     // Setup toolbar actions
     this.setupToolbar();
-    
+
     // Setup keyboard shortcuts
     this.setupKeyboardShortcuts();
 
-    console.log('✅ FocusWriter initialized with Tiptap');
+    console.log("✅ FocusWriter initialized with Tiptap");
   }
 
   setupToolbar() {
-    const toolbar = document.querySelector('.editor-toolbar');
-    
-    toolbar.addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-action]');
+    const toolbar = document.querySelector(".editor-toolbar");
+
+    toolbar.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-action]");
       if (!btn) return;
 
       const action = btn.dataset.action;
-      
-      switch(action) {
-        case 'bold':
+
+      switch (action) {
+        case "bold":
           this.editor.chain().focus().toggleBold().run();
           break;
-        case 'italic':
+        case "italic":
           this.editor.chain().focus().toggleItalic().run();
           break;
-        case 'heading':
+        case "heading":
           this.editor.chain().focus().toggleHeading({ level: 2 }).run();
           break;
-        case 'bullet-list':
+        case "bullet-list":
           this.editor.chain().focus().toggleBulletList().run();
           break;
-        case 'ordered-list':
+        case "ordered-list":
           this.editor.chain().focus().toggleOrderedList().run();
           break;
-        case 'link':
+        case "link":
           this.addLink();
           break;
-        case 'image':
+        case "image":
           this.addImage();
           break;
-        case 'save':
+        case "save":
           this.save();
           break;
       }
@@ -186,9 +191,9 @@ export class FocusWriter {
   }
 
   setupKeyboardShortcuts() {
-    document.addEventListener('keydown', (e) => {
+    document.addEventListener("keydown", (e) => {
       // Ctrl+S / Cmd+S - Save
-      if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+      if ((e.ctrlKey || e.metaKey) && e.key === "s") {
         e.preventDefault();
         this.save();
       }
@@ -209,12 +214,16 @@ export class FocusWriter {
     const pos = selection?.node ? selection.to : selection.from;
 
     // Insert media node
-    const ok = editor.chain().focus().insertContentAt(pos, { type, attrs }).run();
+    const ok = editor
+      .chain()
+      .focus()
+      .insertContentAt(pos, { type, attrs })
+      .run();
 
     if (!ok) {
       console.warn(`[FocusWriter] insertContentAt failed for type="${type}".`);
-      console.warn('Available nodes:', Object.keys(editor.schema.nodes));
-      console.warn('Tried to insert:', { type, attrs });
+      console.warn("Available nodes:", Object.keys(editor.schema.nodes));
+      console.warn("Tried to insert:", { type, attrs });
       return false;
     }
 
@@ -223,7 +232,7 @@ export class FocusWriter {
 
     if (isInline) {
       // Inline nodes (like image with inline: true) - add space
-      editor.chain().focus().insertContent(' ').run();
+      editor.chain().focus().insertContent(" ").run();
     } else {
       // Block nodes (pdf, video, audio) - add line break
       editor.chain().focus().enter().run();
@@ -233,16 +242,16 @@ export class FocusWriter {
   }
 
   addLink() {
-    const url = prompt('URL eingeben:');
+    const url = prompt("URL eingeben:");
     if (url) {
       this.editor.chain().focus().setLink({ href: url }).run();
     }
   }
 
   addImage() {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'image/*';
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/*";
     input.onchange = async (e) => {
       const file = e.target.files[0];
       if (file) {
@@ -254,13 +263,13 @@ export class FocusWriter {
 
   async handleFileDrop(files) {
     for (const file of files) {
-      if (file.type.startsWith('image/')) {
+      if (file.type.startsWith("image/")) {
         await this.uploadAndInsertImage(file);
-      } else if (file.type.startsWith('video/')) {
+      } else if (file.type.startsWith("video/")) {
         await this.uploadAndInsertVideo(file);
-      } else if (file.type === 'application/pdf') {
+      } else if (file.type === "application/pdf") {
         await this.uploadAndInsertPDF(file);
-      } else if (file.type.startsWith('audio/')) {
+      } else if (file.type.startsWith("audio/")) {
         await this.uploadAndInsertAudio(file);
       } else {
         // Fallback for other file types
@@ -271,176 +280,173 @@ export class FocusWriter {
 
   async uploadAndInsertImage(file) {
     try {
-      this.updateSaveIndicator('uploading');
+      this.updateSaveIndicator("uploading");
 
-      const API_BASE = window.location.hostname === 'localhost'
-        ? 'http://localhost:8000'
-        : '';
+      const API_BASE =
+        window.location.hostname === "localhost" ? "http://localhost:8000" : "";
 
       const formData = new FormData();
-      formData.append('file', file);
+      formData.append("file", file);
 
       const response = await fetch(`${API_BASE}/api/media/upload`, {
-        method: 'POST',
+        method: "POST",
         body: formData,
       });
 
-      if (!response.ok) throw new Error('Upload failed');
+      if (!response.ok) throw new Error("Upload failed");
 
       const data = await response.json();
       const imageUrl = `${API_BASE}/api/media/render/${data.media_id}`;
 
-      console.log('✅ Image uploaded:', imageUrl);
+      console.log("✅ Image uploaded:", imageUrl);
 
       // Insert image using robust helper (handles NodeSelection)
-      const ok = this.insertMediaNode('image', { src: imageUrl });
+      const ok = this.insertMediaNode("image", { src: imageUrl });
 
-      console.log('Image insert result:', ok);
+      console.log("Image insert result:", ok);
 
-      this.updateSaveIndicator('saved');
+      this.updateSaveIndicator("saved");
     } catch (error) {
-      console.error('Image upload failed:', error);
-      this.updateSaveIndicator('error');
-      alert('Bild-Upload fehlgeschlagen: ' + error.message);
+      console.error("Image upload failed:", error);
+      this.updateSaveIndicator("error");
+      alert("Bild-Upload fehlgeschlagen: " + error.message);
     }
   }
 
   async uploadAndInsertFile(file) {
     try {
-      this.updateSaveIndicator('uploading');
+      this.updateSaveIndicator("uploading");
 
-      const API_BASE = window.location.hostname === 'localhost'
-        ? 'http://localhost:8000'
-        : '';
+      const API_BASE =
+        window.location.hostname === "localhost" ? "http://localhost:8000" : "";
 
       const formData = new FormData();
-      formData.append('file', file);
+      formData.append("file", file);
 
       const response = await fetch(`${API_BASE}/api/media/upload`, {
-        method: 'POST',
+        method: "POST",
         body: formData,
       });
 
-      if (!response.ok) throw new Error('Upload failed');
+      if (!response.ok) throw new Error("Upload failed");
 
       const data = await response.json();
       const fileUrl = `${API_BASE}/api/media/render/${data.media_id}`;
 
       // Insert as link
-      this.editor.chain().focus()
+      this.editor
+        .chain()
+        .focus()
         .insertContent(`<a href="${fileUrl}">${file.name}</a>`)
         .run();
 
-      this.updateSaveIndicator('saved');
+      this.updateSaveIndicator("saved");
     } catch (error) {
-      console.error('File upload failed:', error);
-      this.updateSaveIndicator('error');
-      alert('Datei-Upload fehlgeschlagen: ' + error.message);
+      console.error("File upload failed:", error);
+      this.updateSaveIndicator("error");
+      alert("Datei-Upload fehlgeschlagen: " + error.message);
     }
   }
 
   async uploadAndInsertVideo(file) {
     try {
-      this.updateSaveIndicator('uploading');
+      this.updateSaveIndicator("uploading");
 
-      const API_BASE = window.location.hostname === 'localhost'
-        ? 'http://localhost:8000'
-        : '';
+      const API_BASE =
+        window.location.hostname === "localhost" ? "http://localhost:8000" : "";
 
       const formData = new FormData();
-      formData.append('file', file);
+      formData.append("file", file);
 
       const response = await fetch(`${API_BASE}/api/media/upload`, {
-        method: 'POST',
+        method: "POST",
         body: formData,
       });
 
-      if (!response.ok) throw new Error('Upload failed');
+      if (!response.ok) throw new Error("Upload failed");
 
       const data = await response.json();
       const videoUrl = `${API_BASE}/api/media/render/${data.media_id}`;
 
       // Insert video using robust helper (handles NodeSelection)
-      this.insertMediaNode('video', { src: videoUrl });
+      this.insertMediaNode("video", { src: videoUrl });
 
-      this.updateSaveIndicator('saved');
-      console.log('✅ Video uploaded and inserted:', videoUrl);
+      this.updateSaveIndicator("saved");
+      console.log("✅ Video uploaded and inserted:", videoUrl);
     } catch (error) {
-      console.error('Video upload failed:', error);
-      this.updateSaveIndicator('error');
-      alert('Video-Upload fehlgeschlagen: ' + error.message);
+      console.error("Video upload failed:", error);
+      this.updateSaveIndicator("error");
+      alert("Video-Upload fehlgeschlagen: " + error.message);
     }
   }
 
   async uploadAndInsertPDF(file) {
     try {
-      this.updateSaveIndicator('uploading');
+      this.updateSaveIndicator("uploading");
 
-      const API_BASE = window.location.hostname === 'localhost'
-        ? 'http://localhost:8000'
-        : '';
+      const API_BASE =
+        window.location.hostname === "localhost" ? "http://localhost:8000" : "";
 
       const formData = new FormData();
-      formData.append('file', file);
+      formData.append("file", file);
 
       const response = await fetch(`${API_BASE}/api/media/upload`, {
-        method: 'POST',
+        method: "POST",
         body: formData,
       });
 
-      if (!response.ok) throw new Error('Upload failed');
+      if (!response.ok) throw new Error("Upload failed");
 
       const data = await response.json();
       const pdfUrl = `${API_BASE}/api/media/render/${data.media_id}`;
 
       // Insert PDF using robust helper (handles NodeSelection)
-      this.insertMediaNode('pdf', { src: pdfUrl, filename: file.name });
+      this.insertMediaNode("pdf", { src: pdfUrl, filename: file.name });
 
-      this.updateSaveIndicator('saved');
-      console.log('✅ PDF uploaded and inserted:', pdfUrl);
+      this.updateSaveIndicator("saved");
+      console.log("✅ PDF uploaded and inserted:", pdfUrl);
     } catch (error) {
-      console.error('PDF upload failed:', error);
-      this.updateSaveIndicator('error');
-      alert('PDF-Upload fehlgeschlagen: ' + error.message);
+      console.error("PDF upload failed:", error);
+      this.updateSaveIndicator("error");
+      alert("PDF-Upload fehlgeschlagen: " + error.message);
     }
   }
 
   async uploadAndInsertAudio(file) {
     try {
-      this.updateSaveIndicator('uploading');
+      this.updateSaveIndicator("uploading");
 
-      const API_BASE = window.location.hostname === 'localhost'
-        ? 'http://localhost:8000'
-        : '';
+      const API_BASE =
+        window.location.hostname === "localhost" ? "http://localhost:8000" : "";
 
       const formData = new FormData();
-      formData.append('file', file);
+      formData.append("file", file);
 
       const response = await fetch(`${API_BASE}/api/media/upload`, {
-        method: 'POST',
+        method: "POST",
         body: formData,
       });
 
-      if (!response.ok) throw new Error('Upload failed');
+      if (!response.ok) throw new Error("Upload failed");
 
       const data = await response.json();
       const audioUrl = `${API_BASE}/api/media/render/${data.media_id}`;
 
       // Insert audio using robust helper (handles NodeSelection)
-      this.insertMediaNode('audio', { src: audioUrl });
+      this.insertMediaNode("audio", { src: audioUrl });
 
-      this.updateSaveIndicator('saved');
-      console.log('✅ Audio uploaded and inserted:', audioUrl);
+      this.updateSaveIndicator("saved");
+      console.log("✅ Audio uploaded and inserted:", audioUrl);
     } catch (error) {
-      console.error('Audio upload failed:', error);
-      this.updateSaveIndicator('error');
-      alert('Audio-Upload fehlgeschlagen: ' + error.message);
+      console.error("Audio upload failed:", error);
+      this.updateSaveIndicator("error");
+      alert("Audio-Upload fehlgeschlagen: " + error.message);
     }
   }
 
   scheduleAutosave() {
     clearTimeout(this.autosaveTimer);
-    
+
     this.autosaveTimer = setTimeout(() => {
       if (this.isDirty) {
         this.save();
@@ -450,7 +456,7 @@ export class FocusWriter {
 
   async save() {
     if (!this.isDirty) {
-      console.log('No changes to save');
+      console.log("No changes to save");
       return;
     }
 
@@ -459,12 +465,12 @@ export class FocusWriter {
     const plainText = this.editor.getText();
 
     if (!plainText.trim()) {
-      console.log('Empty content, skipping save');
+      console.log("Empty content, skipping save");
       return;
     }
 
     try {
-      this.updateSaveIndicator('saving');
+      this.updateSaveIndicator("saving");
 
       if (this.onSave) {
         this.currentNoteId = await this.onSave(markdown, plainText);
@@ -474,29 +480,27 @@ export class FocusWriter {
       }
 
       this.isDirty = false;
-      this.updateSaveIndicator('saved');
+      this.updateSaveIndicator("saved");
 
-      console.log('✅ Note saved (Markdown):', this.currentNoteId);
-
+      console.log("✅ Note saved (Markdown):", this.currentNoteId);
     } catch (error) {
-      console.error('Save failed:', error);
-      this.updateSaveIndicator('error');
-      alert('Speichern fehlgeschlagen: ' + error.message);
+      console.error("Save failed:", error);
+      this.updateSaveIndicator("error");
+      alert("Speichern fehlgeschlagen: " + error.message);
     }
   }
 
   async saveToBackend(content) {
-    const API_BASE = window.location.hostname === 'localhost'
-      ? 'http://localhost:8000'
-      : '';
+    const API_BASE =
+      window.location.hostname === "localhost" ? "http://localhost:8000" : "";
 
     const response = await fetch(`${API_BASE}/api/messages`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         session_id: this.getSessionId(),
         content: content,
-        role: 'user',
+        role: "user",
       }),
     });
 
@@ -511,48 +515,48 @@ export class FocusWriter {
 
   getSessionId() {
     // Get or create session ID
-    let sessionId = localStorage.getItem('agentic_session_id');
+    let sessionId = localStorage.getItem("agentic_session_id");
     if (!sessionId) {
       sessionId = `focus_${Date.now()}`;
-      localStorage.setItem('agentic_session_id', sessionId);
+      localStorage.setItem("agentic_session_id", sessionId);
     }
     return sessionId;
   }
 
   updateSaveIndicator(status) {
-    const indicator = document.getElementById('saveIndicator');
+    const indicator = document.getElementById("saveIndicator");
     if (!indicator) return;
 
-    const dot = indicator.querySelector('.status-dot');
-    const text = indicator.querySelector('.status-text');
+    const dot = indicator.querySelector(".status-dot");
+    const text = indicator.querySelector(".status-text");
 
-    indicator.className = 'save-indicator';
-    
-    switch(status) {
-      case 'unsaved':
-        indicator.classList.add('unsaved');
-        text.textContent = 'Nicht gespeichert';
+    indicator.className = "save-indicator";
+
+    switch (status) {
+      case "unsaved":
+        indicator.classList.add("unsaved");
+        text.textContent = "Nicht gespeichert";
         break;
-      case 'saving':
-        indicator.classList.add('saving');
-        text.textContent = 'Speichern...';
+      case "saving":
+        indicator.classList.add("saving");
+        text.textContent = "Speichern...";
         break;
-      case 'saved':
-        indicator.classList.add('saved');
-        text.textContent = 'Gespeichert';
-        setTimeout(() => this.updateSaveIndicator('ready'), 2000);
+      case "saved":
+        indicator.classList.add("saved");
+        text.textContent = "Gespeichert";
+        setTimeout(() => this.updateSaveIndicator("ready"), 2000);
         break;
-      case 'uploading':
-        indicator.classList.add('saving');
-        text.textContent = 'Uploading...';
+      case "uploading":
+        indicator.classList.add("saving");
+        text.textContent = "Uploading...";
         break;
-      case 'error':
-        indicator.classList.add('error');
-        text.textContent = 'Fehler';
-        setTimeout(() => this.updateSaveIndicator('unsaved'), 3000);
+      case "error":
+        indicator.classList.add("error");
+        text.textContent = "Fehler";
+        setTimeout(() => this.updateSaveIndicator("unsaved"), 3000);
         break;
       default: // ready
-        text.textContent = 'Bereit';
+        text.textContent = "Bereit";
     }
   }
 
@@ -570,14 +574,14 @@ export class FocusWriter {
 
     try {
       // Convert markdown to HTML
-      const html = marked.parse(content || '');
+      const html = marked.parse(content || "");
 
       // Set the HTML content
       this.editor.commands.setContent(html);
     } catch (error) {
-      console.error('[FocusWriter] Failed to parse markdown:', error);
+      console.error("[FocusWriter] Failed to parse markdown:", error);
       // Fallback: set as plain text
-      this.editor.commands.setContent(content || '');
+      this.editor.commands.setContent(content || "");
     }
 
     this.isDirty = false;
@@ -592,7 +596,7 @@ export class FocusWriter {
     this.editor.commands.clearContent();
     this.currentNoteId = null;
     this.isDirty = false;
-    this.updateSaveIndicator('ready');
+    this.updateSaveIndicator("ready");
   }
 
   focus() {

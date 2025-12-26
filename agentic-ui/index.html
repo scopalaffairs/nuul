@@ -1,15 +1,16 @@
 <!DOCTYPE html>
 <html lang="de">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Knowledge Base - Focus Writer</title>
-  
+
   <!-- Styles -->
   <link rel="stylesheet" href="./src/styles/main.css">
   <link rel="stylesheet" href="./src/styles/focus-writer.css">
   <link rel="stylesheet" href="./src/styles/context-panel.css">
-  
+
   <style>
     /* Full-width horizontal stack layout */
     body {
@@ -19,14 +20,14 @@
       color: #f8fafc;
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
     }
-    
+
     .app-container {
       display: flex;
       flex-direction: column;
       height: 100vh;
       overflow: hidden;
     }
-    
+
     /* Header with search */
     .app-header {
       background: rgba(255, 255, 255, 0.02);
@@ -37,7 +38,7 @@
       gap: 1rem;
       flex-shrink: 0;
     }
-    
+
     .app-title {
       font-size: 1.5rem;
       margin: 0;
@@ -46,7 +47,7 @@
       -webkit-text-fill-color: transparent;
       background-clip: text;
     }
-    
+
     .search-input {
       flex: 1;
       background: rgba(255, 255, 255, 0.05);
@@ -58,17 +59,17 @@
       outline: none;
       transition: all 0.2s ease;
     }
-    
+
     .search-input:focus {
       background: rgba(255, 255, 255, 0.08);
       border-color: rgba(59, 130, 246, 0.5);
       box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
     }
-    
+
     .search-input::placeholder {
       color: #64748b;
     }
-    
+
     /* Editor area */
     .editor-area {
       flex: 1;
@@ -76,26 +77,26 @@
       display: flex;
       flex-direction: column;
     }
-    
+
     #focus-writer-container {
       flex: 1;
       overflow: hidden;
       display: flex;
       flex-direction: column;
     }
-    
+
     /* Context panel */
     #context-panel-container {
       flex-shrink: 0;
     }
-    
+
     /* Mobile responsive */
     @media (max-width: 768px) {
       .app-header {
         flex-direction: column;
         align-items: stretch;
       }
-      
+
       .app-title {
         text-align: center;
         margin-bottom: 0.5rem;
@@ -109,20 +110,14 @@
     <!-- Header with minimalist search -->
     <header class="app-header">
       <h1 class="app-title">Kn🦉EdgeGraph</h1>
-      <input 
-        type="search" 
-        class="search-input" 
-        id="globalSearch"
-        placeholder="Suche in deiner Knowledge Base... (Ctrl+K)"
-        autocomplete="off"
-      >
+      <input type="search" class="search-input" id="globalSearch" placeholder="Suche... (Ctrl+K)" autocomplete="off">
     </header>
 
     <!-- Main editor area -->
     <div class="editor-area">
       <!-- Focus Writer Editor -->
       <div id="focus-writer-container"></div>
-      
+
       <!-- Context Panel (below editor) -->
       <div id="context-panel-container"></div>
     </div>
@@ -131,4 +126,5 @@
   <!-- Initialize Focus Writer -->
   <script type="module" src="./src/main-focus.js"></script>
 </body>
+
 </html>
