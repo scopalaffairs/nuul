@@ -9,12 +9,46 @@ import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
 import Image from "@tiptap/extension-image";
 import Link from "@tiptap/extension-link";
+import Table from "@tiptap/extension-table";
+import TableRow from "@tiptap/extension-table-row";
+import TableHeader from "@tiptap/extension-table-header";
+import TableCell from "@tiptap/extension-table-cell";
+import TaskList from "@tiptap/extension-task-list";
+import TaskItem from "@tiptap/extension-task-item";
+import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
+import Mathematics from "@tiptap/extension-mathematics";
 import { Markdown } from "tiptap-markdown";
 import { marked } from "marked";
+import { createLowlight } from "lowlight";
 import { Video } from "./tiptap-video-extension.js";
 import { Iframe } from "./tiptap-iframe-extension.js";
 import { Audio } from "./tiptap-audio-extension.js";
 import { PDF } from "./tiptap-pdf-extension.js";
+
+// Import common languages for syntax highlighting
+import javascript from "highlight.js/lib/languages/javascript";
+import python from "highlight.js/lib/languages/python";
+import typescript from "highlight.js/lib/languages/typescript";
+import css from "highlight.js/lib/languages/css";
+import xml from "highlight.js/lib/languages/xml"; // HTML
+import json from "highlight.js/lib/languages/json";
+import bash from "highlight.js/lib/languages/bash";
+import sql from "highlight.js/lib/languages/sql";
+import markdown from "highlight.js/lib/languages/markdown";
+
+// Create lowlight instance with languages
+const lowlight = createLowlight();
+lowlight.register("javascript", javascript);
+lowlight.register("python", python);
+lowlight.register("typescript", typescript);
+lowlight.register("css", css);
+lowlight.register("html", xml);
+lowlight.register("xml", xml);
+lowlight.register("json", json);
+lowlight.register("bash", bash);
+lowlight.register("shell", bash);
+lowlight.register("sql", sql);
+lowlight.register("markdown", markdown);
 
 export class FocusWriter {
   constructor(options = {}) {
@@ -59,6 +93,19 @@ export class FocusWriter {
             <button class="toolbar-btn" data-action="ordered-list" title="Numbered List">
               1.
             </button>
+            <button class="toolbar-btn" data-action="task-list" title="Task List">
+              ☑
+            </button>
+            <span class="toolbar-divider"></span>
+            <button class="toolbar-btn" data-action="code-block" title="Code Block">
+              &lt;/&gt;
+            </button>
+            <button class="toolbar-btn" data-action="table" title="Insert Table">
+              ⊞
+            </button>
+            <button class="toolbar-btn" data-action="math" title="Math Formula (KaTeX)">
+              ∑
+            </button>
             <span class="toolbar-divider"></span>
             <button class="toolbar-btn" data-action="link" title="Link">
               🔗
@@ -89,6 +136,7 @@ export class FocusWriter {
           heading: {
             levels: [1, 2, 3],
           },
+          codeBlock: false, // Disable default code block, use CodeBlockLowlight instead
         }),
         Placeholder.configure({
           placeholder: "...",
@@ -104,6 +152,30 @@ export class FocusWriter {
         Link.configure({
           openOnClick: false,
           linkOnPaste: true,
+        }),
+        // Table support
+        Table.configure({
+          resizable: true,
+        }),
+        TableRow,
+        TableHeader,
+        TableCell,
+        // Task lists
+        TaskList,
+        TaskItem.configure({
+          nested: true,
+        }),
+        // Code blocks with syntax highlighting
+        CodeBlockLowlight.configure({
+          lowlight,
+          defaultLanguage: "javascript",
+        }),
+        // Mathematics with KaTeX
+        Mathematics.configure({
+          katexOptions: {
+            throwOnError: false,
+            displayMode: false,
+          },
         }),
         Markdown.configure({
           html: true, // Allow HTML in markdown
@@ -176,6 +248,18 @@ export class FocusWriter {
           break;
         case "ordered-list":
           this.editor.chain().focus().toggleOrderedList().run();
+          break;
+        case "task-list":
+          this.editor.chain().focus().toggleTaskList().run();
+          break;
+        case "code-block":
+          this.insertCodeBlock();
+          break;
+        case "table":
+          this.insertTable();
+          break;
+        case "math":
+          this.insertMath();
           break;
         case "link":
           this.addLink();
@@ -259,6 +343,57 @@ export class FocusWriter {
       }
     };
     input.click();
+  }
+
+  insertCodeBlock() {
+    // Prompt for language
+    const language = prompt(
+      "Sprache eingeben (z.B. javascript, python, html):",
+      "javascript"
+    );
+
+    // Insert code block with language
+    this.editor
+      .chain()
+      .focus()
+      .insertContent({
+        type: "codeBlock",
+        attrs: {
+          language: language || "javascript",
+        },
+      })
+      .run();
+  }
+
+  insertTable() {
+    // Insert a default 3x3 table
+    this.editor
+      .chain()
+      .focus()
+      .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
+      .run();
+  }
+
+  insertMath() {
+    // Prompt for LaTeX formula
+    const formula = prompt(
+      "LaTeX-Formel eingeben (z.B. E = mc^2):",
+      "E = mc^2"
+    );
+
+    if (formula) {
+      // Insert inline math
+      this.editor
+        .chain()
+        .focus()
+        .insertContent({
+          type: "mathematics",
+          attrs: {
+            latex: formula,
+          },
+        })
+        .run();
+    }
   }
 
   async handleFileDrop(files) {
