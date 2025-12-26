@@ -120,7 +120,7 @@ export class FocusWriter {
               <span class="status-text">Bereit</span>
             </span>
             <button class="toolbar-btn primary" data-action="save" title="Save (Ctrl+S)">
-              <i class="fa-solid fa-floppy-disk"></i> Speichern
+              <i class="fa-solid fa-floppy-disk"></i>
             </button>
           </div>
         </div>
