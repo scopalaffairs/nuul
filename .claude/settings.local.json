@@ -24,7 +24,14 @@
       "Bash(grep:*)",
       "Bash(done)",
       "Bash(ls:*)",
-      "Bash(__NEW_LINE__ docker-compose exec postgres psql -U agent -d agentic -c \"\nSELECT \n  COUNT\\(*\\) as total_messages,\n  COUNT\\(*\\) FILTER \\(WHERE content LIKE ''%[img[%''\\) as tiddlywiki_images,\n  COUNT\\(*\\) FILTER \\(WHERE content LIKE ''%[[%]]%''\\) as tiddlywiki_links,\n  COUNT\\(*\\) FILTER \\(WHERE content LIKE ''%![%]\\(%''\\) as markdown_images,\n  COUNT\\(*\\) FILTER \\(WHERE content LIKE ''%[%]\\(%''\\) as markdown_links\nFROM messages;\n\")"
+      "Bash(__NEW_LINE__ docker-compose exec postgres psql -U agent -d agentic -c \"\nSELECT \n  COUNT\\(*\\) as total_messages,\n  COUNT\\(*\\) FILTER \\(WHERE content LIKE ''%[img[%''\\) as tiddlywiki_images,\n  COUNT\\(*\\) FILTER \\(WHERE content LIKE ''%[[%]]%''\\) as tiddlywiki_links,\n  COUNT\\(*\\) FILTER \\(WHERE content LIKE ''%![%]\\(%''\\) as markdown_images,\n  COUNT\\(*\\) FILTER \\(WHERE content LIKE ''%[%]\\(%''\\) as markdown_links\nFROM messages;\n\")",
+      "Bash(for file in \"Screenshot 2022-10-24 at 12.30.21.png\" \"Screenshot 2022-10-24 at 12.39.14.png\" \"Screenshot 2022-10-24 at 16.42.42.png\" \"Screenshot 2022-10-24 at 12.41.49.png\" \"Screenshot 2022-10-24 at 12.43.37.png\" \"Screenshot 2022-10-24 at 12.44.24.png\")",
+      "Bash(do)",
+      "Bash(if docker-compose exec -T api test -f \"/app/external_media/$file\")",
+      "Bash(then)",
+      "Bash(echo:*)",
+      "Bash(else)",
+      "Bash(fi)"
     ],
     "deny": [],
     "ask": []

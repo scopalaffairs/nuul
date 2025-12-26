@@ -10,6 +10,14 @@ export default defineConfig({
     hmr: {
       port: 5173,
     },
+    // Proxy API requests to backend
+    proxy: {
+      '/api': {
+        target: 'http://api:8000',
+        changeOrigin: true,
+        secure: false,
+      },
+    },
   },
   build: {
     outDir: "dist",

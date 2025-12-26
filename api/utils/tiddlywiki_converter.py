@@ -79,11 +79,16 @@ def tiddlywiki_to_markdown(content: str) -> str:
     # Helper function to resolve image paths
     def resolve_image_path(path: str) -> str:
         """Resolve relative image paths to external media or keep as-is."""
+        import urllib.parse
+
         # If already absolute URL, keep it
         if path.startswith('http://') or path.startswith('https://') or path.startswith('/'):
             return path
-        # Relative path - resolve to external media endpoint
-        return f'/api/media/external/{path}'
+
+        # Relative path - resolve to external media endpoint with URL encoding
+        # IMPORTANT: URL encode the path to handle spaces and special characters
+        encoded_path = urllib.parse.quote(path)
+        return f'/api/media/external/{encoded_path}'
 
     # 1. Convert TiddlyWiki images with title: [img[title|path]] → ![title](resolved_path)
     def replace_img_with_title(match):

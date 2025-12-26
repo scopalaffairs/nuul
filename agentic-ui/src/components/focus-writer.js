@@ -10,6 +10,7 @@ import Placeholder from '@tiptap/extension-placeholder';
 import Image from '@tiptap/extension-image';
 import Link from '@tiptap/extension-link';
 import { Markdown } from 'tiptap-markdown';
+import { marked } from 'marked';
 import { Video } from './tiptap-video-extension.js';
 import { Iframe } from './tiptap-iframe-extension.js';
 import { Audio } from './tiptap-audio-extension.js';
@@ -563,7 +564,22 @@ export class FocusWriter {
 
   setContent(content) {
     // Set content from markdown
-    this.editor.commands.setContent(content);
+    // Convert markdown to HTML using marked, then set as HTML
+    // This is necessary because Tiptap's setContent expects HTML, not Markdown
+    // The Markdown extension is for OUTPUT (getMarkdown), not INPUT
+
+    try {
+      // Convert markdown to HTML
+      const html = marked.parse(content || '');
+
+      // Set the HTML content
+      this.editor.commands.setContent(html);
+    } catch (error) {
+      console.error('[FocusWriter] Failed to parse markdown:', error);
+      // Fallback: set as plain text
+      this.editor.commands.setContent(content || '');
+    }
+
     this.isDirty = false;
   }
 
