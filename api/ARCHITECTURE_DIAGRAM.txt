@@ -1,0 +1,141 @@
+╔═══════════════════════════════════════════════════════════════════════╗
+║                    HYBRID BACKEND ARCHITECTURE                        ║
+║                   "Pragmatic over Purist"                             ║
+╚═══════════════════════════════════════════════════════════════════════╝
+
+┌─────────────────────────────────────────────────────────────────────┐
+│                          HTTP REQUESTS                               │
+└────────────────┬────────────────────────────┬────────────────────────┘
+                 │                            │
+                 ▼                            ▼
+    ┏━━━━━━━━━━━━━━━━━━━━━━━┓    ┏━━━━━━━━━━━━━━━━━━━━━━━┓
+    ┃  CLEAN ARCHITECTURE   ┃    ┃   SIMPLE MODULES      ┃
+    ┃  (Core CRUD)          ┃    ┃   (Analytics/ML)      ┃
+    ┗━━━━━━━━━━━━━━━━━━━━━━━┛    ┗━━━━━━━━━━━━━━━━━━━━━━━┛
+             │                            │
+             │                            │
+    ┌────────▼────────┐          ┌────────▼────────┐
+    │ Presentation    │          │ routes/         │
+    │  - controllers/ │          │  - analytics/   │
+    │  - dto/         │          │  - messages.py  │
+    │  - middleware/  │          │  - bulk_import/ │
+    └────────┬────────┘          └────────┬────────┘
+             │                            │
+    ┌────────▼────────┐          ┌────────▼────────┐
+    │ Application     │          │ apps/           │
+    │  - use_cases/   │          │  - classifier   │
+    └────────┬────────┘          │  - clustering   │
+             │                   │  - intelligence │
+    ┌────────▼────────┐          │  - search       │
+    │ Domain          │          └────────┬────────┘
+    │  - entities/    │                   │
+    │  - repos/       │                   │
+    │  - value_objs/  │                   │
+    └────────┬────────┘                   │
+             │                            │
+    ┌────────▼────────────────────────────▼────────┐
+    │         Infrastructure Layer                 │
+    │  - database/ (PostgreSQL + pgvector)         │
+    │  - external_apis/ (OpenAI, Qdrant)           │
+    │  - services/ (Media, Storage)                │
+    │  - resilience/ (Circuit breaker, Retry)      │
+    │  - cache/ (Embedding cache)                  │
+    └──────────────────────────────────────────────┘
+                         │
+                         ▼
+    ┌──────────────────────────────────────────────┐
+    │         External Services                    │
+    │  PostgreSQL | OpenAI | Qdrant | S3           │
+    └──────────────────────────────────────────────┘
+
+
+╔═══════════════════════════════════════════════════════════════════════╗
+║                      FEATURE MAPPING                                  ║
+╚═══════════════════════════════════════════════════════════════════════╝
+
+CLEAN ARCHITECTURE PATH:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Features:
+  ✓ Messages (CRUD)
+  ✓ Conversations (CRUD)
+  ✓ Media (Upload, Retrieval, Security)
+
+Endpoints:
+  POST   /api/v2/messages
+  GET    /api/v2/messages/{id}
+  POST   /api/v2/conversations
+  POST   /api/media/upload
+  GET    /api/media/render/{id}
+
+Flow:
+  Controller → Use Case → Entity → Repository → Database
+
+
+SIMPLE MODULES PATH:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Features:
+  ✓ Text Classification
+  ✓ Dynamic Clustering
+  ✓ Hybrid Search
+  ✓ Conversation Intelligence
+  ✓ Message Intelligence
+  ✓ ChatGPT Import
+
+Endpoints:
+  POST   /api/analytics/cluster-update
+  GET    /api/analytics/search
+  GET    /api/analytics/tags/all
+  POST   /api/bulk-import/chatgpt-production
+  GET    /api/analytics/conversation-batch-insights
+
+Flow:
+  Route → apps/module.py → Direct DB/API → Result
+
+
+╔═══════════════════════════════════════════════════════════════════════╗
+║                    WHY THIS HYBRID APPROACH?                          ║
+╚═══════════════════════════════════════════════════════════════════════╝
+
+CLEAN ARCHITECTURE (Left Side):
+  ✓ Stable CRUD operations
+  ✓ High reliability required
+  ✓ Well-defined business rules
+  ✓ Testability important
+  ✓ Structure helps maintenance
+
+SIMPLE MODULES (Right Side):
+  ✓ Fast-changing ML algorithms
+  ✓ Experimental features
+  ✓ Quick iteration needed
+  ✓ Speed > Structure
+  ✓ Can refactor later if stabilized
+
+
+╔═══════════════════════════════════════════════════════════════════════╗
+║                      SHARED INFRASTRUCTURE                            ║
+╚═══════════════════════════════════════════════════════════════════════╝
+
+Both paths share:
+  • infrastructure/resilience.py    (Circuit breaker, retry logic)
+  • infrastructure/database/         (PostgreSQL models & connection)
+  • infrastructure/external_apis/    (OpenAI, Qdrant clients)
+  • core/settings.py                 (Environment configuration)
+  • core/exceptions.py               (Custom exceptions)
+
+
+╔═══════════════════════════════════════════════════════════════════════╗
+║                         MIGRATION PATH                                ║
+╚═══════════════════════════════════════════════════════════════════════╝
+
+When analytics feature becomes stable:
+
+  apps/feature.py
+      ↓ (extract)
+  domain/services/feature_service.py
+      ↓ (add use case)
+  application/use_cases/feature_use_case.py
+      ↓ (add controller)
+  presentation/controllers/feature_controller.py
+
+Example: If clustering stabilizes, migrate to Clean Architecture
+         If it keeps changing, keep it in apps/
