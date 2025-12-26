@@ -229,10 +229,20 @@ async def health_check():
     """
     Comprehensive health check for the Clean Architecture API.
 
-    Returns system status, version info, and architecture details.
+    Returns system status, version info, architecture details, and resilience status.
     """
+    from infrastructure.resilience import get_all_circuit_breaker_status
+
+    # Get circuit breaker status
+    circuit_breakers = get_all_circuit_breaker_status()
+
+    # Determine overall health based on circuit breaker state
+    overall_status = "healthy"
+    if any(cb["state"] == "open" for cb in circuit_breakers.values()):
+        overall_status = "degraded"
+
     return {
-        "status": "healthy",
+        "status": overall_status,
         "timestamp": datetime.utcnow().isoformat(),
         "version": "2.0.0",
         "architecture": "Clean Architecture - Phase 1",
@@ -248,6 +258,11 @@ async def health_check():
             "logging": "✅ Structured logging",
             "validation": "✅ Pydantic DTOs",
         },
+        "resilience": {
+            "circuit_breakers": circuit_breakers,
+            "retry_logic": "✅ Exponential backoff (3 retries: 1s, 2s, 4s)",
+            "timeout_handling": "✅ 30s timeout on external API calls"
+        }
     }
 
 
@@ -295,13 +310,24 @@ async def batch_classify_unclassified_messages():
     import asyncio
     from sqlalchemy import text
     from models import get_db
-    from apps.classifier import classify_text
+    from apps.classifier import classify_text, openai_circuit_breaker
     from models import Classification, ClassificationTag
+    from infrastructure.resilience import CircuitBreakerOpenError
     import uuid
 
     while True:
         try:
             await asyncio.sleep(300)  # 5 minutes
+
+            # Check circuit breaker status before starting batch
+            circuit_status = openai_circuit_breaker.get_status()
+            if circuit_status["state"] == "open":
+                logger.warning(
+                    f"⚠️  Skipping batch classification: Circuit breaker is OPEN "
+                    f"({circuit_status['failure_count']} failures). "
+                    f"Will retry in next cycle."
+                )
+                continue
 
             db = next(get_db())
             try:
@@ -319,12 +345,25 @@ async def batch_classify_unclassified_messages():
                 unclassified = result.fetchall()
 
                 if unclassified:
-                    logger.info(f"🏷️ Batch classifying {len(unclassified)} messages...")
+                    logger.info(f"🏷️  Batch classifying {len(unclassified)} messages...")
+
+                    successful = 0
+                    failed = 0
+                    circuit_broken = False
 
                     for row in unclassified:
                         try:
                             # Classify message
                             classification_data = await classify_text(row.content)
+
+                            # Check if classification failed due to circuit breaker
+                            if classification_data.get("intent") == "circuit_open":
+                                circuit_broken = True
+                                logger.warning(
+                                    f"🔴 Circuit breaker opened during batch processing. "
+                                    f"Stopping batch after {successful} successful, {failed} failed."
+                                )
+                                break
 
                             # Store classification
                             classification = Classification(
@@ -346,11 +385,34 @@ async def batch_classify_unclassified_messages():
                                 db.add(tag_obj)
 
                             db.commit()
+                            successful += 1
+
                         except Exception as e:
+                            failed += 1
                             logger.error(f"Classification failed for message {row.id}: {e}")
                             db.rollback()
 
-                    logger.info(f"✅ Batch classification completed: {len(unclassified)} messages")
+                            # Stop batch if error rate is too high (>50%)
+                            total_processed = successful + failed
+                            if total_processed >= 10 and (failed / total_processed) > 0.5:
+                                logger.error(
+                                    f"⚠️  High error rate detected ({failed}/{total_processed}). "
+                                    f"Stopping batch processing."
+                                )
+                                break
+
+                    # Log completion summary
+                    if circuit_broken:
+                        logger.info(
+                            f"⚠️  Batch classification paused: Circuit breaker opened. "
+                            f"Processed {successful} successfully, {failed} failed."
+                        )
+                    else:
+                        logger.info(
+                            f"✅ Batch classification completed: "
+                            f"{successful} successful, {failed} failed out of {len(unclassified)} messages"
+                        )
+
             finally:
                 db.close()
 
