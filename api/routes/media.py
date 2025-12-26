@@ -19,7 +19,8 @@ import os
 router = APIRouter()
 
 # Initialize media service with local storage
-MEDIA_STORAGE_PATH = os.getenv("MEDIA_STORAGE_PATH", "./volumes/media")
+# Path is mounted as Docker volume: ./volumes/media -> /app/media_storage
+MEDIA_STORAGE_PATH = os.getenv("MEDIA_STORAGE_PATH", "/app/media_storage")
 storage_adapter = LocalStorageAdapter(base_path=MEDIA_STORAGE_PATH)
 media_service = MediaService(
     storage_adapter=storage_adapter,

@@ -13,6 +13,7 @@ import { Markdown } from 'tiptap-markdown';
 import { Video } from './tiptap-video-extension.js';
 import { Iframe } from './tiptap-iframe-extension.js';
 import { Audio } from './tiptap-audio-extension.js';
+import { PDF } from './tiptap-pdf-extension.js';
 
 export class FocusWriter {
   constructor(options = {}) {
@@ -97,7 +98,8 @@ export class FocusWriter {
         }),
         Video, // Custom video extension for .mp4, .mov, .webm
         Audio, // Custom audio extension for .mp3, .wav, .aif, etc.
-        Iframe, // Custom iframe extension for PDFs and embeds
+        PDF, // Custom PDF extension with clickable preview
+        Iframe, // Custom iframe extension for other embeds
         Link.configure({
           openOnClick: false,
           linkOnPaste: true,
@@ -250,8 +252,12 @@ export class FocusWriter {
       const data = await response.json();
       const imageUrl = `${API_BASE}/api/media/render/${data.media_id}`;
 
-      // Insert image into editor
-      this.editor.chain().focus().setImage({ src: imageUrl }).run();
+      // Insert image at end of document to avoid replacing content
+      const endPos = this.editor.state.doc.content.size;
+      this.editor.chain()
+        .focus(endPos)
+        .setImage({ src: imageUrl })
+        .run();
 
       this.updateSaveIndicator('saved');
     } catch (error) {
@@ -316,8 +322,12 @@ export class FocusWriter {
       const data = await response.json();
       const videoUrl = `${API_BASE}/api/media/render/${data.media_id}`;
 
-      // Insert video using custom extension
-      this.editor.chain().focus().setVideo({ src: videoUrl }).run();
+      // Insert video at end of document to avoid replacing content
+      const endPos = this.editor.state.doc.content.size;
+      this.editor.chain()
+        .focus(endPos)
+        .setVideo({ src: videoUrl })
+        .run();
 
       this.updateSaveIndicator('saved');
       console.log('✅ Video uploaded and inserted:', videoUrl);
@@ -349,19 +359,15 @@ export class FocusWriter {
       const data = await response.json();
       const pdfUrl = `${API_BASE}/api/media/render/${data.media_id}`;
 
-      // Insert PDF as styled link (Brave-compatible)
-      // Opens in new tab instead of iframe (security-friendly)
-      this.editor.chain().focus()
-        .insertContent(`<div style="padding: 1rem; background: rgba(59, 130, 246, 0.1); border: 2px solid rgba(59, 130, 246, 0.3); border-radius: 8px; margin: 1rem 0;">
-          <div style="display: flex; align-items: center; gap: 0.75rem;">
-            <div style="font-size: 2rem;">📄</div>
-            <div style="flex: 1;">
-              <div style="font-weight: 600; color: #3b82f6; margin-bottom: 0.25rem;">${file.name}</div>
-              <div style="font-size: 0.875rem; color: #94a3b8;">PDF-Dokument</div>
-            </div>
-            <a href="${pdfUrl}" target="_blank" rel="noopener noreferrer" style="padding: 0.5rem 1rem; background: #3b82f6; color: white; border-radius: 6px; text-decoration: none; font-weight: 500; white-space: nowrap;">📖 Öffnen</a>
-          </div>
-        </div>`)
+      // Insert PDF using custom extension (clickable in edit mode)
+      // Insert at end of document to avoid replacing content
+      const endPos = this.editor.state.doc.content.size;
+      this.editor.chain()
+        .focus(endPos)
+        .setPDF({
+          src: pdfUrl,
+          filename: file.name
+        })
         .run();
 
       this.updateSaveIndicator('saved');
@@ -394,8 +400,12 @@ export class FocusWriter {
       const data = await response.json();
       const audioUrl = `${API_BASE}/api/media/render/${data.media_id}`;
 
-      // Insert audio using custom extension
-      this.editor.chain().focus().setAudio({ src: audioUrl }).run();
+      // Insert audio at end of document to avoid replacing content
+      const endPos = this.editor.state.doc.content.size;
+      this.editor.chain()
+        .focus(endPos)
+        .setAudio({ src: audioUrl })
+        .run();
 
       this.updateSaveIndicator('saved');
       console.log('✅ Audio uploaded and inserted:', audioUrl);
