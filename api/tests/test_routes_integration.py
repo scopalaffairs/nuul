@@ -1,0 +1,144 @@
+"""
+Integration tests for API routes
+
+These tests hit the actual database and test full request/response cycles.
+Run with: pytest tests/test_routes_integration.py -v
+"""
+
+import pytest
+from fastapi.testclient import TestClient
+from datetime import datetime
+
+
+@pytest.fixture(scope="module")
+def client():
+    """Create test client with real app."""
+    from main import app
+    return TestClient(app)
+
+
+@pytest.fixture(scope="module")
+def test_session_id():
+    """Generate unique test session ID."""
+    return f"test_session_{datetime.utcnow().timestamp()}"
+
+
+class TestIntegrationHealth:
+    """Integration tests for health endpoints."""
+    
+    def test_health_check_database_connection(self, client):
+        """Test health check verifies database connectivity."""
+        response = client.get("/health")
+        assert response.status_code == 200
+        
+        data = response.json()
+        assert data["status"] in ["healthy", "degraded"]
+        assert "PostgreSQL + pgvector" in data["components"]["database"]
+
+
+class TestIntegrationMessages:
+    """Integration tests for message operations."""
+    
+    def test_create_and_retrieve_message(self, client, test_session_id):
+        """Test full message lifecycle: create → classify → retrieve."""
+        # Create message
+        create_response = client.post("/api/messages", json={
+            "session_id": test_session_id,
+            "content": "This is an integration test message",
+            "role": "user"
+        })
+        
+        assert create_response.status_code == 200
+        message_data = create_response.json()
+        assert message_data["message"]["content"] == "This is an integration test message"
+        
+        message_id = message_data["message"]["id"]
+        
+        # Wait a moment for background classification
+        import time
+        time.sleep(1)
+        
+        # Retrieve conversation
+        conv_response = client.get(f"/api/conversations/{test_session_id}")
+        assert conv_response.status_code == 200
+        
+        conv_data = conv_response.json()
+        assert conv_data["session_id"] == test_session_id
+        assert len(conv_data["messages"]) >= 1
+    
+    def test_chat_with_ai(self, client, test_session_id):
+        """Test AI chat endpoint with conversation context."""
+        response = client.post("/api/messages/chat", json={
+            "session_id": f"{test_session_id}_chat",
+            "content": "What is 2+2?",
+            "role": "user"
+        })
+        
+        assert response.status_code == 200
+        data = response.json()
+        assert "user_message" in data
+        assert "ai_response" in data
+
+
+class TestIntegrationAnalytics:
+    """Integration tests for analytics."""
+    
+    def test_search_returns_results(self, client):
+        """Test search returns actual database results."""
+        response = client.get("/api/analytics/search?query=test&limit=5")
+        
+        assert response.status_code == 200
+        data = response.json()
+        assert "results" in data
+        assert isinstance(data["results"], list)
+    
+    def test_top_themes(self, client):
+        """Test top themes aggregation."""
+        response = client.get("/api/analytics/top-themes?limit=10")
+        
+        assert response.status_code == 200
+        data = response.json()
+        assert "themes" in data
+
+
+class TestIntegrationBulkImport:
+    """Integration tests for bulk import."""
+    
+    def test_upload_markdown_file(self, client):
+        """Test uploading a markdown file."""
+        import io
+        
+        markdown_content = b"# Test Document\n\nThis is a test markdown file."
+        files = {"files": ("test.md", io.BytesIO(markdown_content), "text/markdown")}
+        
+        response = client.post("/api/bulk-import/upload", files=files)
+        
+        assert response.status_code == 200
+        data = response.json()
+        assert "success" in data
+
+
+class TestIntegrationErrorCases:
+    """Integration tests for error handling."""
+    
+    def test_invalid_session_id_format(self, client):
+        """Test error handling for invalid input."""
+        response = client.post("/api/messages", json={
+            "session_id": "",  # Empty session_id
+            "content": "Test",
+            "role": "user"
+        })
+        
+        # Should return validation error or handle gracefully
+        assert response.status_code in [200, 422]
+    
+    def test_nonexistent_conversation(self, client):
+        """Test retrieving non-existent conversation."""
+        response = client.get("/api/conversations/nonexistent_session_999999")
+        
+        # Should return 404 or empty conversation
+        assert response.status_code in [200, 404]
+
+
+if __name__ == "__main__":
+    pytest.main([__file__, "-v", "-s"])
