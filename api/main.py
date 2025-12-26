@@ -187,6 +187,14 @@ try:
 except ImportError as e:
     logger.warning(f"⚠️ Legacy routes not available: {e}")
 
+# Media routes (NEW!)
+try:
+    from routes.media import router as media_router
+    app.include_router(media_router, prefix="/api/media", tags=["Media Upload & Render - NEW"])
+    logger.info("✅ Media routes registered (Upload, Render, Processing)")
+except ImportError as e:
+    logger.warning(f"⚠️ Media routes not available: {e}")
+
 logger.info("✅ All routes registered (Phase 2 refactor planned)")
 
 

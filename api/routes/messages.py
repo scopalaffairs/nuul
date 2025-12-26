@@ -13,7 +13,7 @@ def get_clustering_imports():
     from apps.dynamic_clustering import auto_cluster_update
     return cluster_with_pgvector, auto_cluster_update
 from decouple import config
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Query
 from models import (
     Classification,
     ClassificationTag,
@@ -476,6 +476,67 @@ def generate_json_knowledge_doc(messages, insights, session_id):
             }
             for msg in messages
         ],
+    }
+
+
+@router.get("/{message_id}", response_model=dict)
+async def get_message(
+    message_id: str,
+    db: Session = Depends(get_db),
+):
+    """Get a specific message by ID"""
+    from uuid import UUID
+
+    try:
+        msg_uuid = UUID(message_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid message ID format")
+
+    message = db.query(Message).filter(Message.id == msg_uuid).first()
+
+    if not message:
+        raise HTTPException(status_code=404, detail="Message not found")
+
+    return {
+        "id": str(message.id),
+        "conversation_id": str(message.conversation_id),
+        "role": message.role,
+        "content": message.content,
+        "message_type": message.message_type,
+        "created_at": message.created_at,
+        "meta": message.meta or {}
+    }
+
+
+@router.put("/{message_id}", response_model=dict)
+async def update_message(
+    message_id: str,
+    content: str = Body(..., embed=True),
+    db: Session = Depends(get_db),
+):
+    """Update message content"""
+    from uuid import UUID
+
+    try:
+        msg_uuid = UUID(message_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid message ID format")
+
+    message = db.query(Message).filter(Message.id == msg_uuid).first()
+
+    if not message:
+        raise HTTPException(status_code=404, detail="Message not found")
+
+    # Update content
+    message.content = content
+    db.commit()
+    db.refresh(message)
+
+    return {
+        "success": True,
+        "message_id": str(message.id),
+        "content": message.content,
+        "updated": True
     }
 
 

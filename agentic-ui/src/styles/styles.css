@@ -38,12 +38,12 @@
 
 body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  background: linear-gradient(
+  /* background: linear-gradient(
     135deg,
     var(--primary-dark) 0%,
     var(--primary-medium) 50%,
     var(--primary-light) 100%
-  );
+  ); */
   color: var(--text-primary);
   min-height: 100vh;
   display: flex;
@@ -995,7 +995,8 @@ body::before {
 }
 
 @keyframes pulse {
-  0%, 100% {
+  0%,
+  100% {
     opacity: 1;
   }
   50% {

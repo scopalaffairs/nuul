@@ -23,7 +23,8 @@
       "Bash(psql:*)",
       "Bash(grep:*)",
       "Bash(done)",
-      "Bash(ls:*)"
+      "Bash(ls:*)",
+      "Bash(__NEW_LINE__ docker-compose exec postgres psql -U agent -d agentic -c \"\nSELECT \n  COUNT\\(*\\) as total_messages,\n  COUNT\\(*\\) FILTER \\(WHERE content LIKE ''%[img[%''\\) as tiddlywiki_images,\n  COUNT\\(*\\) FILTER \\(WHERE content LIKE ''%[[%]]%''\\) as tiddlywiki_links,\n  COUNT\\(*\\) FILTER \\(WHERE content LIKE ''%![%]\\(%''\\) as markdown_images,\n  COUNT\\(*\\) FILTER \\(WHERE content LIKE ''%[%]\\(%''\\) as markdown_links\nFROM messages;\n\")"
     ],
     "deny": [],
     "ask": []

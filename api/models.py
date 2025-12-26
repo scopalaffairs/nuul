@@ -158,6 +158,56 @@ class EmbeddingCache(Base):
     tokens_used = Column(Integer)
 
 
+class Media(Base):
+    """
+    Media files with content-addressed storage (SHA256 as primary key)
+    Supports images, videos, audio, and documents
+    """
+    __tablename__ = "media"
+
+    sha256 = Column(String(64), primary_key=True)  # Content hash as ID
+    mime = Column(String(100), nullable=False)
+    size_bytes = Column(Integer, nullable=False)
+    width = Column(Integer)  # For images/videos
+    height = Column(Integer)  # For images/videos
+
+    # Storage
+    storage_bucket = Column(String(100), nullable=False)
+    storage_key_original = Column(String(500), nullable=False)
+
+    # Ownership & visibility
+    owner_id = Column(UUID(as_uuid=True), nullable=False)
+    visibility = Column(String(20), default="private")  # private, org, public
+
+    # Metadata
+    exif = Column(JSON)  # EXIF data for images
+    ocr_text = Column(Text)  # OCR-extracted text
+    image_embedding = Column(Vector(512))  # CLIP embeddings for image search
+
+    # Timestamps
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class MediaRendition(Base):
+    """
+    Processed versions of media files (thumbnails, optimized versions, etc.)
+    """
+    __tablename__ = "media_renditions"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    media_sha256 = Column(String(64), nullable=False)  # FK to Media
+    kind = Column(String(50), nullable=False)  # 'thumb_256', 'fit_1024', 'original'
+
+    # Storage
+    storage_bucket = Column(String(100), nullable=False)
+    storage_key = Column(String(500), nullable=False)
+
+    # Dimensions
+    width = Column(Integer)
+    height = Column(Integer)
+    size_bytes = Column(Integer)
+
+
 # Dependency function
 def get_db():
     db = SessionLocal()

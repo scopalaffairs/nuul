@@ -1,0 +1,7 @@
+base64: invalid option -- v
+Usage:	base64 [-Ddh] [-b num] [-i in_file] [-o out_file]
+  -b, --break    break encoded string into num character lines
+  -Dd, --decode   decodes input
+  -h, --help     display this message
+  -i, --input    input file (default: "-" for stdin)
+  -o, --output   output file (default: "-" for stdout)

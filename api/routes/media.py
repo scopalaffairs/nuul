@@ -1,0 +1,284 @@
+"""
+Media Upload & Render API Routes
+
+Handles file uploads, processing, and rendering for the knowledge base.
+"""
+
+from typing import Optional
+from uuid import UUID, uuid4
+from fastapi import APIRouter, File, UploadFile, HTTPException, Form, Depends
+from fastapi.responses import Response
+from sqlalchemy.orm import Session
+
+from models import get_db, Media as MediaModel, MediaRendition as MediaRenditionModel
+from domain.value_objects.visibility import Visibility
+from infrastructure.services.media_service import MediaService
+from infrastructure.services.storage_adapters import LocalStorageAdapter
+import os
+
+router = APIRouter()
+
+# Initialize media service with local storage
+MEDIA_STORAGE_PATH = os.getenv("MEDIA_STORAGE_PATH", "./volumes/media")
+storage_adapter = LocalStorageAdapter(base_path=MEDIA_STORAGE_PATH)
+media_service = MediaService(
+    storage_adapter=storage_adapter,
+    default_bucket="kb-media",
+    max_file_size_mb=200,
+    strip_exif=True,
+    enable_virus_scan=False  # Disabled for now
+)
+
+
+@router.post("/upload")
+async def upload_media(
+    file: UploadFile = File(...),
+    visibility: str = Form("private"),
+    db: Session = Depends(get_db)
+):
+    """
+    Upload and process a media file.
+
+    Supports images (JPEG, PNG, WebP, GIF), videos (MP4, WebM), audio, and PDFs.
+    Automatically generates renditions for images.
+
+    Args:
+        file: Uploaded file
+        visibility: Visibility level ('private', 'org', 'public')
+
+    Returns:
+        {
+            "media_id": "sha256_hash",
+            "filename": "original_filename.ext",
+            "mime": "image/jpeg",
+            "size_bytes": 1024000,
+            "url": "/api/media/render/sha256_hash"
+        }
+    """
+    try:
+        # Read file data
+        file_data = await file.read()
+
+        # Determine MIME type
+        mime_type = file.content_type or "application/octet-stream"
+
+        # Default owner (for now - later integrate with auth)
+        owner_id = uuid4()
+
+        # Ingest file through media service
+        result = await media_service.ingest_file(
+            file_data=file_data,
+            filename=file.filename,
+            mime_type=mime_type,
+            owner_id=owner_id,
+            visibility=visibility
+        )
+
+        # Save to database
+        media_entity = result.media
+
+        # Check if media already exists (deduplication by SHA256)
+        existing = db.query(MediaModel).filter(MediaModel.sha256 == media_entity.sha256).first()
+
+        if existing:
+            # File already exists, return existing record
+            existing_renditions = db.query(MediaRenditionModel).filter(
+                MediaRenditionModel.media_sha256 == media_entity.sha256
+            ).all()
+
+            return {
+                "media_id": existing.sha256,
+                "filename": file.filename,
+                "mime": existing.mime,
+                "size_bytes": existing.size_bytes,
+                "width": existing.width,
+                "height": existing.height,
+                "url": f"/api/media/render/{existing.sha256}",
+                "renditions": [
+                    {
+                        "kind": r.kind,
+                        "url": f"/api/media/render/{existing.sha256}/{r.kind}"
+                    }
+                    for r in existing_renditions
+                ],
+                "processing_time_ms": 0,
+                "deduplicated": True
+            }
+
+        # Create database record
+        db_media = MediaModel(
+            sha256=media_entity.sha256,
+            mime=media_entity.mime,
+            size_bytes=media_entity.size_bytes,
+            width=media_entity.width,
+            height=media_entity.height,
+            storage_bucket=media_entity.storage_bucket,
+            storage_key_original=media_entity.storage_key_original,
+            owner_id=media_entity.owner_id,
+            visibility=media_entity.visibility.value,
+            exif=media_entity.exif,
+            ocr_text=media_entity.ocr_text
+        )
+        db.add(db_media)
+
+        # Save renditions
+        for rendition in result.renditions_created:
+            db_rendition = MediaRenditionModel(
+                id=rendition.id,
+                media_sha256=rendition.media_sha256,
+                kind=rendition.kind,
+                storage_bucket=rendition.storage_bucket,
+                storage_key=rendition.storage_key,
+                width=rendition.width,
+                height=rendition.height,
+                size_bytes=rendition.size_bytes
+            )
+            db.add(db_rendition)
+
+        db.commit()
+
+        return {
+            "media_id": media_entity.sha256,
+            "filename": file.filename,
+            "mime": media_entity.mime,
+            "size_bytes": media_entity.size_bytes,
+            "width": media_entity.width,
+            "height": media_entity.height,
+            "url": f"/api/media/render/{media_entity.sha256}",
+            "renditions": [
+                {
+                    "kind": r.kind,
+                    "url": f"/api/media/render/{media_entity.sha256}/{r.kind}"
+                }
+                for r in result.renditions_created
+            ],
+            "processing_time_ms": result.processing_time_ms
+        }
+
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Upload failed: {str(e)}")
+
+
+@router.get("/render/{sha256}")
+async def render_media(
+    sha256: str,
+    rendition: Optional[str] = None,
+    db: Session = Depends(get_db)
+):
+    """
+    Render a media file by SHA256 hash.
+
+    Args:
+        sha256: SHA256 hash of the media file
+        rendition: Optional rendition kind ('thumb_256', 'fit_1024', 'original')
+
+    Returns:
+        Media file as HTTP response with appropriate content type
+    """
+    try:
+        # Find media in database
+        media = db.query(MediaModel).filter(MediaModel.sha256 == sha256).first()
+
+        if not media:
+            raise HTTPException(status_code=404, detail="Media not found")
+
+        # Determine which file to serve
+        if rendition:
+            # Find specific rendition
+            db_rendition = db.query(MediaRenditionModel).filter(
+                MediaRenditionModel.media_sha256 == sha256,
+                MediaRenditionModel.kind == rendition
+            ).first()
+
+            if not db_rendition:
+                raise HTTPException(status_code=404, detail=f"Rendition '{rendition}' not found")
+
+            storage_key = db_rendition.storage_key
+        else:
+            # Serve original
+            storage_key = media.storage_key_original
+
+        # Read file from storage
+        file_data = await storage_adapter.get_bytes(
+            bucket=media.storage_bucket,
+            key=storage_key
+        )
+
+        # Return with appropriate content type
+        return Response(
+            content=file_data,
+            media_type=media.mime,
+            headers={
+                "Cache-Control": "public, max-age=31536000",  # Cache for 1 year
+                "Content-Disposition": f'inline; filename="{sha256}{_get_extension(media.mime)}"'
+            }
+        )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Render failed: {str(e)}")
+
+
+@router.get("/info/{sha256}")
+async def get_media_info(
+    sha256: str,
+    db: Session = Depends(get_db)
+):
+    """
+    Get metadata for a media file.
+
+    Args:
+        sha256: SHA256 hash of the media file
+
+    Returns:
+        Media metadata and available renditions
+    """
+    media = db.query(MediaModel).filter(MediaModel.sha256 == sha256).first()
+
+    if not media:
+        raise HTTPException(status_code=404, detail="Media not found")
+
+    # Get renditions
+    renditions = db.query(MediaRenditionModel).filter(
+        MediaRenditionModel.media_sha256 == sha256
+    ).all()
+
+    return {
+        "sha256": media.sha256,
+        "mime": media.mime,
+        "size_bytes": media.size_bytes,
+        "width": media.width,
+        "height": media.height,
+        "visibility": media.visibility,
+        "created_at": media.created_at.isoformat(),
+        "exif": media.exif,
+        "ocr_text": media.ocr_text,
+        "renditions": [
+            {
+                "kind": r.kind,
+                "width": r.width,
+                "height": r.height,
+                "size_bytes": r.size_bytes,
+                "url": f"/api/media/render/{media.sha256}/{r.kind}"
+            }
+            for r in renditions
+        ]
+    }
+
+
+def _get_extension(mime: str) -> str:
+    """Get file extension from MIME type."""
+    mime_to_ext = {
+        'image/jpeg': '.jpg',
+        'image/png': '.png',
+        'image/webp': '.webp',
+        'image/gif': '.gif',
+        'video/mp4': '.mp4',
+        'video/webm': '.webm',
+        'audio/mpeg': '.mp3',
+        'audio/wav': '.wav',
+        'application/pdf': '.pdf'
+    }
+    return mime_to_ext.get(mime, '')
