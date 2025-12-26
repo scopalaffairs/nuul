@@ -1,0 +1,219 @@
+TiddlyWiki Image Migration Report
+==================================================
+
+Total References: 207
+Existing Files: 75
+Missing Files: 132
+
+EXISTING FILES:
+--------------------------------------------------
+1 6eNTqLzQ08AABo-STFNiBw.png
+1 7oE-4Wg6bZ7u8yDf5cjJPA.png
+1280px-Gated_Recurrent_Unit,_base_type.svg.png
+DALL·E 2024-06-13 12.21.42 - A fine-line logo for the Ministry of Scopal Affairs, combining mystical line-art in the center with improved text from previous versions and incorpora.webp
+Hadamard_product_qtl1.svg.png
+Heteroscedasticity.png
+Paper.conspectu_vitae.43.png
+Pineal-gland-Pituitary-gland-Image.webp
+SO21_TR_c0186391-white_matter_fibres.webp
+Screenshot 2021-07-05 at 17.02.09.png
+Screenshot 2021-07-05 at 17.04.05.png
+Screenshot 2021-07-23 at 23.33.58.png
+Screenshot 2021-07-23 at 23.37.01.png
+Screenshot 2021-07-24 at 08.48.05.png
+Screenshot 2021-07-24 at 14.17.19.png
+Screenshot 2021-08-06 at 20.22.45.png
+Screenshot 2021-08-06 at 20.23.37.png
+Screenshot 2021-08-06 at 20.23.52.png
+Screenshot 2021-08-06 at 20.24.09.png
+Screenshot 2021-08-14 at 10.56.11.png
+Screenshot 2021-09-09 at 11.31.54.png
+Screenshot 2021-09-09 at 11.39.39.png
+Screenshot 2021-09-13 at 14.52.49.png
+Screenshot 2021-09-13 at 17.42.42.png
+Screenshot 2021-09-14 at 16.35.32.png
+Screenshot 2021-09-29 at 20.36.02.png
+Screenshot 2021-09-29 at 20.36.53.png
+Screenshot 2021-11-12 at 12.29.24.png
+Screenshot 2021-11-15 at 16.57.12.png
+Screenshot 2022-10-24 at 12.43.37.png
+Screenshot 2022-10-24 at 12.44.24.png
+Screenshot 2022-10-24 at 13.27.33.png
+Screenshot 2022-10-30 at 16.36.42.png
+Screenshot 2022-10-30 at 16.36.53.png
+Screenshot 2022-11-21 at 12.17.27.png
+Screenshot 2022-11-21 at 12.19.16.png
+Screenshot 2022-11-21 at 12.20.12.png
+Screenshot 2022-11-21 at 12.22.04.png
+Screenshot 2022-11-21 at 12.22.35.png
+Screenshot 2022-11-21 at 12.23.19.png
+Screenshot 2023-01-16 at 17.44.27.png
+Screenshot 2023-01-16 at 17.44.35.png
+Screenshot 2023-01-16 at 17.44.45.png
+Screenshot 2023-01-16 at 17.44.54.png
+Screenshot 2023-01-16 at 17.45.11.png
+Screenshot 2023-01-16 at 17.45.38.png
+Screenshot 2023-01-16 at 17.46.02.png
+Screenshot 2023-01-16 at 17.46.07.png
+Screenshot 2023-01-16 at 18.02.18.png
+Screenshot 2023-01-16 at 18.02.51.png
+Screenshot 2023-01-16 at 20.22.22.png
+Screenshot 2023-01-16 at 20.24.56.png
+Screenshot 2023-01-16 at 20.28.26.png
+Screenshot 2023-05-11 at 16.27.23.png
+Screenshot 2023-05-15 at 10.25.43.png
+Screenshot 2023-05-19 at 16.23.52.png
+Screenshot 2023-10-03 at 14.52.47.png
+Screenshot 2024-06-13 at 12.37.59.png
+Screenshot 2024-06-13 at 12.38.11.png
+Screenshot 2024-06-13 at 12.38.24.png
+Screenshot 2024-06-13 at 12.38.37.png
+Screenshot 2024-06-13 at 12.38.48.png
+Screenshot 2024-06-13 at 12.38.57.png
+Screenshot 2024-06-13 at 12.39.08.png
+TOMYFATHER50MLVUE01.webp
+astro_w2at_dan_h.59396.264662.png
+bb61516f6e8e42fb9cdab436797679e0.png
+c4196eb24d38487fa0958aa2eb140c9e.png
+d40a53e85ae444fab7ec08c62983ced3.png
+keras_siamese_networks_process.png
+ministry_of_scopal_affairs.png
+oxypetalum.webp
+triolectic1.png
+triolectic_source1_large_schwellengebiet_album.png
+triolectic_source1_large_schwellengebiet_album_backside.png
+
+MISSING FILES:
+--------------------------------------------------
+0E747B89-898C-499D-9253-657AEAA543D7_1_102_o.jpeg
+1.jpg
+1679500367863.jpeg
+18669fc6ba604694a7107f96402d9fbd.png
+1d1ca5757ee14b268ac1dc7dae370f89.JPG
+2.jpg
+201b34cb52724960be4f3c0347afeb11.png
+20220223_172545.jpg
+20220223_173924.jpg
+20220223_174044.jpg
+28b9b7c65a2408ec3a22063334b7b0b7-3925284936.jpg
+2A7F57B8-82C1-44B4-8CEB-137096A785BF_4_5005_c.jpeg
+2B8D62C8-086A-47E5-B096-07CFF940A43D_1_102_o.jpeg
+3.jpg
+3SFleague1.jpg
+4.jpg
+422c343a4ba64545823af80327252c9c.jpg
+457a192cb11340679af0cb11c8d7af8b.JPG
+45b8f3df049a4197b9f1bca096d4910c.png
+612C190D-D218-44B4-9796-672371AF29F4_4_5005_c.jpeg
+6B9AAA40-5209-4789-9F38-19528876BE90_1_105_c.jpeg
+9612657289.jpeg
+9ba7a1ca9f014d08b76818c0f5266084.jpeg
+B0DB4A93-28DB-4773-BA0E-7488DDB9A433_1_102_o.jpeg
+Blue-Morpho-Butterfly.jpg
+C36CE725-D7B4-4DE7-8C0E-3701E79F8BA2.jpeg
+CDB92301-7AF2-4F89-9B3C-BF25266218D3_1_105_c.jpeg
+Citipati-buddhist-deity.jpg
+D4L268HW4AA-k60.jpg
+Fesoj_-_Papilio_machaon_(by).jpg
+IMG_3940.jpeg
+IMG_3941.jpeg
+IMG_3954.jpeg
+IMG_3955.jpeg
+IMG_3956.jpg
+IMG_3957.jpg
+IMG_4054.jpeg
+IMG_4055.jpeg
+IMG_4056.jpeg
+IMG_4146.jpeg
+IMG_4157.jpeg
+IMG_4159.jpeg
+IMG_4220.jpeg
+IMG_4658.jpeg
+IMG_4661.jpeg
+IMG_5971.jpeg
+IMG_5972.jpeg
+IMG_5973.jpeg
+IMG_5974.jpeg
+IMG_5975.jpeg
+IMG_5976.jpeg
+IMG_5977.jpeg
+IMG_5978.jpeg
+IMG_5979.jpeg
+IMG_5980.jpeg
+IMG_5981.jpeg
+IMG_5982.jpeg
+IMG_5983.jpeg
+IMG_5985.jpeg
+IMG_5986.jpeg
+IMG_5987.jpeg
+IMG_5988.jpeg
+IMG_5989.jpeg
+IMG_5990.jpeg
+IMG_5991.jpeg
+IMG_5992.jpeg
+IMG_5994.jpeg
+IMG_5995.jpeg
+IMG_5996.jpeg
+IMG_5997.jpeg
+IMG_6209.jpg
+IMG_6224.jpeg
+IMG_6363.PNG
+IMG_6364.PNG
+IMG_6583.jpg
+IMG_6608.jpg
+IMG_6615.jpg
+IMG_6617.PNG
+IMG_6632.jpg
+IMG_6634.jpg
+IMG_6635.PNG
+IMG_6637.PNG
+IMG_6646.jpeg
+IMG_6647.jpeg
+IMG_6648.jpeg
+Physarum transport model - Sage Jenson
+Reflexology-Foot-Map-4135868991.jpg
+Resized_20220101_181447.JPG
+Resized_20220710_204812.JPG
+Screenshot 2022-10-24 at 12.30.21.png
+Screenshot 2022-10-24 at 12.39.14.png
+Screenshot 2022-10-24 at 12.41.49.png
+Screenshot 2022-10-24 at 12.44.36.png
+Screenshot 2022-10-24 at 13.27.47.png
+Screenshot 2022-10-24 at 13.27.56.png
+Screenshot 2022-10-24 at 16.42.42.png
+Screenshot 2023-03-31 at 14.44.16.png
+VideoScreenshot--BuuelimLabyrinthderSchildkrtendtOVGerhardJilkaNilsWeylandMoritzBrendelUdoRauLisaWildmannUthaMahlerSchirinBrendelOhmidEftekhariSalvadorSimEligioRMonteroFermnSolsSalvadorSimAmazondePrimeVideo-15’44”.jpg
+VideoScreenshot--BuuelimLabyrinthderSchildkrtendtOVGerhardJilkaNilsWeylandMoritzBrendelUdoRauLisaWildmannUthaMahlerSchirinBrendelOhmidEftekhariSalvadorSimEligioRMonteroFermnSolsSalvadorSimAmazondePrimeVideo-19’25”.jpg
+VideoScreenshot--BuuelimLabyrinthderSchildkrtendtOVGerhardJilkaNilsWeylandMoritzBrendelUdoRauLisaWildmannUthaMahlerSchirinBrendelOhmidEftekhariSalvadorSimEligioRMonteroFermnSolsSalvadorSimAmazondePrimeVideo-43’11”.jpg
+VideoScreenshot--BuuelimLabyrinthderSchildkrtendtOVGerhardJilkaNilsWeylandMoritzBrendelUdoRauLisaWildmannUthaMahlerSchirinBrendelOhmidEftekhariSalvadorSimEligioRMonteroFermnSolsSalvadorSimAmazondePrimeVideo-45’25”.jpg
+VideoScreenshot--BuuelimLabyrinthderSchildkrtendtOVGerhardJilkaNilsWeylandMoritzBrendelUdoRauLisaWildmannUthaMahlerSchirinBrendelOhmidEftekhariSalvadorSimEligioRMonteroFermnSolsSalvadorSimAmazondePrimeVideo-52’21”.jpg
+VideoScreenshot--BuuelimLabyrinthderSchildkrtendtOVGerhardJilkaNilsWeylandMoritzBrendelUdoRauLisaWildmannUthaMahlerSchirinBrendelOhmidEftekhariSalvadorSimEligioRMonteroFermnSolsSalvadorSimAmazondePrimeVideo-60’29”.jpg
+VideoScreenshot--BuuelimLabyrinthderSchildkrtendtOVGerhardJilkaNilsWeylandMoritzBrendelUdoRauLisaWildmannUthaMahlerSchirinBrendelOhmidEftekhariSalvadorSimEligioRMonteroFermnSolsSalvadorSimAmazondePrimeVideo-69’10”.jpg
+VideoScreenshot--BuuelimLabyrinthderSchildkrtendtOVGerhardJilkaNilsWeylandMoritzBrendelUdoRauLisaWildmannUthaMahlerSchirinBrendelOhmidEftekhariSalvadorSimEligioRMonteroFermnSolsSalvadorSimAmazondePrimeVideo-8’29”.jpg
+ZKM000163617.jpg
+ZKM000163618.jpg
+a8296ad6617d4695970ec4aff834bc9f.png
+afae61da51be46bab6dde4208e819433.png
+dualvoidanima-giphy.gif
+foot-reflexology-1024x631-2383581550.jpg
+foot-reflexology-chart-17-screenshot-1847093939.jpg
+foot_reflexlology1-2579105048.jpg
+header_01.jpg
+https://juliediversy.com/wp-content/uploads/2022/06/IMG_6978-scaled-e1655141935103.jpeg
+https://static.wixstatic.com/media/a27d24_fc3e3cb3dbe94f60b5c1de5e66d980d1~mv2.png/v1/fill/w_1000,h_408,al_c,usm_0.66_1.00_0.01/a27d24_fc3e3cb3dbe94f60b5c1de5e66d980d1~mv2.png
+magnetic_pattern.png
+magnetic_pattern_closeup.png
+marocity.jpg
+painting_01.png
+painting_02.png
+psychogirl_und_dr_kunst.jpg
+rbtyhruj-4000684024.jpg
+reflexology_foot_chart-809372925.jpg
+reflexologychart2-2-2637561121.jpg
+s-o-c-i-a-l-c-u-t-oFhHzVGH88k-unsplash.jpg
+test_gdL76lV.jpg
+th-1047552084.jpg
+th-2778001310.jpg
+triolectic.png
+triolectic_source1.jpg
+triolektik.jpg
