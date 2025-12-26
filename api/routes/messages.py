@@ -7,11 +7,8 @@ from typing import Any, Dict, List, Optional
 import httpx
 from apps.classifier import classify_text
 from apps.conversational_agent import get_ai_response, get_user_insights
-# Clustering imports - pgvector primary, qdrant fallback
-def get_clustering_imports():
-    from apps.simple_fast_clustering import cluster_with_pgvector
-    from apps.dynamic_clustering import auto_cluster_update
-    return cluster_with_pgvector, auto_cluster_update
+# OPTIMIZATION Phase 1: Clustering imports removed - no longer auto-triggered
+# Clustering is now triggered manually via /api/analytics/cluster-update or scheduled
 from decouple import config
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Query
 from models import (
@@ -578,24 +575,9 @@ async def create_message(
     # Trigger async classification (FIXED: use background_tasks instead of asyncio.create_task)
     background_tasks.add_task(process_classification, str(db_message.id), message.content)
 
-    # Trigger analytics update in background - use pgvector clustering
-    def run_pgvector_clustering():
-        try:
-            cluster_with_pgvector, auto_cluster_update = get_clustering_imports()
-            # Use pgvector clustering first, fallback to qdrant if needed
-            result = asyncio.run(cluster_with_pgvector())
-            print(f"✅ pgvector clustering completed: {result.get('cluster_count', 0)} clusters")
-            return result
-        except Exception as e:
-            print(f"⚠️ pgvector clustering failed: {e}, trying fallback...")
-            # Fallback to legacy qdrant system if pgvector fails
-            try:
-                cluster_with_pgvector, auto_cluster_update = get_clustering_imports()
-                return asyncio.run(auto_cluster_update())
-            except Exception as e2:
-                print(f"❌ Both clustering methods failed: {e2}")
-
-    background_tasks.add_task(run_pgvector_clustering)
+    # OPTIMIZATION: Clustering removed from create_message endpoint (Phase 1)
+    # Use POST /api/analytics/cluster-trigger to manually trigger clustering
+    # or rely on scheduled/threshold-based clustering
 
     return {
         "success": True,
@@ -603,7 +585,7 @@ async def create_message(
         "conversation_id": str(conversation.id),
         "content": db_message.content,
         "created_at": db_message.created_at,
-        "analytics_update": "triggered",
+        "analytics_update": "classification_only",
     }
 
 
@@ -895,26 +877,10 @@ async def chat_with_ai(
         db.commit()
         db.refresh(ai_message)
 
-        # 3. Background classification and clustering
+        # 3. Background classification only (OPTIMIZATION: clustering removed Phase 1)
         background_tasks.add_task(
             process_classification, str(user_message.id), message.content
         )
-        # Use the same clustering function defined above
-        def run_clustering_for_chat():
-            try:
-                cluster_with_pgvector, auto_cluster_update = get_clustering_imports()
-                result = asyncio.run(cluster_with_pgvector())
-                print(f"✅ pgvector clustering completed: {result.get('cluster_count', 0)} clusters")
-                return result
-            except Exception as e:
-                print(f"⚠️ pgvector clustering failed: {e}, trying fallback...")
-                try:
-                    cluster_with_pgvector, auto_cluster_update = get_clustering_imports()
-                    return asyncio.run(auto_cluster_update())
-                except Exception as e2:
-                    print(f"❌ Both clustering methods failed: {e2}")
-        
-        background_tasks.add_task(run_clustering_for_chat)
 
         return {
             "success": True,
