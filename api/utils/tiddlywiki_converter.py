@@ -76,17 +76,37 @@ def tiddlywiki_to_markdown(content: str) -> str:
 
     result = content
 
-    # 1. Convert TiddlyWiki images with title: [img[title|path]] → ![title](path)
+    # Helper function to resolve image paths
+    def resolve_image_path(path: str) -> str:
+        """Resolve relative image paths to external media or keep as-is."""
+        # If already absolute URL, keep it
+        if path.startswith('http://') or path.startswith('https://') or path.startswith('/'):
+            return path
+        # Relative path - resolve to external media endpoint
+        return f'/api/media/external/{path}'
+
+    # 1. Convert TiddlyWiki images with title: [img[title|path]] → ![title](resolved_path)
+    def replace_img_with_title(match):
+        title = match.group(1)
+        path = match.group(2)
+        resolved_path = resolve_image_path(path)
+        return f'![{title}]({resolved_path})'
+
     result = re.sub(
         r'\[img\[([^\|]+)\|([^\]]+)\]\]',
-        r'![\1](\2)',
+        replace_img_with_title,
         result
     )
 
-    # 2. Convert TiddlyWiki images without title: [img[path]] → ![](path)
+    # 2. Convert TiddlyWiki images without title: [img[path]] → ![](resolved_path)
+    def replace_img_without_title(match):
+        path = match.group(1)
+        resolved_path = resolve_image_path(path)
+        return f'![]({resolved_path})'
+
     result = re.sub(
         r'\[img\[([^\]]+)\]\]',
-        r'![](\1)',
+        replace_img_without_title,
         result
     )
 

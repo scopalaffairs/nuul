@@ -316,6 +316,99 @@ async def find_media_by_filename(
     }
 
 
+@router.get("/resolve/{filename}")
+async def resolve_media(
+    filename: str,
+    db: Session = Depends(get_db)
+):
+    """
+    Resolve media file from multiple sources (TiddlyWiki compatibility).
+
+    Search order:
+    1. Local media storage (by filename in DB)
+    2. External media mount (/external_media for TiddlyWiki images)
+
+    Args:
+        filename: Filename to resolve (e.g., "IMG_3940.jpeg")
+
+    Returns:
+        Media file with appropriate content type or redirect URL
+    """
+    import pathlib
+
+    # 1. Try local storage first (uploaded media)
+    media = db.query(MediaModel).filter(MediaModel.filename == filename).first()
+
+    if media:
+        return {
+            "source": "local",
+            "url": f"/api/media/render/{media.sha256}",
+            "filename": media.filename,
+            "mime": media.mime
+        }
+
+    # 2. Try external media (TiddlyWiki mount)
+    external_media_path = pathlib.Path("/app/external_media")
+    external_file = external_media_path / filename
+
+    if external_file.exists() and external_file.is_file():
+        return {
+            "source": "external",
+            "url": f"/api/media/external/{filename}",
+            "filename": filename,
+            "exists": True
+        }
+
+    # 3. Not found anywhere
+    raise HTTPException(status_code=404, detail=f"Media not found: {filename}")
+
+
+@router.get("/external/{filename:path}")
+async def serve_external_media(filename: str):
+    """
+    Serve media files from external mount (TiddlyWiki images).
+
+    Args:
+        filename: Path to file in external_media mount
+
+    Returns:
+        Media file with appropriate content type
+    """
+    import pathlib
+    import mimetypes
+
+    external_media_path = pathlib.Path("/app/external_media")
+    file_path = external_media_path / filename
+
+    # Security: Prevent path traversal
+    if not str(file_path.resolve()).startswith(str(external_media_path.resolve())):
+        raise HTTPException(status_code=403, detail="Access denied")
+
+    if not file_path.exists() or not file_path.is_file():
+        raise HTTPException(status_code=404, detail="File not found")
+
+    # Read file
+    try:
+        with open(file_path, "rb") as f:
+            file_data = f.read()
+
+        # Guess MIME type
+        mime_type, _ = mimetypes.guess_type(str(file_path))
+        if not mime_type:
+            mime_type = "application/octet-stream"
+
+        return Response(
+            content=file_data,
+            media_type=mime_type,
+            headers={
+                "Cache-Control": "public, max-age=31536000",
+                "Content-Disposition": f'inline; filename="{filename}"'
+            }
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error reading file: {str(e)}")
+
+
 def _get_extension(mime: str) -> str:
     """Get file extension from MIME type."""
     mime_to_ext = {

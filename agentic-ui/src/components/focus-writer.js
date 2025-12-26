@@ -252,13 +252,8 @@ export class FocusWriter {
       const data = await response.json();
       const imageUrl = `${API_BASE}/api/media/render/${data.media_id}`;
 
-      // Insert image at end of document to avoid replacing content
-      const endPos = this.editor.state.doc.content.size;
-      this.editor.chain()
-        .focus()
-        .setTextSelection(endPos)
-        .setImage({ src: imageUrl })
-        .run();
+      // Insert image at current cursor position
+      this.editor.chain().focus().setImage({ src: imageUrl }).run();
 
       this.updateSaveIndicator('saved');
     } catch (error) {
@@ -323,13 +318,8 @@ export class FocusWriter {
       const data = await response.json();
       const videoUrl = `${API_BASE}/api/media/render/${data.media_id}`;
 
-      // Insert video at end of document to avoid replacing content
-      const endPos = this.editor.state.doc.content.size;
-      this.editor.chain()
-        .focus()
-        .setTextSelection(endPos)
-        .setVideo({ src: videoUrl })
-        .run();
+      // Insert video at current cursor position
+      this.editor.chain().focus().setVideo({ src: videoUrl }).run();
 
       this.updateSaveIndicator('saved');
       console.log('✅ Video uploaded and inserted:', videoUrl);
@@ -361,16 +351,8 @@ export class FocusWriter {
       const data = await response.json();
       const pdfUrl = `${API_BASE}/api/media/render/${data.media_id}`;
 
-      // Insert PDF using custom extension (clickable in edit mode)
-      // Insert at end of document to avoid replacing content
-      const endPos = this.editor.state.doc.content.size;
-      this.editor.commands.insertContentAt(endPos, {
-        type: 'pdf',
-        attrs: {
-          src: pdfUrl,
-          filename: file.name
-        }
-      });
+      // Insert PDF at current cursor position
+      this.editor.chain().focus().setPDF({ src: pdfUrl, filename: file.name }).run();
 
       this.updateSaveIndicator('saved');
       console.log('✅ PDF uploaded and inserted:', pdfUrl);
@@ -402,14 +384,8 @@ export class FocusWriter {
       const data = await response.json();
       const audioUrl = `${API_BASE}/api/media/render/${data.media_id}`;
 
-      // Insert audio at end of document to avoid replacing content
-      const endPos = this.editor.state.doc.content.size;
-      this.editor.commands.insertContentAt(endPos, {
-        type: 'audio',
-        attrs: {
-          src: audioUrl
-        }
-      });
+      // Insert audio at current cursor position
+      this.editor.chain().focus().setAudio({ src: audioUrl }).run();
 
       this.updateSaveIndicator('saved');
       console.log('✅ Audio uploaded and inserted:', audioUrl);
