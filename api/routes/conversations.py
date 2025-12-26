@@ -108,7 +108,13 @@ async def list_conversations(
 
 @router.get("/{conversation_id}", response_model=ConversationResponse)
 async def get_conversation(conversation_id: str, db: Session = Depends(get_db)):
-    """Get conversation with all messages and classifications"""
+    """
+    Get conversation with all messages and classifications
+
+    PHASE 3 OPTIMIZATION: TiddlyWiki Smart Conversion
+    - Automatically converts TiddlyWiki format messages to Markdown
+    """
+    from utils.tiddlywiki_converter import detect_tiddlywiki_format, tiddlywiki_to_markdown
 
     # Try UUID first, then session_id
     try:
@@ -159,12 +165,17 @@ async def get_conversation(conversation_id: str, db: Session = Depends(get_db)):
                 "tags": [tag.tag for tag in tags],
             }
 
+        # PHASE 3: Smart TiddlyWiki conversion
+        content = message.content or ''
+        if detect_tiddlywiki_format(content):
+            content = tiddlywiki_to_markdown(content)
+
         message_responses.append(
             MessageResponse(
                 id=str(message.id),
                 conversation_id=str(message.conversation_id),
                 role=message.role,
-                content=message.content,
+                content=content,  # Converted if TiddlyWiki detected
                 message_type=message.message_type,
                 created_at=message.created_at,
                 classification=classification_data,

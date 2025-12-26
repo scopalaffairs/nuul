@@ -229,18 +229,25 @@ export class ContextPanel {
   renderNoteItem(item) {
     const preview = this.truncateText(item.content || '', 150);
     const score = item.score ? `${Math.round(item.score * 100)}%` : '';
-    
+    const messageId = item.message_id || item.id;
+    const conversationId = item.conversation_id;
+
     return `
-      <div class="context-item note-item" data-id="${item.message_id || item.id}">
+      <div class="context-item note-item" data-id="${messageId}" data-conversation-id="${conversationId || ''}">
         <div class="item-content">
           <p class="item-preview">${this.escapeHtml(preview)}</p>
           ${item.tags && item.tags.length > 0 ? `
             <div class="item-tags">
-              ${item.tags.slice(0, 3).map(tag => 
+              ${item.tags.slice(0, 3).map(tag =>
                 `<span class="tag">${this.escapeHtml(tag)}</span>`
               ).join('')}
             </div>
           ` : ''}
+          <div class="item-actions">
+            <button class="item-action-btn view-conversation-btn" data-message-id="${messageId}" title="View Full Conversation">
+              📖 Conversation
+            </button>
+          </div>
         </div>
         ${score ? `<div class="item-score">${score}</div>` : ''}
       </div>
@@ -301,13 +308,25 @@ export class ContextPanel {
   }
 
   attachEventListeners() {
-    // Click on note items
+    // Click on note items (load into editor)
     document.querySelectorAll('.note-item').forEach(item => {
-      item.addEventListener('click', () => {
+      item.addEventListener('click', (e) => {
+        // Don't trigger if clicking on button
+        if (e.target.closest('.view-conversation-btn')) return;
+
         const id = item.dataset.id;
         if (this.onItemClick) {
           this.onItemClick('note', id);
         }
+      });
+    });
+
+    // Click on "View Conversation" buttons
+    document.querySelectorAll('.view-conversation-btn').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation(); // Prevent note loading
+        const messageId = btn.dataset.messageId;
+        await this.showFullConversation(messageId);
       });
     });
 
@@ -320,6 +339,139 @@ export class ContextPanel {
         }
       });
     });
+  }
+
+  async showFullConversation(messageId) {
+    try {
+      const API_BASE = window.location.hostname === 'localhost'
+        ? 'http://localhost:8000'
+        : '';
+
+      // First, get the message to find its conversation_id
+      const messageResponse = await fetch(`${API_BASE}/api/messages/${messageId}`);
+      if (!messageResponse.ok) {
+        throw new Error('Failed to load message');
+      }
+
+      const message = await messageResponse.json();
+      const conversationId = message.conversation_id;
+
+      if (!conversationId) {
+        throw new Error('No conversation found for this message');
+      }
+
+      // Fetch the full conversation
+      const convResponse = await fetch(`${API_BASE}/api/conversations/${conversationId}`);
+      if (!convResponse.ok) {
+        throw new Error('Failed to load conversation');
+      }
+
+      const conversation = await convResponse.json();
+
+      // Display in modal
+      this.renderConversationModal(conversation, messageId);
+
+    } catch (error) {
+      console.error('Failed to load conversation:', error);
+      alert(`Fehler beim Laden der Conversation: ${error.message}`);
+    }
+  }
+
+  renderConversationModal(conversation, highlightMessageId) {
+    // Create modal if it doesn't exist
+    let modal = document.getElementById('conversationModal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'conversationModal';
+      modal.className = 'conversation-modal';
+      document.body.appendChild(modal);
+    }
+
+    const messages = conversation.messages || [];
+    const sessionId = conversation.session_id || 'Unknown Session';
+
+    modal.innerHTML = `
+      <div class="modal-overlay" onclick="this.parentElement.remove()"></div>
+      <div class="modal-content conversation-modal-content">
+        <div class="modal-header">
+          <h2>📖 Full Conversation</h2>
+          <p class="modal-subtitle">Session: ${this.escapeHtml(sessionId)} • ${messages.length} messages</p>
+          <button class="modal-close" onclick="this.closest('.conversation-modal').remove()">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="conversation-timeline">
+            ${messages.map((msg, index) => this.renderConversationMessage(msg, highlightMessageId, index)).join('')}
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="modal-btn secondary" onclick="this.closest('.conversation-modal').remove()">
+            Close
+          </button>
+        </div>
+      </div>
+    `;
+
+    // Show modal
+    modal.style.display = 'block';
+
+    // Scroll to highlighted message
+    setTimeout(() => {
+      const highlighted = modal.querySelector('.message-highlighted');
+      if (highlighted) {
+        highlighted.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 100);
+  }
+
+  renderConversationMessage(msg, highlightMessageId, index) {
+    const isHighlighted = msg.id === highlightMessageId;
+    const roleIcon = msg.role === 'user' ? '👤' : '🤖';
+    const timestamp = msg.created_at ? new Date(msg.created_at).toLocaleString('de-DE') : '';
+
+    return `
+      <div class="conversation-message ${isHighlighted ? 'message-highlighted' : ''}" data-message-id="${msg.id}">
+        <div class="message-header">
+          <span class="message-role">${roleIcon} ${msg.role}</span>
+          <span class="message-index">#${index + 1}</span>
+          <span class="message-timestamp">${timestamp}</span>
+        </div>
+        <div class="message-content">
+          ${this.formatMessageContent(msg.content || '')}
+        </div>
+        ${msg.classification ? `
+          <div class="message-meta">
+            ${msg.classification.tags && msg.classification.tags.length > 0 ? `
+              <div class="message-tags">
+                ${msg.classification.tags.map(tag =>
+                  `<span class="tag">${this.escapeHtml(tag)}</span>`
+                ).join('')}
+              </div>
+            ` : ''}
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }
+
+  formatMessageContent(content) {
+    // Simple markdown-like formatting
+    let formatted = this.escapeHtml(content);
+
+    // Convert markdown headings
+    formatted = formatted.replace(/^### (.+)$/gm, '<h4>$1</h4>');
+    formatted = formatted.replace(/^## (.+)$/gm, '<h3>$1</h3>');
+    formatted = formatted.replace(/^# (.+)$/gm, '<h2>$1</h2>');
+
+    // Convert bold
+    formatted = formatted.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+
+    // Convert italic
+    formatted = formatted.replace(/\*(.+?)\*/g, '<em>$1</em>');
+
+    // Convert line breaks
+    formatted = formatted.replace(/\n/g, '<br>');
+
+    return formatted;
   }
 
   // Helper methods

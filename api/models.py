@@ -179,6 +179,9 @@ class Media(Base):
     owner_id = Column(UUID(as_uuid=True), nullable=False)
     visibility = Column(String(20), default="private")  # private, org, public
 
+    # Filename tracking (for TiddlyWiki compatibility and user-friendly references)
+    filename = Column(String(500), nullable=True, index=True)  # Original filename for lookups
+
     # Metadata
     exif = Column(JSON)  # EXIF data for images
     ocr_text = Column(Text)  # OCR-extracted text

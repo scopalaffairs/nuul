@@ -10,6 +10,9 @@ import Placeholder from '@tiptap/extension-placeholder';
 import Image from '@tiptap/extension-image';
 import Link from '@tiptap/extension-link';
 import { Markdown } from 'tiptap-markdown';
+import { Video } from './tiptap-video-extension.js';
+import { Iframe } from './tiptap-iframe-extension.js';
+import { Audio } from './tiptap-audio-extension.js';
 
 export class FocusWriter {
   constructor(options = {}) {
@@ -86,12 +89,15 @@ export class FocusWriter {
           },
         }),
         Placeholder.configure({
-          placeholder: 'Schreib deine Gedanken, Notizen, Träume... Drag & Drop für Bilder & Dateien',
+          placeholder: 'Schreib deine Gedanken, Notizen, Träume... Drag & Drop für Bilder, Videos, Audio, PDFs...',
         }),
         Image.configure({
           inline: true,
           allowBase64: true,
         }),
+        Video, // Custom video extension for .mp4, .mov, .webm
+        Audio, // Custom audio extension for .mp3, .wav, .aif, etc.
+        Iframe, // Custom iframe extension for PDFs and embeds
         Link.configure({
           openOnClick: false,
           linkOnPaste: true,
@@ -210,8 +216,14 @@ export class FocusWriter {
     for (const file of files) {
       if (file.type.startsWith('image/')) {
         await this.uploadAndInsertImage(file);
+      } else if (file.type.startsWith('video/')) {
+        await this.uploadAndInsertVideo(file);
+      } else if (file.type === 'application/pdf') {
+        await this.uploadAndInsertPDF(file);
+      } else if (file.type.startsWith('audio/')) {
+        await this.uploadAndInsertAudio(file);
       } else {
-        // Handle other file types (PDFs, etc.)
+        // Fallback for other file types
         await this.uploadAndInsertFile(file);
       }
     }
@@ -280,6 +292,117 @@ export class FocusWriter {
       console.error('File upload failed:', error);
       this.updateSaveIndicator('error');
       alert('Datei-Upload fehlgeschlagen: ' + error.message);
+    }
+  }
+
+  async uploadAndInsertVideo(file) {
+    try {
+      this.updateSaveIndicator('uploading');
+
+      const API_BASE = window.location.hostname === 'localhost'
+        ? 'http://localhost:8000'
+        : '';
+
+      const formData = new FormData();
+      formData.append('file', file);
+
+      const response = await fetch(`${API_BASE}/api/media/upload`, {
+        method: 'POST',
+        body: formData,
+      });
+
+      if (!response.ok) throw new Error('Upload failed');
+
+      const data = await response.json();
+      const videoUrl = `${API_BASE}/api/media/render/${data.media_id}`;
+
+      // Insert video using custom extension
+      this.editor.chain().focus().setVideo({ src: videoUrl }).run();
+
+      this.updateSaveIndicator('saved');
+      console.log('✅ Video uploaded and inserted:', videoUrl);
+    } catch (error) {
+      console.error('Video upload failed:', error);
+      this.updateSaveIndicator('error');
+      alert('Video-Upload fehlgeschlagen: ' + error.message);
+    }
+  }
+
+  async uploadAndInsertPDF(file) {
+    try {
+      this.updateSaveIndicator('uploading');
+
+      const API_BASE = window.location.hostname === 'localhost'
+        ? 'http://localhost:8000'
+        : '';
+
+      const formData = new FormData();
+      formData.append('file', file);
+
+      const response = await fetch(`${API_BASE}/api/media/upload`, {
+        method: 'POST',
+        body: formData,
+      });
+
+      if (!response.ok) throw new Error('Upload failed');
+
+      const data = await response.json();
+      const pdfUrl = `${API_BASE}/api/media/render/${data.media_id}`;
+
+      // Insert PDF as styled link (Brave-compatible)
+      // Opens in new tab instead of iframe (security-friendly)
+      this.editor.chain().focus()
+        .insertContent(`<div style="padding: 1rem; background: rgba(59, 130, 246, 0.1); border: 2px solid rgba(59, 130, 246, 0.3); border-radius: 8px; margin: 1rem 0;">
+          <div style="display: flex; align-items: center; gap: 0.75rem;">
+            <div style="font-size: 2rem;">📄</div>
+            <div style="flex: 1;">
+              <div style="font-weight: 600; color: #3b82f6; margin-bottom: 0.25rem;">${file.name}</div>
+              <div style="font-size: 0.875rem; color: #94a3b8;">PDF-Dokument</div>
+            </div>
+            <a href="${pdfUrl}" target="_blank" rel="noopener noreferrer" style="padding: 0.5rem 1rem; background: #3b82f6; color: white; border-radius: 6px; text-decoration: none; font-weight: 500; white-space: nowrap;">📖 Öffnen</a>
+          </div>
+        </div>`)
+        .run();
+
+      this.updateSaveIndicator('saved');
+      console.log('✅ PDF uploaded and inserted:', pdfUrl);
+    } catch (error) {
+      console.error('PDF upload failed:', error);
+      this.updateSaveIndicator('error');
+      alert('PDF-Upload fehlgeschlagen: ' + error.message);
+    }
+  }
+
+  async uploadAndInsertAudio(file) {
+    try {
+      this.updateSaveIndicator('uploading');
+
+      const API_BASE = window.location.hostname === 'localhost'
+        ? 'http://localhost:8000'
+        : '';
+
+      const formData = new FormData();
+      formData.append('file', file);
+
+      const response = await fetch(`${API_BASE}/api/media/upload`, {
+        method: 'POST',
+        body: formData,
+      });
+
+      if (!response.ok) throw new Error('Upload failed');
+
+      const data = await response.json();
+      const audioUrl = `${API_BASE}/api/media/render/${data.media_id}`;
+
+      // Insert audio using custom extension
+      this.editor.chain().focus().setAudio({ src: audioUrl }).run();
+
+      this.updateSaveIndicator('saved');
+      console.log('✅ Audio uploaded and inserted:', audioUrl);
+    } catch (error) {
+      console.error('Audio upload failed:', error);
+      this.updateSaveIndicator('error');
+      alert('Audio-Upload fehlgeschlagen: ' + error.message);
     }
   }
 

@@ -481,8 +481,16 @@ async def get_message(
     message_id: str,
     db: Session = Depends(get_db),
 ):
-    """Get a specific message by ID"""
+    """
+    Get a specific message by ID
+
+    PHASE 3 OPTIMIZATION: TiddlyWiki Smart Conversion
+    - Automatically detects and converts TiddlyWiki format to Markdown
+    - Transparent conversion - no breaking changes
+    - Original format preserved in database until first edit
+    """
     from uuid import UUID
+    from utils.tiddlywiki_converter import detect_tiddlywiki_format, tiddlywiki_to_markdown
 
     try:
         msg_uuid = UUID(message_id)
@@ -494,11 +502,20 @@ async def get_message(
     if not message:
         raise HTTPException(status_code=404, detail="Message not found")
 
+    # Get content
+    content = message.content or ''
+
+    # PHASE 3: Smart TiddlyWiki conversion
+    # Detect and convert TiddlyWiki format to Markdown for editor
+    if detect_tiddlywiki_format(content):
+        print(f"🔄 Converting TiddlyWiki format to Markdown for message {message_id}")
+        content = tiddlywiki_to_markdown(content)
+
     return {
         "id": str(message.id),
         "conversation_id": str(message.conversation_id),
         "role": message.role,
-        "content": message.content,
+        "content": content,  # Converted if TiddlyWiki detected
         "message_type": message.message_type,
         "created_at": message.created_at,
         "meta": message.meta or {}

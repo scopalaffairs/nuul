@@ -39,7 +39,12 @@ async def upload_media(
     """
     Upload and process a media file.
 
-    Supports images (JPEG, PNG, WebP, GIF), videos (MP4, WebM), audio, and PDFs.
+    Supports:
+    - Images: JPEG, PNG, WebP, GIF
+    - Videos: MP4, WebM, QuickTime
+    - Audio: MP3, WAV, AIF, AIFF, FLAC, OGG, AAC, M4A
+    - Documents: PDF
+
     Automatically generates renditions for images.
 
     Args:
@@ -116,6 +121,7 @@ async def upload_media(
             storage_key_original=media_entity.storage_key_original,
             owner_id=media_entity.owner_id,
             visibility=media_entity.visibility.value,
+            filename=file.filename,  # Store original filename for lookups
             exif=media_entity.exif,
             ocr_text=media_entity.ocr_text
         )
@@ -268,17 +274,70 @@ async def get_media_info(
     }
 
 
+@router.get("/find-by-filename/{filename}")
+async def find_media_by_filename(
+    filename: str,
+    db: Session = Depends(get_db)
+):
+    """
+    Find media files by original filename.
+
+    Useful for resolving TiddlyWiki relative image paths.
+
+    Args:
+        filename: Original filename to search for (case-insensitive)
+
+    Returns:
+        List of matching media files with their SHA256 hashes and URLs
+    """
+    # Case-insensitive search for filename
+    matches = db.query(MediaModel).filter(
+        MediaModel.filename.ilike(f"%{filename}%")
+    ).all()
+
+    if not matches:
+        raise HTTPException(status_code=404, detail=f"No media found with filename: {filename}")
+
+    return {
+        "query": filename,
+        "count": len(matches),
+        "results": [
+            {
+                "sha256": media.sha256,
+                "filename": media.filename,
+                "mime": media.mime,
+                "size_bytes": media.size_bytes,
+                "url": f"/api/media/render/{media.sha256}",
+                "created_at": media.created_at.isoformat()
+            }
+            for media in matches
+        ]
+    }
+
+
 def _get_extension(mime: str) -> str:
     """Get file extension from MIME type."""
     mime_to_ext = {
+        # Images
         'image/jpeg': '.jpg',
         'image/png': '.png',
         'image/webp': '.webp',
         'image/gif': '.gif',
+        # Videos
         'video/mp4': '.mp4',
         'video/webm': '.webm',
+        'video/quicktime': '.mov',
+        # Audio
         'audio/mpeg': '.mp3',
         'audio/wav': '.wav',
+        'audio/x-wav': '.wav',
+        'audio/x-aiff': '.aif',
+        'audio/aiff': '.aiff',
+        'audio/flac': '.flac',
+        'audio/ogg': '.ogg',
+        'audio/aac': '.aac',
+        'audio/x-m4a': '.m4a',
+        # Documents
         'application/pdf': '.pdf'
     }
     return mime_to_ext.get(mime, '')
