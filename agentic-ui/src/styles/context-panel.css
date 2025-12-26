@@ -6,8 +6,15 @@
   background: rgba(255, 255, 255, 0.02);
   border-top: 1px solid rgba(255, 255, 255, 0.06);
   padding: 1.5rem;
-  max-height: 400px;
+  max-height: 60vh;
   overflow-y: auto;
+  transition: max-height 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Collapsed state: Match header height (~120px) */
+.context-panel.collapsed {
+  max-height: 4.5rem;
+  overflow: hidden;
 }
 
 .context-header {
@@ -27,10 +34,10 @@
 
 .refresh-btn {
   background: transparent;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 0px solid rgba(255, 255, 255, 0.1);
   color: var(--text-secondary);
   padding: 0.4rem 0.6rem;
-  border-radius: 6px;
+  /* border-radius: 6px; */
   cursor: pointer;
   transition: all 0.2s ease;
 }
@@ -197,7 +204,11 @@
 }
 
 .context-tag {
-  background: linear-gradient(135deg, rgba(59, 130, 246, 0.1) 0%, rgba(139, 92, 246, 0.1) 100%);
+  background: linear-gradient(
+    135deg,
+    rgba(59, 130, 246, 0.1) 0%,
+    rgba(139, 92, 246, 0.1) 100%
+  );
   border: 1px solid rgba(59, 130, 246, 0.2);
   color: var(--accent-blue);
   padding: 0.4rem 0.75rem;
@@ -208,7 +219,11 @@
 }
 
 .context-tag:hover {
-  background: linear-gradient(135deg, rgba(59, 130, 246, 0.2) 0%, rgba(139, 92, 246, 0.2) 100%);
+  background: linear-gradient(
+    135deg,
+    rgba(59, 130, 246, 0.2) 0%,
+    rgba(139, 92, 246, 0.2) 100%
+  );
   border-color: rgba(59, 130, 246, 0.4);
   transform: translateY(-2px);
 }
@@ -236,7 +251,7 @@
   .context-panel {
     padding: 1rem;
   }
-  
+
   .context-items.images {
     grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
   }
