@@ -17,6 +17,12 @@ import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
 import Mathematics from "@tiptap/extension-mathematics";
+import Underline from "@tiptap/extension-underline";
+import TextAlign from "@tiptap/extension-text-align";
+import Color from "@tiptap/extension-color";
+import TextStyle from "@tiptap/extension-text-style";
+import Highlight from "@tiptap/extension-highlight";
+import { BubbleMenu } from "@tiptap/extension-bubble-menu";
 import { Markdown } from "tiptap-markdown";
 import { marked } from "marked";
 import { createLowlight } from "lowlight";
@@ -59,9 +65,11 @@ export class FocusWriter {
     this.autosaveDelay = options.autosaveDelay || 3000; // 3 seconds
 
     this.editor = null;
+    this.bubbleMenuElement = null;
     this.autosaveTimer = null;
     this.currentNoteId = null;
     this.isDirty = false;
+    this.isFullscreen = false;
 
     this.init();
   }
@@ -73,66 +81,185 @@ export class FocusWriter {
       return;
     }
 
-    // Create editor wrapper
+    // Create editor wrapper with modern redesigned toolbar
     container.innerHTML = `
       <div class="focus-writer">
         <div class="editor-toolbar">
           <div class="toolbar-left">
-            <button class="toolbar-btn" data-action="bold" title="Bold (Ctrl+B)">
-              <strong>B</strong>
+            <!-- History Controls -->
+            <button class="toolbar-btn" data-action="undo" title="Rückgängig (Ctrl+Z)">
+              <i class="fa-solid fa-rotate-left"></i>
             </button>
-            <button class="toolbar-btn" data-action="italic" title="Italic (Ctrl+I)">
-              <em>I</em>
+            <button class="toolbar-btn" data-action="redo" title="Wiederholen (Ctrl+Y)">
+              <i class="fa-solid fa-rotate-right"></i>
             </button>
-            <button class="toolbar-btn" data-action="heading" title="Heading">
-              H1
-            </button>
+
             <span class="toolbar-divider"></span>
-            <button class="toolbar-btn" data-action="bullet-list" title="Bullet List">
-              •
+
+            <!-- Text Formatting -->
+            <button class="toolbar-btn" data-action="bold" title="Fett (Ctrl+B)">
+              <i class="fa-solid fa-bold"></i>
             </button>
-            <button class="toolbar-btn" data-action="ordered-list" title="Numbered List">
-              1.
+            <button class="toolbar-btn" data-action="italic" title="Kursiv (Ctrl+I)">
+              <i class="fa-solid fa-italic"></i>
             </button>
-            <button class="toolbar-btn" data-action="task-list" title="Task List">
-              ☑
+            <button class="toolbar-btn" data-action="underline" title="Unterstrichen (Ctrl+U)">
+              <i class="fa-solid fa-underline"></i>
             </button>
+            <button class="toolbar-btn" data-action="strike" title="Durchgestrichen">
+              <i class="fa-solid fa-strikethrough"></i>
+            </button>
+
+            <!-- Heading Dropdown -->
+            <div class="toolbar-dropdown" data-dropdown="heading">
+              <button class="toolbar-btn dropdown-toggle" title="Überschrift">
+                <i class="fa-solid fa-heading"></i>
+                <i class="fa-solid fa-caret-down dropdown-icon"></i>
+              </button>
+              <div class="dropdown-menu">
+                <button data-action="paragraph">Normal</button>
+                <button data-action="heading-1">Überschrift 1</button>
+                <button data-action="heading-2">Überschrift 2</button>
+                <button data-action="heading-3">Überschrift 3</button>
+              </div>
+            </div>
+
             <span class="toolbar-divider"></span>
-            <button class="toolbar-btn" data-action="code-block" title="Code Block">
-              &lt;/&gt;
+
+            <!-- Lists -->
+            <button class="toolbar-btn" data-action="bullet-list" title="Aufzählung">
+              <i class="fa-solid fa-list-ul"></i>
             </button>
-            <button class="toolbar-btn" data-action="table" title="Insert Table">
-              ⊞
+            <button class="toolbar-btn" data-action="ordered-list" title="Nummerierte Liste">
+              <i class="fa-solid fa-list-ol"></i>
             </button>
-            <button class="toolbar-btn" data-action="math" title="Math Formula (KaTeX)">
-              ∑
+            <button class="toolbar-btn" data-action="task-list" title="Aufgabenliste">
+              <i class="fa-solid fa-list-check"></i>
             </button>
+
             <span class="toolbar-divider"></span>
-            <button class="toolbar-btn" data-action="link" title="Link">
-              🔗
+
+            <!-- Text Alignment -->
+            <button class="toolbar-btn" data-action="align-left" title="Linksbündig">
+              <i class="fa-solid fa-align-left"></i>
             </button>
-            <button class="toolbar-btn" data-action="image" title="Image">
-              🖼️
+            <button class="toolbar-btn" data-action="align-center" title="Zentriert">
+              <i class="fa-solid fa-align-center"></i>
             </button>
-            <button class="toolbar-btn" data-action="drawing" title="Zeichnen">
-              <i class="fa-solid fa-pencil"></i>
+            <button class="toolbar-btn" data-action="align-right" title="Rechtsbündig">
+              <i class="fa-solid fa-align-right"></i>
             </button>
+
+            <span class="toolbar-divider"></span>
+
+            <!-- Color & Highlight -->
+            <div class="toolbar-dropdown" data-dropdown="color">
+              <button class="toolbar-btn dropdown-toggle" title="Textfarbe">
+                <i class="fa-solid fa-palette"></i>
+                <i class="fa-solid fa-caret-down dropdown-icon"></i>
+              </button>
+              <div class="dropdown-menu color-picker">
+                <div class="color-grid">
+                  <button class="color-btn" data-color="" title="Standard" style="background: transparent; border: 2px solid #64748b;">
+                    <i class="fa-solid fa-xmark"></i>
+                  </button>
+                  <button class="color-btn" data-color="#ef4444" style="background: #ef4444;"></button>
+                  <button class="color-btn" data-color="#f59e0b" style="background: #f59e0b;"></button>
+                  <button class="color-btn" data-color="#10b981" style="background: #10b981;"></button>
+                  <button class="color-btn" data-color="#3b82f6" style="background: #3b82f6;"></button>
+                  <button class="color-btn" data-color="#8b5cf6" style="background: #8b5cf6;"></button>
+                  <button class="color-btn" data-color="#ec4899" style="background: #ec4899;"></button>
+                </div>
+                <div class="dropdown-divider"></div>
+                <button class="dropdown-item" data-action="highlight">
+                  <i class="fa-solid fa-highlighter"></i> Markieren
+                </button>
+              </div>
+            </div>
+
+            <!-- Insert Dropdown -->
+            <div class="toolbar-dropdown" data-dropdown="insert">
+              <button class="toolbar-btn dropdown-toggle" title="Einfügen">
+                <i class="fa-solid fa-plus"></i>
+                <i class="fa-solid fa-caret-down dropdown-icon"></i>
+              </button>
+              <div class="dropdown-menu">
+                <button data-action="link">
+                  <i class="fa-solid fa-link"></i> Link
+                </button>
+                <button data-action="image">
+                  <i class="fa-solid fa-image"></i> Bild
+                </button>
+                <button data-action="video">
+                  <i class="fa-solid fa-video"></i> Video
+                </button>
+                <button data-action="audio">
+                  <i class="fa-solid fa-music"></i> Audio
+                </button>
+                <button data-action="pdf">
+                  <i class="fa-solid fa-file-pdf"></i> PDF
+                </button>
+                <button data-action="drawing">
+                  <i class="fa-solid fa-pencil"></i> Zeichnung
+                </button>
+                <div class="dropdown-divider"></div>
+                <button data-action="code-block">
+                  <i class="fa-solid fa-code"></i> Code Block
+                </button>
+                <button data-action="table">
+                  <i class="fa-solid fa-table"></i> Tabelle
+                </button>
+                <button data-action="math">
+                  <i class="fa-solid fa-square-root-variable"></i> Formel
+                </button>
+              </div>
+            </div>
           </div>
+
           <div class="toolbar-right">
+            <button class="toolbar-btn" data-action="fullscreen" title="Vollbild (F11)">
+              <i class="fa-solid fa-expand"></i>
+            </button>
             <span class="save-indicator" id="saveIndicator">
               <span class="status-dot"></span>
               <span class="status-text">Bereit</span>
             </span>
-            <button class="toolbar-btn primary" data-action="save" title="Save (Ctrl+S)">
+            <button class="toolbar-btn primary" data-action="save" title="Speichern (Ctrl+S)">
               <i class="fa-solid fa-floppy-disk"></i>
             </button>
           </div>
         </div>
+
+        <!-- Bubble Menu for text selection -->
+        <div class="bubble-menu" id="bubbleMenu">
+          <button class="bubble-btn" data-action="bold" title="Fett">
+            <i class="fa-solid fa-bold"></i>
+          </button>
+          <button class="bubble-btn" data-action="italic" title="Kursiv">
+            <i class="fa-solid fa-italic"></i>
+          </button>
+          <button class="bubble-btn" data-action="underline" title="Unterstrichen">
+            <i class="fa-solid fa-underline"></i>
+          </button>
+          <button class="bubble-btn" data-action="strike" title="Durchgestrichen">
+            <i class="fa-solid fa-strikethrough"></i>
+          </button>
+          <span class="bubble-divider"></span>
+          <button class="bubble-btn" data-action="link" title="Link">
+            <i class="fa-solid fa-link"></i>
+          </button>
+          <button class="bubble-btn" data-action="highlight" title="Markieren">
+            <i class="fa-solid fa-highlighter"></i>
+          </button>
+        </div>
+
         <div class="editor-content" id="tiptapEditor"></div>
       </div>
     `;
 
     // Initialize Tiptap
+    this.bubbleMenuElement = document.getElementById("bubbleMenu");
+
     this.editor = new Editor({
       element: document.getElementById("tiptapEditor"),
       extensions: [
@@ -145,6 +272,17 @@ export class FocusWriter {
         Placeholder.configure({
           placeholder: "...",
         }),
+        // New formatting extensions
+        Underline,
+        TextStyle,
+        Color,
+        Highlight.configure({
+          multicolor: false,
+        }),
+        TextAlign.configure({
+          types: ["heading", "paragraph"],
+        }),
+        // Media extensions
         Image.configure({
           inline: true,
           allowBase64: true,
@@ -156,6 +294,14 @@ export class FocusWriter {
         Link.configure({
           openOnClick: false,
           linkOnPaste: true,
+        }),
+        // Bubble menu extension
+        BubbleMenu.configure({
+          element: this.bubbleMenuElement,
+          tippyOptions: {
+            duration: 100,
+            placement: "top",
+          },
         }),
         // Table support
         Table.configure({
@@ -222,10 +368,19 @@ export class FocusWriter {
     // Setup toolbar actions
     this.setupToolbar();
 
+    // Setup bubble menu
+    this.setupBubbleMenu();
+
+    // Setup dropdown menus
+    this.setupDropdowns();
+
+    // Setup active state updates
+    this.setupActiveStates();
+
     // Setup keyboard shortcuts
     this.setupKeyboardShortcuts();
 
-    console.log("✅ FocusWriter initialized with Tiptap");
+    console.log("✅ FocusWriter initialized with modern toolbar");
   }
 
   setupToolbar() {
@@ -238,15 +393,43 @@ export class FocusWriter {
       const action = btn.dataset.action;
 
       switch (action) {
+        // History
+        case "undo":
+          this.editor.chain().focus().undo().run();
+          break;
+        case "redo":
+          this.editor.chain().focus().redo().run();
+          break;
+
+        // Text formatting
         case "bold":
           this.editor.chain().focus().toggleBold().run();
           break;
         case "italic":
           this.editor.chain().focus().toggleItalic().run();
           break;
-        case "heading":
+        case "underline":
+          this.editor.chain().focus().toggleUnderline().run();
+          break;
+        case "strike":
+          this.editor.chain().focus().toggleStrike().run();
+          break;
+
+        // Headings
+        case "paragraph":
+          this.editor.chain().focus().setParagraph().run();
+          break;
+        case "heading-1":
+          this.editor.chain().focus().toggleHeading({ level: 1 }).run();
+          break;
+        case "heading-2":
           this.editor.chain().focus().toggleHeading({ level: 2 }).run();
           break;
+        case "heading-3":
+          this.editor.chain().focus().toggleHeading({ level: 3 }).run();
+          break;
+
+        // Lists
         case "bullet-list":
           this.editor.chain().focus().toggleBulletList().run();
           break;
@@ -256,6 +439,24 @@ export class FocusWriter {
         case "task-list":
           this.editor.chain().focus().toggleTaskList().run();
           break;
+
+        // Alignment
+        case "align-left":
+          this.editor.chain().focus().setTextAlign("left").run();
+          break;
+        case "align-center":
+          this.editor.chain().focus().setTextAlign("center").run();
+          break;
+        case "align-right":
+          this.editor.chain().focus().setTextAlign("right").run();
+          break;
+
+        // Highlight
+        case "highlight":
+          this.editor.chain().focus().toggleHighlight().run();
+          break;
+
+        // Insert actions
         case "code-block":
           this.insertCodeBlock();
           break;
@@ -271,14 +472,185 @@ export class FocusWriter {
         case "image":
           this.addImage();
           break;
+        case "video":
+          this.addVideo();
+          break;
+        case "audio":
+          this.addAudio();
+          break;
+        case "pdf":
+          this.addPDF();
+          break;
         case "drawing":
           this.openDrawing();
           break;
+
+        // Fullscreen
+        case "fullscreen":
+          this.toggleFullscreen();
+          break;
+
+        // Save
         case "save":
           this.save();
           break;
       }
     });
+  }
+
+  setupBubbleMenu() {
+    const bubbleMenu = this.bubbleMenuElement;
+
+    bubbleMenu.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-action]");
+      if (!btn) return;
+
+      const action = btn.dataset.action;
+
+      switch (action) {
+        case "bold":
+          this.editor.chain().focus().toggleBold().run();
+          break;
+        case "italic":
+          this.editor.chain().focus().toggleItalic().run();
+          break;
+        case "underline":
+          this.editor.chain().focus().toggleUnderline().run();
+          break;
+        case "strike":
+          this.editor.chain().focus().toggleStrike().run();
+          break;
+        case "link":
+          this.addLink();
+          break;
+        case "highlight":
+          this.editor.chain().focus().toggleHighlight().run();
+          break;
+      }
+    });
+  }
+
+  setupDropdowns() {
+    // Handle dropdown toggles
+    document.querySelectorAll(".dropdown-toggle").forEach((toggle) => {
+      toggle.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const dropdown = toggle.closest(".toolbar-dropdown");
+        const menu = dropdown.querySelector(".dropdown-menu");
+
+        // Close other dropdowns
+        document.querySelectorAll(".dropdown-menu.show").forEach((m) => {
+          if (m !== menu) m.classList.remove("show");
+        });
+
+        // Toggle current dropdown
+        menu.classList.toggle("show");
+      });
+    });
+
+    // Handle color picker
+    document.querySelectorAll(".color-btn").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const color = btn.dataset.color;
+        if (color) {
+          this.editor.chain().focus().setColor(color).run();
+        } else {
+          this.editor.chain().focus().unsetColor().run();
+        }
+      });
+    });
+
+    // Close dropdowns when clicking outside
+    document.addEventListener("click", () => {
+      document
+        .querySelectorAll(".dropdown-menu.show")
+        .forEach((m) => m.classList.remove("show"));
+    });
+  }
+
+  setupActiveStates() {
+    // Update active states on selection change
+    this.editor.on("selectionUpdate", () => {
+      this.updateActiveStates();
+    });
+    this.editor.on("update", () => {
+      this.updateActiveStates();
+    });
+  }
+
+  updateActiveStates() {
+    const toolbar = document.querySelector(".editor-toolbar");
+
+    // Format buttons
+    const formats = [
+      "bold",
+      "italic",
+      "underline",
+      "strike",
+      "bulletList",
+      "orderedList",
+      "taskList",
+    ];
+
+    formats.forEach((format) => {
+      const btn = toolbar.querySelector(`[data-action="${this.camelToKebab(format)}"]`);
+      if (btn) {
+        if (this.editor.isActive(format)) {
+          btn.classList.add("is-active");
+        } else {
+          btn.classList.remove("is-active");
+        }
+      }
+    });
+
+    // Heading states
+    for (let i = 1; i <= 3; i++) {
+      const btn = toolbar.querySelector(`[data-action="heading-${i}"]`);
+      if (btn) {
+        if (this.editor.isActive("heading", { level: i })) {
+          btn.classList.add("is-active");
+        } else {
+          btn.classList.remove("is-active");
+        }
+      }
+    }
+
+    // Alignment states
+    ["left", "center", "right"].forEach((align) => {
+      const btn = toolbar.querySelector(`[data-action="align-${align}"]`);
+      if (btn) {
+        if (this.editor.isActive({ textAlign: align })) {
+          btn.classList.add("is-active");
+        } else {
+          btn.classList.remove("is-active");
+        }
+      }
+    });
+
+    // Highlight state
+    const highlightBtn = toolbar.querySelector('[data-action="highlight"]');
+    if (highlightBtn) {
+      if (this.editor.isActive("highlight")) {
+        highlightBtn.classList.add("is-active");
+      } else {
+        highlightBtn.classList.remove("is-active");
+      }
+    }
+
+    // Link state
+    const linkBtn = toolbar.querySelector('[data-action="link"]');
+    if (linkBtn) {
+      if (this.editor.isActive("link")) {
+        linkBtn.classList.add("is-active");
+      } else {
+        linkBtn.classList.remove("is-active");
+      }
+    }
+  }
+
+  camelToKebab(str) {
+    return str.replace(/([a-z0-9]|(?=[A-Z]))([A-Z])/g, "$1-$2").toLowerCase();
   }
 
   setupKeyboardShortcuts() {
@@ -350,6 +722,65 @@ export class FocusWriter {
       }
     };
     input.click();
+  }
+
+  addVideo() {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "video/*";
+    input.onchange = async (e) => {
+      const file = e.target.files[0];
+      if (file) {
+        await this.uploadAndInsertVideo(file);
+      }
+    };
+    input.click();
+  }
+
+  addAudio() {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "audio/*";
+    input.onchange = async (e) => {
+      const file = e.target.files[0];
+      if (file) {
+        await this.uploadAndInsertAudio(file);
+      }
+    };
+    input.click();
+  }
+
+  addPDF() {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "application/pdf";
+    input.onchange = async (e) => {
+      const file = e.target.files[0];
+      if (file) {
+        await this.uploadAndInsertPDF(file);
+      }
+    };
+    input.click();
+  }
+
+  toggleFullscreen() {
+    const writer = document.querySelector(".focus-writer");
+    const fullscreenBtn = document.querySelector('[data-action="fullscreen"]');
+    const icon = fullscreenBtn.querySelector("i");
+
+    this.isFullscreen = !this.isFullscreen;
+
+    if (this.isFullscreen) {
+      writer.classList.add("fullscreen");
+      icon.classList.remove("fa-expand");
+      icon.classList.add("fa-compress");
+      fullscreenBtn.title = "Vollbild verlassen (F11)";
+    } else {
+      writer.classList.remove("fullscreen");
+      icon.classList.remove("fa-compress");
+      icon.classList.add("fa-expand");
+      fullscreenBtn.title = "Vollbild (F11)";
+    }
   }
 
   insertCodeBlock() {
