@@ -24,6 +24,7 @@ import { Video } from "./tiptap-video-extension.js";
 import { Iframe } from "./tiptap-iframe-extension.js";
 import { Audio } from "./tiptap-audio-extension.js";
 import { PDF } from "./tiptap-pdf-extension.js";
+import { DrawingModal } from "./drawing-modal.js";
 
 // Import common languages for syntax highlighting
 import javascript from "highlight.js/lib/languages/javascript";
@@ -112,6 +113,9 @@ export class FocusWriter {
             </button>
             <button class="toolbar-btn" data-action="image" title="Image">
               🖼️
+            </button>
+            <button class="toolbar-btn" data-action="drawing" title="Zeichnen">
+              <i class="fa-solid fa-pencil"></i>
             </button>
           </div>
           <div class="toolbar-right">
@@ -267,6 +271,9 @@ export class FocusWriter {
         case "image":
           this.addImage();
           break;
+        case "drawing":
+          this.openDrawing();
+          break;
         case "save":
           this.save();
           break;
@@ -394,6 +401,25 @@ export class FocusWriter {
         })
         .run();
     }
+  }
+
+  openDrawing() {
+    const modal = new DrawingModal({
+      onSave: async (dataURL) => {
+        // Convert data URL to blob
+        const blob = await this.dataURLToBlob(dataURL);
+        const file = new File([blob], "drawing.png", { type: "image/png" });
+
+        // Upload and insert
+        await this.uploadAndInsertImage(file);
+      },
+    });
+
+    modal.open();
+  }
+
+  dataURLToBlob(dataURL) {
+    return fetch(dataURL).then((res) => res.blob());
   }
 
   async handleFileDrop(files) {
