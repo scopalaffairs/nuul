@@ -1,0 +1,257 @@
+"""
+Knowledge Graph API Routes
+
+Fast, cached endpoints for knowledge graph navigation:
+- GET /api/kb/:id/related - Get related items for a message
+- GET /api/kb/:id/ego-graph - Get ego graph visualization data
+- POST /api/kb/build-edges - Trigger incremental edge computation
+"""
+
+from typing import Optional, List
+from uuid import UUID
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.orm import Session
+from pydantic import BaseModel, Field
+
+from models import get_db, Message
+from apps.kb_edge_builder import KBEdgeBuilder, build_edges_batch
+
+
+router = APIRouter(prefix="/api/kb")
+
+
+# Response Models
+class RelatedItem(BaseModel):
+    id: str
+    content: str
+    weight: float
+    reasons: List[str]
+    created_at: Optional[str]
+
+
+class RelatedItemsResponse(BaseModel):
+    message_id: str
+    related_items: List[RelatedItem]
+    count: int
+    cached: bool
+    response_time_ms: int
+
+
+class GraphNode(BaseModel):
+    id: str
+    content: str
+    created_at: Optional[str]
+    depth: int
+
+
+class GraphEdge(BaseModel):
+    source: str
+    target: str
+    weight: float
+    reasons: List[str]
+
+
+class EgoGraphResponse(BaseModel):
+    message_id: str
+    nodes: List[GraphNode]
+    edges: List[GraphEdge]
+    depth: int
+    node_count: int
+    edge_count: int
+    response_time_ms: int
+
+
+class BuildEdgesRequest(BaseModel):
+    message_ids: Optional[List[str]] = Field(None, description="Specific messages to process")
+    force: bool = Field(False, description="Force rebuild even if cached")
+    k: int = Field(12, description="Number of neighbors per message")
+
+
+class BuildEdgesResponse(BaseModel):
+    messages_processed: int
+    edges_created: int
+    edges_updated: int
+    total_time_ms: int
+    avg_time_per_message_ms: int
+
+
+# Endpoints
+@router.get("/{message_id}/related", response_model=RelatedItemsResponse)
+async def get_related_items(
+    message_id: str,
+    k: int = Query(12, ge=1, le=50, description="Number of related items"),
+    min_weight: float = Query(0.1, ge=0, le=1, description="Minimum weight threshold"),
+    db: Session = Depends(get_db)
+):
+    """
+    Get top-K related items for a message (cached, fast).
+
+    This endpoint returns pre-computed relationships from kb_edge table.
+    Response time target: <80ms for cached items.
+
+    Args:
+        message_id: UUID of the source message
+        k: Number of related items to return (default: 12)
+        min_weight: Minimum weight threshold (default: 0.1)
+
+    Returns:
+        Related items with weights and reasons
+    """
+    start_time = datetime.now()
+
+    try:
+        msg_uuid = UUID(message_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid message_id format")
+
+    # Check if message exists
+    message = db.query(Message).filter(Message.id == msg_uuid).first()
+    if not message:
+        raise HTTPException(status_code=404, detail="Message not found")
+
+    # Get related items (from cache)
+    builder = KBEdgeBuilder(k=k, min_weight=min_weight)
+    related_items = await builder.get_related_items(db, msg_uuid, k, min_weight)
+
+    response_time_ms = int((datetime.now() - start_time).total_seconds() * 1000)
+
+    return RelatedItemsResponse(
+        message_id=message_id,
+        related_items=related_items,
+        count=len(related_items),
+        cached=True,  # Always cached from kb_edge
+        response_time_ms=response_time_ms
+    )
+
+
+@router.get("/{message_id}/ego-graph", response_model=EgoGraphResponse)
+async def get_ego_graph(
+    message_id: str,
+    depth: int = Query(1, ge=1, le=2, description="Graph depth (1 or 2)"),
+    min_weight: float = Query(0.1, ge=0, le=1, description="Minimum edge weight"),
+    db: Session = Depends(get_db)
+):
+    """
+    Get ego graph for visualization (node + neighbors up to depth).
+
+    This endpoint returns graph data optimized for D3.js force-directed graphs.
+    Only returns the local neighborhood to keep rendering fast.
+
+    Args:
+        message_id: UUID of the central node
+        depth: How many hops to traverse (1 or 2)
+        min_weight: Minimum edge weight to include
+
+    Returns:
+        Nodes and edges for graph visualization
+    """
+    start_time = datetime.now()
+
+    try:
+        msg_uuid = UUID(message_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid message_id format")
+
+    # Check if message exists
+    message = db.query(Message).filter(Message.id == msg_uuid).first()
+    if not message:
+        raise HTTPException(status_code=404, detail="Message not found")
+
+    # Get ego graph
+    builder = KBEdgeBuilder()
+    graph = await builder.get_ego_graph(db, msg_uuid, depth, min_weight)
+
+    response_time_ms = int((datetime.now() - start_time).total_seconds() * 1000)
+
+    return EgoGraphResponse(
+        message_id=message_id,
+        nodes=graph["nodes"],
+        edges=graph["edges"],
+        depth=depth,
+        node_count=len(graph["nodes"]),
+        edge_count=len(graph["edges"]),
+        response_time_ms=response_time_ms
+    )
+
+
+@router.post("/build-edges", response_model=BuildEdgesResponse)
+async def build_edges(
+    request: BuildEdgesRequest,
+    db: Session = Depends(get_db)
+):
+    """
+    Trigger incremental edge computation (batch job).
+
+    This endpoint processes new/updated messages and computes their top-K neighbors.
+    It's designed to be run periodically or triggered after bulk imports.
+
+    Target performance: <3min for 1000 messages.
+
+    Args:
+        message_ids: Optional list of specific messages to process
+        force: Force rebuild even if already computed
+        k: Number of neighbors per message
+
+    Returns:
+        Statistics about the computation
+    """
+    message_uuids = None
+    if request.message_ids:
+        try:
+            message_uuids = [UUID(mid) for mid in request.message_ids]
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid message_id in list")
+
+    stats = await build_edges_batch(
+        message_ids=message_uuids,
+        force=request.force,
+        k=request.k
+    )
+
+    return BuildEdgesResponse(**stats)
+
+
+@router.get("/stats")
+async def get_kb_stats(db: Session = Depends(get_db)):
+    """
+    Get knowledge graph statistics.
+
+    Returns:
+        Overall stats about edges, coverage, etc.
+    """
+    from sqlalchemy import text
+
+    # Total edges
+    edge_count = db.execute(text("SELECT COUNT(*) FROM kb_edge")).scalar()
+
+    # Messages with edges
+    messages_with_edges = db.execute(
+        text("SELECT COUNT(DISTINCT source_id) FROM kb_edge")
+    ).scalar()
+
+    # Total messages with embeddings
+    total_embedded = db.execute(
+        text("SELECT COUNT(*) FROM messages WHERE embedding IS NOT NULL")
+    ).scalar()
+
+    # Average edges per message
+    avg_edges = db.execute(
+        text("SELECT AVG(edge_count) FROM kb_edge_update_log")
+    ).scalar() or 0
+
+    # Coverage percentage
+    coverage_pct = (
+        (messages_with_edges / total_embedded * 100)
+        if total_embedded > 0
+        else 0
+    )
+
+    return {
+        "total_edges": edge_count,
+        "messages_with_edges": messages_with_edges,
+        "total_embedded_messages": total_embedded,
+        "coverage_percentage": round(coverage_pct, 2),
+        "avg_edges_per_message": round(avg_edges, 2)
+    }

@@ -9,6 +9,12 @@ import { ConversationPanel } from './components/conversation-panel.js';
 import { SearchPanel } from './components/search-panel.js';
 import { SidebarPanel } from './components/sidebar-panel.js';
 
+// Router and Views
+import URLRouter from './router/url-router.js';
+import { TagView } from './views/tag-view.js';
+import { MessageView } from './views/message-view.js';
+import { MemorySettingsView } from './views/memory-settings-view.js';
+
 export class AgenticApp {
   constructor() {
     this.isInitialized = false;
@@ -90,15 +96,27 @@ export class AgenticApp {
 
   initializeComponents() {
     try {
-      // Initialize conversation panel
+      // Initialize URL Router
+      this.components.router = new URLRouter();
+      Logger.info('🧭 URL Router initialized');
+
+      // Initialize view components
+      this.components.tagView = new TagView();
+      this.components.messageView = new MessageView();
+      this.components.memoryView = new MemorySettingsView();
+
+      // Register views with router
+      this.components.router.registerComponent('/tag/:tagname', this.components.tagView);
+      this.components.router.registerComponent('/message/:id', this.components.messageView);
+      this.components.router.registerComponent('/settings/memory', this.components.memoryView);
+
+      Logger.success('Views registered with router');
+
+      // Initialize chat view components (main view)
       this.components.conversation = new ConversationPanel('conversationArea');
-      
-      // Initialize search panel
       this.components.search = new SearchPanel('globalSearchContainer');
-      
-      // Initialize sidebar
       this.components.sidebar = new SidebarPanel('sidebar');
-      
+
       Logger.success('UI components initialized');
     } catch (error) {
       Logger.error('Component initialization failed:', error);

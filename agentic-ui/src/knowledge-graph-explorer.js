@@ -1,6 +1,7 @@
 // knowledge-graph-explorer.js - Complete MVP Implementation
 import * as d3 from "d3";
 import markdownRenderer from "./utils/markdownRenderer.js";
+import { TagRenderer } from "./utils/tag-renderer.js";
 import "./styles/knowledge-graph-explorer.css";
 
 class KnowledgeGraphExplorer {
@@ -426,13 +427,29 @@ class KnowledgeGraphExplorer {
       }
 
       // Load from multiple endpoints
+      console.log('📡 Loading data from API endpoints...');
       const [messagesData, conversationsData, clustersData] = await Promise.all(
         [
-          this.loadMessages().catch((e) => ({ results: [] })),
-          this.loadConversations().catch((e) => ({ conversations: [] })),
-          this.loadClusters().catch((e) => ({ clusters: [] })),
+          this.loadMessages().catch((e) => {
+            console.error('❌ Failed to load messages:', e);
+            return { results: [] };
+          }),
+          this.loadConversations().catch((e) => {
+            console.error('❌ Failed to load conversations:', e);
+            return { conversations: [] };
+          }),
+          this.loadClusters().catch((e) => {
+            console.error('❌ Failed to load clusters:', e);
+            return { clusters: [] };
+          }),
         ]
       );
+
+      console.log('📊 API Data loaded:', {
+        messages: messagesData.results?.length || 0,
+        conversations: conversationsData.conversations?.length || 0,
+        clusters: clustersData.clusters?.length || 0
+      });
 
       // Convert to knowledge graph format
       this.processKnowledgeData({
@@ -460,8 +477,9 @@ class KnowledgeGraphExplorer {
 
   async loadMessages() {
     try {
+      // Use empty query to get recent messages (backend handles this)
       const response = await fetch(
-        `${this.apiBaseUrl}/api/analytics/search?query=*&limit=100`,
+        `${this.apiBaseUrl}/api/analytics/search?query=&limit=50`,
         {
           method: "GET",
           headers: { "Content-Type": "application/json" },
@@ -485,9 +503,9 @@ class KnowledgeGraphExplorer {
 
   async loadConversations() {
     try {
-      // Try new approach - get conversation data from search with session grouping
+      // Get conversation data from search (use empty query for recent items)
       const response = await fetch(
-        `${this.apiBaseUrl}/api/analytics/search?query=*&limit=200&search_type=quick`,
+        `${this.apiBaseUrl}/api/analytics/search?query=&limit=50`,
         {
           method: "GET",
           headers: { "Content-Type": "application/json" },
@@ -638,7 +656,9 @@ class KnowledgeGraphExplorer {
           });
         }
 
-        const nodeId = `msg_${msg.id || msg.rank || index}`;
+        // Use message_id if available (from API), otherwise fall back to id or rank
+        const messageId = msg.message_id || msg.id || msg.rank || index;
+        const nodeId = `msg_${messageId}`;
         const node = {
           id: nodeId,
           type: "message",
@@ -650,12 +670,15 @@ class KnowledgeGraphExplorer {
           created_at:
             msg.created_at || msg.timestamp || new Date().toISOString(),
           session_id: msg.session_id,
+          conversation_id: msg.conversation_id,
           role: msg.role,
           connections: 0,
           x: Math.random() * this.width,
           y: Math.random() * this.height,
           rank: msg.rank || index,
           score: msg.score || 0.5,
+          // Store original message_id for KB lookups
+          message_id: messageId,
         };
 
         // More lenient filtering - include most content
@@ -1898,10 +1921,10 @@ class KnowledgeGraphExplorer {
         </div>
         <div class="node-meta">
           <div>
-            ${node.tags
-              .slice(0, 3)
-              .map((tag) => `<span class="tag">${tag}</span>`)
-              .join("")}
+            ${TagRenderer.render(node.tags.slice(0, 3), {
+              clickable: true,
+              size: 'small'
+            })}
           </div>
           <span>${new Date(node.created_at).toLocaleDateString()}</span>
         </div>
@@ -2069,9 +2092,10 @@ class KnowledgeGraphExplorer {
         <div class="node-tags-section">
           <h4>Tags</h4>
           <div class="tags-list">
-            ${this.selectedNode.tags
-              .map((tag) => `<span class="tag">${tag}</span>`)
-              .join("")}
+            ${TagRenderer.render(this.selectedNode.tags, {
+              clickable: true,
+              size: 'small'
+            })}
           </div>
         </div>
         `

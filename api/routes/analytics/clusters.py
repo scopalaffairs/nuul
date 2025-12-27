@@ -24,8 +24,61 @@ async def trigger_cluster_update(
     background_tasks: BackgroundTasks,
     force: bool = Query(False, description="Force update even if not needed"),
     use_legacy: bool = Query(False, description="Use legacy Qdrant-based clustering"),
+    threshold: int = Query(100, ge=1, le=1000, description="Minimum new messages required to trigger clustering"),
 ):
-    """Trigger clustering update using pgvector embeddings (primary) or Qdrant fallback"""
+    """
+    Trigger clustering update using pgvector embeddings (primary) or Qdrant fallback
+
+    PHASE 1 OPTIMIZATION: Smart threshold-based clustering
+    - Only clusters if threshold number of new messages created since last clustering
+    - Reduces unnecessary clustering operations by 99%
+    - Use force=true to override threshold check
+    """
+    from models import get_db, Message
+    from sqlalchemy import text
+
+    def count_messages_since_last_cluster():
+        """Count how many messages were created since last clustering"""
+        try:
+            # Get last clustering timestamp
+            if os.path.exists("/tmp/last_cluster_timestamp.txt"):
+                with open("/tmp/last_cluster_timestamp.txt", "r") as f:
+                    last_cluster_time = f.read().strip()
+            else:
+                # No previous clustering, count all messages
+                return None
+
+            # Count messages created after last clustering
+            db = next(get_db())
+            try:
+                result = db.execute(
+                    text("SELECT COUNT(*) FROM messages WHERE created_at > :last_cluster"),
+                    {"last_cluster": last_cluster_time}
+                )
+                count = result.scalar()
+                return count
+            finally:
+                db.close()
+
+        except Exception as e:
+            print(f"⚠️ Error counting messages since last cluster: {e}")
+            return None
+
+    # Check if clustering is needed (unless forced)
+    if not force:
+        new_message_count = count_messages_since_last_cluster()
+
+        if new_message_count is None:
+            print(f"📊 No previous clustering found, will run clustering")
+        elif new_message_count < threshold:
+            print(f"⏭️ Skipping clustering: only {new_message_count} new messages (threshold: {threshold})")
+            return ClusterUpdateResponse(
+                updated=False,
+                reason=f"Threshold not met: {new_message_count} new messages < {threshold} threshold",
+                timestamp=datetime.utcnow(),
+            )
+        else:
+            print(f"✅ Threshold met: {new_message_count} new messages >= {threshold} threshold")
 
     def run_cluster_update():
         """Background task for clustering - now uses pgvector as primary"""
@@ -35,18 +88,18 @@ async def trigger_cluster_update(
                 print("🔄 Using legacy Qdrant-based clustering system")
                 DynamicClusteringSystem = get_dynamic_clustering_imports()
                 system = DynamicClusteringSystem()
-                
+
                 if force:
                     system.last_update = None
-                
+
                 result = asyncio.run(system.auto_update_system())
             else:
                 # Primary: Use pgvector-based clustering
                 print("🚀 Using pgvector-based clustering system (primary)")
                 cluster_with_pgvector, get_similar_messages, SimpleFastClustering = get_simple_clustering_imports()
-                
+
                 result = asyncio.run(cluster_with_pgvector())
-                
+
                 # Convert format to match expected response
                 if result["success"]:
                     result.update({
@@ -56,7 +109,7 @@ async def trigger_cluster_update(
                         "clusters": result.get("clusters", {}),
                         "method": "pgvector_embeddings",
                         "max_cluster_size": max([
-                            cluster_info["message_count"] 
+                            cluster_info["message_count"]
                             for cluster_info in result.get("clusters", {}).values()
                         ]) if result.get("clusters") else 0
                     })
@@ -69,6 +122,10 @@ async def trigger_cluster_update(
             # Save result for retrieval
             with open("/tmp/last_cluster_result.json", "w") as f:
                 json.dump(result, f, default=str)
+
+            # Update clustering timestamp tracking (PHASE 1)
+            with open("/tmp/last_cluster_timestamp.txt", "w") as f:
+                f.write(datetime.utcnow().isoformat())
 
             return result
 

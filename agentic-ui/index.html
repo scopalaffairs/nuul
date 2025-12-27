@@ -4,48 +4,137 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Agentic Knowledge Portal</title>
+  <title>Knowledge Base - Focus Writer</title>
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+  <link rel="manifest" href="/site.webmanifest">
+
+  <!-- Font Awesome -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+  <!-- Styles -->
   <link rel="stylesheet" href="./src/styles/main.css">
-  <link rel="stylesheet" href="./src/styles/styles.css">
+  <link rel="stylesheet" href="./src/styles/focus-writer.css">
+  <link rel="stylesheet" href="./src/styles/context-panel.css">
+  <link rel="stylesheet" href="./src/styles/tiptap-extensions.css">
+  <link rel="stylesheet" href="./src/styles/drawing-modal.css">
+
+  <style>
+    /* Full-width horizontal stack layout */
+    body {
+      margin: 0;
+      padding: 0;
+      background: #0a0b0d;
+      color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+    }
+
+    .app-container {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* Header with search */
+    .app-header {
+      background: rgba(255, 255, 255, 0.02);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      padding: 1rem 1.5rem;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      flex-shrink: 0;
+    }
+
+    .app-title {
+      font-size: 1.5rem;
+      margin: 0;
+      background: linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .search-input {
+      flex: 1;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #f8fafc;
+      padding: 0.75rem 1rem;
+      border-radius: 8px;
+      font-size: 1rem;
+      outline: none;
+      transition: all 0.2s ease;
+    }
+
+    .search-input:focus {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: rgba(59, 130, 246, 0.5);
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+    }
+
+    .search-input::placeholder {
+      color: #64748b;
+    }
+
+    /* Editor area */
+    .editor-area {
+      flex: 1;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    #focus-writer-container {
+      flex: 1;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Context panel */
+    #context-panel-container {
+      flex-shrink: 0;
+    }
+
+    /* Mobile responsive */
+    @media (max-width: 768px) {
+      .app-header {
+        flex-direction: column;
+        align-items: stretch;
+      }
+
+      .app-title {
+        text-align: center;
+        margin-bottom: 0.5rem;
+      }
+    }
+  </style>
 </head>
 
 <body>
-  <div class="portal-container">
-    <!-- Header -->
-    <header class="portal-header">
-      <h1 class="portal-title text-gradient">Kn🦉EdgeGraph</h1>
+  <div class="app-container">
+    <!-- Header with minimalist search -->
+    <header class="app-header">
+      <h1 class="app-title">Kn🦉EdgeGraph</h1>
+      <input type="search" class="search-input" id="globalSearch" placeholder="Suche... (Ctrl+K)" autocomplete="off">
     </header>
 
-    <!-- Main Content -->
-    <main class="content-grid">
-      <!-- Main Column: Search + Conversation -->
-      <div class="main-column">
-        <!-- Global Search Panel -->
-        <section class="search-panel" id="globalSearchContainer">
-          <!-- Content will be populated by SearchPanel component -->
-        </section>
+    <!-- Main editor area -->
+    <div class="editor-area">
+      <!-- Focus Writer Editor -->
+      <div id="focus-writer-container"></div>
 
-        <!-- Conversation Panel -->
-        <section class="conversation-panel glass-panel" id="conversationArea">
-          <!-- Content will be populated by ConversationPanel component -->
-        </section>
-      </div>
-
-      <!-- Right Meta Rail (collapsible) -->
-      <aside class="meta-rail" id="sidebar">
-        <!-- Content will be populated by SidebarPanel component -->
-      </aside>
-    </main>
-
-    <!-- Session Indicator -->
-    <div class="session-indicator">
-      <div class="status-dot"></div>
-      <span>System bereit - Session: <span id="sessionId">loading...</span></span>
+      <!-- Context Panel (below editor) -->
+      <div id="context-panel-container"></div>
     </div>
   </div>
 
-  <!-- Initialize the refactored application -->
-  <script type="module" src="./src/main.js"></script>
+  <!-- Initialize Focus Writer -->
+  <script type="module" src="./src/main-focus.js"></script>
 </body>
 
 </html>

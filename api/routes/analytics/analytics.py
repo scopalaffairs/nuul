@@ -4,22 +4,24 @@ import os
 from datetime import datetime
 
 from apps.dynamic_clustering import DynamicClusteringSystem
+from apps.hybrid_search import hybrid_search
+from apps.message_intelligence import MessageIntelligenceService
 from fastapi import APIRouter, BackgroundTasks, Query
-from models import engine
+from infrastructure.cache.embedding_cache import EmbeddingCacheService
+from models import engine, get_db
 from schemas import SearchResponse, SearchResult
 from sqlalchemy import text
 
-# Semantic search dependencies disabled for performance
-# from qdrant_client import QdrantClient
-# from sentence_transformers import SentenceTransformer
-
 router = APIRouter(prefix="/api/analytics")
 
+# Cost optimization constants
+MIN_CONTENT_LENGTH = 10  # Skip embedding for very short queries
+embedding_cache_service = EmbeddingCacheService(default_ttl_hours=24)
 
-# SEMANTIC SEARCH DISABLED FOR PERFORMANCE
-# Semantic search with Qdrant was too slow for local development
-# and caused the entire API to hang during SentenceTransformer model downloads.
-# All search now uses fast database queries only.
+
+# HYBRID SEARCH ENABLED (North Star Spec)
+# Combines lexical (ts_rank_cd) + semantic (pgvector cosine) with RRF merge
+# Embedding generation uses OpenAI text-embedding-3-small model
 
 
 def create_pgvector_semantic_search_query():
@@ -102,90 +104,136 @@ async def run_knowledge_analysis(background_tasks: BackgroundTasks):
 @router.get("/search", response_model=SearchResponse)
 async def semantic_search(
     query: str = Query(..., description="Search query"),
-    limit: int = Query(10, ge=1, le=50, description="Maximum number of results"),
+    limit: int = Query(200, ge=1, le=500, description="Maximum number of results"),
     search_type: str = Query(
-        "quick", regex="^(quick|dynamic)$", description="Search method"
+        "hybrid", regex="^(hybrid|quick|lexical)$", description="Search method: hybrid (RRF), quick (lexical-only), lexical (legacy)"
     ),
+    diversify: bool = Query(False, description="Apply MMR diversity to results"),
+    min_sim: float = Query(0.70, ge=0.0, le=1.0, description="Minimum semantic similarity threshold")
 ):
-    """Fast semantic search through knowledge base - PERFORMANCE OPTIMIZED"""
+    """
+    Hybrid Search with RRF (North Star Spec - T1)
+
+    Combines:
+    - Lexical: ts_rank_cd with plainto_tsquery (PostgreSQL full-text)
+    - Semantic: pgvector cosine similarity (1 - distance)
+    - RRF Merge: RRF(d) = Σ 1/(60 + rank_i(d))
+    - Optional MMR diversity for top-K results
+
+    Performance target: P95 < 120ms @ 10k items
+    """
     try:
         results = []
-        search_method = "fast_database_search"
+        search_method = search_type
 
         print(
-            f"🔍 Searching for: '{query}' with method: {search_type} (limit: {limit})"
+            f"🔍 Hybrid Search: '{query}' | method={search_type} | limit={limit} | diversify={diversify} | min_sim={min_sim}"
         )
 
-        # DISABLE semantic search for performance - use only database search
-        print("⚡ Using fast database search only (semantic search disabled)")
-        vector_results = []
+        # Hybrid Search with RRF (North Star T1)
+        if search_type == "hybrid":
+            # Generate query embedding for semantic search
+            query_embedding = None
 
-        if vector_results:
-            print(f"🎯 Qdrant found {len(vector_results)} semantic results")
+            # Skip embedding for very short queries (cost optimization)
+            if len(query.strip()) < MIN_CONTENT_LENGTH:
+                print(f"  ⏩ Query too short ({len(query)} chars), skipping embedding (cost optimization)")
+                query_embedding = None
+            else:
+                try:
+                    # Use embedding cache to avoid duplicate API calls
+                    db_session = next(get_db())
+                    try:
+                        async def create_embedding(text: str, **kwargs):
+                            """Wrapper for OpenAI embedding API"""
+                            intelligence_service = MessageIntelligenceService()
+                            response = await intelligence_service.openai_client.embeddings.create(
+                                model="text-embedding-3-small",
+                                input=text.strip()
+                            )
+                            import numpy as np
+                            return np.array(response.data[0].embedding)
 
-            # Get message IDs for database lookup
-            message_ids = [r["message_id"] for r in vector_results]
+                        # Get or create embedding (cached)
+                        query_embedding = await embedding_cache_service.get_or_create_embedding(
+                            db=db_session,
+                            content=query.strip(),
+                            embedding_function=create_embedding
+                        )
 
-            with engine.connect() as conn:
-                # Create SQL query with message IDs and preserve similarity scores
-                placeholders = ", ".join([f":id_{i}" for i in range(len(message_ids))])
-                semantic_query = text(
-                    f"""
-                    SELECT DISTINCT
-                        m.id,
-                        m.content,
-                        m.role,
-                        m.created_at,
-                        c.intent,
-                        c.summary,
-                        ARRAY_AGG(DISTINCT ct.tag) FILTER (WHERE ct.tag IS NOT NULL AND ct.tag != 'error') as tags
-                    FROM messages m
-                    LEFT JOIN classifications c ON c.message_id = m.id
-                    LEFT JOIN classification_tags ct ON ct.classification_id = c.id
-                    WHERE m.id::text IN ({placeholders})
-                      AND m.role = 'user'
-                      AND m.content IS NOT NULL
-                      AND LENGTH(m.content) > 10
-                    GROUP BY m.id, m.content, m.role, m.created_at, c.intent, c.summary
-                """
+                        # Convert numpy array to list for database query
+                        query_embedding = query_embedding.tolist() if hasattr(query_embedding, 'tolist') else query_embedding
+                        print(f"  ✅ Query embedding ready ({len(query_embedding)} dims, cached)")
+                    finally:
+                        db_session.close()
+                except Exception as e:
+                    print(f"  ⚠️  Embedding generation failed: {e}, falling back to lexical-only")
+                    query_embedding = None
+
+            # Run hybrid search with RRF
+            db_session = next(get_db())
+            try:
+                rrf_results = hybrid_search(
+                    db=db_session,
+                    query=query,
+                    query_embedding=query_embedding,
+                    limit=limit,
+                    diversify=diversify,
+                    min_sim=min_sim
                 )
 
-                # Create parameters dict for message IDs
-                params = {f"id_{i}": message_ids[i] for i in range(len(message_ids))}
+                # Convert RRF results to SearchResult format
+                for i, rrf_result in enumerate(rrf_results):
+                    # Fetch message details from database
+                    with engine.connect() as conn:
+                        msg_query = text("""
+                            SELECT m.id, m.content, m.role, m.created_at, m.conversation_id,
+                                   c.intent, c.summary, conv.session_id,
+                                   ARRAY_AGG(DISTINCT ct.tag) FILTER (WHERE ct.tag IS NOT NULL AND ct.tag != 'error') as tags
+                            FROM messages m
+                            LEFT JOIN classifications c ON c.message_id = m.id
+                            LEFT JOIN classification_tags ct ON ct.classification_id = c.id
+                            LEFT JOIN conversations conv ON conv.id = m.conversation_id
+                            WHERE m.id = :message_id
+                            GROUP BY m.id, m.content, m.role, m.created_at, m.conversation_id, c.intent, c.summary, conv.session_id
+                        """)
 
-                result = conn.execute(semantic_query, params)
-                db_results = result.fetchall()
+                        msg_result = conn.execute(msg_query, {"message_id": rrf_result['id']})
+                        row = msg_result.first()
 
-                # Create a score lookup dict
-                score_lookup = {r["message_id"]: r["score"] for r in vector_results}
+                        if row:
+                            # Clean tags
+                            clean_tags = []
+                            if row.tags:
+                                clean_tags = [
+                                    tag for tag in row.tags
+                                    if tag and tag.strip() and tag != "error"
+                                ]
 
-                # Process results with Qdrant similarity scores
-                for row in db_results:
-                    message_id = str(row.id)
-                    similarity_score = score_lookup.get(message_id, 0.5)
+                            # Role prefix for clarity
+                            role_prefix = "🤖 " if row.role == "assistant" else "👤 "
+                            display_content = f"{role_prefix}{row.content[:500]}"
 
-                    # Clean up tags
-                    clean_tags = []
-                    if row.tags:
-                        clean_tags = [
-                            tag
-                            for tag in row.tags
-                            if tag and tag.strip() and tag != "error"
-                        ]
+                            results.append(
+                                SearchResult(
+                                    rank=i + 1,
+                                    score=rrf_result['rrf_score'],
+                                    type="hybrid_rrf",
+                                    content=display_content,
+                                    tags=clean_tags[:5],
+                                    clusters=[],
+                                    session_id=getattr(row, "session_id", None),
+                                    conversation_id=str(row.conversation_id) if row.conversation_id else None,
+                                    message_id=str(row.id),
+                                    created_at=row.created_at.isoformat() if row.created_at else None
+                                )
+                            )
 
-                    results.append(
-                        SearchResult(
-                            rank=len(results) + 1,
-                            score=similarity_score,  # Use Qdrant similarity score
-                            type="semantic_match",
-                            content=row.content,
-                            tags=clean_tags[:5],
-                            clusters=[],
-                        )
-                    )
+                search_method = "hybrid_rrf_search"
+                print(f"✅ Hybrid RRF search returned {len(results)} results")
 
-                search_method = "qdrant_semantic_search"
-                print(f"✅ Semantic search processed {len(results)} results")
+            finally:
+                db_session.close()
 
         # Enhanced database search - ALL CONTENT SOURCES
         if not results:
@@ -470,6 +518,86 @@ async def semantic_search(
             search_type="error_handler",
             timestamp=datetime.utcnow(),
         )
+
+
+@router.get("/top-themes")
+async def get_top_themes(
+    limit: int = Query(3, ge=1, le=10, description="Number of top themes")
+):
+    """
+    Analytics "Top Themes" from neighbor graph (T8).
+
+    Extracts top themes from kb_edge graph by analyzing:
+    - Most connected messages (high edge count)
+    - Shared tags across neighbors
+    - Semantic cluster analysis
+
+    Returns 3 tiles that link to filtered search.
+    """
+    try:
+        with engine.connect() as conn:
+            # Get top themes from neighbor graph
+            result = conn.execute(
+                text("""
+                    WITH edge_stats AS (
+                        SELECT
+                            e.source_id,
+                            COUNT(*) as neighbor_count,
+                            AVG(e.weight) as avg_weight
+                        FROM kb_edge e
+                        GROUP BY e.source_id
+                        HAVING COUNT(*) >= 3
+                        ORDER BY neighbor_count DESC, avg_weight DESC
+                        LIMIT 50
+                    ),
+                    theme_extraction AS (
+                        SELECT
+                            ct.tag as theme,
+                            COUNT(DISTINCT es.source_id) as message_count,
+                            AVG(es.neighbor_count) as avg_connectivity
+                        FROM edge_stats es
+                        JOIN messages m ON m.id = es.source_id
+                        JOIN classifications c ON c.message_id = m.id
+                        JOIN classification_tags ct ON ct.classification_id = c.id
+                        WHERE ct.tag IS NOT NULL AND ct.tag != 'error'
+                        GROUP BY ct.tag
+                        HAVING COUNT(DISTINCT es.source_id) >= 2
+                    )
+                    SELECT
+                        theme,
+                        message_count,
+                        ROUND(avg_connectivity::numeric, 2) as avg_connectivity
+                    FROM theme_extraction
+                    ORDER BY message_count DESC, avg_connectivity DESC
+                    LIMIT :limit
+                """),
+                {"limit": limit}
+            )
+
+            themes = []
+            for row in result:
+                themes.append({
+                    "theme": row.theme,
+                    "message_count": row.message_count,
+                    "avg_connectivity": float(row.avg_connectivity),
+                    "search_link": f"/api/analytics/search?query={row.theme}&limit=20"
+                })
+
+            return {
+                "success": True,
+                "themes": themes,
+                "count": len(themes),
+                "timestamp": datetime.utcnow().isoformat()
+            }
+
+    except Exception as e:
+        print(f"❌ Top themes extraction failed: {e}")
+        return {
+            "success": False,
+            "themes": [],
+            "count": 0,
+            "error": str(e)
+        }
 
 
 @router.post("/auto-update-hook")

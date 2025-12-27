@@ -164,19 +164,28 @@ Respond in this exact JSON format:
             }
     
     async def _generate_embedding(self, text: str) -> List[float]:
-        """Generate semantic embedding using OpenAI text-embedding-3-small."""
+        """
+        Generate semantic embedding using OpenAI text-embedding-3-small.
+        Includes short message filtering for cost optimization.
+        """
+        # Cost optimization: Skip embedding for very short content
+        MIN_CONTENT_LENGTH = 10
+        if not text or len(text.strip()) < MIN_CONTENT_LENGTH:
+            logger.debug(f"Text too short ({len(text)} chars), returning zero vector (cost optimization)")
+            return [0.0] * 1536  # text-embedding-3-small is 1536 dims, not 384
+
         try:
             response = await self.openai_client.embeddings.create(
-                model="text-embedding-3-small",  # 384 dimensions, fast and efficient
-                input=text
+                model="text-embedding-3-small",  # 1536 dimensions
+                input=text.strip()
             )
-            
+
             return response.data[0].embedding
-            
+
         except Exception as e:
             logger.error(f"Embedding generation failed: {e}")
             # Return zero vector as fallback
-            return [0.0] * 384
+            return [0.0] * 1536
     
     async def _store_conversation_analysis(
         self, 

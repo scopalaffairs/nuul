@@ -1,5 +1,6 @@
 // agentic-ui/src/cluster-explorer.js
 import markdownRenderer from "./utils/markdownRenderer.js";
+import { TagRenderer } from "./utils/tag-renderer.js";
 import { KnowledgeGraphExplorer } from "./knowledge-graph-explorer.js";
 import "./styles/cluster-explorer.css";
 
@@ -502,9 +503,10 @@ export class ClusterExplorer {
     // Update tags
     const tagsContainer = document.getElementById("docTags");
     if (doc.tags && doc.tags.length > 0) {
-      tagsContainer.innerHTML = doc.tags
-        .map((tag) => `<span class="tag">${tag}</span>`)
-        .join("");
+      tagsContainer.innerHTML = TagRenderer.render(doc.tags, {
+        clickable: true,
+        size: 'small'
+      });
     } else {
       tagsContainer.innerHTML = '<span class="tag">No tags</span>';
     }
@@ -1894,10 +1896,10 @@ export class ClusterExplorer {
 
         <div class="conversation-footer">
           <div class="conversation-tags">
-            ${(conversation.tags || [])
-              .slice(0, 6)
-              .map((tag) => `<span class="tag">${tag}</span>`)
-              .join("")}
+            ${TagRenderer.render((conversation.tags || []).slice(0, 6), {
+              clickable: true,
+              size: 'small'
+            })}
             ${
               conversation.tags && conversation.tags.length > 6
                 ? `<span class="tag more">+${
@@ -1990,9 +1992,10 @@ export class ClusterExplorer {
 
         <div class="document-footer">
           <div class="document-tags">
-            ${(doc.tags || [])
-              .map((tag) => `<span class="tag">${tag}</span>`)
-              .join("")}
+            ${TagRenderer.render(doc.tags || [], {
+              clickable: true,
+              size: 'small'
+            })}
           </div>
           <div class="document-stats">
             <span>${doc.content.length} chars</span>
@@ -2026,10 +2029,10 @@ export class ClusterExplorer {
 
         <div class="document-footer">
           <div class="document-tags">
-            ${(doc.tags || [])
-              .slice(0, 3)
-              .map((tag) => `<span class="tag">${tag}</span>`)
-              .join("")}
+            ${TagRenderer.render((doc.tags || []).slice(0, 3), {
+              clickable: true,
+              size: 'small'
+            })}
           </div>
         </div>
       </div>
@@ -2055,9 +2058,10 @@ export class ClusterExplorer {
           </div>
           <div class="document-content">${doc.content}...</div>
           <div class="document-tags">
-            ${(doc.tags || [])
-              .map((tag) => `<span class="tag">${tag}</span>`)
-              .join("")}
+            ${TagRenderer.render(doc.tags || [], {
+              clickable: true,
+              size: 'small'
+            })}
           </div>
         </div>
       </div>
@@ -2111,10 +2115,13 @@ export class ClusterExplorer {
     const topTags = Object.entries(tagCounts)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 8)
-      .map(([tag, count]) => `<span class="tag">${tag} (${count})</span>`)
-      .join("");
+      .map(([tag, count]) => ({ tag, count }));
 
-    document.getElementById("commonTags").innerHTML = topTags;
+    document.getElementById("commonTags").innerHTML = TagRenderer.render(topTags, {
+      clickable: true,
+      showCount: true,
+      size: 'small'
+    });
 
     // Date range
     if (this.documents.length > 0) {

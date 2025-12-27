@@ -2,10 +2,11 @@ import os
 import uuid
 from datetime import datetime
 
-from sqlalchemy import JSON, Column, DateTime, Integer, String, Text, create_engine
+from sqlalchemy import JSON, ARRAY, Column, DateTime, Float, Integer, String, Text, create_engine
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
+from pgvector.sqlalchemy import Vector
 
 # Database setup
 DATABASE_URL = os.getenv(
@@ -39,6 +40,13 @@ class Message(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
     meta = Column(JSON, default={})
 
+    # pgvector embedding for semantic search (Layer 1)
+    embedding = Column(Vector(1536))
+    embedded_at = Column(DateTime)
+
+    # Layer 2: Deep LLM analysis tracking
+    deep_analyzed_at = Column(DateTime)  # When deep analysis was performed
+
 
 class Classification(Base):
     __tablename__ = "classifications"
@@ -69,6 +77,138 @@ class WellnessSession(Base):
     preset = Column(String(255), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     meta = Column(JSON, default={})
+
+
+class KBEdge(Base):
+    """Knowledge Base Edge - Pre-computed relationships between messages"""
+    __tablename__ = "kb_edge"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    source_id = Column(UUID(as_uuid=True), nullable=False)
+    target_id = Column(UUID(as_uuid=True), nullable=False)
+
+    # Layer 1: Base similarity weights
+    semantic_weight = Column(Float, nullable=False, default=0)
+    shared_tag_weight = Column(Float, nullable=False, default=0)
+    conversation_weight = Column(Float, nullable=False, default=0)
+
+    # Layer 2: Deep LLM analysis (Phase 2)
+    deep_analysis_weight = Column(Float, default=0)  # LLM-discovered boost
+    connection_type = Column(String(100))  # aspiration_to_action, wound_to_recovery, etc.
+    relationship_axis = Column(ARRAY(String))  # ["dream", "project"], ["trauma", "healing"]
+    deep_explanation = Column(Text)  # Why this connection exists beyond vectors
+
+    # Final blended weight: base + deep boost
+    weight = Column(Float, nullable=False)
+
+    # Reasons for connection
+    reasons = Column(ARRAY(Text), default=[])
+
+    # Suggestion metadata (for LLM-suggested edges)
+    suggestion_metadata = Column(JSON, default={})
+
+    computed_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class KBEdgeUpdateLog(Base):
+    """Track when each message last had its edges computed"""
+    __tablename__ = "kb_edge_update_log"
+
+    message_id = Column(UUID(as_uuid=True), primary_key=True)
+    last_computed = Column(DateTime, default=datetime.utcnow)
+    edge_count = Column(Integer, default=0)
+    computation_time_ms = Column(Integer, default=0)
+
+
+class KBSuggestionCache(Base):
+    """LLM suggestion cache with SHA256 deduplication"""
+    __tablename__ = "kb_suggestion_cache"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    message_id = Column(UUID(as_uuid=True), nullable=False)
+    input_hash = Column(String(64), nullable=False, unique=True)
+    suggestions = Column(JSON, nullable=False, default=[])
+    prompt_version = Column(String(20), default='v1')
+    model_used = Column(String(50))
+    tokens_used = Column(Integer)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    last_suggested_at = Column(DateTime, default=datetime.utcnow)
+
+
+class EmbeddingCache(Base):
+    """
+    Cache for OpenAI embeddings to reduce API costs
+    Uses SHA256 content hash for deduplication
+    """
+    __tablename__ = "embedding_cache"
+
+    content_hash = Column(String(64), primary_key=True)  # SHA256 hash
+    content = Column(Text, nullable=False)
+    embedding = Column(Vector(1536), nullable=False)
+
+    # Cache management
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    last_accessed_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    hit_count = Column(Integer, default=0, nullable=False)
+    ttl_hours = Column(Integer, default=24, nullable=False)
+
+    # Metadata
+    model_used = Column(String(50), default="text-embedding-3-small")
+    tokens_used = Column(Integer)
+
+
+class Media(Base):
+    """
+    Media files with content-addressed storage (SHA256 as primary key)
+    Supports images, videos, audio, and documents
+    """
+    __tablename__ = "media"
+
+    sha256 = Column(String(64), primary_key=True)  # Content hash as ID
+    mime = Column(String(100), nullable=False)
+    size_bytes = Column(Integer, nullable=False)
+    width = Column(Integer)  # For images/videos
+    height = Column(Integer)  # For images/videos
+
+    # Storage
+    storage_bucket = Column(String(100), nullable=False)
+    storage_key_original = Column(String(500), nullable=False)
+
+    # Ownership & visibility
+    owner_id = Column(UUID(as_uuid=True), nullable=False)
+    visibility = Column(String(20), default="private")  # private, org, public
+
+    # Filename tracking (for TiddlyWiki compatibility and user-friendly references)
+    filename = Column(String(500), nullable=True, index=True)  # Original filename for lookups
+
+    # Metadata
+    exif = Column(JSON)  # EXIF data for images
+    ocr_text = Column(Text)  # OCR-extracted text
+    image_embedding = Column(Vector(512))  # CLIP embeddings for image search
+
+    # Timestamps
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class MediaRendition(Base):
+    """
+    Processed versions of media files (thumbnails, optimized versions, etc.)
+    """
+    __tablename__ = "media_renditions"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    media_sha256 = Column(String(64), nullable=False)  # FK to Media
+    kind = Column(String(50), nullable=False)  # 'thumb_256', 'fit_1024', 'original'
+
+    # Storage
+    storage_bucket = Column(String(100), nullable=False)
+    storage_key = Column(String(500), nullable=False)
+
+    # Dimensions
+    width = Column(Integer)
+    height = Column(Integer)
+    size_bytes = Column(Integer)
 
 
 # Dependency function

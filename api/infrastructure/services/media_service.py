@@ -69,10 +69,23 @@ class MediaService:
         self.enable_virus_scan = enable_virus_scan
         
         # Default allowed MIME types
+        # Extended for: Künstler, Software Engineer, Vater, Heilpraktiker, Yogi
         self.allowed_mimes = allowed_mimes or [
+            # Images
             'image/jpeg', 'image/png', 'image/webp', 'image/gif',
+            # Videos
             'video/mp4', 'video/webm', 'video/quicktime',
-            'audio/mpeg', 'audio/wav', 'audio/flac',
+            # Audio (extended: mp3, wav, aif, aiff, flac, ogg, aac)
+            'audio/mpeg',       # mp3
+            'audio/wav',        # wav
+            'audio/x-wav',      # wav (alternative)
+            'audio/x-aiff',     # aif/aiff
+            'audio/aiff',       # aiff (alternative)
+            'audio/flac',       # flac
+            'audio/ogg',        # ogg
+            'audio/aac',        # aac
+            'audio/x-m4a',      # m4a
+            # Documents
             'application/pdf'
         ]
 

@@ -1,0 +1,300 @@
+/**
+ * Focus Writer Styles
+ * Minimalistisch, clean, ungestört
+ */
+
+/* Container */
+.focus-writer {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--primary-dark, #0a0b0d);
+}
+
+/* Toolbar */
+.editor-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.75rem 1rem;
+  background: rgba(255, 255, 255, 0.02);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  flex-shrink: 0;
+}
+
+.toolbar-left,
+.toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.toolbar-btn {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--text-secondary, #cbd5e1);
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.9rem;
+  transition: all 0.2s ease;
+}
+
+.toolbar-btn:hover {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.2);
+  transform: translateY(-1px);
+}
+
+.toolbar-btn.primary {
+  background: linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%);
+  border-color: transparent;
+  color: white;
+  font-weight: 500;
+}
+
+.toolbar-btn.primary:hover {
+  background: linear-gradient(135deg, #2563eb 0%, #7c3aed 100%);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+}
+
+.toolbar-divider {
+  width: 1px;
+  height: 20px;
+  background: rgba(255, 255, 255, 0.1);
+  margin: 0 0.25rem;
+}
+
+/* Save Indicator */
+.save-indicator {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  color: var(--text-muted, #64748b);
+  padding: 0.25rem 0.75rem;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #64748b;
+}
+
+.save-indicator.unsaved .status-dot {
+  background: #f59e0b;
+  animation: pulse 2s ease-in-out infinite;
+}
+
+.save-indicator.saving .status-dot {
+  background: #3b82f6;
+  animation: spin 1s linear infinite;
+}
+
+.save-indicator.saved .status-dot {
+  background: #10b981;
+}
+
+.save-indicator.error .status-dot {
+  background: #ef4444;
+  animation: pulse 0.5s ease-in-out 3;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Editor Content Area */
+.editor-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 2rem;
+}
+
+/* Tiptap Editor Styles */
+.focus-writer-editor {
+  outline: none;
+  min-height: 400px;
+  max-width: 900px;
+  margin: 0 auto;
+  color: var(--text-primary, #f8fafc);
+  font-size: 1.1rem;
+  line-height: 1.8;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+}
+
+/* Placeholder */
+.focus-writer-editor p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  color: var(--text-muted, #64748b);
+  pointer-events: none;
+  height: 0;
+}
+
+/* Typography */
+.focus-writer-editor h1 {
+  font-size: 2.5rem;
+  font-weight: 700;
+  margin: 2rem 0 1rem;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+
+.focus-writer-editor h2 {
+  font-size: 2rem;
+  font-weight: 600;
+  margin: 1.5rem 0 0.75rem;
+  color: var(--text-primary);
+}
+
+.focus-writer-editor h3 {
+  font-size: 1.5rem;
+  font-weight: 600;
+  margin: 1.25rem 0 0.5rem;
+  color: var(--text-primary);
+}
+
+.focus-writer-editor p {
+  margin: 0.75rem 0;
+}
+
+.focus-writer-editor strong {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.focus-writer-editor em {
+  font-style: italic;
+  color: var(--accent-cyan, #06b6d4);
+}
+
+.focus-writer-editor a {
+  color: var(--accent-blue, #3b82f6);
+  text-decoration: underline;
+  text-decoration-color: rgba(59, 130, 246, 0.3);
+  transition: all 0.2s ease;
+}
+
+.focus-writer-editor a:hover {
+  text-decoration-color: rgba(59, 130, 246, 0.8);
+  color: var(--accent-cyan);
+}
+
+/* Lists */
+.focus-writer-editor ul,
+.focus-writer-editor ol {
+  padding-left: 1.5rem;
+  margin: 1rem 0;
+}
+
+.focus-writer-editor li {
+  margin: 0.5rem 0;
+}
+
+.focus-writer-editor ul li {
+  list-style-type: disc;
+}
+
+.focus-writer-editor ol li {
+  list-style-type: decimal;
+}
+
+/* Images */
+.focus-writer-editor img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+  margin: 1.5rem 0;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+/* Code */
+.focus-writer-editor code {
+  background: rgba(255, 255, 255, 0.05);
+  padding: 0.2rem 0.4rem;
+  border-radius: 4px;
+  font-family: 'SF Mono', Monaco, 'Cascadia Code', 'Courier New', monospace;
+  font-size: 0.9em;
+  color: var(--accent-purple, #8b5cf6);
+}
+
+.focus-writer-editor pre {
+  background: rgba(255, 255, 255, 0.03);
+  padding: 1rem;
+  border-radius: 8px;
+  overflow-x: auto;
+  margin: 1rem 0;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.focus-writer-editor pre code {
+  background: none;
+  padding: 0;
+  color: var(--text-secondary);
+}
+
+/* Blockquote */
+.focus-writer-editor blockquote {
+  border-left: 4px solid var(--accent-blue);
+  padding-left: 1rem;
+  margin: 1rem 0;
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+/* Horizontal Rule */
+.focus-writer-editor hr {
+  border: none;
+  border-top: 2px solid rgba(255, 255, 255, 0.1);
+  margin: 2rem 0;
+}
+
+/* Focus Mode */
+.focus-writer-editor:focus {
+  /* Enhanced focus with subtle glow */
+}
+
+/* Scrollbar */
+.editor-content::-webkit-scrollbar {
+  width: 8px;
+}
+
+.editor-content::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.editor-content::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 4px;
+}
+
+.editor-content::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .editor-content {
+    padding: 1rem;
+  }
+  
+  .focus-writer-editor {
+    font-size: 1rem;
+  }
+  
+  .toolbar-btn {
+    padding: 0.4rem 0.6rem;
+    font-size: 0.85rem;
+  }
+}
