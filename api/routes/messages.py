@@ -5,7 +5,8 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 import httpx
-from apps.classifier import classify_text
+from apps.classifier import classify_text  # Legacy fallback
+from apps.smart_classifier import classify_with_context, should_reclassify  # Smart classifier
 from apps.conversational_agent import get_ai_response, get_user_insights
 # OPTIMIZATION Phase 1: Clustering imports removed - no longer auto-triggered
 # Clustering is now triggered manually via /api/analytics/cluster-update or scheduled
@@ -26,14 +27,26 @@ from sqlalchemy.orm import Session
 router = APIRouter(prefix="/api/messages")
 
 
-async def process_classification(message_id: str, content: str):
-    """Background task for classification"""
+async def process_classification(message_id: str, content: str, context: Optional[Dict] = None):
+    """
+    Background task for classification using Smart Classifier
+
+    Features:
+    - Content-aware prompting (short/long/code/quote)
+    - Automatic caching (1h TTL)
+    - Better tags for short texts
+    """
     from models import SessionLocal
 
     db = SessionLocal()
     try:
-        # Get AI classification
-        classification_data = await classify_text(content)
+        # Get AI classification using Smart Classifier
+        classification_data = await classify_with_context(
+            text=content,
+            context=context,
+            use_cache=True,
+            model="gpt-3.5-turbo"
+        )
 
         # Store classification
         classification = Classification(
@@ -56,6 +69,104 @@ async def process_classification(message_id: str, content: str):
 
     except Exception as e:
         print(f"Classification processing error: {e}")
+        db.rollback()
+    finally:
+        db.close()
+
+
+async def process_reclassification(
+    message_id: str,
+    original_content: str,
+    new_content: str,
+    force: bool = False
+):
+    """
+    Background task for re-classification on message edit
+
+    Cost-optimized strategy:
+    - Check if re-classification is needed (should_reclassify)
+    - Use cache for unchanged content
+    - Only re-classify on significant changes
+    """
+    from models import SessionLocal
+
+    # Skip if content unchanged
+    if original_content == new_content and not force:
+        print(f"Content unchanged for message {message_id}, skipping re-classification")
+        return
+
+    db = SessionLocal()
+    try:
+        # Get original classification
+        original_classification_obj = db.query(Classification).filter(
+            Classification.message_id == uuid.UUID(message_id)
+        ).first()
+
+        original_classification = {}
+        if original_classification_obj:
+            original_classification = {
+                "intent": original_classification_obj.intent,
+                "confidence": original_classification_obj.confidence,
+                "summary": original_classification_obj.summary
+            }
+
+        # Check if re-classification is needed (cost optimization)
+        if not force and original_classification:
+            needs_reclassify = await should_reclassify(
+                original_content,
+                new_content,
+                original_classification
+            )
+
+            if not needs_reclassify:
+                print(f"Minor edit for message {message_id}, skipping re-classification (cost saved)")
+                return
+
+        # Re-classify with Smart Classifier
+        print(f"Re-classifying message {message_id} (significant edit detected)")
+        classification_data = await classify_with_context(
+            text=new_content,
+            context=None,
+            use_cache=True,
+            model="gpt-3.5-turbo"
+        )
+
+        # Update or create classification
+        if original_classification_obj:
+            # Update existing
+            original_classification_obj.intent = classification_data.get("intent", "unknown")
+            original_classification_obj.confidence = classification_data.get("confidence")
+            original_classification_obj.summary = classification_data.get("summary")
+
+            # Delete old tags
+            db.query(ClassificationTag).filter(
+                ClassificationTag.classification_id == original_classification_obj.id
+            ).delete()
+
+        else:
+            # Create new
+            original_classification_obj = Classification(
+                message_id=uuid.UUID(message_id),
+                intent=classification_data.get("intent", "unknown"),
+                confidence=classification_data.get("confidence"),
+                summary=classification_data.get("summary"),
+            )
+            db.add(original_classification_obj)
+            db.flush()
+
+        # Store new tags
+        for tag in classification_data.get("tags", []):
+            tag_obj = ClassificationTag(
+                classification_id=original_classification_obj.id,
+                tag=tag
+            )
+            db.add(tag_obj)
+
+        db.commit()
+        print(f"Re-classification completed for message {message_id}")
+
+    except Exception as e:
+        print(f"Re-classification error: {e}")
         db.rollback()
     finally:
         db.close()
@@ -525,10 +636,12 @@ async def get_message(
 @router.put("/{message_id}", response_model=dict)
 async def update_message(
     message_id: str,
+    background_tasks: BackgroundTasks,
     content: str = Body(..., embed=True),
+    force_reclassify: bool = Query(False, description="Force re-classification even for minor edits"),
     db: Session = Depends(get_db),
 ):
-    """Update message content"""
+    """Update message content with smart re-classification"""
     from uuid import UUID
 
     try:
@@ -541,16 +654,29 @@ async def update_message(
     if not message:
         raise HTTPException(status_code=404, detail="Message not found")
 
+    # Store original content for re-classification decision
+    original_content = message.content
+
     # Update content
     message.content = content
     db.commit()
     db.refresh(message)
 
+    # Trigger smart re-classification in background
+    background_tasks.add_task(
+        process_reclassification,
+        str(message.id),
+        original_content,
+        content,
+        force_reclassify
+    )
+
     return {
         "success": True,
         "message_id": str(message.id),
         "content": message.content,
-        "updated": True
+        "updated": True,
+        "reclassification_triggered": True
     }
 
 
