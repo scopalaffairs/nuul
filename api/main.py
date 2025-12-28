@@ -195,6 +195,17 @@ try:
 except ImportError as e:
     logger.warning(f"⚠️ Legacy routes not available: {e}")
 
+# Qdrant Export routes (NEW!)
+try:
+    from routes.analytics.qdrant_export import router as qdrant_export_router
+
+    app.include_router(
+        qdrant_export_router, prefix="/api/analytics", tags=["Qdrant Export - NEW"]
+    )
+    logger.info("✅ Qdrant Export routes registered (pgvector → Qdrant curation)")
+except ImportError as e:
+    logger.warning(f"⚠️ Qdrant Export routes not available: {e}")
+
 # Media routes (NEW!)
 try:
     from routes.media import router as media_router
