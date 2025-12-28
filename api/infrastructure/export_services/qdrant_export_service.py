@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from qdrant_client.http.models import PointStruct
 
 from infrastructure.external_apis.qdrant_client import QdrantClientWrapper
-from models import Message, Classification
+from models import Message, Classification, ClassificationTag
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +44,7 @@ class SemanticFilter:
     """
 
     @staticmethod
-    def is_high_signal_message(message: Message, classification: Optional[Classification] = None) -> bool:
+    def is_high_signal_message(message: Message, classification: Optional[Classification] = None, tags: Optional[List[str]] = None) -> bool:
         """
         Determine if a message is high-signal for Qdrant.
 
@@ -78,8 +78,8 @@ class SemanticFilter:
         if any(pattern in content_lower for pattern in generic_patterns) and len(message.content) < 100:
             return False
 
-        # Prefer messages with classification
-        if classification and classification.tags:
+        # Prefer messages with classification and tags
+        if classification and tags and len(tags) > 0:
             return True
 
         # Substantial messages without classification still qualify
@@ -178,19 +178,32 @@ class QdrantExportService:
                 ).all()
             }
 
+            # Get tags for each classification
+            classification_ids = [c.id for c in classifications.values()]
+            tags_by_classification = {}
+            if classification_ids:
+                tag_records = self.db.query(ClassificationTag).filter(
+                    ClassificationTag.classification_id.in_(classification_ids)
+                ).all()
+                for tag_record in tag_records:
+                    if tag_record.classification_id not in tags_by_classification:
+                        tags_by_classification[tag_record.classification_id] = []
+                    tags_by_classification[tag_record.classification_id].append(tag_record.tag)
+
             # Filter and prepare points
             points = []
             for message in messages:
                 classification = classifications.get(message.id)
+                tags = tags_by_classification.get(classification.id, []) if classification else []
 
                 # Apply semantic filter
-                if not self.filter.is_high_signal_message(message, classification):
+                if not self.filter.is_high_signal_message(message, classification, tags):
                     skipped += 1
                     continue
 
                 # Convert pgvector embedding to list
-                embedding = list(message.embedding) if message.embedding else None
-                if not embedding:
+                embedding = list(message.embedding) if message.embedding is not None else None
+                if embedding is None:
                     skipped += 1
                     continue
 
@@ -204,7 +217,7 @@ class QdrantExportService:
                         "role": message.role,
                         "message_type": message.message_type,
                         "created_at": message.created_at.isoformat(),
-                        "tags": classification.tags if classification else [],
+                        "tags": tags,
                         "intent": classification.intent if classification else None,
                         "confidence": classification.confidence if classification else None,
                         "type": "high_signal_message",
@@ -217,17 +230,32 @@ class QdrantExportService:
                 if limit and len(points) >= limit:
                     break
 
-            # Batch export to Qdrant
+            # Batch export to Qdrant (in chunks to avoid timeout)
             if points:
                 logger.info(f"📤 Exporting {len(points)} high-signal messages to Qdrant")
-                success = await self.qdrant.upsert_points(collection, points)
 
-                if success:
-                    exported = len(points)
+                # Process in batches of 500 to avoid timeouts
+                batch_size = 500
+                total_points = len(points)
+
+                for i in range(0, total_points, batch_size):
+                    batch = points[i:i + batch_size]
+                    batch_num = i // batch_size + 1
+                    total_batches = (total_points + batch_size - 1) // batch_size
+
+                    logger.info(f"📦 Batch {batch_num}/{total_batches}: Upserting {len(batch)} points...")
+                    success = await self.qdrant.upsert_points(collection, batch)
+
+                    if success:
+                        exported += len(batch)
+                    else:
+                        errors += len(batch)
+                        logger.error(f"❌ Batch {batch_num} failed")
+
+                if errors == 0:
                     logger.info(f"✅ Successfully exported {exported} messages")
                 else:
-                    errors = len(points)
-                    logger.error("❌ Export failed")
+                    logger.warning(f"⚠️  Exported {exported}, failed {errors}")
             else:
                 logger.warning("⚠️  No qualifying messages found for export")
 
@@ -364,8 +392,8 @@ class QdrantExportService:
                     skipped += 1
                     continue
 
-                embedding = list(message.embedding) if message.embedding else None
-                if not embedding:
+                embedding = list(message.embedding) if message.embedding is not None else None
+                if embedding is None:
                     skipped += 1
                     continue
 
@@ -386,13 +414,32 @@ class QdrantExportService:
                 if limit and len(points) >= limit:
                     break
 
+            # Batch export to Qdrant (in chunks to avoid timeout)
             if points:
-                success = await self.qdrant.upsert_points(collection, points)
-                if success:
-                    exported = len(points)
-                    logger.info(f"✅ Exported {exported} reflections")
+                logger.info(f"📤 Exporting {len(points)} assistant reflections to Qdrant")
+
+                # Process in batches of 500 to avoid timeouts
+                batch_size = 500
+                total_points = len(points)
+
+                for i in range(0, total_points, batch_size):
+                    batch = points[i:i + batch_size]
+                    batch_num = i // batch_size + 1
+                    total_batches = (total_points + batch_size - 1) // batch_size
+
+                    logger.info(f"📦 Batch {batch_num}/{total_batches}: Upserting {len(batch)} points...")
+                    success = await self.qdrant.upsert_points(collection, batch)
+
+                    if success:
+                        exported += len(batch)
+                    else:
+                        errors += len(batch)
+                        logger.error(f"❌ Batch {batch_num} failed")
+
+                if errors == 0:
+                    logger.info(f"✅ Successfully exported {exported} reflections")
                 else:
-                    errors = len(points)
+                    logger.warning(f"⚠️  Exported {exported}, failed {errors}")
 
         except Exception as e:
             logger.error(f"❌ Reflection export error: {e}")

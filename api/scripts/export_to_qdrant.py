@@ -34,7 +34,7 @@ from pathlib import Path
 # Add api directory to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from models import get_db
+from models import SessionLocal
 from infrastructure.external_apis.qdrant_client import QdrantClientWrapper
 from infrastructure.export_services.qdrant_export_service import (
     QdrantExportService,
@@ -60,10 +60,12 @@ def print_stats(stats, label: str):
 
 async def export_messages(days: int = None, limit: int = None, all_messages: bool = False):
     """Export high-signal messages."""
-    settings = get_settings()
-    qdrant = QdrantClientWrapper(url=settings.qdrant_url)
+    import os
+    qdrant_url = os.getenv("QDRANT_URL", "http://qdrant:6333")
+    qdrant = QdrantClientWrapper(url=qdrant_url)
 
-    with get_db() as db:
+    db = SessionLocal()
+    try:
         service = QdrantExportService(qdrant, db)
 
         if all_messages:
@@ -88,14 +90,18 @@ async def export_messages(days: int = None, limit: int = None, all_messages: boo
             )
 
         print_stats(stats, "High-Signal Messages Export")
+    finally:
+        db.close()
 
 
 async def export_reflections(limit: int = 500):
     """Export assistant reflections."""
-    settings = get_settings()
-    qdrant = QdrantClientWrapper(url=settings.qdrant_url)
+    import os
+    qdrant_url = os.getenv("QDRANT_URL", "http://qdrant:6333")
+    qdrant = QdrantClientWrapper(url=qdrant_url)
 
-    with get_db() as db:
+    db = SessionLocal()
+    try:
         service = QdrantExportService(qdrant, db)
 
         print(f"💭 Exporting up to {limit} assistant reflections...")
@@ -105,6 +111,8 @@ async def export_reflections(limit: int = 500):
         )
 
         print_stats(stats, "Assistant Reflections Export")
+    finally:
+        db.close()
 
 
 async def full_refresh():
@@ -118,24 +126,30 @@ async def full_refresh():
     print("\nArchitecture: pgvector → Qdrant (one-way curated export)")
     print("="*60 + "\n")
 
-    settings = get_settings()
-    qdrant = QdrantClientWrapper(url=settings.qdrant_url)
+    import os
+    qdrant_url = os.getenv("QDRANT_URL", "http://qdrant:6333")
+    qdrant = QdrantClientWrapper(url=qdrant_url)
 
-    with get_db() as db:
+    db = SessionLocal()
+    try:
         results = await refresh_all_curated_exports(qdrant, db)
 
         for export_type, stats in results.items():
             print_stats(stats, f"{export_type.upper()} Export")
 
-    print("\n✅ Full refresh complete!\n")
+        print("\n✅ Full refresh complete!\n")
+    finally:
+        db.close()
 
 
 async def check_status():
     """Check status of all Qdrant collections."""
-    settings = get_settings()
-    qdrant = QdrantClientWrapper(url=settings.qdrant_url)
+    import os
+    qdrant_url = os.getenv("QDRANT_URL", "http://qdrant:6333")
+    qdrant = QdrantClientWrapper(url=qdrant_url)
 
-    with get_db() as db:
+    db = SessionLocal()
+    try:
         service = QdrantExportService(qdrant, db)
         status = await service.get_export_status()
 
@@ -155,6 +169,8 @@ async def check_status():
                 print(f"   Error: {info['error']}")
 
         print("\n" + "="*60 + "\n")
+    finally:
+        db.close()
 
 
 def main():
