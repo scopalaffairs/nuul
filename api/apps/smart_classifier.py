@@ -199,7 +199,7 @@ async def classify_with_context(
     text: str,
     context: Optional[Dict] = None,
     use_cache: bool = True,
-    model: str = "gpt-3.5-turbo"
+    model: str = "gpt-4o-mini"  # 70% cheaper than gpt-3.5-turbo!
 ) -> Dict:
     """
     Smart classification with context awareness and cost optimization
@@ -208,7 +208,7 @@ async def classify_with_context(
         text: Text to classify
         context: Optional context (session_id, previous_tags, user_preferences, etc.)
         use_cache: Whether to use classification cache
-        model: OpenAI model to use (gpt-3.5-turbo or gpt-4)
+        model: OpenAI model to use (gpt-4o-mini, gpt-3.5-turbo or gpt-4)
 
     Returns:
         Classification result with enhanced metadata
@@ -371,7 +371,7 @@ async def should_reclassify(
 async def batch_classify(
     texts: list[str],
     batch_size: int = 20,
-    model: str = "gpt-3.5-turbo"
+    model: str = "gpt-4o-mini"  # 70% cheaper than gpt-3.5-turbo!
 ) -> list[Dict]:
     """
     Batch classify multiple texts efficiently

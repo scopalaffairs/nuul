@@ -45,7 +45,7 @@ async def process_classification(message_id: str, content: str, context: Optiona
             text=content,
             context=context,
             use_cache=True,
-            model="gpt-3.5-turbo"
+            model="gpt-4o-mini"  # 70% cheaper than gpt-3.5-turbo!
         )
 
         # Store classification
@@ -128,7 +128,7 @@ async def process_reclassification(
             text=new_content,
             context=None,
             use_cache=True,
-            model="gpt-3.5-turbo"
+            model="gpt-4o-mini"  # 70% cheaper than gpt-3.5-turbo!
         )
 
         # Update or create classification
