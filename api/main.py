@@ -71,7 +71,7 @@ app.add_middleware(
     allow_headers=["*"],  # Allow all headers
 )
 
-logger.info("🏗️  Simplified architecture initialized")
+logger.info("️🪶 Kn🦉edge Graph initialized")
 
 # Include Conversation Intelligence routes (NEW!)
 try:
@@ -529,7 +529,9 @@ async def startup_event():
     # Re-enable only if you need automatic classification of old messages
     # asyncio.create_task(batch_classify_unclassified_messages())
     # logger.info("🏷️ Background task started: Batch classification (every 5 min)")
-    logger.info("💰 COST SAVINGS: Automatic batch classification DISABLED (use auto_classify=True to classify manually)")
+    logger.info(
+        "💰 COST SAVINGS: Automatic batch classification DISABLED (use auto_classify=True to classify manually)"
+    )
 
     asyncio.create_task(batch_deep_analyze_messages())
     logger.info("🧠 Background task started: Deep analysis Layer 2 (hourly)")
