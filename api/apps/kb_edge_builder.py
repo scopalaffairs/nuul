@@ -405,7 +405,12 @@ class KBEdgeBuilder:
                         "source": str(edge.source_id),
                         "target": str(edge.target_id),
                         "weight": edge.weight,
-                        "reasons": edge.reasons
+                        "reasons": edge.reasons,
+                        # Layer 2: Deep LLM analysis
+                        "connection_type": edge.connection_type,
+                        "deep_explanation": edge.deep_explanation,
+                        "relationship_axis": edge.relationship_axis,
+                        "deep_analysis_weight": edge.deep_analysis_weight
                     })
 
                     # Add neighbors to process

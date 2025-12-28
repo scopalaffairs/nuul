@@ -289,10 +289,44 @@ export class ContextPanel {
     const messageId = item.id;
     const reasons = item.reasons || [];
 
+    // Layer 2: Deep connection analysis
+    const connectionType = item.connection_type;
+    const deepExplanation = item.deep_explanation;
+    const relationshipAxis = item.relationship_axis || [];
+
     return `
-      <div class="context-item kb-note-item" data-id="${messageId}">
+      <div class="context-item kb-note-item ${connectionType ? 'has-deep-analysis' : ''}" data-id="${messageId}">
         <div class="item-content">
+          ${
+            connectionType
+              ? `
+            <div class="connection-type-badge">
+              🧠 ${this.formatConnectionType(connectionType)}
+            </div>
+          `
+              : ""
+          }
           <p class="item-preview">${this.escapeHtml(preview)}</p>
+          ${
+            deepExplanation
+              ? `
+            <p class="deep-explanation">${this.escapeHtml(deepExplanation)}</p>
+          `
+              : ""
+          }
+          ${
+            relationshipAxis.length > 0
+              ? `
+            <div class="relationship-axis">
+              ${relationshipAxis
+                .map(
+                  (axis) => `<span class="axis-badge">${this.escapeHtml(axis)}</span>`
+                )
+                .join("")}
+            </div>
+          `
+              : ""
+          }
           ${
             reasons.length > 0
               ? `
@@ -618,6 +652,11 @@ export class ContextPanel {
           created_at: targetNode.created_at,
           weight: edge.weight,
           reasons: edge.reasons || [],
+          // Layer 2: Deep LLM analysis
+          connection_type: edge.connection_type,
+          deep_explanation: edge.deep_explanation,
+          relationship_axis: edge.relationship_axis || [],
+          deep_analysis_weight: edge.deep_analysis_weight,
           source: "kb_graph"
         };
       })
@@ -646,6 +685,15 @@ export class ContextPanel {
   truncateText(text, maxLength) {
     if (text.length <= maxLength) return text;
     return text.substring(0, maxLength) + "...";
+  }
+
+  formatConnectionType(connectionType) {
+    if (!connectionType) return "";
+    // Convert snake_case to Title Case
+    return connectionType
+      .split("_")
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(" ");
   }
 
   escapeHtml(text) {
