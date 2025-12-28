@@ -178,9 +178,16 @@ class DeepConnectionAnalyzer:
             delta = target_message.created_at - source_message.created_at
             time_delta = f"{delta.days} days" if delta.days > 0 else "same day"
 
-        prompt = f"""Analyze the deep relationship between these two pieces of content.
+        prompt = f"""Analyze the deep relationship between these two pieces of content from the SAME PERSON's knowledge base.
+
+IMPORTANT CONTEXT:
+- These are messages from ONE individual person (the knowledge base owner)
+- They may be user messages OR AI assistant responses in conversations
+- This is a personal knowledge graph tracking ONE person's journey, ideas, and development over time
+- Avoid referring to "users" plural - this is ONE person's intellectual/emotional evolution
 
 **SOURCE CONTENT** (created {source_message.created_at}):
+Role: {source_message.role}
 {source_message.content[:800]}
 
 Context:
@@ -189,6 +196,7 @@ Context:
 - Summary: {source_context.get('summary', 'N/A')}
 
 **TARGET CONTENT** (created {target_message.created_at}):
+Role: {target_message.role}
 {target_message.content[:800]}
 
 Context:
@@ -201,35 +209,38 @@ Context:
 - Vector similarity: {cosine_similarity:.3f} (Layer 1)
 
 **YOUR TASK:**
-Discover if there's a DEEP connection that goes beyond surface similarity.
+Discover if there's a DEEP connection that goes beyond surface similarity in THIS PERSON'S knowledge journey.
+
+Remember: This is ONE person's intellectual/emotional evolution. Analyze how their thoughts, questions, projects, and understanding develop over time.
 
 Look for:
-1. **Developmental relationships**: Early stage → Later development
-   - Dream → Project
-   - Problem → Solution
-   - Confusion → Clarity
-   - Fear → Courage
+1. **Personal Developmental relationships**: Early stage → Later development
+   - Personal dream/aspiration → Concrete project action
+   - Encountered problem → Discovered/implemented solution
+   - Initial confusion → Later clarity/understanding
+   - Expressed fear/hesitation → Demonstrated courage/action
 
-2. **Transformational arcs**: Journey of change
-   - Trauma → Healing
-   - Chaos → Order
-   - Question → Understanding
-   - Struggle → Mastery
+2. **Personal Transformational arcs**: This person's journey of change
+   - Trauma/difficulty → Healing/processing
+   - Chaotic thoughts → Organized framework
+   - Asked question → Found/internalized answer
+   - Struggled with concept → Achieved mastery
 
-3. **Cross-domain parallels**: Metaphorical connections
-   - Abstract concept → Concrete implementation
-   - Theory → Practice
-   - Inspiration → Creation
-   - Learning → Teaching
+3. **Cross-domain parallels**: How this person connects different areas
+   - Abstract concept they learned → Their concrete implementation
+   - Theory they studied → Their practice
+   - Inspiration they received → Their creation
+   - What they learned → What they taught/explained
 
-4. **Temporal evolution**: How ideas/feelings evolve
-   - Initial thought → Refined insight
-   - Raw emotion → Processed understanding
-   - Observation → Action
+4. **Temporal evolution**: How THIS PERSON'S ideas/feelings evolved
+   - Their initial thought → Their refined insight
+   - Their raw emotion → Their processed understanding
+   - Their observation → Their action
 
-5. **ANY OTHER deep pattern you discover**
+5. **ANY OTHER deep pattern you discover IN THIS PERSON'S JOURNEY**
    - DON'T limit yourself to these examples
    - CREATE NEW connection types as you find meaningful patterns
+   - Focus on THEIR personal growth, evolution, and knowledge development
 
 Return JSON:
 {{
@@ -245,10 +256,12 @@ Return JSON:
 
 **IMPORTANT:**
 - Only return has_deep_connection=true if there's MEANINGFUL depth beyond vectors
+- Remember: This is ONE person's knowledge base - refer to "this person", "their journey", never "users" plural
 - Be creative with connection_type - don't force into predefined categories
 - If you discover a unique pattern, use a NEW connection_type name
 - Confidence should reflect how certain you are about this connection
 - suggested_weight_boost: how much to increase the base cosine similarity (0.0-0.3)
+- Focus on PERSONAL EVOLUTION: How did this person's thinking/understanding/work develop over time?
 """
 
         return prompt
