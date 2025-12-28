@@ -81,6 +81,31 @@
       color: #64748b;
     }
 
+    /* Header buttons */
+    .header-btn {
+      padding: 0.75rem 1.25rem;
+      background: rgba(59, 130, 246, 0.1);
+      border: 1px solid rgba(59, 130, 246, 0.3);
+      border-radius: 8px;
+      color: #3b82f6;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      white-space: nowrap;
+    }
+
+    .header-btn:hover {
+      background: rgba(59, 130, 246, 0.2);
+      border-color: rgba(59, 130, 246, 0.5);
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(59, 130, 246, 0.2);
+    }
+
+    .header-btn:active {
+      transform: translateY(0);
+    }
+
     /* Editor area */
     .editor-area {
       flex: 1;
@@ -122,6 +147,9 @@
     <header class="app-header">
       <h1 class="app-title">Kn🦉EdgeGraph</h1>
       <input type="search" class="search-input" id="globalSearch" placeholder="Suche... (Ctrl+K)" autocomplete="off">
+      <button id="openClusterViz" class="header-btn cluster-btn" title="Cluster Visualization">
+        🎨 Clusters
+      </button>
     </header>
 
     <!-- Main editor area -->
