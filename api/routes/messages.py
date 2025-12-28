@@ -633,15 +633,88 @@ async def get_message(
     }
 
 
+async def process_embedding_with_debounce(
+    message_id: str,
+    content: str,
+    delay_seconds: int = 3
+):
+    """
+    Background task for embedding generation with debouncing.
+
+    Waits `delay_seconds` before generating embedding to avoid
+    costly API calls during active editing.
+
+    Cost optimization:
+    - Debounces rapid edits (wait for user to stop typing)
+    - Uses embedding cache (40-60% cost savings)
+    - Skips very short content (< 10 chars)
+    - Only embeds user messages
+    """
+    from uuid import UUID
+    import asyncio
+    from apps.message_intelligence import MessageIntelligenceService
+    from models import SessionLocal
+
+    # Wait for user to stop editing
+    await asyncio.sleep(delay_seconds)
+
+    db = SessionLocal()
+    try:
+        # Verify message still exists and content hasn't changed
+        msg_uuid = UUID(message_id)
+        message = db.query(Message).filter(Message.id == msg_uuid).first()
+
+        if not message:
+            print(f"⚠️  Message {message_id} not found, skipping embedding")
+            return
+
+        # Skip if content changed (user is still editing)
+        if message.content != content:
+            print(f"⚠️  Content changed for {message_id}, skipping embedding (still editing)")
+            return
+
+        # Skip very short content
+        if not content or len(content.strip()) < 10:
+            print(f"⚠️  Content too short for {message_id}, skipping embedding")
+            return
+
+        # Generate embedding using existing service
+        service = MessageIntelligenceService()
+        result = await service.embed_message(msg_uuid, force_reembed=False)
+
+        if "error" in result:
+            print(f"❌ Embedding failed for {message_id}: {result['error']}")
+        elif result.get("status") == "already_embedded":
+            print(f"✅ Message {message_id} already embedded, skipped")
+        else:
+            print(f"✅ Embedded message {message_id} ({result.get('embedding_dimensions', 0)} dims)")
+
+    except Exception as e:
+        print(f"❌ Embedding error for {message_id}: {e}")
+        db.rollback()
+    finally:
+        db.close()
+
+
 @router.put("/{message_id}", response_model=dict)
 async def update_message(
     message_id: str,
     background_tasks: BackgroundTasks,
     content: str = Body(..., embed=True),
     force_reclassify: bool = Query(False, description="Force re-classification even for minor edits"),
+    auto_embed: bool = Query(True, description="Automatically generate pgvector embedding after save"),
+    embed_delay: int = Query(3, ge=0, le=30, description="Debounce delay in seconds before embedding"),
     db: Session = Depends(get_db),
 ):
-    """Update message content with smart re-classification"""
+    """
+    Update message content with smart re-classification and automatic embedding
+
+    NEW: Automatic pgvector embedding generation with debouncing
+    - Waits `embed_delay` seconds after save to avoid API calls during editing
+    - Uses embedding cache for cost optimization (40-60% savings)
+    - Only generates embeddings for substantial content (>= 10 chars)
+    - Integrates with existing semantic search and context panel
+    """
     from uuid import UUID
 
     try:
@@ -671,12 +744,23 @@ async def update_message(
         force_reclassify
     )
 
+    # NEW: Trigger automatic embedding generation with debouncing
+    if auto_embed and message.role == "user":
+        background_tasks.add_task(
+            process_embedding_with_debounce,
+            str(message.id),
+            content,
+            embed_delay
+        )
+
     return {
         "success": True,
         "message_id": str(message.id),
         "content": message.content,
         "updated": True,
-        "reclassification_triggered": True
+        "reclassification_triggered": True,
+        "embedding_scheduled": auto_embed and message.role == "user",
+        "embedding_delay_seconds": embed_delay if auto_embed else 0
     }
 
 
@@ -684,9 +768,18 @@ async def update_message(
 async def create_message(
     message: MessageCreate,
     background_tasks: BackgroundTasks,
+    auto_embed: bool = Query(True, description="Automatically generate pgvector embedding after creation"),
+    embed_delay: int = Query(5, ge=0, le=30, description="Debounce delay in seconds before embedding"),
     db: Session = Depends(get_db),
 ):
-    """Create new message and trigger classification"""
+    """
+    Create new message and trigger classification
+
+    NEW: Automatic pgvector embedding generation
+    - Generates embeddings for user messages to enable semantic search
+    - Uses 5 second delay by default (slightly longer than updates to ensure content is final)
+    - Integrates with embedding cache for cost optimization
+    """
 
     # Find or create conversation
     conversation = (
@@ -718,6 +811,15 @@ async def create_message(
     # Trigger async classification (FIXED: use background_tasks instead of asyncio.create_task)
     background_tasks.add_task(process_classification, str(db_message.id), message.content)
 
+    # NEW: Trigger automatic embedding generation for user messages
+    if auto_embed and message.role == "user":
+        background_tasks.add_task(
+            process_embedding_with_debounce,
+            str(db_message.id),
+            message.content,
+            embed_delay
+        )
+
     # OPTIMIZATION: Clustering removed from create_message endpoint (Phase 1)
     # Use POST /api/analytics/cluster-trigger to manually trigger clustering
     # or rely on scheduled/threshold-based clustering
@@ -729,6 +831,8 @@ async def create_message(
         "content": db_message.content,
         "created_at": db_message.created_at,
         "analytics_update": "classification_only",
+        "embedding_scheduled": auto_embed and message.role == "user",
+        "embedding_delay_seconds": embed_delay if auto_embed else 0
     }
 
 
