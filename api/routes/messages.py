@@ -641,8 +641,9 @@ async def process_edge_building(message_id: str):
     edges with blended weights (70% semantic + 20% tags + 10% conversation).
     """
     from uuid import UUID
+    from datetime import datetime
     from apps.kb_edge_builder import KBEdgeBuilder
-    from models import SessionLocal
+    from models import SessionLocal, KBEdgeUpdateLog
 
     db = SessionLocal()
     try:
@@ -658,27 +659,44 @@ async def process_edge_building(message_id: str):
             return
 
         # Build edges using KBEdgeBuilder
+        start_time = datetime.now()
         builder = KBEdgeBuilder(k=12, min_weight=0.1)
         edges_created, edges_updated = await builder._compute_edges_for_message(db, message)
+        computation_time_ms = int((datetime.now() - start_time).total_seconds() * 1000)
 
-        # Log update in kb_edge_update_log
-        from models import KBEdgeUpdateLog
-        log_entry = KBEdgeUpdateLog(
-            message_id=msg_uuid,
-            edges_created=edges_created,
-            edges_updated=edges_updated,
-            processing_time_ms=0  # Not tracking detailed timing for auto-trigger
-        )
-        db.add(log_entry)
+        total_edge_count = edges_created + edges_updated
+
+        # Update or create log entry in kb_edge_update_log
+        log_entry = db.query(KBEdgeUpdateLog).filter(
+            KBEdgeUpdateLog.message_id == msg_uuid
+        ).first()
+
+        if log_entry:
+            # Update existing log
+            log_entry.last_computed = datetime.utcnow()
+            log_entry.edge_count = total_edge_count
+            log_entry.computation_time_ms = computation_time_ms
+        else:
+            # Create new log entry
+            log_entry = KBEdgeUpdateLog(
+                message_id=msg_uuid,
+                last_computed=datetime.utcnow(),
+                edge_count=total_edge_count,
+                computation_time_ms=computation_time_ms
+            )
+            db.add(log_entry)
+
         db.commit()
 
         if edges_created > 0 or edges_updated > 0:
-            print(f"✅ Built edges for {message_id}: {edges_created} created, {edges_updated} updated")
+            print(f"✅ Built edges for {message_id}: {edges_created} created, {edges_updated} updated ({computation_time_ms}ms)")
         else:
             print(f"ℹ️  No edges met threshold for {message_id}")
 
     except Exception as e:
         print(f"❌ Edge building error for {message_id}: {e}")
+        import traceback
+        traceback.print_exc()
         db.rollback()
     finally:
         db.close()
