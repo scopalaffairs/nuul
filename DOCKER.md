@@ -2,7 +2,7 @@
 
 ## 🎯 Automatic Dependency Installation
 
-Both the **API** and **UI** containers now feature **smart entrypoint scripts** that automatically detect and install dependencies when `requirements.txt` or `package.json` changes.
+Both the **API** and **frontend** containers now feature **smart entrypoint scripts** that automatically detect and install dependencies when `requirements.txt` or `package.json` changes.
 
 ### How It Works
 
@@ -44,18 +44,18 @@ docker-compose up api
 🎯 Starting application: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-### Node Dependencies (UI)
+### Node Dependencies (Frontend)
 
 ```bash
 # 1. Add package to package.json
-cd agentic-ui
+cd frontend
 npm install plotly.js --save
 
 # 2. Restart the container (dependencies auto-install)
-docker-compose restart agentic-ui
+docker-compose restart frontend
 
 # OR if not running yet:
-docker-compose up agentic-ui
+docker-compose up frontend
 ```
 
 **What happens:**
@@ -81,7 +81,7 @@ docker-compose up -d
 
 # Check logs to see dependency installation
 docker-compose logs -f api
-docker-compose logs -f agentic-ui
+docker-compose logs -f frontend
 ```
 
 ### Daily Development
@@ -166,7 +166,7 @@ docker-compose up -d
 - **Install Command**: `pip install --no-cache-dir -r requirements.txt`
 - **Hash Algorithm**: MD5
 
-### UI Container (`agentic-ui/docker-entrypoint.sh`)
+### Frontend Container (`frontend/docker-entrypoint.sh`)
 
 - **Tracked Files**: `package.json` + `package-lock.json`
 - **Hash Storage**: `/tmp/.package_hash`
@@ -244,8 +244,8 @@ docker-compose logs api | grep "Dependencies installed"
 # API container hash
 docker-compose exec api cat /tmp/.requirements_hash
 
-# UI container hash
-docker-compose exec agentic-ui cat /tmp/.package_hash
+# Frontend container hash
+docker-compose exec frontend cat /tmp/.package_hash
 
 # Manually calculate hash (for verification)
 md5sum api/requirements.txt
@@ -255,7 +255,7 @@ md5sum api/requirements.txt
 
 ```bash
 # Follow logs in real-time
-docker-compose logs -f api agentic-ui
+docker-compose logs -f api frontend
 
 # Look for these indicators:
 # ✅ Dependencies up to date (hash: abc123)

@@ -74,14 +74,14 @@ services:
     shm_size: 1gb
 
 
-  agentic-ui:
+  frontend:
     build:
-      context: ./agentic-ui
+      context: ./frontend
       dockerfile: Dockerfile.dev
     ports:
       - "5173:5173"  # Vite dev server
     volumes:
-      - ./agentic-ui:/app
+      - ./frontend:/app
       - /app/node_modules  # Prevent node_modules from being overwritten
     environment:
       - NODE_ENV=development

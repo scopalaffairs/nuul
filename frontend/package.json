@@ -1,7 +1,7 @@
 {
-    "name": "agentic-ui",
+    "name": "frontend",
     "version": "1.0.0",
-    "description": "Agentic Knowledge Interface with Vite Hot-Reloading",
+    "description": "Knowledge Graph Frontend with Vite Hot-Reloading",
     "type": "module",
     "scripts": {
         "dev": "vite",
