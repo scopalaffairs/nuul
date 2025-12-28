@@ -99,6 +99,20 @@
   }
 }
 
+@keyframes indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(400%);
+  }
+}
+
+.health-progress.indeterminate {
+  animation: indeterminate 1.5s ease-in-out infinite;
+  width: 25% !important;
+}
+
 /* Health Status Bar */
 .health-status-bar {
   padding: 1.5rem 2rem;

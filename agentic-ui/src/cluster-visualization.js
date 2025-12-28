@@ -130,33 +130,149 @@ export class ClusterVisualization {
         <polyline points="23 20 23 14 17 14"/>
         <path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"/>
       </svg>
-      Loading...
+      Clustering...
     `;
 
-    await this.loadClusterHealth();
+    try {
+      // Trigger background clustering
+      const response = await fetch(`${this.apiBaseUrl}/api/analytics/clusters/refresh`, {
+        method: 'POST'
+      });
 
-    refreshBtn.disabled = false;
-    refreshBtn.innerHTML = `
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <polyline points="1 4 1 10 7 10"/>
-        <polyline points="23 20 23 14 17 14"/>
-        <path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"/>
-      </svg>
-      Refresh
+      if (response.ok) {
+        const result = await response.json();
+        console.log('Clustering started:', result);
+
+        // Show message
+        this.renderClusteringInProgress(result.estimated_time);
+
+        // Poll for completion every 10 seconds
+        this.pollForClusteringCompletion();
+      } else {
+        throw new Error(`Failed to start clustering: ${response.statusText}`);
+      }
+
+    } catch (error) {
+      console.error('Error triggering clustering:', error);
+      alert('Fehler beim Starten des Clusterings: ' + error.message);
+
+      refreshBtn.disabled = false;
+      refreshBtn.innerHTML = `
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="1 4 1 10 7 10"/>
+          <polyline points="23 20 23 14 17 14"/>
+          <path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"/>
+        </svg>
+        Refresh
+      `;
+    }
+  }
+
+  pollForClusteringCompletion() {
+    let attempts = 0;
+    const maxAttempts = 60; // 10 minutes (60 * 10 seconds)
+
+    const pollInterval = setInterval(async () => {
+      attempts++;
+
+      try {
+        const response = await fetch(`${this.apiBaseUrl}/api/analytics/clusters`);
+        const data = await response.json();
+
+        // Check if we have new data
+        if (data.status === 'available' && data.last_update) {
+          const lastUpdate = new Date(data.last_update || data.timestamp);
+          const now = new Date();
+          const ageMinutes = (now - lastUpdate) / 1000 / 60;
+
+          // If data is less than 1 minute old, clustering just completed!
+          if (ageMinutes < 1) {
+            clearInterval(pollInterval);
+            console.log('Clustering completed!');
+            await this.loadClusterHealth();
+
+            const refreshBtn = document.getElementById("refreshClusters");
+            refreshBtn.disabled = false;
+            refreshBtn.innerHTML = `
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="1 4 1 10 7 10"/>
+                <polyline points="23 20 23 14 17 14"/>
+                <path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"/>
+              </svg>
+              Refresh
+            `;
+          }
+        }
+
+        // Stop after max attempts
+        if (attempts >= maxAttempts) {
+          clearInterval(pollInterval);
+          console.warn('Polling timeout - clustering may still be running');
+
+          const refreshBtn = document.getElementById("refreshClusters");
+          refreshBtn.disabled = false;
+          refreshBtn.innerHTML = `
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="1 4 1 10 7 10"/>
+              <polyline points="23 20 23 14 17 14"/>
+              <path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"/>
+            </svg>
+            Refresh
+          `;
+        }
+
+      } catch (error) {
+        console.error('Polling error:', error);
+      }
+
+    }, 10000); // Poll every 10 seconds
+  }
+
+  renderClusteringInProgress(estimatedTime) {
+    const statusBar = document.getElementById("healthStatusBar");
+    statusBar.innerHTML = `
+      <div class="status-indicator" style="background: rgba(139, 92, 246, 0.2); border-left: 4px solid #8b5cf6;">
+        <span class="status-icon">🔄</span>
+        <div class="status-content">
+          <span class="status-label"><strong>Clustering läuft...</strong></span>
+          <div class="status-details">
+            Geschätzte Zeit: ${estimatedTime} | Daten werden automatisch aktualisiert
+          </div>
+        </div>
+        <div class="health-bar">
+          <div class="health-progress indeterminate" style="width: 100%; background: #8b5cf6;"></div>
+        </div>
+      </div>
+    `;
+  }
+
+  renderNoData() {
+    const statusBar = document.getElementById("healthStatusBar");
+    statusBar.innerHTML = `
+      <div class="status-indicator" style="background: rgba(239, 68, 68, 0.2); border-left: 4px solid #ef4444;">
+        <span class="status-icon">⚠️</span>
+        <div class="status-content">
+          <span class="status-label"><strong>Keine Cluster-Daten</strong></span>
+          <div class="status-details">
+            Noch kein Clustering durchgeführt. Klicke "Refresh" um zu starten.
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("clustersGrid").innerHTML = `
+      <div class="empty-state">
+        <div class="empty-icon">📊</div>
+        <div class="empty-text">Keine Cluster verfügbar</div>
+        <div class="empty-subtext">Klicke auf "Refresh" um Clustering zu starten</div>
+      </div>
     `;
   }
 
   async loadClusterHealth() {
     try {
-      // Use the faster /clusters endpoint that reads cached data
-      // instead of /cluster-health which runs full clustering
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 5000); // 5 second timeout
-
-      const response = await fetch(`${this.apiBaseUrl}/api/analytics/clusters`, {
-        signal: controller.signal
-      });
-      clearTimeout(timeoutId);
+      // Load from persistent cache (fast!)
+      const response = await fetch(`${this.apiBaseUrl}/api/analytics/clusters`);
 
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}: ${response.statusText}`);
@@ -164,44 +280,48 @@ export class ClusterVisualization {
 
       const data = await response.json();
 
-      // Transform cached cluster data to our expected format
-      const transformedData = {
-        status: data.status === 'available' ? 'good' : 'unknown',
-        health_score: 0.75, // Default since we don't have real health data
-        overall_quality: 0.75,
-        quality_grade: 'Good',
-        cluster_count: data.cluster_count || 0,
-        message_count: 0, // Not available in cached data
-        cluster_details: (data.clusters || []).map((cluster, index) => ({
-          cluster_id: cluster.cluster_id || index,
-          message_count: cluster.tag_count || 0,
-          quality_score: 0.7, // Default
-          conversation_count: 0 // Not available
-        })),
-        recommendations: [
-          data.status === 'no_clustering_data'
-            ? 'Noch keine Cluster-Daten verfügbar. Führe Clustering aus.'
-            : 'Verwende gecachte Cluster-Daten. Für aktuelle Metriken, führe Clustering neu aus.'
-        ],
-        metrics: {}
-      };
+      // Check if we have actual cached data
+      if (data.status === 'available' && data.clusters) {
+        // Transform cached pgvector cluster data
+        const clusterArray = Object.entries(data.clusters).map(([id, clusterData]) => ({
+          cluster_id: parseInt(id),
+          message_count: clusterData.message_count || 0,
+          quality_score: clusterData.quality_score || 0.7,
+          conversation_count: clusterData.conversation_count || 0
+        }));
 
-      this.healthData = transformedData;
-      this.clusters = transformedData.cluster_details || [];
+        const transformedData = {
+          status: 'good',
+          health_score: 0.75,
+          overall_quality: data.quality_metrics?.overall_quality_score || 0.75,
+          quality_grade: data.quality_metrics?.quality_grade || 'Good',
+          cluster_count: data.cluster_count || clusterArray.length,
+          message_count: data.message_count || 0,
+          cluster_details: clusterArray,
+          last_update: data.last_update || data.timestamp,
+          recommendations: [
+            `Gecachte Daten von: ${data.last_update || 'Unbekannt'}`,
+            'Klicke "Refresh" für aktuelle Clustering-Ergebnisse'
+          ],
+          metrics: data.quality_metrics || {}
+        };
 
-      this.renderHealthStatus(transformedData);
-      this.renderMetrics(transformedData);
-      this.renderClusters(transformedData.cluster_details || []);
-      this.renderRecommendations(transformedData.recommendations || []);
+        this.healthData = transformedData;
+        this.clusters = transformedData.cluster_details;
+
+        this.renderHealthStatus(transformedData);
+        this.renderMetrics(transformedData);
+        this.renderClusters(transformedData.cluster_details);
+        this.renderRecommendations(transformedData.recommendations);
+
+      } else {
+        // No cached data available
+        this.renderNoData();
+      }
+
     } catch (error) {
       console.error("Error loading cluster data:", error);
-
-      if (error.name === 'AbortError') {
-        console.warn('Cluster API timeout, showing demo data...');
-        this.showDemoData();
-      } else {
-        this.renderError(error.message);
-      }
+      this.renderError(error.message);
     }
   }
 

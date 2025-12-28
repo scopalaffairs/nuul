@@ -11,6 +11,7 @@ services:
     volumes:
       - ./api:/app
       - ./volumes/media:/media_storage
+      - ./volumes/clustering_cache:/app/data  # Persistent clustering cache
       - /Users/mother/projects/wiki/wiki/tiddlers/images:/app/external_media:ro
     env_file:
       - ./api/.env
@@ -66,9 +67,9 @@ services:
     deploy:
       resources:
         limits:
-          memory: 2G
+          memory: 4G
         reservations:
-          memory: 1G
+          memory: 2G
     # Shared memory für PyTorch
     shm_size: 1gb
 
