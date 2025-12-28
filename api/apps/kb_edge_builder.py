@@ -201,36 +201,42 @@ class KBEdgeBuilder:
             if conversation_weight > 0:
                 reasons.append("Same conversation")
 
-            # Check if edge exists
-            existing_edge = db.query(KBEdge).filter(
-                and_(
-                    KBEdge.source_id == message.id,
-                    KBEdge.target_id == neighbor_id
-                )
-            ).first()
+            # Use PostgreSQL UPSERT to handle race conditions
+            # This will INSERT or UPDATE atomically
+            from sqlalchemy.dialects.postgresql import insert
 
-            if existing_edge:
-                # Update existing edge
-                existing_edge.weight = blended_weight
-                existing_edge.semantic_weight = semantic_weight
-                existing_edge.shared_tag_weight = shared_tag_weight
-                existing_edge.conversation_weight = conversation_weight
-                existing_edge.reasons = reasons
-                existing_edge.updated_at = datetime.utcnow()
-                edges_updated += 1
-            else:
-                # Create new edge
-                new_edge = KBEdge(
-                    source_id=message.id,
-                    target_id=neighbor_id,
-                    weight=blended_weight,
-                    semantic_weight=semantic_weight,
-                    shared_tag_weight=shared_tag_weight,
-                    conversation_weight=conversation_weight,
-                    reasons=reasons
-                )
-                db.add(new_edge)
-                edges_created += 1
+            stmt = insert(KBEdge).values(
+                source_id=message.id,
+                target_id=neighbor_id,
+                weight=blended_weight,
+                semantic_weight=semantic_weight,
+                shared_tag_weight=shared_tag_weight,
+                conversation_weight=conversation_weight,
+                reasons=reasons,
+                computed_at=datetime.utcnow(),
+                updated_at=datetime.utcnow()
+            )
+
+            # On conflict (duplicate source_id, target_id), update instead
+            stmt = stmt.on_conflict_do_update(
+                index_elements=['source_id', 'target_id'],
+                set_={
+                    'weight': blended_weight,
+                    'semantic_weight': semantic_weight,
+                    'shared_tag_weight': shared_tag_weight,
+                    'conversation_weight': conversation_weight,
+                    'reasons': reasons,
+                    'updated_at': datetime.utcnow()
+                }
+            )
+
+            # Execute the UPSERT
+            db.execute(stmt)
+
+            # Note: We count all operations as "updated" since UPSERT handles both cases
+            # Distinguishing between insert vs update would require an additional query
+            # which defeats the purpose of using UPSERT for concurrency safety
+            edges_updated += 1
 
         db.commit()
         return edges_created, edges_updated
