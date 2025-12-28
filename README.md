@@ -27,7 +27,7 @@ docker-compose up -d
 
 # View logs
 docker-compose logs -f api
-docker-compose logs -f agentic-ui
+docker-compose logs -f frontend
 ```
 
 ## 3. Initialize Database
