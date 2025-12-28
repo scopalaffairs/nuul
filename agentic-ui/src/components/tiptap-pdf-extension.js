@@ -29,6 +29,12 @@ export const PDF = Node.create({
     return [
       {
         tag: 'div[data-type="pdf"]',
+        getAttrs: (element) => {
+          return {
+            src: element.getAttribute('data-src'),
+            filename: element.getAttribute('data-filename'),
+          };
+        },
       },
     ];
   },
