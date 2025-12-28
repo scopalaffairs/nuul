@@ -29,7 +29,9 @@
       "Bash(then)",
       "Bash(echo:*)",
       "Bash(else)",
-      "Bash(fi)"
+      "Bash(fi)",
+      "Bash(for collection in \"agentic_dynamic_knowledge\" \"production_knowledge_clusters\" \"knowledge_graph\" \"agentic_tfidf_knowledge\" \"conversation_memory\")",
+      "Bash(do echo \"=== $collection ===\")"
     ],
     "deny": [],
     "ask": []
