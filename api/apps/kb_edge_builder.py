@@ -66,15 +66,29 @@ class KBEdgeBuilder:
         # Get messages to process
         if message_ids:
             messages_to_process = db.query(Message).filter(Message.id.in_(message_ids)).all()
+            total_to_process = len(messages_to_process)
+            print(f"📊 Processing {total_to_process} specific messages (K={self.k})")
         else:
-            # Get messages without edges or outdated edges
-            messages_to_process = self._get_unprocessed_messages(db, force)
+            # Process in batches to avoid memory issues
+            batch_size = 100
+            messages_to_process = self._get_unprocessed_messages(db, force, limit=batch_size)
 
-        if not messages_to_process:
-            print("No messages to process")
-            return stats
+            if not messages_to_process:
+                print("No messages to process")
+                return stats
 
-        print(f"📊 Processing {len(messages_to_process)} messages (K={self.k})")
+            # Count total for progress reporting
+            total_to_process = db.query(func.count(Message.id)).outerjoin(
+                KBEdgeUpdateLog,
+                Message.id == KBEdgeUpdateLog.message_id
+            ).filter(
+                and_(
+                    Message.embedding.isnot(None),
+                    KBEdgeUpdateLog.message_id.is_(None)
+                )
+            ).scalar()
+
+            print(f"📊 Processing {total_to_process:,} messages in batches of {batch_size} (K={self.k})")
 
         # Batch process messages
         for i, message in enumerate(messages_to_process):
@@ -124,20 +138,25 @@ class KBEdgeBuilder:
 
         return stats
 
-    def _get_unprocessed_messages(self, db: Session, force: bool) -> List[Message]:
-        """Get messages that need edge computation"""
+    def _get_unprocessed_messages(self, db: Session, force: bool, limit: int = 100) -> List[Message]:
+        """Get messages that need edge computation (batched)"""
         if force:
-            # All messages with embeddings
-            return db.query(Message).filter(Message.embedding.isnot(None)).all()
+            # All messages with embeddings (limited batch)
+            return db.query(Message).filter(
+                Message.embedding.isnot(None)
+            ).limit(limit).all()
 
-        # Messages without log entries or updated since last computation
-        subquery = db.query(KBEdgeUpdateLog.message_id).subquery()
-        return db.query(Message).filter(
+        # Messages without log entries - use LEFT JOIN for better performance
+        from sqlalchemy.orm import outerjoin
+        return db.query(Message).outerjoin(
+            KBEdgeUpdateLog,
+            Message.id == KBEdgeUpdateLog.message_id
+        ).filter(
             and_(
                 Message.embedding.isnot(None),
-                Message.id.notin_(subquery)
+                KBEdgeUpdateLog.message_id.is_(None)
             )
-        ).all()
+        ).limit(limit).all()
 
     async def _compute_edges_for_message(
         self,

@@ -204,12 +204,14 @@ export class ContextPanel {
     // Group items by type
     const images = allItems.filter((item) => this.isImage(item));
     const notes = allItems.filter((item) => !this.isImage(item));
-    const connections = kbRelated?.edges || [];
+
+    // Transform KB edges into note items with content
+    const kbNotes = this.transformKBEdgesToNotes(kbRelated);
 
     content.innerHTML = `
       ${this.renderSection("📝 Verwandte Notizen", notes, "notes")}
+      ${this.renderSection("🔗 Knowledge Graph", kbNotes, "kb-notes")}
       ${this.renderSection("📸 Bilder & Medien", images, "images")}
-      ${this.renderSection("🔗 Verbindungen", connections, "connections")}
       ${this.renderTags()}
     `;
 
@@ -233,6 +235,8 @@ export class ContextPanel {
     switch (type) {
       case "notes":
         return this.renderNoteItem(item);
+      case "kb-notes":
+        return this.renderKBNoteItem(item);
       case "images":
         return this.renderImageItem(item);
       case "connections":
@@ -275,6 +279,40 @@ export class ContextPanel {
           </div>
         </div>
         ${score ? `<div class="item-score">${score}</div>` : ""}
+      </div>
+    `;
+  }
+
+  renderKBNoteItem(item) {
+    const preview = this.truncateText(item.content || "", 150);
+    const score = `${Math.round(item.weight * 100)}%`;
+    const messageId = item.id;
+    const reasons = item.reasons || [];
+
+    return `
+      <div class="context-item kb-note-item" data-id="${messageId}">
+        <div class="item-content">
+          <p class="item-preview">${this.escapeHtml(preview)}</p>
+          ${
+            reasons.length > 0
+              ? `
+            <div class="item-reasons">
+              ${reasons
+                .map(
+                  (reason) => `<span class="reason-badge">${this.escapeHtml(reason)}</span>`
+                )
+                .join("")}
+            </div>
+          `
+              : ""
+          }
+          <div class="item-actions">
+            <button class="item-action-btn view-note-btn" data-message-id="${messageId}" title="View Note">
+              📄 View
+            </button>
+          </div>
+        </div>
+        <div class="item-score kb-score" title="Connection Strength">${score}</div>
       </div>
     `;
   }
@@ -357,12 +395,36 @@ export class ContextPanel {
       });
     });
 
+    // Click on KB note items (load into editor)
+    document.querySelectorAll(".kb-note-item").forEach((item) => {
+      item.addEventListener("click", (e) => {
+        // Don't trigger if clicking on button
+        if (e.target.closest(".view-note-btn")) return;
+
+        const id = item.dataset.id;
+        if (this.onItemClick) {
+          this.onItemClick("note", id);
+        }
+      });
+    });
+
     // Click on "View Conversation" buttons
     document.querySelectorAll(".view-conversation-btn").forEach((btn) => {
       btn.addEventListener("click", async (e) => {
         e.stopPropagation(); // Prevent note loading
         const messageId = btn.dataset.messageId;
         await this.showFullConversation(messageId);
+      });
+    });
+
+    // Click on "View Note" buttons for KB items
+    document.querySelectorAll(".view-note-btn").forEach((btn) => {
+      btn.addEventListener("click", async (e) => {
+        e.stopPropagation(); // Prevent note loading
+        const messageId = btn.dataset.messageId;
+        if (this.onItemClick) {
+          this.onItemClick("note", messageId);
+        }
       });
     });
 
@@ -533,6 +595,36 @@ export class ContextPanel {
   }
 
   // Helper methods
+  transformKBEdgesToNotes(kbRelated) {
+    if (!kbRelated || !kbRelated.edges || !kbRelated.nodes) {
+      return [];
+    }
+
+    const nodeMap = new Map();
+    kbRelated.nodes.forEach(node => {
+      nodeMap.set(node.id, node);
+    });
+
+    // Transform edges into note-like items with target node content
+    return kbRelated.edges
+      .filter(edge => edge.target !== this.currentNoteId) // Exclude self-references
+      .map(edge => {
+        const targetNode = nodeMap.get(edge.target);
+        if (!targetNode) return null;
+
+        return {
+          id: targetNode.id,
+          content: targetNode.content,
+          created_at: targetNode.created_at,
+          weight: edge.weight,
+          reasons: edge.reasons || [],
+          source: "kb_graph"
+        };
+      })
+      .filter(item => item !== null)
+      .sort((a, b) => b.weight - a.weight); // Sort by weight descending
+  }
+
   isImage(item) {
     return (
       item.media_id ||

@@ -260,6 +260,83 @@
   background: rgba(255, 255, 255, 0.2);
 }
 
+/* KB Note Items */
+.context-items.kb-notes {
+  grid-template-columns: 1fr;
+}
+
+.kb-note-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  background: linear-gradient(
+    135deg,
+    rgba(59, 130, 246, 0.03) 0%,
+    rgba(139, 92, 246, 0.03) 100%
+  );
+  border-color: rgba(139, 92, 246, 0.2);
+}
+
+.kb-note-item:hover {
+  background: linear-gradient(
+    135deg,
+    rgba(59, 130, 246, 0.06) 0%,
+    rgba(139, 92, 246, 0.06) 100%
+  );
+  border-color: rgba(139, 92, 246, 0.3);
+}
+
+.item-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+}
+
+.reason-badge {
+  background: rgba(139, 92, 246, 0.15);
+  border: 1px solid rgba(139, 92, 246, 0.3);
+  color: var(--accent-purple);
+  padding: 0.2rem 0.5rem;
+  border-radius: 4px;
+  font-size: 0.7rem;
+  line-height: 1.2;
+}
+
+.kb-score {
+  color: var(--accent-purple);
+  font-weight: 600;
+  font-size: 0.9rem;
+  padding: 0.25rem 0.5rem;
+  background: rgba(139, 92, 246, 0.1);
+  border-radius: 6px;
+  border: 1px solid rgba(139, 92, 246, 0.2);
+}
+
+.item-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.item-action-btn {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--text-secondary);
+  padding: 0.3rem 0.6rem;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.item-action-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.2);
+  color: var(--text-primary);
+}
+
 /* Responsive */
 @media (max-width: 768px) {
   .context-panel {
@@ -268,5 +345,18 @@
 
   .context-items.images {
     grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  }
+
+  .context-items.connections {
+    grid-template-columns: 1fr;
+  }
+
+  .item-reasons {
+    gap: 0.25rem;
+  }
+
+  .reason-badge {
+    font-size: 0.65rem;
+    padding: 0.15rem 0.4rem;
   }
 }
