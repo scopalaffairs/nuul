@@ -31,6 +31,8 @@ import { Iframe } from "./tiptap-iframe-extension.js";
 import { Audio } from "./tiptap-audio-extension.js";
 import { PDF } from "./tiptap-pdf-extension.js";
 import { DrawingModal } from "./drawing-modal.js";
+import { createCodeBlockNodeView } from "./tiptap-codeblock-nodeview.js";
+import toast from "../utils/toast.js";
 
 // Import common languages for syntax highlighting
 import javascript from "highlight.js/lib/languages/javascript";
@@ -316,7 +318,11 @@ export class FocusWriter {
           nested: true,
         }),
         // Code blocks with syntax highlighting
-        CodeBlockLowlight.configure({
+        CodeBlockLowlight.extend({
+          addNodeView() {
+            return createCodeBlockNodeView;
+          },
+        }).configure({
           lowlight,
           defaultLanguage: "javascript",
         }),
@@ -704,10 +710,11 @@ export class FocusWriter {
     return true;
   }
 
-  addLink() {
-    const url = prompt("URL eingeben:");
+  async addLink() {
+    const url = await toast.prompt("URL eingeben:", "", "https://example.com");
     if (url) {
       this.editor.chain().focus().setLink({ href: url }).run();
+      toast.success("Link eingefügt");
     }
   }
 
@@ -784,53 +791,78 @@ export class FocusWriter {
   }
 
   insertCodeBlock() {
-    // Prompt for language
-    const language = prompt(
-      "Sprache eingeben (z.B. javascript, python, html):",
-      "javascript"
-    );
-
-    // Insert code block with language
-    this.editor
-      .chain()
-      .focus()
-      .insertContent({
-        type: "codeBlock",
-        attrs: {
-          language: language || "javascript",
-        },
-      })
-      .run();
-  }
-
-  insertTable() {
-    // Insert a default 3x3 table
-    this.editor
-      .chain()
-      .focus()
-      .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
-      .run();
-  }
-
-  insertMath() {
-    // Prompt for LaTeX formula
-    const formula = prompt(
-      "LaTeX-Formel eingeben (z.B. E = mc^2):",
-      "E = mc^2"
-    );
-
-    if (formula) {
-      // Insert inline math
-      this.editor
+    try {
+      // Insert code block - language can be selected via dropdown in the block
+      const inserted = this.editor
         .chain()
         .focus()
         .insertContent({
-          type: "mathematics",
+          type: "codeBlock",
           attrs: {
-            latex: formula,
+            language: "javascript",
           },
         })
         .run();
+
+      if (inserted) {
+        toast.success("Code Block eingefügt");
+      } else {
+        toast.error("Code Block konnte nicht eingefügt werden");
+      }
+    } catch (error) {
+      console.error("Code block insert error:", error);
+      toast.error("Code Block Fehler: " + error.message);
+    }
+  }
+
+  insertTable() {
+    try {
+      // Insert a default 3x3 table
+      const inserted = this.editor
+        .chain()
+        .focus()
+        .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
+        .run();
+
+      if (inserted) {
+        toast.success("Tabelle eingefügt");
+      } else {
+        console.error("insertTable returned false");
+        toast.error("Tabelle konnte nicht eingefügt werden");
+      }
+    } catch (error) {
+      console.error("Table insert error:", error);
+      toast.error("Tabellen-Fehler: " + error.message);
+    }
+  }
+
+  async insertMath() {
+    // Prompt for LaTeX formula
+    const formula = await toast.prompt(
+      "LaTeX-Formel eingeben:",
+      "E = mc^2",
+      "z.B. \\\\frac{a}{b}, \\\\sum_{i=1}^{n}"
+    );
+
+    if (formula) {
+      try {
+        // Insert with KaTeX syntax
+        const inserted = this.editor
+          .chain()
+          .focus()
+          .insertContent(`$${formula}$`)
+          .run();
+
+        if (inserted) {
+          toast.success("Formel eingefügt");
+        } else {
+          console.error("insertContent returned false");
+          toast.error("Formel konnte nicht eingefügt werden");
+        }
+      } catch (error) {
+        console.error("Math insert error:", error);
+        toast.error("Formel-Fehler: " + error.message);
+      }
     }
   }
 
@@ -898,10 +930,11 @@ export class FocusWriter {
       console.log("Image insert result:", ok);
 
       this.updateSaveIndicator("saved");
+      toast.success("Bild hochgeladen");
     } catch (error) {
       console.error("Image upload failed:", error);
       this.updateSaveIndicator("error");
-      alert("Bild-Upload fehlgeschlagen: " + error.message);
+      toast.error("Bild-Upload fehlgeschlagen: " + error.message);
     }
   }
 
@@ -933,10 +966,11 @@ export class FocusWriter {
         .run();
 
       this.updateSaveIndicator("saved");
+      toast.success("Datei hochgeladen");
     } catch (error) {
       console.error("File upload failed:", error);
       this.updateSaveIndicator("error");
-      alert("Datei-Upload fehlgeschlagen: " + error.message);
+      toast.error("Datei-Upload fehlgeschlagen: " + error.message);
     }
   }
 
@@ -964,11 +998,12 @@ export class FocusWriter {
       this.insertMediaNode("video", { src: videoUrl });
 
       this.updateSaveIndicator("saved");
+      toast.success("Video hochgeladen");
       console.log("✅ Video uploaded and inserted:", videoUrl);
     } catch (error) {
       console.error("Video upload failed:", error);
       this.updateSaveIndicator("error");
-      alert("Video-Upload fehlgeschlagen: " + error.message);
+      toast.error("Video-Upload fehlgeschlagen: " + error.message);
     }
   }
 
@@ -996,11 +1031,12 @@ export class FocusWriter {
       this.insertMediaNode("pdf", { src: pdfUrl, filename: file.name });
 
       this.updateSaveIndicator("saved");
+      toast.success("PDF hochgeladen");
       console.log("✅ PDF uploaded and inserted:", pdfUrl);
     } catch (error) {
       console.error("PDF upload failed:", error);
       this.updateSaveIndicator("error");
-      alert("PDF-Upload fehlgeschlagen: " + error.message);
+      toast.error("PDF-Upload fehlgeschlagen: " + error.message);
     }
   }
 
@@ -1028,11 +1064,12 @@ export class FocusWriter {
       this.insertMediaNode("audio", { src: audioUrl });
 
       this.updateSaveIndicator("saved");
+      toast.success("Audio hochgeladen");
       console.log("✅ Audio uploaded and inserted:", audioUrl);
     } catch (error) {
       console.error("Audio upload failed:", error);
       this.updateSaveIndicator("error");
-      alert("Audio-Upload fehlgeschlagen: " + error.message);
+      toast.error("Audio-Upload fehlgeschlagen: " + error.message);
     }
   }
 
@@ -1078,7 +1115,7 @@ export class FocusWriter {
     } catch (error) {
       console.error("Save failed:", error);
       this.updateSaveIndicator("error");
-      alert("Speichern fehlgeschlagen: " + error.message);
+      toast.error("Speichern fehlgeschlagen: " + error.message);
     }
   }
 
