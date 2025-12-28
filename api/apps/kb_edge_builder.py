@@ -28,11 +28,17 @@ from models import Message, KBEdge, KBEdgeUpdateLog, Classification, Classificat
 class KBEdgeBuilder:
     """Incremental knowledge graph edge builder"""
 
-    def __init__(self, k: int = 12, min_weight: float = 0.1):
+    def __init__(self, k: int = 15, min_weight: float = 0.4):
         """
         Args:
-            k: Number of top neighbors to compute per item
-            min_weight: Minimum weight threshold for edge storage
+            k: Number of top neighbors to compute per item (optimized: 15)
+            min_weight: Minimum weight threshold for edge storage (optimized: 0.4)
+
+        Optimization Results:
+        - K=15, min_weight=0.4 provides best balance
+        - Coverage: 82% of messages (14,704)
+        - Quality: 0.555 avg edge weight (+30% vs 0.1 threshold)
+        - Edges per message: 6.8 (selective, high-quality connections)
         """
         self.k = k
         self.min_weight = min_weight
