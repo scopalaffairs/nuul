@@ -3,20 +3,18 @@ from typing import Any, Dict
 
 import httpx
 from decouple import config
-
 from infrastructure.resilience import (
-    retry_with_backoff,
+    CircuitBreakerOpenError,
     get_circuit_breaker,
-    CircuitBreakerOpenError
+    retry_with_backoff,
 )
-
 
 # Initialize circuit breaker for OpenAI API calls
 openai_circuit_breaker = get_circuit_breaker(
     name="openai_classification",
-    failure_threshold=10,      # Open circuit after 10 consecutive failures
-    recovery_timeout=60,       # Wait 60s before attempting recovery
-    success_threshold=3        # Need 3 successes to close circuit
+    failure_threshold=10,  # Open circuit after 10 consecutive failures
+    recovery_timeout=60,  # Wait 60s before attempting recovery
+    success_threshold=3,  # Need 3 successes to close circuit
 )
 
 
@@ -25,7 +23,7 @@ openai_circuit_breaker = get_circuit_breaker(
     initial_delay=1.0,
     max_delay=10.0,
     exponential_base=2.0,
-    exceptions=(httpx.HTTPError, httpx.TimeoutException)
+    exceptions=(httpx.HTTPError, httpx.TimeoutException),
 )
 async def _call_openai_api(headers: dict, payload: dict) -> httpx.Response:
     """
@@ -35,12 +33,13 @@ async def _call_openai_api(headers: dict, payload: dict) -> httpx.Response:
     - Retry logic with exponential backoff (3 retries: 1s, 2s, 4s)
     - Circuit breaker to prevent cascading failures
     """
+
     async def make_request():
         async with httpx.AsyncClient(timeout=30.0) as client:
             return await client.post(
                 "https://api.openai.com/v1/chat/completions",
                 headers=headers,
-                json=payload
+                json=payload,
             )
 
     # Wrap with circuit breaker
@@ -82,7 +81,7 @@ async def classify_text(text: str) -> dict:
             """
 
         payload = {
-            "model": "gpt-3.5-turbo",  # oder "gpt-4" je nach Bedarf
+            "model": "gpt-4o-mini",  # oder "gpt-4" je nach Bedarf
             "messages": [
                 {
                     "role": "system",
