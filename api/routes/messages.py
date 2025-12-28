@@ -633,10 +633,62 @@ async def get_message(
     }
 
 
+async def process_edge_building(message_id: str):
+    """
+    Background task for building knowledge graph edges after embedding.
+
+    Uses KBEdgeBuilder to compute top-K semantic neighbors and create
+    edges with blended weights (70% semantic + 20% tags + 10% conversation).
+    """
+    from uuid import UUID
+    from apps.kb_edge_builder import KBEdgeBuilder
+    from models import SessionLocal
+
+    db = SessionLocal()
+    try:
+        msg_uuid = UUID(message_id)
+        message = db.query(Message).filter(Message.id == msg_uuid).first()
+
+        if not message:
+            print(f"⚠️  Message {message_id} not found, skipping edge building")
+            return
+
+        if message.embedding is None:
+            print(f"⚠️  Message {message_id} has no embedding, skipping edge building")
+            return
+
+        # Build edges using KBEdgeBuilder
+        builder = KBEdgeBuilder(k=12, min_weight=0.1)
+        edges_created, edges_updated = await builder._compute_edges_for_message(db, message)
+
+        # Log update in kb_edge_update_log
+        from models import KBEdgeUpdateLog
+        log_entry = KBEdgeUpdateLog(
+            message_id=msg_uuid,
+            edges_created=edges_created,
+            edges_updated=edges_updated,
+            processing_time_ms=0  # Not tracking detailed timing for auto-trigger
+        )
+        db.add(log_entry)
+        db.commit()
+
+        if edges_created > 0 or edges_updated > 0:
+            print(f"✅ Built edges for {message_id}: {edges_created} created, {edges_updated} updated")
+        else:
+            print(f"ℹ️  No edges met threshold for {message_id}")
+
+    except Exception as e:
+        print(f"❌ Edge building error for {message_id}: {e}")
+        db.rollback()
+    finally:
+        db.close()
+
+
 async def process_embedding_with_debounce(
     message_id: str,
     content: str,
-    delay_seconds: int = 3
+    delay_seconds: int = 3,
+    auto_build_edges: bool = True
 ):
     """
     Background task for embedding generation with debouncing.
@@ -644,11 +696,19 @@ async def process_embedding_with_debounce(
     Waits `delay_seconds` before generating embedding to avoid
     costly API calls during active editing.
 
+    NEW: Automatically triggers edge building after successful embedding!
+
     Cost optimization:
     - Debounces rapid edits (wait for user to stop typing)
     - Uses embedding cache (40-60% cost savings)
     - Skips very short content (< 10 chars)
     - Only embeds user messages
+
+    Flow:
+    1. Wait for debounce delay
+    2. Generate embedding (with cache)
+    3. Build knowledge graph edges automatically
+    4. Context panel now shows related notes!
     """
     from uuid import UUID
     import asyncio
@@ -686,8 +746,16 @@ async def process_embedding_with_debounce(
             print(f"❌ Embedding failed for {message_id}: {result['error']}")
         elif result.get("status") == "already_embedded":
             print(f"✅ Message {message_id} already embedded, skipped")
+            # Still build edges if missing (edge case: embedding exists but edges don't)
+            if auto_build_edges:
+                await process_edge_building(message_id)
         else:
             print(f"✅ Embedded message {message_id} ({result.get('embedding_dimensions', 0)} dims)")
+
+            # NEW: Automatically build edges after successful embedding
+            if auto_build_edges:
+                print(f"🔗 Building edges for {message_id}...")
+                await process_edge_building(message_id)
 
     except Exception as e:
         print(f"❌ Embedding error for {message_id}: {e}")
@@ -703,17 +771,18 @@ async def update_message(
     content: str = Body(..., embed=True),
     force_reclassify: bool = Query(False, description="Force re-classification even for minor edits"),
     auto_embed: bool = Query(True, description="Automatically generate pgvector embedding after save"),
+    auto_build_edges: bool = Query(True, description="Automatically build knowledge graph edges after embedding"),
     embed_delay: int = Query(3, ge=0, le=30, description="Debounce delay in seconds before embedding"),
     db: Session = Depends(get_db),
 ):
     """
     Update message content with smart re-classification and automatic embedding
 
-    NEW: Automatic pgvector embedding generation with debouncing
+    NEW: Automatic pgvector embedding + edge building (fully automated!)
     - Waits `embed_delay` seconds after save to avoid API calls during editing
     - Uses embedding cache for cost optimization (40-60% savings)
-    - Only generates embeddings for substantial content (>= 10 chars)
-    - Integrates with existing semantic search and context panel
+    - Automatically builds knowledge graph edges after embedding
+    - Context panel shows related notes immediately after save!
     """
     from uuid import UUID
 
@@ -744,13 +813,14 @@ async def update_message(
         force_reclassify
     )
 
-    # NEW: Trigger automatic embedding generation with debouncing
+    # NEW: Trigger automatic embedding generation with debouncing + edge building
     if auto_embed and message.role == "user":
         background_tasks.add_task(
             process_embedding_with_debounce,
             str(message.id),
             content,
-            embed_delay
+            embed_delay,
+            auto_build_edges  # Pass through to embedding function
         )
 
     return {
@@ -760,6 +830,7 @@ async def update_message(
         "updated": True,
         "reclassification_triggered": True,
         "embedding_scheduled": auto_embed and message.role == "user",
+        "edge_building_scheduled": auto_embed and auto_build_edges and message.role == "user",
         "embedding_delay_seconds": embed_delay if auto_embed else 0
     }
 
@@ -769,16 +840,18 @@ async def create_message(
     message: MessageCreate,
     background_tasks: BackgroundTasks,
     auto_embed: bool = Query(True, description="Automatically generate pgvector embedding after creation"),
+    auto_build_edges: bool = Query(True, description="Automatically build knowledge graph edges after embedding"),
     embed_delay: int = Query(5, ge=0, le=30, description="Debounce delay in seconds before embedding"),
     db: Session = Depends(get_db),
 ):
     """
     Create new message and trigger classification
 
-    NEW: Automatic pgvector embedding generation
+    NEW: Automatic pgvector embedding + edge building (fully automated!)
     - Generates embeddings for user messages to enable semantic search
     - Uses 5 second delay by default (slightly longer than updates to ensure content is final)
-    - Integrates with embedding cache for cost optimization
+    - Automatically builds knowledge graph edges after embedding
+    - Context panel shows related notes immediately after creation!
     """
 
     # Find or create conversation
@@ -811,13 +884,14 @@ async def create_message(
     # Trigger async classification (FIXED: use background_tasks instead of asyncio.create_task)
     background_tasks.add_task(process_classification, str(db_message.id), message.content)
 
-    # NEW: Trigger automatic embedding generation for user messages
+    # NEW: Trigger automatic embedding generation + edge building for user messages
     if auto_embed and message.role == "user":
         background_tasks.add_task(
             process_embedding_with_debounce,
             str(db_message.id),
             message.content,
-            embed_delay
+            embed_delay,
+            auto_build_edges  # Pass through to embedding function
         )
 
     # OPTIMIZATION: Clustering removed from create_message endpoint (Phase 1)
@@ -832,6 +906,7 @@ async def create_message(
         "created_at": db_message.created_at,
         "analytics_update": "classification_only",
         "embedding_scheduled": auto_embed and message.role == "user",
+        "edge_building_scheduled": auto_embed and auto_build_edges and message.role == "user",
         "embedding_delay_seconds": embed_delay if auto_embed else 0
     }
 
