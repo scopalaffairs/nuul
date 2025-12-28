@@ -12,6 +12,8 @@ from typing import List, Dict, Optional, Tuple
 from uuid import UUID
 
 import openai
+import tiktoken
+import numpy as np
 from sqlalchemy import text
 from models import engine, get_db
 
@@ -498,21 +500,126 @@ class MessageIntelligenceService:
             "embedding_dimensions": 1536
         }
     
+    def _count_tokens(self, text: str) -> int:
+        """Count tokens in text using tiktoken."""
+        try:
+            # text-embedding-3-small uses cl100k_base encoding (same as GPT-4)
+            encoding = tiktoken.get_encoding("cl100k_base")
+            return len(encoding.encode(text))
+        except Exception as e:
+            logger.warning(f"Token counting failed, using character estimate: {e}")
+            # Fallback: rough estimate (1 token ≈ 4 characters)
+            return len(text) // 4
+
+    def _chunk_text(self, text: str, max_tokens: int = 6000) -> List[str]:
+        """
+        Split text into chunks that fit within token limits.
+
+        Args:
+            text: Text to chunk
+            max_tokens: Maximum tokens per chunk (default 6000, leaving margin below 8192)
+
+        Returns:
+            List of text chunks
+        """
+        # Check if text fits in one chunk
+        total_tokens = self._count_tokens(text)
+        if total_tokens <= max_tokens:
+            return [text]
+
+        # Split by paragraphs first (better semantic boundaries)
+        paragraphs = text.split('\n\n')
+
+        chunks = []
+        current_chunk = []
+        current_tokens = 0
+
+        for para in paragraphs:
+            para_tokens = self._count_tokens(para)
+
+            # If single paragraph exceeds limit, split by sentences
+            if para_tokens > max_tokens:
+                sentences = para.split('. ')
+                for sentence in sentences:
+                    sentence_tokens = self._count_tokens(sentence)
+
+                    if current_tokens + sentence_tokens > max_tokens:
+                        # Save current chunk and start new one
+                        if current_chunk:
+                            chunks.append('\n\n'.join(current_chunk))
+                        current_chunk = [sentence]
+                        current_tokens = sentence_tokens
+                    else:
+                        current_chunk.append(sentence)
+                        current_tokens += sentence_tokens
+            else:
+                # Check if adding this paragraph exceeds limit
+                if current_tokens + para_tokens > max_tokens:
+                    # Save current chunk and start new one
+                    if current_chunk:
+                        chunks.append('\n\n'.join(current_chunk))
+                    current_chunk = [para]
+                    current_tokens = para_tokens
+                else:
+                    current_chunk.append(para)
+                    current_tokens += para_tokens
+
+        # Add final chunk
+        if current_chunk:
+            chunks.append('\n\n'.join(current_chunk))
+
+        logger.info(f"Split {total_tokens} tokens into {len(chunks)} chunks")
+        return chunks
+
     async def _generate_message_embedding(self, text: str) -> Optional[List[float]]:
-        """Generate embedding for message text using OpenAI."""
+        """
+        Generate embedding for message text using OpenAI.
+        Handles large messages by chunking and averaging embeddings.
+        """
         try:
             # Clean and prepare text
             clean_text = text.strip()
             if len(clean_text) < 5:
                 return None
-                
-            response = await self.openai_client.embeddings.create(
-                model="text-embedding-3-small",  # 1536 dimensions
-                input=clean_text
-            )
-            
-            return response.data[0].embedding
-            
+
+            # Check if text needs chunking
+            token_count = self._count_tokens(clean_text)
+
+            if token_count <= 6000:
+                # Single chunk - process normally
+                response = await self.openai_client.embeddings.create(
+                    model="text-embedding-3-small",  # 1536 dimensions
+                    input=clean_text
+                )
+                return response.data[0].embedding
+            else:
+                # Multiple chunks - chunk and average
+                logger.info(f"Message has {token_count} tokens, chunking for embedding")
+                chunks = self._chunk_text(clean_text, max_tokens=6000)
+
+                # Generate embedding for each chunk
+                chunk_embeddings = []
+                for i, chunk in enumerate(chunks):
+                    try:
+                        response = await self.openai_client.embeddings.create(
+                            model="text-embedding-3-small",
+                            input=chunk
+                        )
+                        chunk_embeddings.append(response.data[0].embedding)
+                        logger.debug(f"Embedded chunk {i+1}/{len(chunks)}")
+                    except Exception as e:
+                        logger.error(f"Failed to embed chunk {i+1}: {e}")
+                        continue
+
+                if not chunk_embeddings:
+                    logger.error("Failed to embed any chunks")
+                    return None
+
+                # Average the embeddings
+                avg_embedding = np.mean(chunk_embeddings, axis=0).tolist()
+                logger.info(f"Averaged {len(chunk_embeddings)} chunk embeddings")
+                return avg_embedding
+
         except Exception as e:
             logger.error(f"Message embedding generation failed: {e}")
             return None
