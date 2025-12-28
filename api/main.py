@@ -61,7 +61,13 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],  # Allow all origins for development
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],  # Explicitly include OPTIONS
+    allow_methods=[
+        "GET",
+        "POST",
+        "PUT",
+        "DELETE",
+        "OPTIONS",
+    ],  # Explicitly include OPTIONS
     allow_headers=["*"],  # Allow all headers
 )
 
@@ -103,7 +109,7 @@ except ImportError as e:
 # Include Wellness routes (NEW!)
 try:
     from routes.wellness import router as wellness_router
-    
+
     app.include_router(wellness_router, tags=["Wellness Analytics - NEW"])
     logger.info("✅ Wellness Analytics routes registered")
 except ImportError as e:
@@ -166,7 +172,9 @@ try:
 
     app.include_router(stats_router, tags=["Statistics - NEW"])
     logger.info("✅ Statistics routes registered")
-    logger.info("   → Overview, intent distribution, confidence metrics, activity timeline")
+    logger.info(
+        "   → Overview, intent distribution, confidence metrics, activity timeline"
+    )
 except ImportError as e:
     logger.warning(f"⚠️ Statistics not available: {e}")
 
@@ -190,7 +198,10 @@ except ImportError as e:
 # Media routes (NEW!)
 try:
     from routes.media import router as media_router
-    app.include_router(media_router, prefix="/api/media", tags=["Media Upload & Render - NEW"])
+
+    app.include_router(
+        media_router, prefix="/api/media", tags=["Media Upload & Render - NEW"]
+    )
     logger.info("✅ Media routes registered (Upload, Render, Processing)")
 except ImportError as e:
     logger.warning(f"⚠️ Media routes not available: {e}")
@@ -235,8 +246,8 @@ async def health_check():
         "resilience": {
             "circuit_breakers": circuit_breakers,
             "retry_logic": "✅ Exponential backoff (3 retries: 1s, 2s, 4s)",
-            "timeout_handling": "✅ 30s timeout on external API calls"
-        }
+            "timeout_handling": "✅ 30s timeout on external API calls",
+        },
     }
 
 
@@ -278,12 +289,12 @@ async def batch_classify_unclassified_messages():
     Cost optimization: Batch processing reduces per-message overhead.
     """
     import asyncio
-    from sqlalchemy import text
-    from models import get_db
-    from apps.classifier import classify_text, openai_circuit_breaker
-    from models import Classification, ClassificationTag
-    from infrastructure.resilience import CircuitBreakerOpenError
     import uuid
+
+    from apps.classifier import classify_text, openai_circuit_breaker
+    from infrastructure.resilience import CircuitBreakerOpenError
+    from models import Classification, ClassificationTag, get_db
+    from sqlalchemy import text
 
     while True:
         try:
@@ -302,7 +313,8 @@ async def batch_classify_unclassified_messages():
             db = next(get_db())
             try:
                 # Find unclassified messages
-                query = text("""
+                query = text(
+                    """
                     SELECT m.id, m.content
                     FROM messages m
                     LEFT JOIN classifications c ON c.message_id = m.id
@@ -310,7 +322,8 @@ async def batch_classify_unclassified_messages():
                         AND m.role = 'user'
                         AND LENGTH(TRIM(m.content)) >= 10
                     LIMIT 50
-                """)
+                """
+                )
                 result = db.execute(query)
                 unclassified = result.fetchall()
 
@@ -340,7 +353,7 @@ async def batch_classify_unclassified_messages():
                                 message_id=uuid.UUID(str(row.id)),
                                 intent=classification_data.get("intent", "unknown"),
                                 confidence=classification_data.get("confidence", 0),
-                                summary=classification_data.get("summary", "")
+                                summary=classification_data.get("summary", ""),
                             )
                             db.add(classification)
                             db.commit()
@@ -349,8 +362,7 @@ async def batch_classify_unclassified_messages():
                             # Store tags
                             for tag in classification_data.get("tags", []):
                                 tag_obj = ClassificationTag(
-                                    classification_id=classification.id,
-                                    tag=tag
+                                    classification_id=classification.id, tag=tag
                                 )
                                 db.add(tag_obj)
 
@@ -359,12 +371,17 @@ async def batch_classify_unclassified_messages():
 
                         except Exception as e:
                             failed += 1
-                            logger.error(f"Classification failed for message {row.id}: {e}")
+                            logger.error(
+                                f"Classification failed for message {row.id}: {e}"
+                            )
                             db.rollback()
 
                             # Stop batch if error rate is too high (>50%)
                             total_processed = successful + failed
-                            if total_processed >= 10 and (failed / total_processed) > 0.5:
+                            if (
+                                total_processed >= 10
+                                and (failed / total_processed) > 0.5
+                            ):
                                 logger.error(
                                     f"⚠️  High error rate detected ({failed}/{total_processed}). "
                                     f"Stopping batch processing."
@@ -398,10 +415,11 @@ async def batch_deep_analyze_messages():
     """
     import asyncio
     from datetime import datetime
-    from sqlalchemy import text
-    from models import get_db, Message
+
     from apps.deep_connection_analyzer import DeepConnectionAnalyzer
     from apps.message_intelligence import MessageIntelligenceService
+    from models import Message, get_db
+    from sqlalchemy import text
 
     # Initialize deep analyzer
     intelligence_service = MessageIntelligenceService()
@@ -409,7 +427,7 @@ async def batch_deep_analyze_messages():
         openai_client=intelligence_service.openai_client,
         model="gpt-4o-mini",  # Cost-effective for batch processing
         min_cosine_threshold=0.2,
-        min_confidence_threshold=0.6
+        min_confidence_threshold=0.6,
     )
 
     while True:
@@ -420,7 +438,8 @@ async def batch_deep_analyze_messages():
             try:
                 # Find messages needing deep analysis
                 # Priority: Messages with KB edges but no deep analysis yet
-                query = text("""
+                query = text(
+                    """
                     SELECT DISTINCT m.id, m.content, m.created_at
                     FROM messages m
                     JOIN kb_edge e ON e.source_id = m.id
@@ -430,7 +449,8 @@ async def batch_deep_analyze_messages():
                         AND m.embedding IS NOT NULL
                     ORDER BY m.created_at DESC
                     LIMIT 20
-                """)
+                """
+                )
                 result = db.execute(query)
                 messages_to_analyze = result.fetchall()
 
@@ -445,10 +465,10 @@ async def batch_deep_analyze_messages():
                             message_id = row.id
 
                             # Perform deep analysis on top-K candidates
-                            deep_connections = await deep_analyzer.analyze_message_batch(
-                                message_id=message_id,
-                                top_k=15,
-                                db=db
+                            deep_connections = (
+                                await deep_analyzer.analyze_message_batch(
+                                    message_id=message_id, top_k=15, db=db
+                                )
                             )
 
                             if deep_connections:
@@ -456,7 +476,7 @@ async def batch_deep_analyze_messages():
                                 updated_count = await deep_analyzer.update_kb_edges_with_deep_analysis(
                                     message_id=message_id,
                                     deep_connections=deep_connections,
-                                    db=db
+                                    db=db,
                                 )
 
                                 logger.info(
@@ -466,13 +486,19 @@ async def batch_deep_analyze_messages():
                                 )
 
                             # Mark as analyzed
-                            message = db.query(Message).filter(Message.id == message_id).first()
+                            message = (
+                                db.query(Message)
+                                .filter(Message.id == message_id)
+                                .first()
+                            )
                             if message:
                                 message.deep_analyzed_at = datetime.utcnow()
                                 db.commit()
 
                         except Exception as e:
-                            logger.error(f"Deep analysis failed for message {row.id}: {e}")
+                            logger.error(
+                                f"Deep analysis failed for message {row.id}: {e}"
+                            )
                             db.rollback()
 
                     logger.info(
@@ -494,20 +520,19 @@ async def batch_deep_analyze_messages():
 async def startup_event():
     """Initialize application on startup."""
     logger.info("🚀 Agentic Knowledge API starting up...")
-    logger.info("📋 Simplified Hybrid Architecture - Pragmatic over Purist")
-    logger.info("🏗️  Infrastructure: Database, External APIs, Resilience ✅")
-    logger.info("⚙️  Apps: Business Logic Modules ✅")
-    logger.info("🌐 Routes: FastAPI Endpoints with Pydantic ✅")
 
     # Start background tasks
     import asyncio
-    asyncio.create_task(batch_classify_unclassified_messages())
-    logger.info("🏷️ Background task started: Batch classification (every 5 min)")
+
+    # COST OPTIMIZATION: Disabled automatic batch classification (was running every 5 min!)
+    # This was classifying 50 messages every 5 minutes = 600/hour = 14,400/day
+    # Re-enable only if you need automatic classification of old messages
+    # asyncio.create_task(batch_classify_unclassified_messages())
+    # logger.info("🏷️ Background task started: Batch classification (every 5 min)")
+    logger.info("💰 COST SAVINGS: Automatic batch classification DISABLED (use auto_classify=True to classify manually)")
 
     asyncio.create_task(batch_deep_analyze_messages())
     logger.info("🧠 Background task started: Deep analysis Layer 2 (hourly)")
-    logger.info("   → Discovers: dream→project, trauma→healing, chaos→clarity")
-
     logger.info("✨ API ready for requests!")
 
 

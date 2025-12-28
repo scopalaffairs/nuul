@@ -787,6 +787,7 @@ async def update_message(
     message_id: str,
     background_tasks: BackgroundTasks,
     content: str = Body(..., embed=True),
+    auto_classify: bool = Query(False, description="Automatically classify message content (costs money!)"),
     force_reclassify: bool = Query(False, description="Force re-classification even for minor edits"),
     auto_embed: bool = Query(True, description="Automatically generate pgvector embedding after save"),
     auto_build_edges: bool = Query(True, description="Automatically build knowledge graph edges after embedding"),
@@ -795,6 +796,11 @@ async def update_message(
 ):
     """
     Update message content with smart re-classification and automatic embedding
+
+    COST OPTIMIZATION: Classification is now OPT-IN (auto_classify=False by default)
+    - Classification uses gpt-4o-mini ($0.15 input / $0.60 output per 1M tokens)
+    - Only enable if you need intent/tags for this specific message
+    - Embeddings are cheap and always recommended (auto_embed=True by default)
 
     NEW: Automatic pgvector embedding + edge building (fully automated!)
     - Waits `embed_delay` seconds after save to avoid API calls during editing
@@ -822,14 +828,15 @@ async def update_message(
     db.commit()
     db.refresh(message)
 
-    # Trigger smart re-classification in background
-    background_tasks.add_task(
-        process_reclassification,
-        str(message.id),
-        original_content,
-        content,
-        force_reclassify
-    )
+    # COST OPTIMIZATION: Only classify if explicitly requested (auto_classify=False by default)
+    if auto_classify:
+        background_tasks.add_task(
+            process_reclassification,
+            str(message.id),
+            original_content,
+            content,
+            force_reclassify
+        )
 
     # NEW: Trigger automatic embedding generation with debouncing + edge building
     if auto_embed and message.role == "user":
@@ -846,7 +853,7 @@ async def update_message(
         "message_id": str(message.id),
         "content": message.content,
         "updated": True,
-        "reclassification_triggered": True,
+        "classification_triggered": auto_classify,
         "embedding_scheduled": auto_embed and message.role == "user",
         "edge_building_scheduled": auto_embed and auto_build_edges and message.role == "user",
         "embedding_delay_seconds": embed_delay if auto_embed else 0
@@ -857,13 +864,19 @@ async def update_message(
 async def create_message(
     message: MessageCreate,
     background_tasks: BackgroundTasks,
+    auto_classify: bool = Query(False, description="Automatically classify message content (costs money!)"),
     auto_embed: bool = Query(True, description="Automatically generate pgvector embedding after creation"),
     auto_build_edges: bool = Query(True, description="Automatically build knowledge graph edges after embedding"),
     embed_delay: int = Query(5, ge=0, le=30, description="Debounce delay in seconds before embedding"),
     db: Session = Depends(get_db),
 ):
     """
-    Create new message and trigger classification
+    Create new message with optional classification
+
+    COST OPTIMIZATION: Classification is now OPT-IN (auto_classify=False by default)
+    - Classification uses gpt-4o-mini ($0.15 input / $0.60 output per 1M tokens)
+    - Only enable if you need intent/tags for this specific message
+    - Embeddings are cheap and always recommended (auto_embed=True by default)
 
     NEW: Automatic pgvector embedding + edge building (fully automated!)
     - Generates embeddings for user messages to enable semantic search
@@ -899,8 +912,9 @@ async def create_message(
     db.commit()
     db.refresh(db_message)
 
-    # Trigger async classification (FIXED: use background_tasks instead of asyncio.create_task)
-    background_tasks.add_task(process_classification, str(db_message.id), message.content)
+    # COST OPTIMIZATION: Only classify if explicitly requested (auto_classify=False by default)
+    if auto_classify:
+        background_tasks.add_task(process_classification, str(db_message.id), message.content)
 
     # NEW: Trigger automatic embedding generation + edge building for user messages
     if auto_embed and message.role == "user":
@@ -922,7 +936,7 @@ async def create_message(
         "conversation_id": str(conversation.id),
         "content": db_message.content,
         "created_at": db_message.created_at,
-        "analytics_update": "classification_only",
+        "classification_triggered": auto_classify,
         "embedding_scheduled": auto_embed and message.role == "user",
         "edge_building_scheduled": auto_embed and auto_build_edges and message.role == "user",
         "embedding_delay_seconds": embed_delay if auto_embed else 0
@@ -1099,10 +1113,16 @@ async def get_session_insights(
 async def chat_with_ai(
     message: MessageCreate,
     background_tasks: BackgroundTasks,
+    auto_classify: bool = Query(False, description="Automatically classify user message (costs money!)"),
     db: Session = Depends(get_db),
 ):
     """
     Enhanced chat endpoint with AI responses, memory, and RAG
+
+    COST OPTIMIZATION: Classification is now OPT-IN (auto_classify=False by default)
+    - Classification uses gpt-4o-mini ($0.15 input / $0.60 output per 1M tokens)
+    - Only enable if you need intent/tags for user messages
+    - Chat responses use GPT-4 which already costs more, so skip extra classification
     """
 
     # 1. Create message and conversation
@@ -1217,10 +1237,11 @@ async def chat_with_ai(
         db.commit()
         db.refresh(ai_message)
 
-        # 3. Background classification only (OPTIMIZATION: clustering removed Phase 1)
-        background_tasks.add_task(
-            process_classification, str(user_message.id), message.content
-        )
+        # 3. COST OPTIMIZATION: Only classify if explicitly requested (auto_classify=False by default)
+        if auto_classify:
+            background_tasks.add_task(
+                process_classification, str(user_message.id), message.content
+            )
 
         return {
             "success": True,
