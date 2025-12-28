@@ -1,16 +1,18 @@
 /**
  * Main Focus Writer Application
- * 
+ *
  * Minimalistischer Entry Point für Knowledge Base mit Focus Writer
  */
 
 import { FocusWriter } from './components/focus-writer.js';
 import { ContextPanel } from './components/context-panel.js';
+import { ClusterVisualization } from './cluster-visualization.js';
 
 class FocusWriterApp {
   constructor() {
     this.editor = null;
     this.contextPanel = null;
+    this.clusterViz = null;
     this.searchInput = null;
     this.currentEditingNoteId = null; // Track which note we're editing
 
@@ -41,6 +43,15 @@ class FocusWriterApp {
       }
     });
 
+    // Initialize Cluster Visualization
+    const API_BASE = window.location.hostname === 'localhost'
+      ? 'http://localhost:8000'
+      : '';
+    this.clusterViz = new ClusterVisualization(API_BASE);
+
+    // Setup cluster visualization button
+    this.setupClusterVizButton();
+
     // Setup global search
     this.setupGlobalSearch();
 
@@ -53,6 +64,7 @@ class FocusWriterApp {
     // Expose to window for debugging
     window.focusWriter = this.editor;
     window.contextPanel = this.contextPanel;
+    window.clusterVisualization = this.clusterViz;
     window.app = this;
 
     console.log('✅ Focus Writer App ready!');
@@ -60,6 +72,8 @@ class FocusWriterApp {
     console.log('   Ctrl+S - Save note');
     console.log('   Ctrl+N - New note');
     console.log('   Ctrl+K - Focus search');
+    console.log('💡 Features:');
+    console.log('   🎨 Cluster Visualization - Click button in header');
   }
 
   async handleSave(content, plainText) {
@@ -205,6 +219,21 @@ class FocusWriterApp {
     newNoteBtn.addEventListener('click', () => {
       this.newNote();
     });
+  }
+
+  setupClusterVizButton() {
+    const clusterVizBtn = document.getElementById('openClusterViz');
+    if (!clusterVizBtn) {
+      console.warn('Cluster Viz button not found');
+      return;
+    }
+
+    clusterVizBtn.addEventListener('click', () => {
+      console.log('🎨 Opening Cluster Visualization...');
+      this.clusterViz.show();
+    });
+
+    console.log('✅ Cluster Visualization button initialized');
   }
 
   async performSearch(query) {

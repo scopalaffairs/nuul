@@ -51,6 +51,11 @@ class GraphEdge(BaseModel):
     target: str
     weight: float
     reasons: List[str]
+    # Layer 2: Deep LLM analysis (optional)
+    connection_type: Optional[str] = None
+    deep_explanation: Optional[str] = None
+    relationship_axis: Optional[List[str]] = None
+    deep_analysis_weight: Optional[float] = None
 
 
 class EgoGraphResponse(BaseModel):

@@ -10,6 +10,7 @@ python-multipart==0.0.6
 python-decouple==3.8
 dependency-injector==4.48.1
 openai==1.102.0
+tiktoken==0.5.2
 
 # Testing dependencies
 pytest==7.4.3
