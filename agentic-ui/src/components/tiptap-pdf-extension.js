@@ -97,7 +97,19 @@ export const PDF = Node.create({
       // Make clickable in edit mode
       dom.addEventListener('click', (e) => {
         e.preventDefault();
-        window.open(node.attrs.src, '_blank', 'noopener,noreferrer');
+
+        // Construct absolute URL
+        let pdfUrl = node.attrs.src;
+
+        // If URL is relative (starts with /), prepend the API base
+        if (pdfUrl && pdfUrl.startsWith('/')) {
+          const API_BASE = window.location.hostname === 'localhost'
+            ? 'http://localhost:8000'
+            : '';
+          pdfUrl = `${API_BASE}${pdfUrl}`;
+        }
+
+        window.open(pdfUrl, '_blank', 'noopener,noreferrer');
       });
 
       return {
