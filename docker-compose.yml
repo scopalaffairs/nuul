@@ -115,22 +115,6 @@ services:
     networks:
       - agentic-network
 
-  qdrant:
-    image: qdrant/qdrant:latest
-    container_name: agentic-qdrant
-    volumes:
-      - ./volumes/qdrant:/qdrant/storage
-      - ./volumes/qdrant_snapshots:/qdrant/snapshots
-    ports:
-      - "6333:6333"     # API Port
-      - "6334:6334"     # gRPC Port (optional)
-    environment:
-      - QDRANT__SERVICE__HTTP_PORT=6333
-      - QDRANT__SERVICE__GRPC_PORT=6334
-      - QDRANT__LOG_LEVEL=INFO
-    networks:
-      - agentic-network
-
   pg_backup:
     image: prodrigestivill/postgres-backup-local:15
     container_name: agentic-pg-backup
@@ -159,72 +143,23 @@ services:
       - agentic-network
     restart: unless-stopped
 
-  qdrant_backup:
-    image: alpine:3.20
-    container_name: agentic-qdrant-backup
-    depends_on:
-      - qdrant
-    environment:
-      QDRANT_URL: http://qdrant:6333
-      # täglich 03:35
-      SCHEDULE: "35 3 * * *"
-      # Retention in Tagen
-      KEEP_DAYS: "14"
-    command: >
-      sh -lc '
-        set -eu;
-        apk add --no-cache curl jq busybox-suid;
-        cat > /backup.sh << "EOF"
-        #!/bin/sh
-        set -eu
-        QDRANT_URL="${QDRANT_URL:-http://qdrant:6333}"
-        KEEP_DAYS="${KEEP_DAYS:-14}"
-
-        echo "[qdrant_backup] $(date -u +"%Y-%m-%dT%H:%M:%SZ") start"
-
-        # 1) Collections auflisten
-        COLS=$(curl -fsS "$QDRANT_URL/collections" | jq -r ".result.collections[].name")
-
-        # 2) Snapshot je Collection erstellen
-        for c in $COLS; do
-          echo "[qdrant_backup] create snapshot: $c"
-          curl -fsS -X POST "$QDRANT_URL/collections/$c/snapshots" >/dev/null
-        done
-
-        # 3) Retention: Snapshots älter als KEEP_DAYS löschen
-        # Qdrant listet snapshots je collection; wir löschen per DELETE endpoint.
-        NOW=$(date +%s)
-        KEEP_SEC=$((KEEP_DAYS*24*3600))
-
-        for c in $COLS; do
-          snaps=$(curl -fsS "$QDRANT_URL/collections/$c/snapshots" | jq -r ".result[]?.name")
-          for s in $snaps; do
-            # Snapshot-Dateiname enthält meist Timestamp; wir nehmen file mtime als robusten Fallback:
-            # Qdrant speichert unter /qdrant/snapshots; wir checken, ob Datei existiert und alt ist.
-            f="/qdrant/snapshots/$c/$s"
-            if [ -f "$f" ]; then
-              mt=$(date -r "$f" +%s || echo 0)
-              age=$((NOW-mt))
-              if [ "$mt" -gt 0 ] && [ "$age" -gt "$KEEP_SEC" ]; then
-                echo "[qdrant_backup] delete old snapshot: $c / $s"
-                curl -fsS -X DELETE "$QDRANT_URL/collections/$c/snapshots/$s" >/dev/null || true
-              fi
-            fi
-          done
-        done
-
-        echo "[qdrant_backup] done"
-        EOF
-        chmod +x /backup.sh;
-
-        echo "$SCHEDULE /backup.sh >> /var/log/backup.log 2>&1" > /etc/crontabs/root;
-        crond -f -l 8
-      '
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: agentic-qdrant
     volumes:
+      - ./volumes/qdrant:/qdrant/storage
       - ./volumes/qdrant_snapshots:/qdrant/snapshots
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    environment:
+      - QDRANT__SERVICE__HTTP_PORT=6333
+      - QDRANT__SERVICE__GRPC_PORT=6334
+      - QDRANT__LOG_LEVEL=INFO
+      - QDRANT__TELEMETRY_DISABLED=true
     networks:
       - agentic-network
-    restart: unless-stopped
+
 
 networks:
   agentic-network:
