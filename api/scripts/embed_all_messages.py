@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Batch embed all unembedded user messages with progress tracking and edge building.
+Batch embed all unembedded messages (user + assistant) with progress tracking and edge building.
 
-This script processes all user messages that don't have embeddings yet,
+This script processes all messages (user + assistant) that don't have embeddings yet,
 using the existing MessageIntelligenceService with caching and edge building.
 
 Cost estimate for 17,828 messages:
@@ -32,7 +32,7 @@ async def get_unembedded_count():
             text("""
                 SELECT COUNT(*)
                 FROM messages
-                WHERE role = 'user'
+                WHERE role IN ('user', 'assistant')
                   AND embedding IS NULL
                   AND LENGTH(TRIM(content)) >= 10
             """)
@@ -47,7 +47,7 @@ async def get_unembedded_batch(batch_size=100, offset=0):
             text("""
                 SELECT id, content
                 FROM messages
-                WHERE role = 'user'
+                WHERE role IN ('user', 'assistant')
                   AND embedding IS NULL
                   AND LENGTH(TRIM(content)) >= 10
                 ORDER BY created_at DESC
@@ -90,7 +90,7 @@ async def embed_with_edge_building(message_id, message_content, service, builder
 async def main():
     """Main batch embedding function."""
     print("=" * 80)
-    print("🧠 BATCH EMBEDDING ALL USER MESSAGES")
+    print("🧠 BATCH EMBEDDING ALL MESSAGES (USER + ASSISTANT)")
     print("=" * 80)
 
     # Get total count
@@ -111,12 +111,12 @@ async def main():
     print(f"   Without cache: ${estimated_cost_full:.4f}")
     print(f"   With cache (40-60% savings): ${estimated_cost_cached:.4f}")
 
-    # Ask for confirmation
-    print(f"\n⚠️  This will embed {total_count:,} messages and build edges.")
-    response = input("Continue? (yes/no): ")
-    if response.lower() not in ['yes', 'y']:
-        print("❌ Cancelled")
-        return
+    # Auto-confirm for batch processing
+    print(f"\n✅ Auto-confirming: will embed {total_count:,} messages and build edges.")
+    # response = input("Continue? (yes/no): ")
+    # if response.lower() not in ['yes', 'y']:
+    #     print("❌ Cancelled")
+    #     return
 
     # Initialize services
     service = MessageIntelligenceService()
