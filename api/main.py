@@ -83,9 +83,9 @@ try:
     )
 
     app.include_router(
-        conversation_intelligence_router, tags=["Conversation Intelligence - NEW"]
+        conversation_intelligence_router, tags=["Conversation Intelligence"]
     )
-    app.include_router(conversation_batch_router, tags=["Smart Batch Analysis - NEW"])
+    app.include_router(conversation_batch_router, tags=["Smart Batch Analysis"])
     logger.info("✅ Conversation Intelligence routes registered")
     logger.info("✅ Smart Batch Management routes registered")
 except ImportError as e:
@@ -93,7 +93,6 @@ except ImportError as e:
     logger.info(
         "💡 Install 'openai' package to enable conversation intelligence features"
     )
-    # Trigger reload after OpenAI installation
 
 # Include Message Intelligence routes (NEW!)
 try:
@@ -101,7 +100,7 @@ try:
         router as message_intelligence_router,
     )
 
-    app.include_router(message_intelligence_router, tags=["Message Intelligence - NEW"])
+    app.include_router(message_intelligence_router, tags=["Message Intelligence"])
     logger.info("✅ Message Intelligence routes registered")
 except ImportError as e:
     logger.warning(f"⚠️ Message Intelligence not available: {e}")
@@ -110,7 +109,7 @@ except ImportError as e:
 try:
     from routes.wellness import router as wellness_router
 
-    app.include_router(wellness_router, tags=["Wellness Analytics - NEW"])
+    app.include_router(wellness_router, tags=["Wellness Analytics"])
     logger.info("✅ Wellness Analytics routes registered")
 except ImportError as e:
     logger.warning(f"⚠️ Wellness Analytics not available: {e}")
@@ -122,7 +121,7 @@ except ImportError as e:
 try:
     from routes.knowledge_graph import router as knowledge_graph_router
 
-    app.include_router(knowledge_graph_router, tags=["Knowledge Graph - NEW"])
+    app.include_router(knowledge_graph_router, tags=["Knowledge Graph"])
     logger.info("✅ Knowledge Graph routes registered")
 except ImportError as e:
     logger.warning(f"⚠️ Knowledge Graph not available: {e}")
@@ -131,7 +130,7 @@ except ImportError as e:
 try:
     from routes.kb_suggestions import router as kb_suggestions_router
 
-    app.include_router(kb_suggestions_router, tags=["KB Suggestions - NEW"])
+    app.include_router(kb_suggestions_router, tags=["KB Suggestions"])
     logger.info("✅ KB Suggestions routes registered")
 except ImportError as e:
     logger.warning(f"⚠️ KB Suggestions not available: {e}")
@@ -140,7 +139,7 @@ except ImportError as e:
 try:
     from routes.memory import router as memory_router
 
-    app.include_router(memory_router, tags=["Memory Management - NEW"])
+    app.include_router(memory_router, tags=["Memory Management"])
     logger.info("✅ Memory Management routes registered")
     logger.info("   → Persona, Preferences, Projects, Lexicon")
 except ImportError as e:
@@ -160,7 +159,7 @@ except ImportError as e:
 try:
     from routes.analytics.tags import router as tags_router
 
-    app.include_router(tags_router, tags=["Tag Analytics - NEW"])
+    app.include_router(tags_router, tags=["Tag Analytics"])
     logger.info("✅ Tag Analytics routes registered")
     logger.info("   → All tags, frequent tags, co-occurrence, tag cloud")
 except ImportError as e:
@@ -170,7 +169,7 @@ except ImportError as e:
 try:
     from routes.analytics.stats import router as stats_router
 
-    app.include_router(stats_router, tags=["Statistics - NEW"])
+    app.include_router(stats_router, tags=["Statistics"])
     logger.info("✅ Statistics routes registered")
     logger.info(
         "   → Overview, intent distribution, confidence metrics, activity timeline"
@@ -200,7 +199,7 @@ try:
     from routes.analytics.qdrant_export import router as qdrant_export_router
 
     app.include_router(
-        qdrant_export_router, prefix="/api/analytics", tags=["Qdrant Export - NEW"]
+        qdrant_export_router, prefix="/api/analytics", tags=["Qdrant Export"]
     )
     logger.info("✅ Qdrant Export routes registered (pgvector → Qdrant curation)")
 except ImportError as e:
@@ -211,7 +210,7 @@ try:
     from routes.media import router as media_router
 
     app.include_router(
-        media_router, prefix="/api/media", tags=["Media Upload & Render - NEW"]
+        media_router, prefix="/api/media", tags=["Media Upload & Render"]
     )
     logger.info("✅ Media routes registered (Upload, Render, Processing)")
 except ImportError as e:
