@@ -73,7 +73,14 @@ app.add_middleware(
 
 logger.info("️🪶 Kn🦉edge Graph initialized")
 
-# Include Conversation Intelligence routes (NEW!)
+# ============================================================================
+# ROUTE REGISTRATION
+# Tags organized into 8 canonical categories:
+# - Messages, Conversations, Search & Analytics, Intelligence,
+# - Clustering & Duplicates, Knowledge Graph, Import & Export, System
+# ============================================================================
+
+# Intelligence routes
 try:
     from routes.analytics.conversation_batch_management import (
         router as conversation_batch_router,
@@ -82,42 +89,32 @@ try:
         router as conversation_intelligence_router,
     )
 
-    app.include_router(
-        conversation_intelligence_router, tags=["Conversation Intelligence"]
-    )
-    app.include_router(conversation_batch_router, tags=["Smart Batch Analysis"])
+    app.include_router(conversation_intelligence_router, tags=["Intelligence"])
+    app.include_router(conversation_batch_router, tags=["Intelligence"])
     logger.info("✅ Conversation Intelligence routes registered")
-    logger.info("✅ Smart Batch Management routes registered")
 except ImportError as e:
     logger.warning(f"⚠️ Conversation Intelligence not available: {e}")
-    logger.info(
-        "💡 Install 'openai' package to enable conversation intelligence features"
-    )
 
-# Include Message Intelligence routes (NEW!)
 try:
     from routes.analytics.message_intelligence import (
         router as message_intelligence_router,
     )
 
-    app.include_router(message_intelligence_router, tags=["Message Intelligence"])
+    app.include_router(message_intelligence_router, tags=["Intelligence"])
     logger.info("✅ Message Intelligence routes registered")
 except ImportError as e:
     logger.warning(f"⚠️ Message Intelligence not available: {e}")
 
-# Include Wellness routes (NEW!)
+# System routes (Wellness, Memory, Media)
 try:
     from routes.wellness import router as wellness_router
 
-    app.include_router(wellness_router, tags=["Wellness Analytics"])
-    logger.info("✅ Wellness Analytics routes registered")
+    app.include_router(wellness_router, tags=["Mindfulness"])
+    logger.info("✅ Wellness routes registered")
 except ImportError as e:
-    logger.warning(f"⚠️ Wellness Analytics not available: {e}")
+    logger.warning(f"⚠️ Wellness not available: {e}")
 
-# Media routes removed (was part of Clean Architecture layer)
-# TODO: Migrate media functionality to routes/ if needed
-
-# Include Knowledge Graph routes (NEW!)
+# Knowledge Graph routes
 try:
     from routes.knowledge_graph import router as knowledge_graph_router
 
@@ -126,97 +123,106 @@ try:
 except ImportError as e:
     logger.warning(f"⚠️ Knowledge Graph not available: {e}")
 
-# Include KB Suggestions routes (NEW!)
 try:
     from routes.kb_suggestions import router as kb_suggestions_router
 
-    app.include_router(kb_suggestions_router, tags=["KB Suggestions"])
+    app.include_router(kb_suggestions_router, tags=["Knowledge Graph"])
     logger.info("✅ KB Suggestions routes registered")
 except ImportError as e:
     logger.warning(f"⚠️ KB Suggestions not available: {e}")
 
-# Include Memory Management routes (NEW!)
 try:
     from routes.memory import router as memory_router
 
-    app.include_router(memory_router, tags=["Memory Management"])
+    app.include_router(memory_router, tags=["Memory"])
     logger.info("✅ Memory Management routes registered")
-    logger.info("   → Persona, Preferences, Projects, Lexicon")
 except ImportError as e:
     logger.warning(f"⚠️ Memory Management not available: {e}")
 
-# Include Deep Analysis routes (PHASE 2!)
 try:
     from routes.deep_analysis import router as deep_analysis_router
 
-    app.include_router(deep_analysis_router, tags=["Deep Analysis Layer 2 - PHASE 2"])
-    logger.info("✅ Deep Analysis Layer 2 routes registered")
-    logger.info("   → Discover: dream→project, trauma→healing, chaos→clarity")
+    app.include_router(deep_analysis_router, tags=["Knowledge Graph"])
+    logger.info("✅ Deep Analysis routes registered")
 except ImportError as e:
     logger.warning(f"⚠️ Deep Analysis not available: {e}")
 
-# Include Tag Analytics routes (NEW!)
+# Search & Analytics routes
 try:
     from routes.analytics.tags import router as tags_router
 
-    app.include_router(tags_router, tags=["Tag Analytics"])
+    app.include_router(tags_router, tags=["Search & Analytics"])
     logger.info("✅ Tag Analytics routes registered")
-    logger.info("   → All tags, frequent tags, co-occurrence, tag cloud")
 except ImportError as e:
     logger.warning(f"⚠️ Tag Analytics not available: {e}")
 
-# Include Statistics routes (NEW!)
 try:
     from routes.analytics.stats import router as stats_router
 
-    app.include_router(stats_router, tags=["Statistics"])
+    app.include_router(stats_router, tags=["Search & Analytics"])
     logger.info("✅ Statistics routes registered")
-    logger.info(
-        "   → Overview, intent distribution, confidence metrics, activity timeline"
-    )
 except ImportError as e:
     logger.warning(f"⚠️ Statistics not available: {e}")
 
-# Include Analytics routes (Legacy - needed for search functionality)
+# Core routes (Messages, Conversations, Analytics/Search)
 try:
     from routes.analytics.analytics import router as analytics_router
-    from routes.analytics.clusters import router as clusters_router
     from routes.bulk_import import router as bulk_import_router
-    from routes.conversations import router as legacy_conversations_router
-    from routes.messages import router as legacy_messages_router
+    from routes.conversations import router as conversations_router
+    from routes.messages import router as messages_router
 
-    app.include_router(analytics_router, tags=["Analytics - Legacy"])
-    app.include_router(clusters_router, tags=["Clusters - Legacy"])
-    app.include_router(bulk_import_router, tags=["Bulk Import - Legacy"])
-    app.include_router(legacy_conversations_router, tags=["Conversations - Legacy"])
-    app.include_router(legacy_messages_router, tags=["Messages - Legacy"])
-    logger.info("✅ Legacy routes registered (Analytics, Clusters, Bulk Import, etc.)")
+    app.include_router(analytics_router, tags=["Search & Analytics"])
+    app.include_router(bulk_import_router, tags=["Import & Export"])
+    app.include_router(conversations_router, tags=["Conversations"])
+    app.include_router(messages_router, tags=["Messages"])
+    logger.info("✅ Core routes registered (Messages, Conversations, Analytics)")
 except ImportError as e:
-    logger.warning(f"⚠️ Legacy routes not available: {e}")
+    logger.warning(f"⚠️ Core routes not available: {e}")
 
-# Qdrant Export routes (NEW!)
+# NOTE: clusters_router removed - use /api/analytics/clustering/* instead
+
+# Import & Export routes
 try:
     from routes.analytics.qdrant_export import router as qdrant_export_router
 
     app.include_router(
-        qdrant_export_router, prefix="/api/analytics", tags=["Qdrant Export"]
+        qdrant_export_router, prefix="/api/analytics", tags=["Import & Export"]
     )
-    logger.info("✅ Qdrant Export routes registered (pgvector → Qdrant curation)")
+    logger.info("✅ Qdrant Export routes registered")
 except ImportError as e:
     logger.warning(f"⚠️ Qdrant Export routes not available: {e}")
 
-# Media routes (NEW!)
+# Media routes
 try:
     from routes.media import router as media_router
 
-    app.include_router(
-        media_router, prefix="/api/media", tags=["Media Upload & Render"]
-    )
-    logger.info("✅ Media routes registered (Upload, Render, Processing)")
+    app.include_router(media_router, prefix="/api/media", tags=["Media"])
+    logger.info("✅ Media routes registered")
 except ImportError as e:
     logger.warning(f"⚠️ Media routes not available: {e}")
 
-logger.info("✅ All routes registered (Phase 2 refactor planned)")
+# Clustering & Duplicates routes
+try:
+    from routes.analytics.clustering import router as clustering_router
+
+    app.include_router(
+        clustering_router, prefix="/api/analytics", tags=["Clustering & Duplicates"]
+    )
+    logger.info("✅ Clustering routes registered")
+except ImportError as e:
+    logger.warning(f"⚠️ Clustering routes not available: {e}")
+
+try:
+    from routes.analytics.duplicates import router as duplicates_router
+
+    app.include_router(
+        duplicates_router, prefix="/api/analytics", tags=["Clustering & Duplicates"]
+    )
+    logger.info("✅ Duplicate Detection routes registered")
+except ImportError as e:
+    logger.warning(f"⚠️ Duplicate Detection routes not available: {e}")
+
+logger.info("✅ All routes registered")
 
 
 # Health check endpoint
