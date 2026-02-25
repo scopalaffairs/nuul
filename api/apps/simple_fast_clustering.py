@@ -28,7 +28,7 @@ class SimpleFastClustering:
         self,
         db_url: str = "postgresql://agent:secret@postgres:5432/agentic",
         min_cluster_size: int = 2,
-        max_clusters: int = 8,
+        max_clusters: int = 30,
     ):
         create_engine, text = get_sqlalchemy()
         self.engine = create_engine(db_url)
@@ -138,8 +138,14 @@ class SimpleFastClustering:
             return 4
         elif message_count <= 50:
             return min(6, self.max_clusters)
+        elif message_count <= 500:
+            return min(12, self.max_clusters)
+        elif message_count <= 2000:
+            return min(20, self.max_clusters)
+        elif message_count <= 10000:
+            return min(25, self.max_clusters)
         else:
-            return self.max_clusters
+            return self.max_clusters  # 30 for large corpora
 
     async def cluster_messages(self) -> Dict[str, any]:
         """Hauptfunktion: Clustere Messages basierend auf embeddings"""

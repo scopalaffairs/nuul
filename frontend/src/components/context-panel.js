@@ -118,7 +118,14 @@ export class ContextPanel {
       if (!noteResponse.ok) return { results: [] };
 
       const note = await noteResponse.json();
-      const query = note.content || "";
+
+      // Use first 200 chars stripped of markdown headings for focused search.
+      // Full content drowns out specific terms (e.g. "Berge") in generic vocabulary.
+      const query = (note.content || "")
+        .replace(/^#+\s+.*/gm, "")  // strip markdown headings
+        .replace(/\s+/g, " ")        // collapse whitespace
+        .trim()
+        .slice(0, 200);
 
       if (!query.trim()) return { results: [] };
 
