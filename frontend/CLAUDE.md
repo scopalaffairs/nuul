@@ -1,6 +1,6 @@
 # CLAUDE.md - Frontend (agentic-ui)
 
-## 🎯 Frontend Overview
+## Frontend Overview
 
 The **Agentic UI** is a minimalist, modern frontend built with **Vite + Vanilla JavaScript**. It provides an elegant, responsive interface for conversational AI, knowledge exploration, and analytics visualization.
 
@@ -12,32 +12,56 @@ The **Agentic UI** is a minimalist, modern frontend built with **Vite + Vanilla 
 - **Progressive Enhancement**: Works without JavaScript, enhanced with it
 - **Developer Experience**: Hot Module Reload (HMR) for rapid development
 
-## 🏗️ Directory Structure
+## Directory Structure
 
 ```
 agentic-ui/
-├── 🏠 index.html               # Main application entry point
-├── 📁 src/                     # Source code directory
-│   ├── 📄 app.js               # Main application logic
-│   ├── 📄 main.js              # Application initialization (legacy)
-│   ├── 📊 dashboard.js         # Analytics dashboard module
-│   ├── 🔍 cluster-explorer.js  # Cluster exploration interface
-│   ├── 🕸️ knowledge-graph-explorer.js # Interactive graph visualization
-│   ├── 🤖 ai-connection-service.js # AI connection suggestions
-│   ├── 📁 styles/              # CSS modules & themes
-│   │   ├── 🎨 styles.css       # Main application styles
-│   │   ├── 📊 dashboard.css    # Dashboard-specific styles
-│   │   └── 📝 markdown-styles.css # Markdown content styling
-│   └── 📁 utils/               # JavaScript utilities
-│       └── 📝 markdownRenderer.js # Production markdown renderer
-├── ⚙️ vite.config.js           # Vite build configuration
-├── 📦 package.json             # Dependencies (D3.js, Force-Graph)
-├── 🐳 Dockerfile               # Production container
-├── 🐳 Dockerfile.dev           # Development container
-└── 🔐 .gitignore               # Git ignore patterns
+├── index.html                        # Main application entry point
+├── src/                              # Source code directory
+│   ├── app.js                        # Main application logic
+│   ├── main.js                       # Application initialization (legacy)
+│   ├── dashboard.js                  # Analytics dashboard module
+│   ├── cluster-explorer.js           # Cluster exploration interface
+│   ├── knowledge-graph-explorer.js   # Interactive graph visualization
+│   ├── ai-connection-service.js      # AI connection suggestions
+│   ├── components/                   # Reusable UI components
+│   │   ├── context-panel.js          # Related content after save
+│   │   ├── conversation-panel.js     # Conversation history viewer
+│   │   ├── conversation-viewer.js    # Individual conversation display
+│   │   ├── drawing-modal.js          # Freehand drawing/annotation
+│   │   ├── focus-writer.js           # Main writing editor (Tiptap-based)
+│   │   ├── lens-router.js            # Multi-view routing
+│   │   ├── media-viewer.js           # Image/video/audio/PDF preview
+│   │   ├── presigned-image.js        # S3-compatible presigned URL image loading
+│   │   ├── related-content-widget.js # Inline related content widget
+│   │   ├── rich-text-editor.js       # General rich text editor
+│   │   ├── search-panel.js           # Semantic search interface
+│   │   ├── sidebar-panel.js          # Navigation and quick-access sidebar
+│   │   ├── tiptap-audio-extension.js     # Audio embed for Tiptap
+│   │   ├── tiptap-codeblock-component.js # Code block with syntax highlight
+│   │   ├── tiptap-codeblock-nodeview.js  # Node view for code blocks
+│   │   ├── tiptap-iframe-extension.js    # iframe embed for Tiptap
+│   │   ├── tiptap-pdf-extension.js       # PDF embed for Tiptap
+│   │   └── tiptap-video-extension.js     # Video embed for Tiptap
+│   ├── config/
+│   │   └── app-config.js             # Centralized application configuration
+│   ├── services/
+│   │   ├── api-service.js            # API client with search type whitelist
+│   │   └── session-context.js        # Session ID management via localStorage
+│   ├── styles/                       # CSS modules & themes
+│   │   ├── styles.css                # Main application styles
+│   │   ├── dashboard.css             # Dashboard-specific styles
+│   │   └── markdown-styles.css       # Markdown content styling
+│   └── utils/                        # JavaScript utilities
+│       └── markdownRenderer.js       # Production markdown renderer
+├── vite.config.js                    # Vite build configuration
+├── package.json                      # Dependencies (D3.js, Force-Graph, Tiptap)
+├── Dockerfile                        # Production container
+├── Dockerfile.dev                    # Development container
+└── .gitignore                        # Git ignore patterns
 ```
 
-## 🎨 Design System
+## Design System
 
 ### Color Palette (CSS Variables)
 
@@ -71,14 +95,87 @@ agentic-ui/
 - **Rounded Corners**: `12px` for modern aesthetic
 - **Consistent Spacing**: `1rem` base unit with golden ratio scaling
 
-## 🧩 Core Components
+## Core Components
+
+### src/components/ — Component Directory
+
+All reusable UI components live under `src/components/`. Current components:
+
+| File | Purpose |
+|------|---------|
+| `context-panel.js` | Shows related content after save. Uses 200-char truncated query (headings stripped) for semantic search precision. Three parallel API calls: `/api/kb/{id}/related`, `/api/analytics/search`, `/api/kb/{id}/ego-graph`. |
+| `conversation-panel.js` | Conversation history viewer |
+| `conversation-viewer.js` | Individual conversation display |
+| `drawing-modal.js` | Freehand drawing/annotation |
+| `focus-writer.js` | Main writing editor (Tiptap-based). See Focus Writer section below. |
+| `lens-router.js` | Multi-view routing (conversation/analytics/graph/wellness lenses) |
+| `media-viewer.js` | Image/video/audio/PDF preview |
+| `presigned-image.js` | S3-compatible presigned URL image loading |
+| `related-content-widget.js` | Inline related content widget |
+| `rich-text-editor.js` | General rich text editor (separate from focus-writer) |
+| `search-panel.js` | Semantic search interface |
+| `sidebar-panel.js` | Navigation and quick-access sidebar. Default search type: `'hybrid'`. |
+| `tiptap-audio-extension.js` | Audio embed for Tiptap |
+| `tiptap-codeblock-component.js` | Code block with syntax highlight |
+| `tiptap-codeblock-nodeview.js` | Node view for code blocks |
+| `tiptap-iframe-extension.js` | iframe embed for Tiptap |
+| `tiptap-pdf-extension.js` | PDF embed for Tiptap |
+| `tiptap-video-extension.js` | Video embed for Tiptap |
+
+### Focus Writer (`src/components/focus-writer.js`)
+
+**Purpose**: Main writing editor. Tiptap-based, markdown storage, with full session management.
+
+**Key Features**:
+- Tiptap Editor with markdown storage (best practice for semantic search)
+- CREATE and UPDATE modes (`POST /api/messages` and `PUT /api/messages/{id}`)
+- Autosave (3 seconds after last change)
+- Drag & Drop for images and files
+- Formatting toolbar with insert and action buttons
+- Save indicator (Ready / Saving / Saved / Error)
+- Full keyboard shortcut support
+
+**Session Management**:
+- Default session: `focus_YYYY-MM-DD` (one per day, from date) — stored in localStorage as `agentic_session_id`
+- "Neue Session" button (file-circle-plus icon) in toolbar creates: `focus_${Date.now()}`
+  - Allows multiple sessions per day or new topic-based sessions
+  - Warns if there are unsaved changes (confirm dialog) before resetting
+  - Clears editor and resets all state
+- `Ctrl+N` creates a new note within the current session (does not reset the session ID)
+
+**Toolbar Layout**:
+- Formatting group: Bold, Italic, H1, H2, Bullet list, Ordered list
+- Insert group: Link, Image
+- Actions group: New note (✨), Neue Session (file-circle-plus icon)
+- Dividers between groups
+
+**Keyboard Shortcuts**:
+
+| Shortcut | Action |
+|----------|--------|
+| `Ctrl+S` | Save note (CREATE or UPDATE depending on mode) |
+| `Ctrl+N` | New note within current session |
+| `Ctrl+K` | Focus search bar |
+| `Ctrl+B` | Bold |
+| `Ctrl+I` | Italic |
+| `Esc` | Clear search |
+
+### Context Panel (`src/components/context-panel.js`)
+
+**Purpose**: Shows related content after a successful save.
+
+**Behavior**:
+- Triggers 1 second after successful save (delay for backend processing)
+- Query = first 200 chars of content, markdown headings stripped, whitespace normalized
+- Three parallel API calls: `/api/kb/{id}/related`, `/api/analytics/search`, `/api/kb/{id}/ego-graph`
+- Deduplicates results across all three sources
+- Clicking a related note loads it into the editor (edit mode)
 
 ### Main Application (`src/main.js`)
 
 **Purpose**: Application initialization and core conversation interface
 
 **Key Features**:
-
 - Real-time conversational AI interface
 - Message history with context indicators
 - Background analytics integration
@@ -98,7 +195,6 @@ window.agenticInterface.extractInsights();
 **Purpose**: Analytics and system management interface
 
 **Key Features**:
-
 - Real-time statistics and metrics
 - Dynamic cluster visualization
 - System health monitoring
@@ -118,11 +214,11 @@ await dashboard.show(); // Opens dashboard modal
 **Purpose**: Deep dive exploration of clustered content
 
 **Key Features**:
-
 - Multi-view content exploration (list/cards/timeline)
 - Document viewer with syntax highlighting
 - Tag-based filtering and search
 - Bulk operations on multiple documents
+- Uses PUT (not PATCH) for message updates
 
 **Usage**:
 
@@ -138,7 +234,6 @@ await explorer.show(clusterId); // Explore specific cluster
 **Purpose**: Production-grade markdown rendering with security
 
 **Key Features**:
-
 - DOMPurify sanitization for XSS protection
 - Syntax highlighting with highlight.js
 - Code copy functionality
@@ -162,7 +257,6 @@ const html = markdownRenderer.render(markdownText);
 **Purpose**: Interactive D3.js-powered knowledge graph visualization
 
 **Key Features**:
-
 - **Force-directed graph layout** with D3.js physics simulation
 - **Interactive node exploration** with click-to-expand functionality
 - **Connection highlighting** for tracing relationships
@@ -190,7 +284,6 @@ graphExplorer.on('nodeClick', (node) => showNodeDetails(node));
 **Purpose**: AI-powered connection suggestions and relationship discovery
 
 **Key Features**:
-
 - **Cross-domain connection discovery** using OpenAI API
 - **Relationship type classification** (semantic, metaphorical, functional)
 - **Human-in-the-loop approval** workflow for AI suggestions
@@ -211,7 +304,57 @@ const suggestions = await connectionService.suggestConnections(nodeId);
 await connectionService.approveConnection(connectionId, approved);
 ```
 
-## 🎯 User Interface Flow
+## Configuration (`src/config/app-config.js`)
+
+Centralized application configuration. Full analytics endpoint map:
+
+```javascript
+analytics: {
+  stats: '/api/analytics/stats',
+  search: '/api/analytics/search',
+  clusters: '/api/analytics/clusters',
+  clusterUpdate: '/api/analytics/cluster-update',
+  sessionMetrics: '/api/analytics/stats',
+  sessionTimeline: '/api/analytics/stats',
+  sessionTopics: '/api/analytics/clusters',
+  conversationInsights: '/api/messages/insights'
+}
+```
+
+## Services
+
+### API Service (`src/services/api-service.js`)
+
+Handles all API communication. Search type whitelist:
+
+```javascript
+const VALID_SEARCH_TYPES = ['hybrid', 'quick', 'lexical', 'qdrant'];
+```
+
+Note: `'dynamic'` is no longer a valid search type.
+
+### Session Context (`src/services/session-context.js`)
+
+Manages the current session ID.
+
+- Reads/writes from localStorage key: `agentic_session_id`
+- Default format for daily sessions: `focus_YYYY-MM-DD`
+- "Neue Session" format: `focus_${Date.now()}` (timestamp-based, for multiple sessions per day)
+
+## User Interface Flow
+
+### Focus Writer Flow
+
+```
+Write content → Autosave (3s) or Ctrl+S → Backend save
+                                              ↓ (1s delay)
+                                        Context Panel loads
+                                        (related notes, search, graph)
+                                              ↓
+                                        Click related note → Edit mode
+                                        Ctrl+N              → New note (same session)
+                                        "Neue Session" btn  → New session + clear editor
+```
 
 ### Conversation Flow
 
@@ -229,425 +372,30 @@ Main Interface → Dashboard Button → Analytics Modal → Cluster Explorer →
            Real-time Metrics ← API Polling ← Background Updates
 ```
 
-### Exploration Flow
-
-```
-Message → Related Content → Cluster View → Document Detail → Related Documents
-   ↓              ↓              ↓              ↓              ↓
-Tags Display → Filter Tags → Export/Edit → Copy Content → Navigate Back
-```
-
 ### Knowledge Graph Flow
 
 ```
 Graph View → Node Selection → Connection Display → AI Suggestions → Approval Modal
     ↓             ↓               ↓                 ↓              ↓
 Zoom/Pan → Node Details → Relationship Types → Human Review → Graph Update
-    ↓             ↓               ↓                 ↓              ↓
-Search → Filter Nodes → Edge Highlighting → Connection Approval → Real-time Update
 ```
 
-## 🛠️ Development Setup
-
-### Development Mode
-
-```bash
-# Start development server (Hot Module Reload)
-cd agentic-ui
-npm run dev
-
-# Access at http://localhost:5173
-# Changes auto-reload in browser
-```
-
-### Production Build
-
-```bash
-# Build optimized static assets
-npm run build
-
-# Preview production build
-npm run preview
-
-# Serve from dist/ directory
-npm run serve
-```
-
-### Docker Development
-
-```bash
-# Development container (hot reload)
-docker-compose up agentic-ui
-
-# Production container
-docker build -f Dockerfile .
-```
-
-## 📱 Responsive Design
-
-### Breakpoint Strategy
-
-```css
-/* Desktop First Approach */
-@media (max-width: 1024px) {
-  /* Tablet */
-}
-@media (max-width: 768px) {
-  /* Mobile */
-}
-@media (max-width: 480px) {
-  /* Small Mobile */
-}
-```
-
-### Responsive Patterns
-
-- **Flexible Grids**: CSS Grid with `minmax()` and `auto-fit`
-- **Fluid Typography**: `clamp()` for responsive text scaling
-- **Adaptive Layout**: Sidebar collapse, modal full-screen
-- **Touch Optimization**: Larger tap targets on mobile
-
-### Mobile Adaptations
-
-- Full-width modals on small screens
-- Collapsible navigation elements
-- Optimized input areas for touch
-- Simplified multi-column layouts
-
-## ⚡ Performance Optimizations
-
-### Bundle Optimization
-
-- **Vite Tree Shaking**: Dead code elimination
-- **CSS Purging**: Remove unused styles in production
-- **Asset Optimization**: Image compression and lazy loading
-- **Code Splitting**: Dynamic imports for large modules
-
-### Runtime Optimization
-
-- **Virtual Scrolling**: For large message lists
-- **Debounced Search**: Prevent excessive API calls
-- **Lazy Rendering**: Render components on demand
-- **Memory Management**: Clean up event listeners and timers
-
-### Caching Strategy
-
-```javascript
-// API Response Caching
-const cache = new Map();
-const getCachedData = (key, fetcher, ttl = 300000) => {
-  const cached = cache.get(key);
-  if (cached && Date.now() - cached.timestamp < ttl) {
-    return cached.data;
-  }
-  const data = await fetcher();
-  cache.set(key, { data, timestamp: Date.now() });
-  return data;
-};
-```
-
-## 🔒 Security Considerations
-
-### Content Security
-
-- **DOMPurify Sanitization**: All user content sanitized before rendering
-- **XSS Prevention**: No `innerHTML` with unsanitized content
-- **Safe Link Handling**: External links open in new tabs with `rel="noopener"`
-
-### API Security
-
-- **CORS Headers**: Properly configured for production
-- **Input Validation**: Client-side validation as UX enhancement
-- **Error Handling**: No sensitive information in error messages
-
-### Privacy
-
-- **No Local Storage**: Session data not persisted locally
-- **Minimal Tracking**: Only functional analytics
-- **Secure Communication**: HTTPS in production
-
-## 🧪 Testing Strategy
-
-### Manual Testing Checklist
-
-```bash
-# UI Functionality
-□ Message sending and display
-□ AI response rendering
-□ Dashboard modal opening/closing
-□ Cluster explorer navigation
-□ Responsive design on mobile
-
-# Integration Testing
-□ API connectivity (health check)
-□ Real-time message classification
-□ Analytics data loading
-□ Error handling and fallbacks
-```
-
-### Browser Testing
-
-- **Chrome/Chromium**: Primary development browser
-- **Firefox**: Standards compliance testing
-- **Safari**: WebKit compatibility
-- **Mobile Browsers**: Touch interaction testing
-
-## 🎨 Styling Architecture
-
-### CSS Organization
-
-```css
-/* 1. CSS Variables (Design Tokens) */
-:root {
-  --color-primary: ...;
-}
-
-/* 2. Reset & Base Styles */
-* {
-  box-sizing: border-box;
-}
-
-/* 3. Component Styles */
-.message {
-  ...;
-}
-.dashboard {
-  ...;
-}
-
-/* 4. Utility Classes */
-.hidden {
-  display: none;
-}
-
-/* 5. Responsive Overrides */
-@media (max-width: 768px) {
-  ...;
-}
-```
-
-### CSS Methodologies
-
-- **Component-Scoped**: Styles organized by UI component
-- **Utility-First**: Common patterns as reusable utilities
-- **Progressive Enhancement**: Base styles work without JavaScript
-- **Modern CSS**: Flexbox, Grid, CSS Variables, `clamp()`
-
-## 🔧 Build Configuration
-
-### Vite Configuration (`vite.config.js`)
-
-```javascript
-export default defineConfig({
-  server: {
-    host: "0.0.0.0", // Docker compatibility
-    port: 5173, // Development port
-    watch: { usePolling: true }, // File watching in containers
-    hmr: { port: 5173 }, // Hot Module Reload
-  },
-  build: {
-    outDir: "dist", // Production output
-    rollupOptions: {
-      input: { main: "./index.html" },
-    },
-  },
-});
-```
-
-### Dependencies (`package.json`)
-
-```json
-{
-  "dependencies": {
-    "d3": "^7.9.0", // Data visualization library
-    "force-graph": "^1.43.5", // Interactive graph visualization
-    "dompurify": "^3.2.6", // XSS protection
-    "highlight.js": "^11.11.1", // Syntax highlighting
-    "marked": "^16.2.0" // Markdown parsing
-  },
-  "devDependencies": {
-    "vite": "^5.0.0" // Build tool
-  }
-}
-```
-
-## 🚀 Deployment
-
-### Development Deployment
-
-```bash
-# Via Docker Compose (recommended)
-docker-compose up agentic-ui
-
-# Local development
-npm run dev
-```
-
-### Production Deployment
-
-```bash
-# Build production assets
-npm run build
-
-# Serve with nginx/apache/static server
-npm run preview
-
-# Docker production
-docker build -f Dockerfile .
-docker run -p 80:80 agentic-ui:latest
-```
-
-### Environment Configuration
-
-```javascript
-// Environment-aware API URLs
-const API_BASE =
-  process.env.NODE_ENV === "production"
-    ? "https://api.yourdomain.com"
-    : "http://localhost:8000";
-```
-
-## 🐛 Debugging & Development
-
-### Debug Console Commands
-
-```javascript
-// Access application instance
-window.agenticInterface.messageCount;
-
-// Access dashboard
-window.dashboard.show();
-
-// Access cluster explorer
-window.clusterExplorer.show(clusterId);
-
-// Debug API calls
-window
-  .fetch("/api/health")
-  .then((r) => r.json())
-  .then(console.log);
-```
-
-### Browser DevTools
-
-- **Console**: Application logs and error messages
-- **Network**: API request/response monitoring
-- **Elements**: CSS debugging and responsive testing
-- **Application**: Session storage and cache inspection
-
-### Common Issues
-
-```bash
-# Hot reload not working
-# Check: vite.config.js polling setting
-# Fix: Restart container
-
-# Styles not loading
-# Check: CSS import paths
-# Check: Vite build configuration
-
-# API calls failing
-# Check: CORS configuration in backend
-# Check: API_BASE URL configuration
-```
-
-## 📈 Future Enhancements
-
-### Phase 1: Knowledge Graph Views (Ready to Implement)
-
-Based on `Roadmap.md`, the next major frontend enhancement is interactive knowledge graph visualization:
-
-```javascript
-// Knowledge Graph Component (planned)
-import { KnowledgeGraphView } from "./src/knowledge-graph-view.js";
-
-const graphView = new KnowledgeGraphView({
-  container: "#graph-container",
-  data: graphData,
-  onNodeClick: (node) => showNodeDetails(node),
-  onConnectionSuggest: (suggestion) => showApprovalModal(suggestion),
-});
-```
-
-**Key Features to Implement**:
-
-- 2D/3D force-directed graph visualization
-- Message-centric exploration views
-- AI connection suggestion interface
-- Human approval workflow for AI suggestions
-- Cross-domain connection discovery
-
-### Phase 2: Advanced UI Features
-
-- **Real-time Collaboration**: Multi-user interface
-- **Voice Interface**: Speech-to-text input
-- **Mobile App**: React Native or PWA
-- **Offline Support**: Service worker caching
-
-## 🎯 UI/UX Best Practices
-
-### Accessibility
-
-- **Semantic HTML**: Proper heading hierarchy and ARIA labels
-- **Keyboard Navigation**: Tab order and focus management
-- **Screen Reader Support**: Alt text and descriptive labels
-- **Color Contrast**: WCAG AA compliant color ratios
-- **Responsive Text**: Readable at all zoom levels
-
-### User Experience
-
-- **Progressive Disclosure**: Show advanced features on demand
-- **Consistent Patterns**: Similar interactions work the same way
-- **Immediate Feedback**: Visual response to all user actions
-- **Error Prevention**: Validation and confirmation for destructive actions
-- **Performance Perception**: Loading indicators and skeleton screens
-
-### Interaction Patterns
-
-```javascript
-// Debounced search input
-const debouncedSearch = debounce((query) => {
-  performSearch(query);
-}, 300);
-
-// Optimistic UI updates
-const sendMessage = async (text) => {
-  // Show message immediately
-  addMessageToUI(text, "user");
-
-  try {
-    const response = await api.sendMessage(text);
-    updateMessageStatus("sent");
-  } catch (error) {
-    updateMessageStatus("failed");
-  }
-};
-```
-
-## 📊 Analytics & Monitoring
-
-### User Analytics (Privacy-Focused)
-
-- **Feature Usage**: Which components are used most
-- **Performance Metrics**: Load times and interaction response
-- **Error Tracking**: JavaScript errors and API failures
-- **User Flow**: Common navigation patterns
-
-### Technical Metrics
-
-```javascript
-// Performance monitoring
-const perfObserver = new PerformanceObserver((list) => {
-  for (const entry of list.getEntries()) {
-    if (entry.name === "first-contentful-paint") {
-      console.log("FCP:", entry.startTime);
-    }
-  }
-});
-perfObserver.observe({ entryTypes: ["paint"] });
-```
-
-## 🔗 API Integration
+## Backend API Integration
+
+### Verified Endpoints
+
+| Method | Endpoint | Purpose |
+|--------|----------|---------|
+| `POST` | `/api/messages` | Create note |
+| `PUT` | `/api/messages/{id}` | Update note (not PATCH) |
+| `POST` | `/api/media/upload` | File upload |
+| `GET` | `/api/kb/{id}/related` | Related notes via KB edges |
+| `GET` | `/api/analytics/search?query=...&search_type=hybrid` | Semantic search |
+| `GET` | `/api/kb/{id}/ego-graph` | Knowledge graph subgraph |
+| `GET` | `/api/analytics/stats` | System statistics |
+| `GET` | `/api/analytics/clusters` | Cluster data |
+| `POST` | `/api/analytics/cluster-update` | Update cluster |
+| `GET` | `/api/messages/insights` | Conversation insights |
 
 ### API Client Pattern
 
@@ -694,12 +442,315 @@ const handleAPIError = (error) => {
 };
 ```
 
+## Development Setup
+
+### Development Mode
+
+```bash
+# Start development server (Hot Module Reload)
+cd agentic-ui
+npm run dev
+
+# Access at http://localhost:5173
+# Changes auto-reload in browser
+```
+
+### Production Build
+
+```bash
+# Build optimized static assets
+npm run build
+
+# Preview production build
+npm run preview
+
+# Serve from dist/ directory
+npm run serve
+```
+
+### Docker Development
+
+```bash
+# Development container (hot reload)
+docker-compose up agentic-ui
+
+# Production container
+docker build -f Dockerfile .
+```
+
+## Responsive Design
+
+### Breakpoint Strategy
+
+```css
+/* Desktop First Approach */
+@media (max-width: 1024px) {
+  /* Tablet */
+}
+@media (max-width: 768px) {
+  /* Mobile */
+}
+@media (max-width: 480px) {
+  /* Small Mobile */
+}
+```
+
+### Responsive Patterns
+
+- **Flexible Grids**: CSS Grid with `minmax()` and `auto-fit`
+- **Fluid Typography**: `clamp()` for responsive text scaling
+- **Adaptive Layout**: Sidebar collapse, modal full-screen
+- **Touch Optimization**: Larger tap targets on mobile
+
+### Mobile Adaptations
+
+- Full-width modals on small screens
+- Collapsible navigation elements
+- Optimized input areas for touch
+- Simplified multi-column layouts
+
+## Performance Optimizations
+
+### Bundle Optimization
+
+- **Vite Tree Shaking**: Dead code elimination
+- **CSS Purging**: Remove unused styles in production
+- **Asset Optimization**: Image compression and lazy loading
+- **Code Splitting**: Dynamic imports for large modules
+
+### Runtime Optimization
+
+- **Virtual Scrolling**: For large message lists
+- **Debounced Search**: Prevent excessive API calls
+- **Lazy Rendering**: Render components on demand
+- **Memory Management**: Clean up event listeners and timers
+
+### Caching Strategy
+
+```javascript
+// API Response Caching
+const cache = new Map();
+const getCachedData = (key, fetcher, ttl = 300000) => {
+  const cached = cache.get(key);
+  if (cached && Date.now() - cached.timestamp < ttl) {
+    return cached.data;
+  }
+  const data = await fetcher();
+  cache.set(key, { data, timestamp: Date.now() });
+  return data;
+};
+```
+
+## Security Considerations
+
+### Content Security
+
+- **DOMPurify Sanitization**: All user content sanitized before rendering
+- **XSS Prevention**: No `innerHTML` with unsanitized content
+- **Safe Link Handling**: External links open in new tabs with `rel="noopener"`
+
+### API Security
+
+- **CORS Headers**: Properly configured for production
+- **Input Validation**: Client-side validation as UX enhancement
+- **Error Handling**: No sensitive information in error messages
+
+### Privacy
+
+- **localStorage**: Used for session ID (`agentic_session_id`) only
+- **Minimal Tracking**: Only functional analytics
+- **Secure Communication**: HTTPS in production
+
+## Build Configuration
+
+### Vite Configuration (`vite.config.js`)
+
+```javascript
+export default defineConfig({
+  server: {
+    host: "0.0.0.0", // Docker compatibility
+    port: 5173, // Development port
+    watch: { usePolling: true }, // File watching in containers
+    hmr: { port: 5173 }, // Hot Module Reload
+  },
+  build: {
+    outDir: "dist", // Production output
+    rollupOptions: {
+      input: { main: "./index.html" },
+    },
+  },
+});
+```
+
+### Dependencies (`package.json`)
+
+```json
+{
+  "dependencies": {
+    "d3": "^7.9.0",
+    "force-graph": "^1.43.5",
+    "dompurify": "^3.2.6",
+    "highlight.js": "^11.11.1",
+    "marked": "^16.2.0"
+  },
+  "devDependencies": {
+    "vite": "^5.0.0"
+  }
+}
+```
+
+## Styling Architecture
+
+### CSS Organization
+
+```css
+/* 1. CSS Variables (Design Tokens) */
+:root {
+  --color-primary: ...;
+}
+
+/* 2. Reset & Base Styles */
+* {
+  box-sizing: border-box;
+}
+
+/* 3. Component Styles */
+.message { ... }
+.dashboard { ... }
+
+/* 4. Utility Classes */
+.hidden { display: none; }
+
+/* 5. Responsive Overrides */
+@media (max-width: 768px) { ... }
+```
+
+### CSS Methodologies
+
+- **Component-Scoped**: Styles organized by UI component
+- **Utility-First**: Common patterns as reusable utilities
+- **Progressive Enhancement**: Base styles work without JavaScript
+- **Modern CSS**: Flexbox, Grid, CSS Variables, `clamp()`
+
+## Debugging & Development
+
+### Debug Console Commands
+
+```javascript
+// Access application instance
+window.agenticInterface.messageCount;
+
+// Access dashboard
+window.dashboard.show();
+
+// Access cluster explorer
+window.clusterExplorer.show(clusterId);
+
+// Debug API calls
+window.fetch("/api/health").then((r) => r.json()).then(console.log);
+```
+
+### Browser DevTools
+
+- **Console**: Application logs and error messages
+- **Network**: API request/response monitoring
+- **Elements**: CSS debugging and responsive testing
+- **Application**: Session storage and cache inspection (check `agentic_session_id`)
+
+### Common Issues
+
+```bash
+# Hot reload not working
+# Check: vite.config.js polling setting
+# Fix: Restart container
+
+# Styles not loading
+# Check: CSS import paths
+# Check: Vite build configuration
+
+# API calls failing
+# Check: CORS configuration in backend
+# Check: API_BASE URL configuration
+
+# Search returning no results
+# Check: search_type is one of ['hybrid', 'quick', 'lexical', 'qdrant']
+# Note: 'dynamic' is no longer a valid search_type
+```
+
+## Testing Strategy
+
+### Manual Testing Checklist
+
+```bash
+# UI Functionality
+[ ] Message sending and display
+[ ] AI response rendering
+[ ] Dashboard modal opening/closing
+[ ] Cluster explorer navigation
+[ ] Responsive design on mobile
+[ ] Focus writer: CREATE and UPDATE modes
+[ ] Focus writer: Autosave (3s delay)
+[ ] Focus writer: Neue Session button (unsaved changes warning)
+[ ] Context panel: loads after save (1s delay)
+[ ] Context panel: deduplicates results
+
+# Integration Testing
+[ ] API connectivity (health check)
+[ ] Real-time message classification
+[ ] Analytics data loading
+[ ] Error handling and fallbacks
+[ ] PUT (not PATCH) for message updates
+```
+
+### Browser Testing
+
+- **Chrome/Chromium**: Primary development browser
+- **Firefox**: Standards compliance testing
+- **Safari**: WebKit compatibility
+- **Mobile Browsers**: Touch interaction testing
+
+## Deployment
+
+### Development Deployment
+
+```bash
+# Via Docker Compose (recommended)
+docker-compose up agentic-ui
+
+# Local development
+npm run dev
+```
+
+### Production Deployment
+
+```bash
+# Build production assets
+npm run build
+
+# Serve with nginx/apache/static server
+npm run preview
+
+# Docker production
+docker build -f Dockerfile .
+docker run -p 80:80 agentic-ui:latest
+```
+
+### Environment Configuration
+
+```javascript
+// Environment-aware API URLs
+const API_BASE =
+  process.env.NODE_ENV === "production"
+    ? "https://api.yourdomain.com"
+    : "http://localhost:8000";
+```
+
 ---
 
-**💡 Development Tips**:
+**Development Tips**:
 
 - Use browser DevTools extensively for CSS debugging
 - Test responsive design with device simulation
 - Monitor Network tab for API performance
-- Use the Vue DevTools browser extension for component inspection (if you add Vue later)
 - Leverage Vite's HMR for rapid development iteration
+- Session ID is stored in localStorage as `agentic_session_id` — check Application tab to inspect/reset it

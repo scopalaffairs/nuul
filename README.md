@@ -1,175 +1,220 @@
-# Kn🦉Edge Graph System 
+# Agentic Knowledge System
+
+A personal knowledge management system built around a Tiptap-based writing interface, semantic search, and an automatically maintained knowledge graph. Notes are embedded, classified, clustered, and linked — without manual tagging.
+
+---
 
 ## Quick Start
 
-## Prerequisites
+### Prerequisites
 
 - Docker & Docker Compose
-- OpenAI API Key
-- 4GB+ RAM (for ML models)
+- OpenAI API key
+- 4 GB+ RAM
 
-## 1. Setup Environment
+### 1. Configure environment
 
 ```bash
-# Clone/setup your project
-cd your-project-directory
-
-# Create environment file
 cp .env.example .env
-# Edit .env and add your OPENAI_API_KEY
+# Edit .env and set OPENAI_API_KEY
 ```
 
-## 2. Start Services
+### 2. Start services
 
 ```bash
-# Start all services
 docker-compose up -d
 
-# View logs
+# Follow logs
 docker-compose logs -f api
 docker-compose logs -f frontend
 ```
 
-## 3. Initialize Database
+The database initializes automatically from `tables.sql` on first run.
+
+### 3. Access
+
+| Service       | URL                              |
+|---------------|----------------------------------|
+| Frontend      | http://localhost:5173            |
+| API docs      | http://localhost:8000/docs       |
+| DB admin      | http://localhost:8080 (Adminer)  |
+| Qdrant UI     | http://localhost:6333/dashboard  |
+
+---
+
+## Services
+
+| Service     | Description                                        | Port(s)          |
+|-------------|----------------------------------------------------|------------------|
+| `api`       | FastAPI backend                                    | 8000             |
+| `frontend`  | Vite dev server                                    | 5173             |
+| `postgres`  | PostgreSQL 15 + pgvector                           | 5432             |
+| `qdrant`    | Qdrant vector database                             | 6333 (HTTP), 6334 (GRPC) |
+| `adminer`   | Database admin UI                                  | 8080             |
+| `pg_backup` | Automated PostgreSQL backup every 6 hours          | —                |
+
+---
+
+## Features
+
+### Focus Writer
+
+Tiptap-based markdown editor with:
+
+- Autosave on change + `Ctrl+S` manual save
+- `Ctrl+N` — new session
+- `Ctrl+K` — command palette / link insert
+- "Neue Session" button (file-circle-plus icon) — starts a fresh session in localStorage without leaving the page
+- Drag-and-drop support for images, video, audio, and PDF files (stored in `media_storage` volume)
+- Dark mode
+
+### Context Panel
+
+After each save, the panel surfaces semantically related notes. The query is derived from the first 200 characters of the current note with headings stripped — this prevents overly broad retrieval (the "all dreams" problem). Sources used per query:
+
+- `GET /api/kb/{id}/related` — pre-computed KB edges
+- `GET /api/analytics/search` — semantic/hybrid search
+- `GET /api/kb/{id}/ego-graph` — local graph neighborhood
+
+### Knowledge Graph
+
+Edges between KB entries are computed with blended weights and cached in a `kb_edges` table:
+
+- 70% cosine similarity (pgvector)
+- 20% IDF-weighted tag overlap
+- 10% same-conversation bonus
+
+### Cluster Visualization
+
+K-means clustering via pgvector. Supports up to 30 clusters (previously 8), with adaptive count based on total message volume.
+
+### Classification
+
+After every message save, a background task calls OpenAI to extract intent and tags. Results are stored and used for search ranking and graph weighting.
+
+### Semantic Embeddings
+
+Embeddings are generated with `text-embedding-3-small` (or a local model if configured). Automatic backfill runs for any messages missing embeddings.
+
+### Search
+
+Multi-modal search via `GET /api/analytics/search`:
+
+| `search_type` | Description                          |
+|---------------|--------------------------------------|
+| `hybrid`      | pgvector + lexical, merged ranking   |
+| `quick`       | Fast approximate vector search       |
+| `lexical`     | Full-text search only                |
+| `qdrant`      | Qdrant-backed vector search          |
+
+### ChatGPT Import
+
+Bulk import from a ChatGPT JSON export:
 
 ```bash
-# The database will auto-initialize with tables.sql
-# Check if it's running
-docker-compose exec postgres psql -U agent -d agentic -c "\dt"
+POST /api/bulk-import/chatgpt-production
 ```
 
-## 4. Access the System
+Timestamps are read from the `create_time` field in the export. If you imported conversations before this fix was applied, use the retroactive fix script (see Scripts section below).
 
-- **Frontend**: http://localhost:5173
-- **API Docs**: http://localhost:8000/docs
-- **Database Admin**: http://localhost:8080 (adminer)
-- **Qdrant UI**: http://localhost:6333/dashboard
+---
 
-## 5. Test the System
-
-### Basic Functionality Test
-
-1. Open http://localhost:5173
-2. Send a message: "I want to build a machine learning app"
-3. Watch for classification results
-4. Check API health: http://localhost:8000/health
-
-### API Testing
+## API Reference
 
 ```bash
-# Test message creation
-curl -X POST http://localhost:8000/api/messages \
-  -H "Content-Type: application/json" \
-  -d '{
-    "session_id": "test_session_1",
-    "content": "I have an idea for a startup",
-    "role": "user"
-  }'
+# Create a message
+POST /api/messages
 
-# Check analytics status
-curl http://localhost:8000/api/analytics/status
+# AI conversation turn
+POST /api/messages/chat
 
-# Trigger clustering
-curl -X POST http://localhost:8000/api/analytics/cluster-update
+# Get a conversation
+GET /api/conversations/{id}
+
+# Semantic search
+GET /api/analytics/search?query=...&limit=5&search_type=hybrid
+
+# Trigger K-means clustering
+POST /api/analytics/cluster-update
+
+# Get cluster info
+GET /api/analytics/clusters
+
+# System health
+GET /api/analytics/status
+
+# ChatGPT bulk import
+POST /api/bulk-import/chatgpt-production
+
+# Related messages via KB edges
+GET /api/kb/{message_id}/related
+
+# Ego-graph subgraph
+GET /api/kb/{message_id}/ego-graph
 ```
 
-## 6. Run Analytics
+---
+
+## Scripts
+
+### Fix ChatGPT import timestamps
+
+`api/scripts/fix_chatgpt_timestamps.py`
+
+Retroactively corrects `created_at` timestamps for previously imported ChatGPT conversations by reading the original `create_time` values from a JSON export.
 
 ```bash
-# Trigger full analysis
-curl -X POST http://localhost:8000/api/analytics/run-analysis
+# Dry run — shows what would change
+python api/scripts/fix_chatgpt_timestamps.py conversations.json
 
-# Search knowledge base
-curl "http://localhost:8000/api/analytics/search?query=startup&limit=5"
-
-# Get cluster information
-curl http://localhost:8000/api/analytics/clusters
+# Apply changes
+python api/scripts/fix_chatgpt_timestamps.py conversations.json --execute
 ```
+
+---
+
+## Architecture
+
+```
+┌──────────────────┐     ┌───────────────────┐     ┌──────────────────┐
+│  Frontend        │◄───►│  FastAPI (Python)  │◄───►│  PostgreSQL 15   │
+│  Vite + Vanilla  │     │  SQLAlchemy +      │     │  + pgvector      │
+│  JavaScript      │     │  asyncpg           │     └──────────────────┘
+└──────────────────┘     └───────────────────┘
+                                  │
+                    ┌─────────────┴─────────────┐
+                    ▼                           ▼
+          ┌──────────────────┐       ┌──────────────────┐
+          │  Qdrant          │       │  OpenAI API       │
+          │  (vector search) │       │  GPT-4o + embeds  │
+          └──────────────────┘       └──────────────────┘
+```
+
+- **Backend**: FastAPI, SQLAlchemy, asyncpg — Clean Architecture for CRUD, simple modules for analytics and ML
+- **Frontend**: Vite + Vanilla JavaScript (no framework)
+- **Primary vector store**: PostgreSQL + pgvector (`text-embedding-3-small`)
+- **Secondary vector store**: Qdrant (parallel, used for Qdrant-specific queries)
+- **AI**: OpenAI GPT-4o for chat, `text-embedding-3-small` for embeddings
+
+---
 
 ## Troubleshooting
 
-### Container Issues
-
 ```bash
-# Restart services
+# Restart all services
 docker-compose restart
 
-# Rebuild API container
-docker-compose build api
-docker-compose up -d api
+# Rebuild the API container
+docker-compose build api && docker-compose up -d api
 
 # Check container status
 docker-compose ps
-```
 
-### Database Issues
-
-```bash
-# Connect to database
+# Connect to the database
 docker-compose exec postgres psql -U agent -d agentic
 
-# Check tables
+# Inspect tables
 \dt
-
-# View data
 SELECT COUNT(*) FROM messages;
-SELECT COUNT(*) FROM classifications;
+SELECT COUNT(*) FROM kb_edges;
 ```
-
-### Memory Issues
-
-```bash
-# If ML models fail to load, increase Docker memory
-# Or use quick analysis mode only:
-curl -X POST http://localhost:8000/api/analytics/run-analysis \
-  -H "Content-Type: application/json" \
-  -d '{"mode": "quick"}'
-```
-
-## Development Workflow
-
-1. **Frontend Changes**: Auto-reload at http://localhost:5173
-2. **Backend Changes**: Auto-reload with volume mount
-3. **Database Changes**: Apply via migrations or SQL scripts
-4. **ML Model Updates**: Restart API container
-
-## Production Deployment
-
-1. Change `ENVIRONMENT=production` in .env
-2. Update CORS origins for your domain
-3. Use proper secrets management
-4. Set up SSL/TLS
-5. Configure backup for PostgreSQL volumes
-6. Monitor resource usage (especially memory for ML models)
-
-## Key Features
-
-- ✅ **Real-time Classification**: Messages auto-classified with OpenAI
-- ✅ **Dynamic Clustering**: Auto-groups related content
-- ✅ **Semantic Search**: Vector-based knowledge retrieval
-- ✅ **Multiple Analysis Modes**: TF-IDF, semantic embeddings, hybrid
-- ✅ **Background Processing**: Non-blocking ML operations
-- ✅ **Hot Reloading**: Fast development iteration
-
-## Architecture Overview
-
-```
-┌─────────────────┐    ┌──────────────────┐    ┌─────────────────┐
-│   Frontend      │◄──►│   FastAPI API    │◄──►│   PostgreSQL    │
-│   (Vite/JS)     │    │   (Python)       │    │   (pgvector)    │
-└─────────────────┘    └──────────────────┘    └─────────────────┘
-                                │
-                                ▼
-                       ┌──────────────────┐    ┌─────────────────┐
-                       │   Background     │◄──►│    Qdrant       │
-                       │   ML Pipeline    │    │  (Vectors)      │
-                       └──────────────────┘    └─────────────────┘
-                                │
-                                ▼
-                       ┌──────────────────┐
-                       │   OpenAI API     │
-                       │ (Classification) │
-                       └──────────────────┘
-```
-
-Your system is now ready for intelligent knowledge management! 🧠✨

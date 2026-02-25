@@ -1,6 +1,6 @@
 # CLAUDE.md - API Routes Directory
 
-## 🎯 Routes Overview
+## Routes Overview
 
 The `routes/` directory contains **FastAPI endpoint definitions** that expose the core business logic via HTTP APIs. Each route module handles a specific domain of functionality with proper validation, error handling, and documentation.
 
@@ -12,26 +12,39 @@ The `routes/` directory contains **FastAPI endpoint definitions** that expose th
 - **Error Handling**: Consistent error responses across all endpoints
 - **Documentation**: Auto-generated OpenAPI/Swagger docs
 
-## 📁 Route Structure
+## Route Structure
 
 ```
 routes/
-├── 💬 messages.py              # Message creation, chat, insights
-├── 📋 conversations.py         # Conversation retrieval & management
-├── 📦 bulk_import.py           # File upload & batch processing
-├── 📁 analytics/               # Analytics endpoints (modularized)
-│   ├── 📊 analytics.py         # Search & clustering
-│   ├── 🏷️ classifications.py  # Classification management
-│   ├── 🌐 clusters.py          # Cluster information & management
-│   ├── 📈 status.py            # System health & analytics status
-│   ├── 🏷️ suggest_tags.py     # AI-powered tag suggestions
-│   └── 📄 __init__.py          # Analytics route registry
-└── 📄 __init__.py              # Main route registry & imports
+├── messages.py              # Message creation, chat, insights
+├── conversations.py         # Conversation retrieval & management
+├── bulk_import.py           # File upload & batch processing
+├── media.py                 # Media upload, retrieval, presigned URLs
+├── wellness.py              # Wellness analytics
+├── memory.py                # Session memory management
+├── knowledge_graph.py       # KG visualization data
+├── kb_suggestions.py        # KB content suggestions
+├── kb_hooks.py              # Post-save webhooks (trigger edge building etc.)
+├── deep_analysis.py         # Deep edge analysis
+├── analytics/               # Analytics endpoints (modularized)
+│   ├── analytics.py                     # Search & clustering
+│   ├── classifications.py               # Classification management
+│   ├── clusters.py                      # Cluster information
+│   ├── status.py                        # System health & analytics status
+│   ├── suggest_tags.py                  # AI-powered tag suggestions
+│   ├── stats.py                         # Statistics endpoint
+│   ├── tags.py                          # Tag management
+│   ├── qdrant_export.py                 # Vector DB export
+│   ├── conversation_batch_management.py # Batch conversation ops
+│   ├── conversation_intelligence.py     # Conversation insights
+│   ├── message_intelligence.py          # Message insights
+│   └── __init__.py                      # Analytics route registry
+└── __init__.py              # Main route registry & imports
 ```
 
-## 💬 Messages Routes
+## Messages Routes
 
-**File**: `messages.py`  
+**File**: `messages.py`
 **Purpose**: Handle message creation, conversational AI, and insight extraction
 
 ### Core Endpoints
@@ -46,7 +59,7 @@ async def create_message(message: MessageCreate, background_tasks: BackgroundTas
     # Creates message, triggers classification, updates analytics
 ```
 
-#### `POST /api/messages/chat` 🧠
+#### `POST /api/messages/chat`
 
 **Purpose**: Conversational AI with memory and RAG
 
@@ -119,9 +132,9 @@ curl -X POST "http://localhost:8000/api/messages/extract-knowledge?session_id=us
 curl "http://localhost:8000/api/messages/insights/user_123?limit=10"
 ```
 
-## 📋 Conversations Routes
+## Conversations Routes
 
-**File**: `conversations.py`  
+**File**: `conversations.py`
 **Purpose**: Retrieve and manage conversation data
 
 ### Core Endpoints
@@ -177,14 +190,14 @@ curl http://localhost:8000/api/conversations/user_123
 curl http://localhost:8000/api/conversations/550e8400-e29b-41d4-a716-446655440000
 ```
 
-## 📊 Analytics Routes Module
+## Analytics Routes Module
 
-**Directory**: `analytics/`  
+**Directory**: `analytics/`
 **Purpose**: Modularized analytics endpoints for search, clustering, system monitoring, and AI-powered features
 
 ### Core Endpoints
 
-#### `GET /api/analytics/search` 🔍
+#### `GET /api/analytics/search`
 
 **Purpose**: Multi-modal semantic search across knowledge base
 
@@ -193,15 +206,17 @@ curl http://localhost:8000/api/conversations/550e8400-e29b-41d4-a716-44665544000
 async def semantic_search(
     query: str = Query(...),
     limit: int = Query(10, ge=1, le=50),
-    search_type: str = Query("quick", regex="^(quick|dynamic)$")
+    search_type: str = Query("hybrid", regex="^(hybrid|quick|lexical|qdrant)$")
 ):
     # Hybrid database + vector search with fallback strategies
 ```
 
 **Search Types**:
 
-- **Quick**: Database text search with TF-IDF vectors
-- **Dynamic**: Includes cluster-aware search with semantic similarity
+- `hybrid` — lexical ts_rank_cd + semantic pgvector + RRF merge (recommended)
+- `quick` — fast database text search with TF-IDF vectors
+- `lexical` — full-text search only (ts_rank_cd)
+- `qdrant` — Qdrant vector database search
 
 #### `POST /api/analytics/cluster-update`
 
@@ -218,13 +233,17 @@ async def trigger_cluster_update(
 
 #### `GET /api/analytics/clusters`
 
-**Purpose**: Get current cluster information
+**Purpose**: Get cluster overview — cluster structure, tags, and metadata
 
 ```python
 @router.get("/clusters")
 async def get_current_clusters():
-    # Returns cluster structure, tags, and metadata
+    # Returns cluster overview with tags and metadata
 ```
+
+#### `GET /api/analytics/clusters/{cluster_id}/messages`
+
+**Purpose**: Get all messages belonging to a specific cluster
 
 #### `POST /api/analytics/run-analysis`
 
@@ -246,6 +265,32 @@ async def get_analytics_status():
     # Database stats, clustering status, system health
 ```
 
+### Additional Analytics Endpoints
+
+#### `GET /api/analytics/stats` (`stats.py`)
+
+Statistics and aggregate metrics endpoint.
+
+#### `GET /api/analytics/tags` (`tags.py`)
+
+Tag management — list, filter, and manage tags across the knowledge base.
+
+#### `GET /api/analytics/qdrant-export` (`qdrant_export.py`)
+
+Export vector embeddings and metadata from Qdrant.
+
+#### `GET /api/analytics/conversations` (`conversation_batch_management.py`)
+
+Batch conversation management operations.
+
+#### `GET /api/analytics/conversation-insights` (`conversation_intelligence.py`)
+
+Advanced conversation analysis and batch processing.
+
+#### `GET /api/analytics/message-insights` (`message_intelligence.py`)
+
+Message-level intelligence and insight extraction.
+
 ### Key Features
 
 - **Hybrid Search**: Combines database queries with vector similarity
@@ -256,8 +301,8 @@ async def get_analytics_status():
 ### Usage Examples
 
 ```bash
-# Search knowledge base
-curl "http://localhost:8000/api/analytics/search?query=machine%20learning&limit=5&search_type=dynamic"
+# Search knowledge base (hybrid mode)
+curl "http://localhost:8000/api/analytics/search?query=machine%20learning&limit=5&search_type=hybrid"
 
 # Trigger clustering update
 curl -X POST "http://localhost:8000/api/analytics/cluster-update?force=true"
@@ -265,8 +310,11 @@ curl -X POST "http://localhost:8000/api/analytics/cluster-update?force=true"
 # Get system status
 curl http://localhost:8000/api/analytics/status
 
-# Get current clusters
+# Get cluster overview
 curl http://localhost:8000/api/analytics/clusters
+
+# Get messages in a specific cluster
+curl http://localhost:8000/api/analytics/clusters/cluster-uuid-123/messages
 ```
 
 ### Classification Management (`analytics/classifications.py`)
@@ -275,21 +323,10 @@ curl http://localhost:8000/api/analytics/clusters
 
 **Endpoints**:
 
-- `GET /api/analytics/classifications/{message_id}` - Get classification for specific message
-- `POST /api/analytics/classifications/batch` - Bulk classification operations
-- `PUT /api/analytics/classifications/{id}` - Update classification data
-- `DELETE /api/analytics/classifications/{id}` - Remove classification
-
-### Cluster Management (`analytics/clusters.py`)
-
-**Purpose**: Advanced cluster information and management
-
-**Endpoints**:
-
-- `GET /api/analytics/clusters/details` - Detailed cluster information
-- `POST /api/analytics/clusters/merge` - Merge similar clusters
-- `POST /api/analytics/clusters/split` - Split large clusters
-- `GET /api/analytics/clusters/{cluster_id}/messages` - Get all messages in cluster
+- `GET /api/analytics/classifications/{message_id}` — Get classification for specific message
+- `POST /api/analytics/classifications/batch` — Bulk classification operations
+- `PUT /api/analytics/classifications/{id}` — Update classification data
+- `DELETE /api/analytics/classifications/{id}` — Remove classification
 
 ### System Status (`analytics/status.py`)
 
@@ -297,10 +334,10 @@ curl http://localhost:8000/api/analytics/clusters
 
 **Endpoints**:
 
-- `GET /api/analytics/status/health` - Overall system health check
-- `GET /api/analytics/status/database` - Database connection and stats
-- `GET /api/analytics/status/qdrant` - Vector database status
-- `GET /api/analytics/status/openai` - OpenAI API connectivity
+- `GET /api/analytics/status/health` — Overall system health check
+- `GET /api/analytics/status/database` — Database connection and stats
+- `GET /api/analytics/status/qdrant` — Vector database status
+- `GET /api/analytics/status/openai` — OpenAI API connectivity
 
 ### Tag Suggestions (`analytics/suggest_tags.py`)
 
@@ -308,17 +345,14 @@ curl http://localhost:8000/api/analytics/clusters
 
 **Endpoints**:
 
-- `GET /api/analytics/suggest-tags/{message_id}` - Get AI tag suggestions for message
-- `POST /api/analytics/suggest-tags/batch` - Bulk tag suggestions
-- `POST /api/analytics/suggest-tags/approve` - Approve suggested tags
-- `GET /api/analytics/suggest-tags/popular` - Get most popular tags
+- `GET /api/analytics/suggest-tags/{message_id}` — Get AI tag suggestions for message
+- `POST /api/analytics/suggest-tags/batch` — Bulk tag suggestions
+- `POST /api/analytics/suggest-tags/approve` — Approve suggested tags
+- `GET /api/analytics/suggest-tags/popular` — Get most popular tags
 
 ### Usage Examples
 
 ```bash
-# Get detailed cluster information
-curl http://localhost:8000/api/analytics/clusters/details
-
 # Get system health status
 curl http://localhost:8000/api/analytics/status/health
 
@@ -331,9 +365,87 @@ curl -X POST http://localhost:8000/api/analytics/classifications/batch \
   -d '{"message_ids": ["id1", "id2"], "force_reclassify": true}'
 ```
 
-## 📦 Bulk Import Routes
+## Knowledge Base (KB) Routes
 
-**File**: `bulk_import.py`  
+**Files**: `knowledge_graph.py`, `kb_suggestions.py`, `kb_hooks.py`
+**Purpose**: Knowledge graph edge access, ego graph visualization, content suggestions, and post-save webhooks
+
+### Core Endpoints
+
+#### `GET /api/kb/{message_id}/related`
+
+Get pre-computed related items from the `kb_edges` table (cached Layer-1 edges).
+
+```bash
+curl http://localhost:8000/api/kb/msg-uuid-123/related
+```
+
+#### `GET /api/kb/{message_id}/ego-graph`
+
+Get the ego graph subgraph for a node — the message itself plus all its direct neighbors and connecting edges.
+
+```bash
+curl http://localhost:8000/api/kb/msg-uuid-123/ego-graph
+```
+
+#### `POST /api/kb/build-edges`
+
+Trigger incremental edge building. Computes or recomputes edges for new/updated messages using `kb_edge_builder.py`.
+
+```bash
+curl -X POST http://localhost:8000/api/kb/build-edges
+```
+
+#### `GET /api/knowledge-graph`
+
+KG visualization data for the frontend D3.js graph renderer.
+
+#### `GET /api/kb-suggestions`
+
+KB-based content suggestions powered by `kb_suggestion_service.py`.
+
+#### `POST /api/kb-hooks`
+
+Post-save webhooks — called after message saves to trigger downstream processes such as edge building and classification.
+
+## Deep Analysis Routes
+
+**File**: `deep_analysis.py`
+**Purpose**: On-demand LLM-powered deep analysis of knowledge graph edges
+
+Calls `deep_connection_analyzer.py` to add `connection_type`, `deep_explanation`, and `relationship_axis` to existing edges.
+
+```bash
+curl -X POST http://localhost:8000/api/deep-analysis \
+  -H "Content-Type: application/json" \
+  -d '{"source_id": "msg-uuid-a", "target_id": "msg-uuid-b"}'
+```
+
+## Media Routes
+
+**File**: `media.py`
+**Prefix**: `/api/media`
+**Purpose**: Media upload, retrieval, and presigned URL generation
+
+## Wellness Routes
+
+**File**: `wellness.py`
+**Prefix**: `/api/wellness`
+**Purpose**: Wellness analytics derived from conversation patterns
+
+```bash
+curl "http://localhost:8000/api/wellness/analyze?session_id=user_123"
+```
+
+## Memory Routes
+
+**File**: `memory.py`
+**Prefix**: `/api/memory`
+**Purpose**: Session memory management — read and write the memory context used by the conversational agent (`memory_prelude.py`)
+
+## Bulk Import Routes
+
+**File**: `bulk_import.py`
 **Purpose**: Production-grade file upload and batch processing system
 
 ### Core Endpoints
@@ -377,6 +489,7 @@ async def import_chatgpt_production(
     auto_classify: bool = Form(True)
 ):
     # Production-grade ChatGPT import with adaptive processing
+    # Reads original timestamps from create_time field
 ```
 
 #### `GET /api/bulk-import/status/{job_id}`
@@ -406,7 +519,7 @@ async def classify_bulk_session(
 ### Supported File Formats
 
 - **Markdown**: `.md`, `.txt` files processed as single messages
-- **ChatGPT JSON**: Various ChatGPT export formats
+- **ChatGPT JSON**: Various ChatGPT export formats (reads `create_time` for original timestamps)
 - **ZIP Archives**: Bulk folder uploads with filtering
 
 ### Processing Features
@@ -434,7 +547,4 @@ curl -X POST http://localhost:8000/api/bulk-import/chatgpt-production \
 
 # Check job status
 curl http://localhost:8000/api/bulk-import/status/job-uuid-123
-
-# Bulk classify imported data
-curl -X POST http://localhost:8000/api/bulk-import
 ```
