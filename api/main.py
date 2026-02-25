@@ -203,11 +203,10 @@ except ImportError as e:
 
 # Clustering & Duplicates routes
 try:
-    from routes.analytics.clustering import router as clustering_router
+    from routes.analytics.clusters import router as clusters_router
 
-    app.include_router(
-        clustering_router, prefix="/api/analytics", tags=["Clustering & Duplicates"]
-    )
+    # Note: clusters.py already sets prefix="/api/analytics" on its router
+    app.include_router(clusters_router, tags=["Clustering & Duplicates"])
     logger.info("✅ Clustering routes registered")
 except ImportError as e:
     logger.warning(f"⚠️ Clustering routes not available: {e}")
