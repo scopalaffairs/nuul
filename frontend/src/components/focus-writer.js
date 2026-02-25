@@ -219,6 +219,10 @@ export class FocusWriter {
           </div>
 
           <div class="toolbar-right">
+            <button class="toolbar-btn" data-action="new-session" title="Neue Session">
+              <i class="fa-solid fa-file-circle-plus"></i>
+            </button>
+            <span class="toolbar-divider"></span>
             <button class="toolbar-btn" data-action="fullscreen" title="Vollbild (F11)">
               <i class="fa-solid fa-expand"></i>
             </button>
@@ -494,6 +498,11 @@ export class FocusWriter {
         // Fullscreen
         case "fullscreen":
           this.toggleFullscreen();
+          break;
+
+        // New session
+        case "new-session":
+          this.newSession();
           break;
 
         // Save
@@ -1150,6 +1159,26 @@ export class FocusWriter {
       localStorage.setItem("agentic_session_id", sessionId);
     }
     return sessionId;
+  }
+
+  newSession() {
+    if (this.isDirty) {
+      const proceed = confirm(
+        "Du hast ungespeicherte Änderungen.\nTrotzdem neue Session öffnen? (Änderungen gehen verloren)"
+      );
+      if (!proceed) return;
+    }
+
+    const newSessionId = `focus_${Date.now()}`;
+    localStorage.setItem("agentic_session_id", newSessionId);
+
+    this.currentNoteId = null;
+    this.isDirty = false;
+    this.editor.commands.clearContent();
+    this.editor.commands.focus();
+    this.updateSaveIndicator("ready");
+
+    toast.success("Neue Session gestartet");
   }
 
   updateSaveIndicator(status) {
