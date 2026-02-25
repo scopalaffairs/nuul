@@ -507,7 +507,8 @@ class ProductionChatGPTParser:
 
             # Single-shot database insertion
             stored_count, conversation_id = await self._store_conversation_optimized(
-                title, messages, session_id, index, conn
+                title, messages, session_id, index, conn,
+                conv_create_time=conv_data.get("create_time", 0)
             )
 
             return {
@@ -619,6 +620,7 @@ class ProductionChatGPTParser:
         session_id: str,
         index: int,
         conn: asyncpg.Connection,
+        conv_create_time: float = 0,
     ) -> Tuple[int, str]:
         """Optimized database storage with prepared statements"""
 
@@ -627,6 +629,13 @@ class ProductionChatGPTParser:
             conv_id = str(uuid.uuid4())
             unique_session_id = f"{session_id}_{index}"
             now = datetime.now()
+
+            # Use original ChatGPT conversation timestamp if available
+            conv_created_at = (
+                datetime.fromtimestamp(conv_create_time)
+                if conv_create_time and conv_create_time > 0
+                else now
+            )
 
             # Single conversation insert
             await conn.execute(
@@ -637,7 +646,7 @@ class ProductionChatGPTParser:
                 conv_id,
                 unique_session_id,
                 title,
-                now,
+                conv_created_at,
                 now,
                 json.dumps(
                     {
@@ -645,6 +654,7 @@ class ProductionChatGPTParser:
                         "source_index": index,
                         "total_messages": len(messages),
                         "import_timestamp": now.isoformat(),
+                        "original_create_time": conv_create_time,
                         "classification_pending": True,
                     }
                 ),
@@ -675,6 +685,7 @@ class ProductionChatGPTParser:
                                 {  # meta
                                     "order": msg["order"],
                                     "source": "chatgpt_production",
+                                    "original_create_time": msg.get("timestamp", 0),
                                     "classification_pending": True,
                                 }
                             ),
