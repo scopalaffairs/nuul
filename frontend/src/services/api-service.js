@@ -219,8 +219,8 @@ export class AnalyticsService extends ApiService {
 
       const params = { query: cleanQuery, limit };
 
-      // Only add search_type if it's explicitly provided and supported
-      if (searchType && ['dynamic'].includes(searchType)) {
+      // Only add search_type if it's a backend-supported value
+      if (searchType && ['hybrid', 'quick', 'lexical', 'qdrant'].includes(searchType)) {
         params.search_type = searchType;
       }
 

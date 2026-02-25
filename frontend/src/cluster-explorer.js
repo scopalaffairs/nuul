@@ -2685,7 +2685,7 @@ ${
 
       // API call to update document
       const response = await fetch(`${this.apiBaseUrl}/api/messages/${docId}`, {
-        method: "PATCH",
+        method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(updates),
       });
