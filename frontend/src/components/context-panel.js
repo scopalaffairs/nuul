@@ -27,7 +27,7 @@ export class ContextPanel {
     container.innerHTML = `
       <div class="context-panel ${this.isCollapsed ? "collapsed" : ""}">
         <div class="context-header">
-          <h3>📚 Context & Assoziationen</h3>
+          <h3>Context & Assoziationen</h3>
           <div style="display: flex; gap: 0.5rem;">
             <button class="refresh-btn" id="refreshContext" title="Context aktualisieren">
               <i class="fa-solid fa-sync"></i>
@@ -43,7 +43,7 @@ export class ContextPanel {
         </div>
         <div class="context-content" id="contextContent">
           <div class="context-empty">
-            <p>💡 Speichere eine Notiz, um verwandte Inhalte zu sehen</p>
+            <p>Speichere eine Notiz, um verwandte Inhalte zu sehen</p>
           </div>
         </div>
       </div>
@@ -61,7 +61,14 @@ export class ContextPanel {
       this.toggleCollapse();
     });
 
-    console.log("✅ ContextPanel initialized");
+    // Make entire header clickable to toggle (except refresh button)
+    container.querySelector(".context-header")?.addEventListener("click", (e) => {
+      if (e.target.closest("#refreshContext")) return;
+      if (e.target.closest("#toggleCollapse")) return;
+      this.toggleCollapse();
+    });
+
+    console.log("ContextPanel initialized");
   }
 
   async loadContext(noteId) {
@@ -175,7 +182,7 @@ export class ContextPanel {
 
     content.innerHTML = `
       <div class="context-error">
-        <p>⚠️ Fehler beim Laden: ${message}</p>
+        <p>Fehler beim Laden: ${message}</p>
         <button onclick="window.contextPanel?.loadContext('${this.currentNoteId}')">
           Erneut versuchen
         </button>
@@ -201,8 +208,8 @@ export class ContextPanel {
     ) {
       content.innerHTML = `
         <div class="context-empty">
-          <p>🔍 Keine Assoziationen gefunden</p>
-          <p class="context-hint">Schreib mehr Notizen für bessere Verbindungen!</p>
+          <p>Keine Assoziationen gefunden</p>
+          <p class="context-hint">Schreib mehr Notizen für bessere Verbindungen.</p>
         </div>
       `;
       return;
@@ -216,9 +223,9 @@ export class ContextPanel {
     const kbNotes = this.transformKBEdgesToNotes(kbRelated);
 
     content.innerHTML = `
-      ${this.renderSection("📝 Verwandte Notizen", notes, "notes")}
-      ${this.renderSection("🔗 Knowledge Graph", kbNotes, "kb-notes")}
-      ${this.renderSection("📸 Bilder & Medien", images, "images")}
+      ${this.renderSection("Verwandte Notizen", notes, "notes")}
+      ${this.renderSection("Knowledge Graph", kbNotes, "kb-notes")}
+      ${this.renderSection("Bilder & Medien", images, "images")}
       ${this.renderTags()}
     `;
 
@@ -281,7 +288,7 @@ export class ContextPanel {
           }
           <div class="item-actions">
             <button class="item-action-btn view-conversation-btn" data-message-id="${messageId}" title="View Full Conversation">
-              📖 Conversation
+              Conversation
             </button>
           </div>
         </div>
@@ -308,7 +315,7 @@ export class ContextPanel {
             connectionType
               ? `
             <div class="connection-type-badge">
-              🧠 ${this.formatConnectionType(connectionType)}
+              ${this.formatConnectionType(connectionType)}
             </div>
           `
               : ""
@@ -349,7 +356,7 @@ export class ContextPanel {
           }
           <div class="item-actions">
             <button class="item-action-btn view-note-btn" data-message-id="${messageId}" title="View Note">
-              📄 View
+              View
             </button>
           </div>
         </div>
@@ -407,7 +414,7 @@ export class ContextPanel {
 
     return `
       <div class="context-section">
-        <h4 class="section-title">🏷️ Tags</h4>
+        <h4 class="section-title">Tags</h4>
         <div class="context-tags">
           ${Array.from(allTags)
             .map(
@@ -535,7 +542,7 @@ export class ContextPanel {
       <div class="modal-overlay" onclick="this.parentElement.remove()"></div>
       <div class="modal-content conversation-modal-content">
         <div class="modal-header">
-          <h2>📖 Full Conversation</h2>
+          <h2>Full Conversation</h2>
           <p class="modal-subtitle">Session: ${this.escapeHtml(sessionId)} • ${
       messages.length
     } messages</p>
@@ -572,7 +579,7 @@ export class ContextPanel {
 
   renderConversationMessage(msg, highlightMessageId, index) {
     const isHighlighted = msg.id === highlightMessageId;
-    const roleIcon = msg.role === "user" ? "👤" : "🤖";
+    const roleIcon = msg.role === "user" ? "user" : "assistant";
     const timestamp = msg.created_at
       ? new Date(msg.created_at).toLocaleString("de-DE")
       : "";
@@ -718,7 +725,7 @@ export class ContextPanel {
     if (content) {
       content.innerHTML = `
         <div class="context-empty">
-          <p>💡 Speichere eine Notiz, um verwandte Inhalte zu sehen</p>
+          <p>Speichere eine Notiz, um verwandte Inhalte zu sehen</p>
         </div>
       `;
     }
