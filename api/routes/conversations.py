@@ -87,6 +87,7 @@ async def list_conversations(
                     content=message.content,
                     message_type=message.message_type,
                     created_at=message.created_at,
+                    updated_at=message.updated_at,
                     classification=classification_data,
                 )
             )

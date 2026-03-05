@@ -228,6 +228,37 @@ async def render_media(
         raise HTTPException(status_code=500, detail=f"Render failed: {str(e)}")
 
 
+@router.get("/{sha256}/url")
+async def get_media_url(
+    sha256: str,
+    kind: str = "fit_1024",
+    db: Session = Depends(get_db)
+):
+    """
+    Return a URL for the given media + rendition kind.
+
+    Called by the frontend PresignedImage component.
+    For local storage, returns the direct render endpoint URL.
+    kind: 'fit_1024' | 'thumb_256' | 'original'
+    """
+    media = db.query(MediaModel).filter(MediaModel.sha256 == sha256).first()
+
+    if not media:
+        raise HTTPException(status_code=404, detail="Media not found")
+
+    if kind != "original":
+        rendition = db.query(MediaRenditionModel).filter(
+            MediaRenditionModel.media_sha256 == sha256,
+            MediaRenditionModel.kind == kind
+        ).first()
+
+        if rendition:
+            return {"url": f"/api/media/render/{sha256}/{kind}", "kind": kind, "expires_in": 3600, "id_or_alias": sha256}
+
+    # Fall back to original
+    return {"url": f"/api/media/render/{sha256}", "kind": "original", "expires_in": 3600, "id_or_alias": sha256}
+
+
 @router.get("/info/{sha256}")
 async def get_media_info(
     sha256: str,

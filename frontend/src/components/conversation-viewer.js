@@ -838,6 +838,8 @@ export class ConversationViewer {
 
   createMessageElement(message, isHighlighted = false) {
     const timestamp = this.formatTimestamp(message.created_at);
+    const isEdited = message.updated_at && message.updated_at !== message.created_at;
+    const editedTimestamp = isEdited ? this.formatTimestamp(message.updated_at) : null;
     const avatarIcon = message.role === 'user' ? '👤' : message.role === 'assistant' ? '🤖' : '📄';
 
     // Create main message wrapper with proper class handling
@@ -853,6 +855,7 @@ export class ConversationViewer {
       <div class="cv-message-info">
         <span class="cv-message-role">${this.getRoleDisplayName(message.role)}</span>
         <span class="cv-message-timestamp">${timestamp}</span>
+        ${isEdited ? `<span class="cv-message-edited" title="bearbeitet am ${editedTimestamp}">bearbeitet</span>` : ''}
       </div>
     `;
 

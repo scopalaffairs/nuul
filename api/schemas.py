@@ -28,6 +28,7 @@ class MessageResponse(BaseModel):
     content: str
     message_type: str
     created_at: datetime
+    updated_at: Optional[datetime] = None
     classification: Optional[dict] = None
 
 

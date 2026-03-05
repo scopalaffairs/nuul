@@ -343,6 +343,15 @@
   margin-left: auto;
 }
 
+.cv-message-edited {
+  font-size: 11px;
+  color: var(--color-text-muted);
+  opacity: 0.5;
+  font-style: italic;
+  margin-left: 6px;
+  cursor: default;
+}
+
 .cv-message-actions {
   display: flex;
   gap: var(--space-xs);

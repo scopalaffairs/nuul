@@ -823,8 +823,10 @@ async def update_message(
     # Store original content for re-classification decision
     original_content = message.content
 
-    # Update content
+    # Update content and mark as edited
+    from datetime import datetime
     message.content = content
+    message.updated_at = datetime.utcnow()
     db.commit()
     db.refresh(message)
 
