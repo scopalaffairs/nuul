@@ -10,6 +10,7 @@ from apps.smart_classifier import classify_with_context, should_reclassify  # Sm
 from apps.conversational_agent import get_ai_response, get_user_insights
 # OPTIMIZATION Phase 1: Clustering imports removed - no longer auto-triggered
 # Clustering is now triggered manually via /api/analytics/cluster-update or scheduled
+from config import OPENAI_MODEL
 from decouple import config
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Query
 from models import (
@@ -45,7 +46,7 @@ async def process_classification(message_id: str, content: str, context: Optiona
             text=content,
             context=context,
             use_cache=True,
-            model="gpt-4o-mini"  # 70% cheaper than gpt-3.5-turbo!
+            model=OPENAI_MODEL
         )
 
         # Store classification
@@ -128,7 +129,7 @@ async def process_reclassification(
             text=new_content,
             context=None,
             use_cache=True,
-            model="gpt-4o-mini"  # 70% cheaper than gpt-3.5-turbo!
+            model=OPENAI_MODEL
         )
 
         # Update or create classification
@@ -249,7 +250,7 @@ async def call_gpt_for_insights(conversation_summary: Dict) -> List[Dict]:
     }
 
     payload = {
-        "model": "gpt-4",  # Use GPT-4 for better reasoning
+        "model": OPENAI_MODEL,
         "messages": [
             {"role": "system", "content": get_insight_system_prompt()},
             {"role": "user", "content": prompt},
@@ -1193,7 +1194,7 @@ async def chat_with_ai(
         messages.append({"role": "user", "content": message.content})
 
         payload = {
-            "model": "gpt-4",
+            "model": OPENAI_MODEL,
             "messages": messages,
             "temperature": 0.7,
             "max_tokens": 1000,
@@ -1230,7 +1231,7 @@ async def chat_with_ai(
             meta={
                 "context_used": ai_response_data.get("context_used", {}),
                 "insights_extracted": ai_response_data.get("insights_extracted", []),
-                "model": "gpt-4",
+                "model": OPENAI_MODEL,
                 "has_memory": memory_enabled,
                 "memory_prelude_used": len(memory_prelude_text) > 0
             },

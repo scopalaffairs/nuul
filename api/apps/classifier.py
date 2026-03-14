@@ -2,6 +2,7 @@ import json
 from typing import Any, Dict
 
 import httpx
+from config import OPENAI_MODEL
 from decouple import config
 from infrastructure.resilience import (
     CircuitBreakerOpenError,
@@ -81,7 +82,7 @@ async def classify_text(text: str) -> dict:
             """
 
         payload = {
-            "model": "gpt-4o-mini",  # oder "gpt-4" je nach Bedarf
+            "model": OPENAI_MODEL,
             "messages": [
                 {
                     "role": "system",

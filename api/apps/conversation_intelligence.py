@@ -12,6 +12,7 @@ from typing import List, Dict, Optional, Tuple
 from uuid import UUID
 
 import openai
+from config import OPENAI_MODEL
 from sqlalchemy import text
 from models import engine, get_db
 
@@ -134,10 +135,10 @@ Respond in this exact JSON format:
 
         try:
             response = await self.openai_client.chat.completions.create(
-                model="gpt-4",
+                model=OPENAI_MODEL,
                 messages=[
                     {
-                        "role": "system", 
+                        "role": "system",
                         "content": "You are an expert conversation analyst. Extract key themes and provide concise summaries."
                     },
                     {"role": "user", "content": prompt}

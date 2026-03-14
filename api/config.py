@@ -59,6 +59,9 @@ class Settings(BaseSettings):
 # Global settings instance
 settings = Settings()
 
+# OpenAI model — override via OPENAI_MODEL env var in .env
+OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4.1-mini")
+
 
 def get_settings() -> Settings:
     """Get application settings."""

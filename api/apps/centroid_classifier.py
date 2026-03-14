@@ -13,6 +13,8 @@ Key features:
 
 import asyncio
 import json
+
+from config import OPENAI_MODEL
 import time
 from datetime import datetime
 from typing import List, Dict, Optional, Tuple
@@ -204,7 +206,7 @@ Message: "{content[:1000]}"
 Respond with ONLY the category name (e.g., "work", "technical", "question", etc.)."""
 
             response = await self.openai_client.chat.completions.create(
-                model="gpt-4o-mini",
+                model=OPENAI_MODEL,
                 messages=[{"role": "user", "content": prompt}],
                 temperature=0.0,
                 max_tokens=10

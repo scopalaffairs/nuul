@@ -10,6 +10,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 import httpx
+from config import OPENAI_MODEL
 from core.exceptions import ExternalServiceError, RateLimitExceededError
 
 logger = logging.getLogger(__name__)
@@ -49,7 +50,7 @@ class OpenAIClient:
     async def chat_completion(
         self,
         messages: List[Dict[str, str]],
-        model: str = "gpt-4",
+        model: str = OPENAI_MODEL,
         temperature: float = 0.7,
         max_tokens: int = 1000,
         **kwargs,
@@ -84,7 +85,7 @@ class OpenAIClient:
         )
 
     async def classify_text(
-        self, text: str, model: str = "gpt-4o-mini", **kwargs
+        self, text: str, model: str = OPENAI_MODEL, **kwargs
     ) -> Dict[str, Any]:
         """
         Classify text using OpenAI API.
@@ -140,7 +141,7 @@ Respond in valid JSON format:
             }
 
     async def extract_insights(
-        self, conversation_data: Dict[str, Any], model: str = "gpt-4", **kwargs
+        self, conversation_data: Dict[str, Any], model: str = OPENAI_MODEL, **kwargs
     ) -> List[Dict[str, Any]]:
         """
         Extract insights from conversation data using OpenAI API.

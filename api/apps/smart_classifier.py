@@ -14,6 +14,8 @@ import asyncio
 from typing import Any, Dict, Optional, List
 from datetime import datetime, timedelta
 
+from config import OPENAI_MODEL
+
 import httpx
 from decouple import config
 
@@ -199,7 +201,7 @@ async def classify_with_context(
     text: str,
     context: Optional[Dict] = None,
     use_cache: bool = True,
-    model: str = "gpt-4o-mini"  # 70% cheaper than gpt-3.5-turbo!
+    model: str = OPENAI_MODEL
 ) -> Dict:
     """
     Smart classification with context awareness and cost optimization
@@ -371,7 +373,7 @@ async def should_reclassify(
 async def batch_classify(
     texts: list[str],
     batch_size: int = 20,
-    model: str = "gpt-4o-mini"  # 70% cheaper than gpt-3.5-turbo!
+    model: str = OPENAI_MODEL
 ) -> list[Dict]:
     """
     Batch classify multiple texts efficiently

@@ -8,6 +8,7 @@ from datetime import datetime
 from typing import Optional
 from uuid import UUID
 
+from config import OPENAI_MODEL
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import text
@@ -81,7 +82,7 @@ async def trigger_deep_analysis(
         intelligence_service = MessageIntelligenceService()
         deep_analyzer = DeepConnectionAnalyzer(
             openai_client=intelligence_service.openai_client,
-            model="gpt-4o-mini",
+            model=OPENAI_MODEL,
             min_cosine_threshold=0.2,
             min_confidence_threshold=0.6
         )

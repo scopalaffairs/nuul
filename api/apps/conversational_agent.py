@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Optional
 
 import httpx
 from apps.dynamic_clustering import DynamicClusteringSystem
+from config import OPENAI_MODEL
 from decouple import config
 from qdrant_client import QdrantClient
 from sentence_transformers import SentenceTransformer
@@ -269,7 +270,7 @@ class ConversationalAgent:
             }
 
             payload = {
-                "model": "gpt-4",  # Use GPT-4 for better reasoning
+                "model": OPENAI_MODEL,
                 "messages": [
                     {
                         "role": "system",
