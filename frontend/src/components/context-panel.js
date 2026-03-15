@@ -43,7 +43,7 @@ export class ContextPanel {
         </div>
         <div class="context-content" id="contextContent">
           <div class="context-empty">
-            <p>Speichere eine Notiz, um verwandte Inhalte zu sehen</p>
+            <p>Speicher eine Notiz, um verwandte Inhalte zu sehen</p>
           </div>
         </div>
       </div>
@@ -725,7 +725,7 @@ export class ContextPanel {
     if (content) {
       content.innerHTML = `
         <div class="context-empty">
-          <p>Speichere eine Notiz, um verwandte Inhalte zu sehen</p>
+          <p>Speicher eine Notiz, um verwandte Inhalte zu sehen</p>
         </div>
       `;
     }

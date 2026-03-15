@@ -147,7 +147,7 @@ async def simple_pgvector_clustering():
 Statt alle 17,966 Nachrichten auf einmal:
 - Cluster nur neue Nachrichten (seit letztem Clustering)
 - Update bestehende Cluster
-- Speichere Zwischenergebnisse
+- Speicher Zwischenergebnisse
 
 ### Option 3: Sampling
 

@@ -766,7 +766,7 @@ export class SidebarPanel {
 
   async saveSession() {
     try {
-      this.addSystemMessage("💾 Speichere aktuelle Session...", "system");
+      this.addSystemMessage("💾 Speicher aktuelle Session...", "system");
 
       const sessionId = StateManager.getState("session.id");
       const messages = StateManager.getState("conversation.messages") || [];
