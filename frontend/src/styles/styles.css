@@ -6,6 +6,9 @@
 /* Import conversation viewer styles */
 @import "./conversation-viewer.css";
 
+/* Import file upload modal styles */
+@import "./file-upload-modal.css";
+
 /* Import markdown rendering styles */
 @import "./markdown-styles.css";
 

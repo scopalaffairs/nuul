@@ -32,6 +32,7 @@ import { Audio } from "./tiptap-audio-extension.js";
 import { PDF } from "./tiptap-pdf-extension.js";
 import { DrawingModal } from "./drawing-modal.js";
 import { createCodeBlockNodeView } from "./tiptap-codeblock-nodeview.js";
+import { FileUploadModal } from "./file-upload-modal.js";
 import toast from "../utils/toast.js";
 
 // Import common languages for syntax highlighting
@@ -219,6 +220,9 @@ export class FocusWriter {
           </div>
 
           <div class="toolbar-right">
+            <button class="toolbar-btn" data-action="upload-files" title="Dateien importieren (MD, TXT, JSON)">
+              <i class="fa-solid fa-file-arrow-up"></i>
+            </button>
             <button class="toolbar-btn" data-action="new-session" title="Neue Session">
               <i class="fa-solid fa-file-circle-plus"></i>
             </button>
@@ -498,6 +502,11 @@ export class FocusWriter {
         // Fullscreen
         case "fullscreen":
           this.toggleFullscreen();
+          break;
+
+        // File upload
+        case "upload-files":
+          new FileUploadModal().open();
           break;
 
         // New session
