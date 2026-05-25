@@ -694,6 +694,17 @@ async def process_edge_building(message_id: str):
         else:
             print(f"ℹ️  No edges met threshold for {message_id}")
 
+        # Notify frontend that context is ready for this note
+        try:
+            from websocket_manager import ws_manager
+            await ws_manager.broadcast({
+                "type": "context_ready",
+                "note_id": message_id,
+                "session_id": message.session_id,
+            })
+        except Exception as ws_err:
+            print(f"⚠️  WS broadcast failed (non-critical): {ws_err}")
+
     except Exception as e:
         print(f"❌ Edge building error for {message_id}: {e}")
         import traceback

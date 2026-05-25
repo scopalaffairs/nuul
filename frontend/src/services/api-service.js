@@ -202,7 +202,7 @@ export class AnalyticsService extends ApiService {
     return this.get(this.endpoints.analytics.stats);
   }
 
-  async search(query, limit = 200, searchType = null) {
+  async search(query, limit = 200, searchType = null, filters = null) {
     try {
       // Validate query before sending
       if (!query || typeof query !== 'string') {
@@ -222,6 +222,15 @@ export class AnalyticsService extends ApiService {
       // Only add search_type if it's a backend-supported value
       if (searchType && ['hybrid', 'quick', 'lexical', 'qdrant'].includes(searchType)) {
         params.search_type = searchType;
+      }
+
+      // Optional filters
+      if (filters) {
+        if (filters.date_from) params.date_from = filters.date_from;
+        if (filters.date_to) params.date_to = filters.date_to;
+        if (filters.tags) params.tags = filters.tags;
+        if (filters.role) params.role = filters.role;
+        if (filters.session_id) params.session_id = filters.session_id;
       }
 
       Logger.debug(`Executing search API call with params:`, params);

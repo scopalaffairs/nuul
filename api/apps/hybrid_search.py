@@ -46,6 +46,56 @@ class HybridSearchEngine:
         self.enable_mmr = enable_mmr
         self.mmr_lambda = mmr_lambda
 
+    def _build_filter_fragment(self, filters: Optional[Dict]) -> Tuple[str, Dict]:
+        """Build SQL WHERE fragment + params from optional filter dict."""
+        if not filters:
+            return "", {}
+
+        clauses = []
+        params: Dict = {}
+
+        if filters.get("date_from"):
+            clauses.append("m.created_at >= :f_date_from")
+            params["f_date_from"] = filters["date_from"]
+
+        if filters.get("date_to"):
+            clauses.append("m.created_at <= :f_date_to")
+            params["f_date_to"] = filters["date_to"]
+
+        if filters.get("role") and filters["role"] in ("user", "assistant"):
+            clauses.append("m.role = :f_role")
+            params["f_role"] = filters["role"]
+
+        if filters.get("session_id"):
+            clauses.append("""
+                EXISTS (
+                    SELECT 1 FROM conversations conv_f
+                    WHERE conv_f.id = m.conversation_id
+                    AND conv_f.session_id = :f_session_id
+                )
+            """)
+            params["f_session_id"] = filters["session_id"]
+
+        if filters.get("tags"):
+            tag_list = [t.strip() for t in filters["tags"] if t.strip()]
+            if tag_list:
+                tag_conds = " OR ".join(
+                    f"ct_f.tag ILIKE :f_tag_{i}" for i in range(len(tag_list))
+                )
+                params.update({f"f_tag_{i}": f"%{tag}%" for i, tag in enumerate(tag_list)})
+                clauses.append(f"""
+                    EXISTS (
+                        SELECT 1 FROM classifications c_f
+                        JOIN classification_tags ct_f ON ct_f.classification_id = c_f.id
+                        WHERE c_f.message_id = m.id AND ({tag_conds})
+                    )
+                """)
+
+        if not clauses:
+            return "", {}
+
+        return " AND " + " AND ".join(clauses), params
+
     def search(
         self,
         db: Session,
@@ -54,7 +104,8 @@ class HybridSearchEngine:
         limit: int = 20,
         lexical_top_n: int = 50,
         semantic_top_n: int = 50,
-        diversify: bool = False
+        diversify: bool = False,
+        filters: Optional[Dict] = None,
     ) -> List[Dict]:
         """
         Perform hybrid search with RRF merge.
@@ -72,16 +123,17 @@ class HybridSearchEngine:
             List of search results with RRF scores, deterministically ordered
         """
         start_time = time.time()
+        filter_sql, filter_params = self._build_filter_fragment(filters)
 
         # Step 1: Lexical search (ts_rank_cd)
-        lexical_results = self._lexical_search(db, query, lexical_top_n)
+        lexical_results = self._lexical_search(db, query, lexical_top_n, filter_sql, filter_params)
         print(f"  📝 Lexical: {len(lexical_results)} results in {int((time.time() - start_time) * 1000)}ms")
 
         # Step 2: Semantic search (pgvector cosine)
         semantic_results = []
         if query_embedding:
             sem_start = time.time()
-            semantic_results = self._semantic_search(db, query_embedding, semantic_top_n)
+            semantic_results = self._semantic_search(db, query_embedding, semantic_top_n, filter_sql, filter_params)
             print(f"  🧠 Semantic: {len(semantic_results)} results in {int((time.time() - sem_start) * 1000)}ms")
 
         # Step 3: RRF merge
@@ -101,14 +153,21 @@ class HybridSearchEngine:
 
         return merged_results
 
-    def _lexical_search(self, db: Session, query: str, top_n: int) -> List[Tuple[UUID, float]]:
+    def _lexical_search(
+        self,
+        db: Session,
+        query: str,
+        top_n: int,
+        filter_sql: str = "",
+        filter_params: Optional[Dict] = None,
+    ) -> List[Tuple[UUID, float]]:
         """
         Lexical search using PostgreSQL ts_rank_cd with GIN index.
 
         Returns:
             List of (message_id, rank_score) tuples, ordered by rank desc
         """
-        query_sql = text("""
+        query_sql = text(f"""
             SELECT
                 m.id,
                 ts_rank_cd(
@@ -120,18 +179,22 @@ class HybridSearchEngine:
                 to_tsvector('simple', m.content) @@ plainto_tsquery('simple', :query)
                 AND m.content IS NOT NULL
                 AND LENGTH(m.content) > 10
+                {filter_sql}
             ORDER BY rank_score DESC
             LIMIT :top_n
         """)
 
-        result = db.execute(query_sql, {"query": query, "top_n": top_n})
+        params = {"query": query, "top_n": top_n, **(filter_params or {})}
+        result = db.execute(query_sql, params)
         return [(row[0], float(row[1])) for row in result]
 
     def _semantic_search(
         self,
         db: Session,
         query_embedding: List[float],
-        top_n: int
+        top_n: int,
+        filter_sql: str = "",
+        filter_params: Optional[Dict] = None,
     ) -> List[Tuple[UUID, float]]:
         """
         Semantic search using pgvector cosine similarity.
@@ -139,10 +202,9 @@ class HybridSearchEngine:
         Returns:
             List of (message_id, similarity_score) tuples, ordered by similarity desc
         """
-        # Convert embedding to pgvector format
         embedding_text = '[' + ','.join(map(str, query_embedding)) + ']'
 
-        query_sql = text("""
+        query_sql = text(f"""
             SELECT
                 m.id,
                 1 - (m.embedding <=> CAST(:query_embedding AS vector)) AS similarity
@@ -151,16 +213,14 @@ class HybridSearchEngine:
                 m.embedding IS NOT NULL
                 AND m.content IS NOT NULL
                 AND LENGTH(m.content) > 10
+                {filter_sql}
             ORDER BY m.embedding <=> CAST(:query_embedding AS vector)
             LIMIT :top_n
         """)
 
-        result = db.execute(
-            query_sql,
-            {"query_embedding": embedding_text, "top_n": top_n}
-        )
+        params = {"query_embedding": embedding_text, "top_n": top_n, **(filter_params or {})}
+        result = db.execute(query_sql, params)
 
-        # Filter by min_sim threshold
         return [
             (row[0], float(row[1]))
             for row in result
@@ -270,7 +330,8 @@ def hybrid_search(
     query_embedding: Optional[List[float]] = None,
     limit: int = 20,
     diversify: bool = False,
-    min_sim: float = 0.70
+    min_sim: float = 0.70,
+    filters: Optional[Dict] = None,
 ) -> List[Dict]:
     """
     Convenience function for hybrid search.
@@ -282,9 +343,10 @@ def hybrid_search(
         limit: Maximum results to return
         diversify: Apply MMR diversity
         min_sim: Minimum semantic similarity threshold
+        filters: Optional dict with keys date_from, date_to, role, session_id, tags
 
     Returns:
         List of search result dicts with RRF scores
     """
     engine = HybridSearchEngine(min_sim=min_sim, enable_mmr=diversify)
-    return engine.search(db, query, query_embedding, limit, diversify=diversify)
+    return engine.search(db, query, query_embedding, limit, diversify=diversify, filters=filters)

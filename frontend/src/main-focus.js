@@ -7,6 +7,7 @@
 import { FocusWriter } from './components/focus-writer.js';
 import { ContextPanel } from './components/context-panel.js';
 import { ClusterVisualization } from './cluster-visualization.js';
+import wsService from './services/ws-service.js';
 
 class FocusWriterApp {
   constructor() {
@@ -132,8 +133,18 @@ class FocusWriterApp {
       this.currentEditingNoteId = noteId;
       this.updateEditIndicator();
 
-      // Wait 1 second for backend processing (tagging, embeddings)
-      await this.sleep(1000);
+      // Wait for backend to finish embedding + edge building (WS event),
+      // with a 10s fallback in case the WebSocket is unavailable.
+      await new Promise((resolve) => {
+        const timeout = setTimeout(resolve, 10000);
+        const unsub = wsService.on('context_ready', (msg) => {
+          if (msg.note_id === noteId) {
+            clearTimeout(timeout);
+            unsub();
+            resolve();
+          }
+        });
+      });
 
       // Load context
       await this.contextPanel.loadContext(noteId);

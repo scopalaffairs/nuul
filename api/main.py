@@ -14,8 +14,9 @@ from datetime import datetime
 
 from config import get_environment_settings
 from core.container import configure_container_from_env
-from fastapi import FastAPI
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from websocket_manager import ws_manager
 
 # Configure logging
 logging.basicConfig(
@@ -295,6 +296,20 @@ async def root():
             "bulk_import": "/api/bulk-import/*",
         },
     }
+
+
+@app.websocket("/ws")
+async def websocket_endpoint(websocket: WebSocket):
+    """
+    WebSocket endpoint for real-time push events.
+    Clients receive events like context_ready after note processing finishes.
+    """
+    await ws_manager.connect(websocket)
+    try:
+        while True:
+            await websocket.receive_text()  # keep-alive / client pings
+    except WebSocketDisconnect:
+        ws_manager.disconnect(websocket)
 
 
 # Background task: Batch classification

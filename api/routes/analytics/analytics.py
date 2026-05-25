@@ -19,6 +19,52 @@ MIN_CONTENT_LENGTH = 10  # Skip embedding for very short queries
 embedding_cache_service = EmbeddingCacheService(default_ttl_hours=24)
 
 
+def _search_media_ocr(query: str, limit: int = 10, filters: dict = None) -> list:
+    """Search media files by OCR text. Returns SearchResult-compatible dicts."""
+    from models import Media as MediaModel
+
+    filter_clauses = ["med.ocr_text IS NOT NULL", "med.ocr_text ILIKE :q"]
+    params = {"q": f"%{query}%", "lim": limit}
+
+    if filters:
+        if filters.get("date_from"):
+            filter_clauses.append("med.created_at >= :f_date_from")
+            params["f_date_from"] = filters["date_from"]
+        if filters.get("date_to"):
+            filter_clauses.append("med.created_at <= :f_date_to")
+            params["f_date_to"] = filters["date_to"]
+
+    where = " AND ".join(filter_clauses)
+    sql = text(f"""
+        SELECT med.sha256, med.filename, med.mime, med.ocr_text, med.created_at
+        FROM media med
+        WHERE {where}
+        ORDER BY med.created_at DESC
+        LIMIT :lim
+    """)
+
+    results = []
+    with engine.connect() as conn:
+        rows = conn.execute(sql, params).fetchall()
+        for i, row in enumerate(rows):
+            preview = (row.ocr_text or "")[:400]
+            results.append(
+                SearchResult(
+                    rank=i + 1,
+                    score=0.7,
+                    type="media",
+                    content=f"[{row.mime or 'media'}] {row.filename or row.sha256[:12]}: {preview}",
+                    tags=["ocr", row.mime.split("/")[0] if row.mime else "media"],
+                    clusters=[],
+                    session_id=None,
+                    conversation_id=None,
+                    message_id=row.sha256,
+                    created_at=row.created_at.isoformat() if row.created_at else None,
+                )
+            )
+    return results
+
+
 # HYBRID SEARCH ENABLED (North Star Spec)
 # Combines lexical (ts_rank_cd) + semantic (pgvector cosine) with RRF merge
 # Embedding generation uses OpenAI text-embedding-3-small model
@@ -109,7 +155,12 @@ async def semantic_search(
         "hybrid", regex="^(hybrid|quick|lexical|qdrant)$", description="Search method: hybrid (RRF), quick (lexical-only), lexical (legacy), qdrant (vector DB)"
     ),
     diversify: bool = Query(False, description="Apply MMR diversity to results"),
-    min_sim: float = Query(0.70, ge=0.0, le=1.0, description="Minimum semantic similarity threshold")
+    min_sim: float = Query(0.70, ge=0.0, le=1.0, description="Minimum semantic similarity threshold"),
+    date_from: str = Query(None, description="Filter: ISO date string (e.g. 2024-01-01)"),
+    date_to: str = Query(None, description="Filter: ISO date string (e.g. 2024-12-31)"),
+    tags: str = Query(None, description="Filter: comma-separated tag names"),
+    role: str = Query(None, regex="^(user|assistant)$", description="Filter: message role"),
+    session_id: str = Query(None, description="Filter: specific session ID"),
 ):
     """
     Multi-Modal Search (North Star Spec - T1)
@@ -126,8 +177,24 @@ async def semantic_search(
         results = []
         search_method = search_type
 
+        # Build filters dict from optional query params
+        active_filters = {}
+        if date_from:
+            active_filters["date_from"] = date_from
+        if date_to:
+            # Include the full end day
+            active_filters["date_to"] = date_to + "T23:59:59" if "T" not in date_to else date_to
+        if tags:
+            active_filters["tags"] = [t.strip() for t in tags.split(",") if t.strip()]
+        if role:
+            active_filters["role"] = role
+        if session_id:
+            active_filters["session_id"] = session_id
+        filters = active_filters if active_filters else None
+
         print(
             f"🔍 Search: '{query}' | method={search_type} | limit={limit} | diversify={diversify} | min_sim={min_sim}"
+            + (f" | filters={list(filters.keys())}" if filters else "")
         )
 
         # Qdrant Vector Search
@@ -251,7 +318,8 @@ async def semantic_search(
                     query_embedding=query_embedding,
                     limit=limit,
                     diversify=diversify,
-                    min_sim=min_sim
+                    min_sim=min_sim,
+                    filters=filters,
                 )
 
                 # Convert RRF results to SearchResult format
@@ -556,6 +624,15 @@ async def semantic_search(
 
                 search_method = "broad_fallback"
                 print(f"📋 Broad search returned {len(results)} recent messages")
+
+        # Append media OCR search results
+        try:
+            media_results = _search_media_ocr(query, limit=10, filters=filters)
+            if media_results:
+                results.extend(media_results)
+                print(f"  📸 Media OCR: {len(media_results)} hits added")
+        except Exception as media_err:
+            print(f"  ⚠️  Media OCR search failed (non-critical): {media_err}")
 
         print(f"🎯 Final search result: {len(results)} items via {search_method}")
 
