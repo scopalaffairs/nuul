@@ -456,7 +456,7 @@ async def batch_deep_analyze_messages():
     deep_analyzer = DeepConnectionAnalyzer(
         openai_client=intelligence_service.openai_client,
         model="gpt-4o-mini",  # Cost-effective for batch processing
-        min_cosine_threshold=0.2,
+        min_cosine_threshold=0.35,  # COST: raised 0.2->0.35 so only stronger candidate pairs hit the API
         min_confidence_threshold=0.6,
     )
 
@@ -497,7 +497,7 @@ async def batch_deep_analyze_messages():
                             # Perform deep analysis on top-K candidates
                             deep_connections = (
                                 await deep_analyzer.analyze_message_batch(
-                                    message_id=message_id, top_k=15, db=db
+                                    message_id=message_id, top_k=5, db=db  # COST: top_k 15->5 (~-67% deep-analysis LLM calls)
                                 )
                             )
 
