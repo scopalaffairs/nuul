@@ -66,6 +66,79 @@ class Toast {
     };
   }
 
+  /**
+   * Rich toast with optional title and action buttons (non-blocking alert replacement).
+   * @param {string} message
+   * @param {{type?:string, title?:string, icon?:string, duration?:number,
+   *          actions?:Array<{label:string, primary?:boolean, onClick?:(handle)=>any}>}} options
+   * Action onClick may return `true` to keep the toast open (e.g. while a follow-up runs).
+   */
+  action(message, options = {}) {
+    const { type = 'info', title = null, actions = [], duration = 0 } = options;
+    const iconMap = {
+      success: 'fa-circle-check', error: 'fa-circle-xmark',
+      warning: 'fa-triangle-exclamation', info: 'fa-circle-info', loading: 'fa-spinner fa-spin'
+    };
+
+    const toast = document.createElement('div');
+    toast.className = `toast toast-${type} toast-rich`;
+
+    const icon = document.createElement('i');
+    icon.className = `fa-solid ${options.icon || iconMap[type] || iconMap.info}`;
+
+    const body = document.createElement('div');
+    body.className = 'toast-body';
+    if (title) {
+      const t = document.createElement('b');
+      t.className = 'toast-title';
+      t.textContent = title;
+      body.appendChild(t);
+    }
+    const msg = document.createElement('span');
+    msg.className = 'toast-message';
+    msg.textContent = message; // textContent => safe against injected error strings
+    body.appendChild(msg);
+
+    const handle = {
+      remove: () => {
+        toast.classList.remove('toast-show');
+        setTimeout(() => toast.remove(), 300);
+      }
+    };
+
+    if (actions.length) {
+      const acts = document.createElement('div');
+      acts.className = 'toast-actions';
+      actions.forEach((a) => {
+        const btn = document.createElement('button');
+        btn.className = 'toast-action-btn' + (a.primary ? ' primary' : '');
+        btn.textContent = a.label;
+        btn.addEventListener('click', () => {
+          const keepOpen = a.onClick && a.onClick(handle);
+          if (keepOpen !== true) handle.remove();
+        });
+        acts.appendChild(btn);
+      });
+      body.appendChild(acts);
+    }
+
+    const close = document.createElement('button');
+    close.className = 'toast-close';
+    close.setAttribute('aria-label', 'Schließen');
+    close.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+    close.addEventListener('click', () => handle.remove());
+
+    toast.appendChild(icon);
+    toast.appendChild(body);
+    toast.appendChild(close);
+    this.container.appendChild(toast);
+
+    setTimeout(() => toast.classList.add('toast-show'), 10);
+    if (duration > 0) setTimeout(() => handle.remove(), duration);
+
+    return handle;
+  }
+
   success(message, duration = 3000) {
     return this.show(message, 'success', duration);
   }

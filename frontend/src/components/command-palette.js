@@ -1,0 +1,242 @@
+/**
+ * CommandPalette - global ⌘K / Ctrl+K palette
+ *
+ * Self-contained: injects its own DOM + styles, owns its keyboard handling.
+ * Generic by design — the host app passes in `commands` and an optional async
+ * `searchProvider(query)` for dynamic results (e.g. jump-to-note).
+ *
+ * Command shape: { id?, icon?, title, hint?, group?, run:()=>void }
+ * searchProvider(query) -> Promise<Array<command>>
+ */
+
+let stylesInjected = false;
+
+export class CommandPalette {
+  constructor({ commands = [], searchProvider = null } = {}) {
+    this.commands = commands;
+    this.searchProvider = searchProvider;
+    this.filtered = [];
+    this.selected = 0;
+    this.open_ = false;
+    this._searchToken = 0;
+    this._debounce = null;
+
+    this._injectStyles();
+    this._buildDOM();
+    this._bindGlobalKeys();
+  }
+
+  setCommands(commands) {
+    this.commands = commands;
+  }
+
+  isOpen() {
+    return this.open_;
+  }
+
+  open() {
+    if (this.open_) return;
+    this.open_ = true;
+    this.scrim.classList.add("cmdp-on");
+    this.input.value = "";
+    this._render("");
+    // focus after paint so the caret lands correctly
+    requestAnimationFrame(() => this.input.focus());
+  }
+
+  close() {
+    if (!this.open_) return;
+    this.open_ = false;
+    this.scrim.classList.remove("cmdp-on");
+  }
+
+  toggle() {
+    this.open_ ? this.close() : this.open();
+  }
+
+  // ---------- internal ----------
+
+  _injectStyles() {
+    if (stylesInjected) return;
+    stylesInjected = true;
+    const css = `
+    .cmdp-scrim{position:fixed;inset:0;background:rgba(5,6,8,.62);backdrop-filter:blur(3px);
+      z-index:10050;display:none;align-items:flex-start;justify-content:center}
+    .cmdp-scrim.cmdp-on{display:flex;animation:cmdpFade .15s ease}
+    .cmdp{margin-top:11vh;width:min(640px,92vw);background:rgba(20,22,28,.98);
+      border:1px solid rgba(255,255,255,.16);border-radius:16px;
+      box-shadow:0 24px 64px rgba(0,0,0,.55);overflow:hidden;animation:cmdpRise .18s cubic-bezier(.4,0,.2,1)}
+    .cmdp-input-row{display:flex;align-items:center;gap:12px;padding:15px 18px;border-bottom:1px solid rgba(255,255,255,.1)}
+    .cmdp-input-row .cmdp-mag{font-size:16px;opacity:.6}
+    .cmdp-input{flex:1;background:none;border:none;outline:none;color:var(--color-text-primary,#f8fafc);
+      font-size:16px;font-family:inherit}
+    .cmdp-input::placeholder{color:var(--color-text-muted,#64748b)}
+    .cmdp-list{max-height:54vh;overflow:auto;padding:8px}
+    .cmdp-group{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;
+      color:var(--color-text-muted,#64748b);padding:10px 12px 5px}
+    .cmdp-item{display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:9px;cursor:pointer}
+    .cmdp-item.cmdp-sel{background:linear-gradient(135deg,#8b5cf6,#3b82f6);color:#fff}
+    .cmdp-ico{width:30px;height:30px;border-radius:7px;background:rgba(255,255,255,.08);
+      display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0}
+    .cmdp-item.cmdp-sel .cmdp-ico{background:rgba(255,255,255,.2)}
+    .cmdp-title{font-size:14px;font-weight:600;color:var(--color-text-primary,#f8fafc);flex:1;
+      white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .cmdp-item.cmdp-sel .cmdp-title{color:#fff}
+    .cmdp-hint{font-size:11.5px;color:var(--color-text-muted,#64748b);margin-left:auto;flex-shrink:0}
+    .cmdp-item.cmdp-sel .cmdp-hint{color:rgba(255,255,255,.85)}
+    .cmdp-empty{padding:24px 12px;text-align:center;color:var(--color-text-muted,#64748b);font-size:13px}
+    .cmdp-foot{display:flex;gap:16px;padding:9px 16px;border-top:1px solid rgba(255,255,255,.1);
+      font-size:11px;color:var(--color-text-muted,#64748b)}
+    .cmdp-foot kbd{font-family:"SF Mono",Monaco,monospace;font-size:10px;background:rgba(255,255,255,.08);
+      border:1px solid rgba(255,255,255,.12);border-radius:4px;padding:1px 5px}
+    @keyframes cmdpFade{from{opacity:0}to{opacity:1}}
+    @keyframes cmdpRise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}`;
+    const el = document.createElement("style");
+    el.textContent = css;
+    document.head.appendChild(el);
+  }
+
+  _buildDOM() {
+    this.scrim = document.createElement("div");
+    this.scrim.className = "cmdp-scrim";
+    this.scrim.innerHTML = `
+      <div class="cmdp" role="dialog" aria-label="Befehlspalette">
+        <div class="cmdp-input-row">
+          <span class="cmdp-mag">🔎</span>
+          <input class="cmdp-input" type="text" placeholder="Springe zu Notiz oder führe einen Befehl aus…" />
+        </div>
+        <div class="cmdp-list"></div>
+        <div class="cmdp-foot">
+          <span><kbd>↑</kbd><kbd>↓</kbd> navigieren</span>
+          <span><kbd>↵</kbd> ausführen</span>
+          <span><kbd>esc</kbd> schließen</span>
+        </div>
+      </div>`;
+    document.body.appendChild(this.scrim);
+
+    this.input = this.scrim.querySelector(".cmdp-input");
+    this.list = this.scrim.querySelector(".cmdp-list");
+
+    this.scrim.addEventListener("click", (e) => {
+      if (e.target === this.scrim) this.close();
+    });
+    this.input.addEventListener("input", (e) => this._onQuery(e.target.value));
+  }
+
+  _bindGlobalKeys() {
+    document.addEventListener("keydown", (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        this.toggle();
+        return;
+      }
+      if (!this.open_) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        this.close();
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        this.selected = Math.min(this.selected + 1, this.filtered.length - 1);
+        this._highlight();
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        this.selected = Math.max(this.selected - 1, 0);
+        this._highlight();
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        this._run(this.selected);
+      }
+    });
+  }
+
+  _onQuery(q) {
+    this._render(q);
+    if (this.searchProvider && q.trim().length >= 1) {
+      clearTimeout(this._debounce);
+      const token = ++this._searchToken;
+      this._debounce = setTimeout(async () => {
+        try {
+          const dynamic = await this.searchProvider(q.trim());
+          if (token !== this._searchToken || !this.open_) return; // stale
+          this._render(q, dynamic || []);
+        } catch (_) {
+          /* ignore search errors in palette */
+        }
+      }, 180);
+    }
+  }
+
+  _matches(q) {
+    q = q.toLowerCase().trim();
+    if (!q) return this.commands;
+    return this.commands.filter((c) =>
+      `${c.title} ${c.group || ""} ${c.hint || ""}`.toLowerCase().includes(q)
+    );
+  }
+
+  _render(q, dynamic = []) {
+    const statics = this._matches(q);
+    this.filtered = [...statics, ...dynamic];
+    this.selected = 0;
+
+    if (this.filtered.length === 0) {
+      this.list.innerHTML = `<div class="cmdp-empty">Keine Treffer für „${this._esc(q)}"</div>`;
+      return;
+    }
+
+    let html = "";
+    let lastGroup = null;
+    this.filtered.forEach((c, i) => {
+      const group = c.group || "Befehle";
+      if (group !== lastGroup) {
+        html += `<div class="cmdp-group">${this._esc(group)}</div>`;
+        lastGroup = group;
+      }
+      html += `
+        <div class="cmdp-item${i === 0 ? " cmdp-sel" : ""}" data-i="${i}">
+          <span class="cmdp-ico">${c.icon || "•"}</span>
+          <span class="cmdp-title">${this._esc(c.title)}</span>
+          ${c.hint ? `<span class="cmdp-hint">${this._esc(c.hint)}</span>` : ""}
+        </div>`;
+    });
+    this.list.innerHTML = html;
+
+    this.list.querySelectorAll(".cmdp-item").forEach((el) => {
+      const i = +el.dataset.i;
+      el.addEventListener("click", () => this._run(i));
+      el.addEventListener("mousemove", () => {
+        if (this.selected !== i) {
+          this.selected = i;
+          this._highlight();
+        }
+      });
+    });
+  }
+
+  _highlight() {
+    this.list.querySelectorAll(".cmdp-item").forEach((el) => {
+      el.classList.toggle("cmdp-sel", +el.dataset.i === this.selected);
+    });
+    const sel = this.list.querySelector(".cmdp-item.cmdp-sel");
+    if (sel) sel.scrollIntoView({ block: "nearest" });
+  }
+
+  _run(i) {
+    const cmd = this.filtered[i];
+    if (!cmd) return;
+    this.close();
+    try {
+      cmd.run && cmd.run();
+    } catch (err) {
+      console.error("Command failed:", err);
+    }
+  }
+
+  _esc(text) {
+    const d = document.createElement("div");
+    d.textContent = text == null ? "" : String(text);
+    return d.innerHTML;
+  }
+}
+
+export default CommandPalette;

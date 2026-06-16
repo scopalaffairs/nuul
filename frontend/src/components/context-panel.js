@@ -4,6 +4,8 @@
  * Zeigt: Related Notes, Images, Tags, Cross-domain Connections
  */
 
+import toast from "../utils/toast.js";
+
 export class ContextPanel {
   constructor(options = {}) {
     this.containerId = options.containerId || "context-panel-container";
@@ -12,7 +14,11 @@ export class ContextPanel {
     this.currentNoteId = null;
     this.contextData = null;
     this.isLoading = false;
-    this.isCollapsed = true; // Start collapsed to give note more space
+    // Side-rail visible by default; remember the user's last toggle.
+    this.isCollapsed = (() => {
+      try { return localStorage.getItem("ctx_rail_collapsed") === "1"; } catch (_) { return false; }
+    })();
+    this.relevanceThreshold = 0.4; // hide weak (<40%) associations by default
 
     this.init();
   }
@@ -23,6 +29,8 @@ export class ContextPanel {
       console.error(`Container #${this.containerId} not found`);
       return;
     }
+
+    this._injectContextStyles();
 
     container.innerHTML = `
       <div class="context-panel ${this.isCollapsed ? "collapsed" : ""}">
@@ -77,6 +85,8 @@ export class ContextPanel {
       if (e.target.closest("#toggleCollapse")) return;
       this.toggleCollapse();
     });
+
+    this.applyRailState();
 
     console.log("ContextPanel initialized");
   }
@@ -223,8 +233,30 @@ export class ContextPanel {
         { method: "POST" }
       );
       if (!response.ok) {
-        const err = await response.json();
-        alert(`Tiefenanalyse fehlgeschlagen: ${err.detail || response.statusText}`);
+        let detail = response.statusText;
+        try {
+          const err = await response.json();
+          detail = err.detail || detail;
+        } catch (_) {}
+
+        // Inline, actionable recovery instead of a raw alert() that leaked the endpoint path.
+        const needsEdges = /kb edge|build-edges|layer 1/i.test(detail);
+        if (needsEdges) {
+          toast.action("Diese Notiz hat noch keine Knowledge-Graph-Kanten.", {
+            type: "warning",
+            title: "Tiefenanalyse braucht zuerst Layer 1",
+            actions: [
+              {
+                label: "Edges jetzt bauen",
+                primary: true,
+                onClick: () => this._buildEdgesThenAnalyze(noteId),
+              },
+              { label: "Später" },
+            ],
+          });
+        } else {
+          toast.error(`Tiefenanalyse fehlgeschlagen: ${detail}`);
+        }
         return;
       }
 
@@ -243,7 +275,38 @@ export class ContextPanel {
     } finally {
       if (btn) {
         btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-brain"></i>';
+        btn.title = "Layer-2 Tiefenanalyse starten";
       }
+    }
+  }
+
+  // Builds Layer-1 KB edges for this note, then re-triggers the deep analysis.
+  async _buildEdgesThenAnalyze(noteId) {
+    const API_BASE =
+      window.location.hostname === "localhost" ? "http://localhost:8000" : "";
+    const building = toast.loading("Layer 1: Knowledge-Graph-Kanten werden gebaut…");
+    try {
+      const res = await fetch(`${API_BASE}/api/kb/build-edges`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message_ids: [noteId], force: false, k: 15 }),
+      });
+      building.remove();
+      if (!res.ok) {
+        let d = res.statusText;
+        try {
+          const e = await res.json();
+          d = e.detail || d;
+        } catch (_) {}
+        toast.error(`Edge-Aufbau fehlgeschlagen: ${d}`);
+        return;
+      }
+      toast.success("Kanten erstellt — starte Tiefenanalyse…");
+      this.triggerDeepAnalysis(noteId);
+    } catch (err) {
+      building.remove();
+      toast.error(`Edge-Aufbau fehlgeschlagen: ${err.message}`);
     }
   }
 
@@ -326,14 +389,103 @@ export class ContextPanel {
     const kbNotes = this.transformKBEdgesToNotes(kbRelated);
 
     content.innerHTML = `
+      ${this._relevanceControl()}
       ${this.renderDeepConnectionsSection(deepItems)}
       ${this.renderSection("Verwandte Notizen", notes, "notes")}
       ${this.renderSection("Knowledge Graph", kbNotes, "kb-notes")}
+      ${this._renderNeighborhoodGraph(kbRelated)}
       ${this.renderSection("Bilder & Medien", images, "images")}
       ${this.renderTags()}
     `;
 
     this.attachEventListeners();
+    this._applyThreshold();
+  }
+
+  // --- Relevance threshold UI (hides low-signal associations) ---
+
+  _relevanceControl() {
+    const pct = Math.round((this.relevanceThreshold || 0) * 100);
+    return `
+      <div class="context-controls">
+        <div class="ctx-thresh-row">
+          <span class="ctx-thresh-label">Relevanz ≥ <b id="ctxThreshVal">${pct}%</b></span>
+          <input type="range" id="ctxThresh" min="0" max="90" value="${pct}"
+                 oninput="window.contextPanel && window.contextPanel._onThreshold(this.value)">
+        </div>
+        <div class="ctx-hidden-note" id="ctxHiddenNote"></div>
+      </div>`;
+  }
+
+  _onThreshold(val) {
+    this.relevanceThreshold = (parseInt(val, 10) || 0) / 100;
+    const lbl = document.getElementById("ctxThreshVal");
+    if (lbl) lbl.textContent = `${parseInt(val, 10) || 0}%`;
+    this._applyThreshold();
+  }
+
+  _applyThreshold() {
+    const content = document.getElementById("contextContent");
+    if (!content) return;
+    const th = this.relevanceThreshold || 0;
+    let hidden = 0;
+    let shown = 0;
+    content.querySelectorAll(".context-item[data-score]").forEach((el) => {
+      const s = parseFloat(el.dataset.score) || 0;
+      const hide = s < th;
+      el.style.display = hide ? "none" : "";
+      hide ? hidden++ : shown++;
+    });
+    // Collapse sections whose scored items are all hidden (leave tags etc. alone)
+    content.querySelectorAll(".context-section").forEach((sec) => {
+      const items = sec.querySelectorAll(".context-item[data-score]");
+      if (items.length === 0) return;
+      const anyVisible = [...items].some((el) => el.style.display !== "none");
+      sec.style.display = anyVisible ? "" : "none";
+    });
+    const note = document.getElementById("ctxHiddenNote");
+    if (note) {
+      note.textContent = hidden
+        ? `${hidden} schwächere Treffer ausgeblendet · ${shown} gezeigt`
+        : `${shown} Assoziationen gezeigt`;
+    }
+  }
+
+  // Color-coded relevance badge with a mini bar (replaces the bare "2%").
+  _scoreBadge(frac) {
+    if (frac == null || isNaN(frac)) return "";
+    const pct = Math.round(frac * 100);
+    const color =
+      pct >= 70 ? "var(--color-accent-green,#22c55e)"
+      : pct >= 40 ? "var(--color-accent-blue-light,#60a5fa)"
+      : pct >= 20 ? "var(--color-accent-yellow,#f59e0b)"
+      : "var(--color-accent-red,#ef4444)";
+    return `<div class="item-score" style="color:${color}">${pct}%
+      <span class="score-bar"><i style="width:${Math.max(pct, 4)}%;background:${color}"></i></span></div>`;
+  }
+
+  _injectContextStyles() {
+    if (document.getElementById("ctx-rail-styles")) return;
+    const el = document.createElement("style");
+    el.id = "ctx-rail-styles";
+    el.textContent = `
+      .context-controls{padding:8px 10px 10px;margin-bottom:6px;border-bottom:1px solid rgba(255,255,255,.08)}
+      .ctx-thresh-row{display:flex;align-items:center;gap:10px}
+      .ctx-thresh-label{font-size:12px;color:var(--color-text-secondary,#cbd5e1);white-space:nowrap}
+      .ctx-thresh-label b{color:var(--color-accent-purple-light,#a78bfa)}
+      #ctxThresh{flex:1;accent-color:#8b5cf6;cursor:pointer}
+      .ctx-hidden-note{font-size:11px;color:var(--color-text-muted,#64748b);margin-top:6px}
+      .score-bar{display:inline-block;width:46px;height:4px;border-radius:99px;background:rgba(255,255,255,.12);
+        overflow:hidden;vertical-align:middle;margin-left:6px}
+      .score-bar > i{display:block;height:100%;border-radius:99px}
+      .ctx-graph-section{margin-top:6px}
+      .ctx-mini-graph{display:block;width:100%;height:auto;margin-top:6px;
+        background:radial-gradient(circle at 50% 45%,rgba(139,92,246,.07),transparent 70%);
+        border:1px solid rgba(255,255,255,.08);border-radius:12px}
+      .ctx-graph-node{cursor:pointer;transition:opacity .15s}
+      .ctx-graph-node:hover{opacity:1;stroke:#fff;stroke-width:1.5}
+    `;
+    document.head.appendChild(el);
   }
 
   renderDeepConnectionsSection(deepConnections) {
@@ -346,7 +498,7 @@ export class ContextPanel {
         const axis = (conn.relationship_axis || []).slice(0, 2);
 
         return `
-          <div class="context-item kb-note-item has-deep-analysis" data-id="${conn.target_id}">
+          <div class="context-item kb-note-item has-deep-analysis" data-id="${conn.target_id}" data-score="${conn.deep_weight || 0}">
             <div class="item-content">
               ${conn.connection_type ? `
                 <div class="connection-type-badge">
@@ -418,7 +570,7 @@ export class ContextPanel {
     const conversationId = item.conversation_id;
 
     return `
-      <div class="context-item note-item" data-id="${messageId}" data-conversation-id="${
+      <div class="context-item note-item" data-id="${messageId}" data-score="${item.score || 0}" data-conversation-id="${
       conversationId || ""
     }">
         <div class="item-content">
@@ -438,12 +590,13 @@ export class ContextPanel {
               : ""
           }
           <div class="item-actions">
+            <button class="item-action-btn ctx-backlink-btn" onclick="window.contextPanel && window.contextPanel._insertBacklink('${messageId}')" title="Als Backlink in die Notiz einfügen">⊕ Backlink</button>
             <button class="item-action-btn view-conversation-btn" data-message-id="${messageId}" title="View Full Conversation">
               Conversation
             </button>
           </div>
         </div>
-        ${score ? `<div class="item-score">${score}</div>` : ""}
+        ${this._scoreBadge(item.score)}
       </div>
     `;
   }
@@ -460,7 +613,7 @@ export class ContextPanel {
     const relationshipAxis = item.relationship_axis || [];
 
     return `
-      <div class="context-item kb-note-item ${connectionType ? 'has-deep-analysis' : ''}" data-id="${messageId}">
+      <div class="context-item kb-note-item ${connectionType ? 'has-deep-analysis' : ''}" data-id="${messageId}" data-score="${item.weight || 0}">
         <div class="item-content">
           ${
             connectionType
@@ -672,7 +825,7 @@ export class ContextPanel {
       this.renderConversationModal(conversation, messageId);
     } catch (error) {
       console.error("Failed to load conversation:", error);
-      alert(`Fehler beim Laden der Conversation: ${error.message}`);
+      toast.error(`Fehler beim Laden der Conversation: ${error.message}`);
     }
   }
 
@@ -794,6 +947,88 @@ export class ContextPanel {
   }
 
   // Helper methods
+  // Renders the current note's KB neighborhood as a small radial graph (mockup parity).
+  _renderNeighborhoodGraph(kbRelated) {
+    const nodes = (kbRelated && kbRelated.nodes) || [];
+    const edges = (kbRelated && kbRelated.edges) || [];
+    if (nodes.length < 2 || edges.length === 0) return "";
+
+    const labelById = new Map();
+    nodes.forEach((n) =>
+      labelById.set(
+        n.id,
+        (n.content || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 48)
+      )
+    );
+
+    // Strongest edge weight per neighbor (excluding the note itself)
+    const wById = new Map();
+    edges.forEach((e) => {
+      const other = e.target === this.currentNoteId ? e.source : e.target;
+      if (!other || other === this.currentNoteId) return;
+      const w = e.weight || 0;
+      if (!wById.has(other) || w > wById.get(other)) wById.set(other, w);
+    });
+
+    const neighbors = [...wById.entries()]
+      .map(([id, w]) => ({ id, w }))
+      .sort((a, b) => b.w - a.w)
+      .slice(0, 8);
+    if (neighbors.length === 0) return "";
+
+    const cx = 160, cy = 104, R = 72;
+    const color = (w) => (w >= 0.7 ? "#22c55e" : w >= 0.4 ? "#60a5fa" : "#a78bfa");
+    let lines = "";
+    let dots = "";
+    neighbors.forEach((nb, i) => {
+      const ang = (i / neighbors.length) * Math.PI * 2 - Math.PI / 2;
+      const x = cx + Math.cos(ang) * R;
+      const y = cy + Math.sin(ang) * R;
+      const r = 4 + (nb.w || 0) * 6;
+      const op = (0.1 + (nb.w || 0) * 0.3).toFixed(2);
+      lines += `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="rgba(255,255,255,${op})" stroke-width="1"/>`;
+      const lbl = labelById.get(nb.id) || "Notiz";
+      dots += `<circle class="ctx-graph-node" data-graph-id="${nb.id}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="${color(nb.w)}" onclick="window.contextPanel && window.contextPanel._openNeighbor('${nb.id}')"><title>${this.escapeHtml(lbl)} · ${Math.round((nb.w || 0) * 100)}%</title></circle>`;
+    });
+
+    return `
+      <div class="context-section ctx-graph-section">
+        <h4 class="section-title">⟢ Nachbarschaft dieser Notiz</h4>
+        <svg class="ctx-mini-graph" viewBox="0 0 320 208" width="100%" preserveAspectRatio="xMidYMid meet">
+          ${lines}
+          <circle cx="${cx}" cy="${cy}" r="17" fill="none" stroke="#a78bfa" stroke-width="1" opacity="0.4"/>
+          <circle cx="${cx}" cy="${cy}" r="11" fill="#8b5cf6" stroke="#fff" stroke-width="1.5"/>
+          ${dots}
+        </svg>
+      </div>`;
+  }
+
+  _openNeighbor(id) {
+    if (this.onItemClick) this.onItemClick("note", id);
+    else if (window.app && typeof window.app.loadNote === "function") window.app.loadNote(id);
+  }
+
+  _titleForId(id) {
+    const d = this.contextData || {};
+    const pools = [...(d.relatedNotes?.items || []), ...(d.searchResults?.results || [])];
+    let txt = (pools.find((it) => (it.message_id || it.id) === id) || {}).content || "";
+    if (!txt && d.kbRelated?.nodes) {
+      txt = (d.kbRelated.nodes.find((n) => n.id === id) || {}).content || "";
+    }
+    return (txt || "Notiz").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 40);
+  }
+
+  // Insert a backlink to this note into the editor (via the global FocusWriter).
+  _insertBacklink(id) {
+    const title = this._titleForId(id);
+    if (window.focusWriter && typeof window.focusWriter.insertBacklink === "function") {
+      window.focusWriter.insertBacklink(title, id);
+      toast.success("Backlink eingefügt");
+    } else {
+      toast.error("Editor nicht verfügbar");
+    }
+  }
+
   transformKBEdgesToNotes(kbRelated) {
     if (!kbRelated || !kbRelated.edges || !kbRelated.nodes) {
       return [];
@@ -898,26 +1133,25 @@ export class ContextPanel {
 
   toggleCollapse() {
     this.isCollapsed = !this.isCollapsed;
+    try {
+      localStorage.setItem("ctx_rail_collapsed", this.isCollapsed ? "1" : "0");
+    } catch (_) {}
+    this.applyRailState();
+  }
 
-    const panel = document.querySelector(".context-panel");
+  // Drives the rail at container level (width), plus chevron + header button state.
+  applyRailState() {
+    const container = document.getElementById("context-panel-container");
+    if (container) container.classList.toggle("collapsed", this.isCollapsed);
+
     const toggleIcon = document.querySelector("#toggleCollapse .rotate");
-
-    if (panel) {
-      if (this.isCollapsed) {
-        panel.classList.add("collapsed");
-      } else {
-        panel.classList.remove("collapsed");
-      }
-    }
-
-    if (toggleIcon) {
-      toggleIcon.classList.toggle("down");
-    }
+    if (toggleIcon) toggleIcon.classList.toggle("down", !this.isCollapsed);
 
     const toggleBtn = document.getElementById("toggleCollapse");
-    if (toggleBtn) {
-      toggleBtn.title = this.isCollapsed ? "Erweitern" : "Minimieren";
-    }
+    if (toggleBtn) toggleBtn.title = this.isCollapsed ? "Erweitern" : "Minimieren";
+
+    const railBtn = document.getElementById("toggleRail");
+    if (railBtn) railBtn.classList.toggle("active", !this.isCollapsed);
   }
 }
 

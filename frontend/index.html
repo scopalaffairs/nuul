@@ -106,24 +106,145 @@
       transform: translateY(0);
     }
 
+    /* New top bar: brand + command pill + view switcher + save status */
+    .brand {
+      font-weight: 800;
+      font-size: 1.15rem;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+      color: #f8fafc;
+    }
+
+    .cmd-pill {
+      flex: 1;
+      max-width: 520px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      height: 40px;
+      padding: 0 14px;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #8b95a5;
+      font-size: 0.95rem;
+      cursor: text;
+      transition: all 0.15s ease;
+    }
+
+    .cmd-pill:hover {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: rgba(255, 255, 255, 0.18);
+    }
+
+    .cmd-pill-text { flex: 1; text-align: left; }
+
+    .cmd-pill kbd {
+      font-family: "SF Mono", Monaco, monospace;
+      font-size: 11px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 5px;
+      padding: 1px 6px;
+      color: #cbd5e1;
+    }
+
+    .view-seg {
+      display: flex;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 9px;
+      padding: 3px;
+      gap: 2px;
+    }
+
+    .view-seg button {
+      padding: 6px 14px;
+      border-radius: 7px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #8b95a5;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .view-seg button.seg-on {
+      background: linear-gradient(135deg, #8b5cf6 0%, #3b82f6 100%);
+      color: #fff;
+    }
+
+    .view-seg button:not(.seg-on):hover {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .app-header-right { display: flex; align-items: center; gap: 12px; }
+
+    .save-status {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.8rem;
+      color: #8b95a5;
+      white-space: nowrap;
+    }
+
+    .save-status .save-dot {
+      width: 7px; height: 7px; border-radius: 99px;
+      background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.18);
+      transition: all 0.2s ease;
+    }
+
+    .save-status.saving .save-dot { background: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.18); }
+    .save-status.dirty .save-dot { background: #64748b; box-shadow: none; }
+
+    @media (max-width: 900px) {
+      .cmd-pill { max-width: none; }
+      .view-seg button { padding: 6px 10px; }
+    }
+
     /* Editor area */
     .editor-area {
       flex: 1;
+      min-height: 0;
       overflow: hidden;
       display: flex;
-      flex-direction: column;
+      flex-direction: row;
     }
 
     #focus-writer-container {
       flex: 1;
+      min-width: 0;
       overflow: hidden;
       display: flex;
       flex-direction: column;
     }
 
-    /* Context panel */
+    /* Context panel → toggleable right side-rail */
     #context-panel-container {
       flex-shrink: 0;
+      width: 380px;
+      height: 100%;
+      overflow: hidden;
+      transition: width 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    #context-panel-container.collapsed {
+      width: 0;
+    }
+
+    .header-btn.active {
+      background: rgba(59, 130, 246, 0.2);
+      border-color: rgba(59, 130, 246, 0.5);
+    }
+
+    /* Stack vertically on narrow screens */
+    @media (max-width: 900px) {
+      .editor-area { flex-direction: column; }
+      #context-panel-container { width: auto; height: auto; max-height: 45vh; }
+      #context-panel-container.collapsed { width: auto; height: 0; max-height: 0; }
     }
 
     /* Mobile responsive */
@@ -145,11 +266,21 @@
   <div class="app-container">
     <!-- Header with minimalist search -->
     <header class="app-header">
-      <h1 class="app-title">Kn🦉EdgeGraph</h1>
-      <input type="search" class="search-input" id="globalSearch" placeholder="Suche... (Ctrl+K)" autocomplete="off">
-      <button id="openClusterViz" class="header-btn cluster-btn" title="Cluster Visualization">
-        Clusters
+      <div class="brand">Kn🦉EdgeGraph</div>
+      <button class="cmd-pill" id="cmdPill" title="Befehlspalette (⌘K)">
+        <span>🔎</span>
+        <span class="cmd-pill-text">Suchen oder Befehl ausführen…</span>
+        <kbd>⌘K</kbd>
       </button>
+      <div class="view-seg" id="viewSeg">
+        <button data-view="editor" class="seg-on">✎ Editor</button>
+        <button data-view="clusters">▦ Clusters</button>
+        <button data-view="graph">⟢ Graph</button>
+      </div>
+      <div class="app-header-right">
+        <div class="save-status" id="saveStatus"><span class="save-dot"></span><span class="save-text">Bereit</span></div>
+        <button id="toggleRail" class="header-btn active" title="Kontext-Leiste ein/aus">⊟ Kontext</button>
+      </div>
     </header>
 
     <!-- Main editor area -->

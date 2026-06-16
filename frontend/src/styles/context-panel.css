@@ -436,3 +436,22 @@
     padding: 0.2rem 0.5rem;
   }
 }
+
+/* ============================================================
+   Side-rail mode: the panel fills the right rail column
+   (driven by #context-panel-container in index.html)
+   ============================================================ */
+#context-panel-container .context-panel {
+  max-height: none;
+  height: 100%;
+  border-top: none;
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 0;
+  box-sizing: border-box;
+}
+
+/* Neutralize the old vertical (foot-rail) collapse inside the rail */
+#context-panel-container .context-panel.collapsed {
+  max-height: none;
+  overflow-y: auto;
+}

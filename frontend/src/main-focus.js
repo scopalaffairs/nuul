@@ -8,6 +8,9 @@ import { FocusWriter } from './components/focus-writer.js';
 import { ContextPanel } from './components/context-panel.js';
 import { ClusterVisualization } from './cluster-visualization.js';
 import wsService from './services/ws-service.js';
+import { CommandPalette } from './components/command-palette.js';
+import { GraphView } from './components/graph-view.js';
+import toast from './utils/toast.js';
 
 class FocusWriterApp {
   constructor() {
@@ -30,9 +33,8 @@ class FocusWriterApp {
       onSave: async (content, plainText) => {
         return await this.handleSave(content, plainText);
       },
-      onContentChange: (html, text) => {
-        // Optional: could trigger live search preview here
-        // But we keep it simple for now
+      onContentChange: () => {
+        this._setSave('dirty');
       }
     });
 
@@ -62,6 +64,27 @@ class FocusWriterApp {
     // Setup keyboard shortcuts
     this.setupKeyboardShortcuts();
 
+    // Global command palette (⌘K / Ctrl+K)
+    this.commandPalette = new CommandPalette({
+      commands: this._buildCommands(),
+      searchProvider: (q) => this._searchNotes(q),
+    });
+    window.commandPalette = this.commandPalette;
+
+    // Header toggle for the context side-rail (collapse to free editor focus)
+    document.getElementById('toggleRail')?.addEventListener('click', () => {
+      this.contextPanel?.toggleCollapse();
+    });
+
+    // Big graph view (force-graph) + top-bar view switcher
+    this.graphView = new GraphView({
+      apiBase: this._apiBase(),
+      onOpenNote: (id) => this.loadNote(id),
+    });
+    this.graphView.onClose = () => this._setView('editor');
+    window.graphView = this.graphView;
+    this._setupTopbar();
+
     // Expose to window for debugging
     window.focusWriter = this.editor;
     window.contextPanel = this.contextPanel;
@@ -80,6 +103,7 @@ class FocusWriterApp {
   async handleSave(content, plainText) {
     const isEditing = !!this.currentEditingNoteId;
     console.log(isEditing ? `✏️ Updating note ${this.currentEditingNoteId}...` : '💾 Creating new note...');
+    this._setSave('saving');
 
     try {
       const API_BASE = window.location.hostname === 'localhost'
@@ -132,6 +156,7 @@ class FocusWriterApp {
       // Update edit state
       this.currentEditingNoteId = noteId;
       this.updateEditIndicator();
+      this._setSave('saved');
 
       // Wait for backend to finish embedding + edge building (WS event),
       // with a 10s fallback in case the WebSocket is unavailable.
@@ -280,11 +305,7 @@ class FocusWriterApp {
 
   setupKeyboardShortcuts() {
     document.addEventListener('keydown', (e) => {
-      // Ctrl+K / Cmd+K - Focus search
-      if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
-        e.preventDefault();
-        this.searchInput?.focus();
-      }
+      // Ctrl+K / Cmd+K is handled globally by the Command Palette.
 
       // Ctrl+N / Cmd+N - New note
       if ((e.ctrlKey || e.metaKey) && e.key === 'n') {
@@ -341,6 +362,124 @@ class FocusWriterApp {
 
   focusSearch() {
     this.searchInput?.focus();
+  }
+
+  _setupTopbar() {
+    document.getElementById('cmdPill')?.addEventListener('click', () => this.commandPalette?.open());
+    const seg = document.getElementById('viewSeg');
+    seg?.querySelectorAll('button').forEach((b) =>
+      b.addEventListener('click', () => this._setView(b.dataset.view))
+    );
+  }
+
+  _setView(view) {
+    const seg = document.getElementById('viewSeg');
+    if (seg) seg.querySelectorAll('button').forEach((b) => b.classList.toggle('seg-on', b.dataset.view === view));
+    if (view === 'clusters') {
+      this.graphView?.hide();
+      this.clusterViz?.show();
+    } else if (view === 'graph') {
+      this.clusterViz?.hide?.();
+      this.graphView?.show(this.currentEditingNoteId);
+    } else {
+      this.clusterViz?.hide?.();
+      this.graphView?.hide();
+      this.focusEditor();
+    }
+  }
+
+  _setSave(state) {
+    const el = document.getElementById('saveStatus');
+    if (!el) return;
+    el.classList.remove('saving', 'dirty');
+    const txt = el.querySelector('.save-text');
+    if (state === 'saving') {
+      el.classList.add('saving');
+      if (txt) txt.textContent = 'Speichert…';
+    } else if (state === 'dirty') {
+      el.classList.add('dirty');
+      if (txt) txt.textContent = 'Ungespeichert';
+    } else {
+      this._savedAt = Date.now();
+      if (txt) txt.textContent = 'Gespeichert · gerade eben';
+      this._tickSave();
+    }
+  }
+
+  _tickSave() {
+    clearInterval(this._saveTick);
+    this._saveTick = setInterval(() => {
+      const el = document.getElementById('saveStatus');
+      if (!el || el.classList.contains('saving') || el.classList.contains('dirty') || !this._savedAt) return;
+      const txt = el.querySelector('.save-text');
+      if (!txt) return;
+      const s = Math.floor((Date.now() - this._savedAt) / 1000);
+      txt.textContent =
+        s < 5 ? 'Gespeichert · gerade eben' : s < 60 ? `Gespeichert · vor ${s}s` : `Gespeichert · vor ${Math.floor(s / 60)}m`;
+    }, 5000);
+  }
+
+  _apiBase() {
+    return window.location.hostname === 'localhost' ? 'http://localhost:8000' : '';
+  }
+
+  // Static commands for the palette, wired to real app actions.
+  _buildCommands() {
+    return [
+      { group: 'Navigation', icon: '✎', title: 'Editor fokussieren', hint: 'schreiben', run: () => this.focusEditor() },
+      { group: 'Navigation', icon: '◳', title: 'Knowledge Clusters öffnen', run: () => this.clusterViz?.show() },
+      { group: 'Navigation', icon: '🔎', title: 'Suche fokussieren', run: () => this.focusSearch() },
+      { group: 'Navigation', icon: '⊟', title: 'Kontext-Leiste ein/aus', run: () => this.contextPanel?.toggleCollapse() },
+      { group: 'Navigation', icon: '⟢', title: 'Graph-Explorer öffnen', run: () =>
+          window.knowledgeGraphExplorer ? window.knowledgeGraphExplorer.show()
+            : toast.info('Graph-Explorer ist in dieser Ansicht nicht verfügbar') },
+      { group: 'Aktionen', icon: '＋', title: 'Neue Notiz', hint: '⌘N', run: () => this.newNote() },
+      { group: 'Aktionen', icon: '💾', title: 'Notiz speichern', hint: '⌘S', run: () => this.saveNote() },
+      { group: 'Aktionen', icon: '🧩', title: 'KB-Edges für aktuelle Notiz bauen', run: () => this._buildEdgesForCurrent() },
+      { group: 'Aktionen', icon: '🔄', title: 'Clustering neu berechnen', run: () => { this.clusterViz?.show(); this.clusterViz?.refresh?.(); } },
+    ];
+  }
+
+  // Dynamic palette results: jump to a note by searching content.
+  async _searchNotes(q) {
+    try {
+      const res = await fetch(`${this._apiBase()}/api/analytics/search?query=${encodeURIComponent(q)}&limit=6`);
+      if (!res.ok) return [];
+      const data = await res.json();
+      return (data.results || []).map((r) => {
+        const id = r.message_id || r.id;
+        const preview = (r.content || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+        return {
+          group: 'Notizen',
+          icon: '💬',
+          title: preview || `Notiz ${id}`,
+          hint: typeof r.score === 'number' ? `${Math.round(r.score * 100)}%` : '',
+          run: () => this.loadNote(id),
+        };
+      });
+    } catch (_) {
+      return [];
+    }
+  }
+
+  async _buildEdgesForCurrent() {
+    if (!this.currentEditingNoteId) {
+      toast.warning('Keine Notiz geöffnet — speichere zuerst eine Notiz.');
+      return;
+    }
+    const t = toast.loading('KB-Edges werden gebaut…');
+    try {
+      const res = await fetch(`${this._apiBase()}/api/kb/build-edges`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message_ids: [this.currentEditingNoteId], force: false, k: 15 }),
+      });
+      t.remove();
+      res.ok ? toast.success('KB-Edges erstellt') : toast.error('Edge-Aufbau fehlgeschlagen');
+    } catch (e) {
+      t.remove();
+      toast.error(`Edge-Aufbau fehlgeschlagen: ${e.message}`);
+    }
   }
 }
 

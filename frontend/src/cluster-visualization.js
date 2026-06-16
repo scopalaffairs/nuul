@@ -296,19 +296,22 @@ export class ClusterVisualization {
           }),
         );
 
+        // Single source of truth: derive status + grade from the quality score
+        // so the header can never show "GOOD" next to "Poor" again.
+        const overall = data.quality_metrics?.overall_quality_score || 0.75;
+        const rating = this._qualityRating(overall);
+        const lastUpdate = data.last_update || data.timestamp;
         const transformedData = {
-          status: "good",
-          health_score: 0.75,
-          overall_quality: data.quality_metrics?.overall_quality_score || 0.75,
-          quality_grade: data.quality_metrics?.quality_grade || "Good",
+          status: rating.status,
+          health_score: overall,
+          overall_quality: overall,
+          quality_grade: rating.grade,
+          quality_label: rating.label,
           cluster_count: data.cluster_count || clusterArray.length,
           message_count: data.message_count || 0,
           cluster_details: clusterArray,
-          last_update: data.last_update || data.timestamp,
-          recommendations: [
-            `Gecachte Daten von: ${data.last_update || "Unbekannt"}`,
-            'Klicke "Refresh" für aktuelle Clustering-Ergebnisse',
-          ],
+          last_update: lastUpdate,
+          recommendations: this._buildRecommendations(lastUpdate),
           metrics: data.quality_metrics || {},
         };
 
@@ -417,6 +420,47 @@ export class ClusterVisualization {
     this.renderRecommendations(demoData.recommendations);
   }
 
+  // Coherent quality rating: one score -> one status, label, grade, color.
+  _qualityRating(score) {
+    const s = Math.max(0, Math.min(1, score || 0));
+    if (s >= 0.85) return { status: "excellent", label: "Sehr gut", grade: "A", color: "#10b981", icon: "✅" };
+    if (s >= 0.70) return { status: "good", label: "Gut", grade: "B", color: "#3b82f6", icon: "👍" };
+    if (s >= 0.55) return { status: "fair", label: "Befriedigend", grade: "C", color: "#f59e0b", icon: "⚠️" };
+    return { status: "poor", label: "Schwach", grade: "D", color: "#ef4444", icon: "❌" };
+  }
+
+  _relativeAge(ts) {
+    if (!ts) return "unbekannt";
+    const d = new Date(ts);
+    if (isNaN(d.getTime())) return String(ts);
+    const sec = Math.floor((Date.now() - d.getTime()) / 1000);
+    if (sec < 60) return "gerade eben";
+    const min = Math.floor(sec / 60);
+    if (min < 60) return `vor ${min} Min`;
+    const hr = Math.floor(min / 60);
+    if (hr < 24) return `vor ${hr} Std`;
+    const day = Math.floor(hr / 24);
+    if (day < 30) return `vor ${day} Tg`;
+    return `vor ${Math.floor(day / 30)} Mon`;
+  }
+
+  _isStale(ts, maxDays = 7) {
+    if (!ts) return false;
+    const d = new Date(ts);
+    if (isNaN(d.getTime())) return false;
+    return Date.now() - d.getTime() > maxDays * 86400000;
+  }
+
+  _buildRecommendations(ts) {
+    const d = ts ? new Date(ts) : null;
+    const abs = d && !isNaN(d.getTime()) ? ` (${d.toLocaleString("de-DE")})` : "";
+    const recs = [`Daten aktualisiert: ${this._relativeAge(ts)}${abs}`];
+    if (this._isStale(ts)) {
+      recs.push('⚠️ Daten älter als 7 Tage — „Refresh" für aktuelle Cluster.');
+    }
+    return recs;
+  }
+
   renderHealthStatus(data) {
     const statusBar = document.getElementById("healthStatusBar");
     const status = data.status || "unknown";
@@ -434,18 +478,19 @@ export class ClusterVisualization {
     };
 
     const config = statusConfig[status] || statusConfig.unknown;
+    const label = data.quality_label || config.label;
+    const ageStr = this._relativeAge(data.last_update);
+    const stale = this._isStale(data.last_update);
 
     statusBar.innerHTML = `
       <div class="status-indicator" style="background: ${config.color}20; border-left: 4px solid ${config.color};">
         <span class="status-icon">${config.icon}</span>
         <div class="status-content">
-          <span class="status-label">Cluster Health: <strong>${config.label}</strong></span>
+          <span class="status-label">Cluster-Qualität: <strong>${label}</strong></span>
           <div class="status-details">
-            <span>Quality Score: ${data.overall_quality ? (data.overall_quality * 100).toFixed(1) + "%" : "N/A"}</span>
+            <span>Score: ${data.overall_quality ? (data.overall_quality * 100).toFixed(0) + "%" : "N/A"} (Note ${qualityGrade})</span>
             <span>•</span>
-            <span>Grade: ${qualityGrade}</span>
-            <span>•</span>
-            <span>Health: ${healthScore.toFixed(0)}%</span>
+            <span${stale ? ' style="color:#f59e0b"' : ""}>Stand: ${ageStr}</span>
           </div>
         </div>
         <div class="health-bar">
@@ -515,7 +560,13 @@ export class ClusterVisualization {
     );
     const minSize = 80;
     const maxSize = 160;
-    const size = minSize + (messageCount / maxMessages) * (maxSize - minSize);
+    const size = minSize + (messageCount / (maxMessages || 1)) * (maxSize - minSize);
+
+    // Real, varying signal even when the backend omits per-cluster metrics.
+    const totalMessages = this.clusters.reduce((s, c) => s + (c.message_count || 0), 0) || 1;
+    const sharePct = Math.round((messageCount / totalMessages) * 100);
+    const rawTerms = cluster.top_terms || cluster.keywords || cluster.label || cluster.title;
+    const termsStr = Array.isArray(rawTerms) ? rawTerms.slice(0, 4).join(" · ") : (rawTerms || "");
 
     return `
       <div class="cluster-card" data-cluster-id="${clusterId}">
@@ -525,13 +576,13 @@ export class ClusterVisualization {
           <div class="cluster-count-label">messages</div>
         </div>
         <div class="cluster-info">
-          <div class="cluster-title">Cluster ${clusterId}</div>
+          <div class="cluster-title">${termsStr ? this.escapeHtml(termsStr) : `Cluster ${clusterId}`}</div>
           <div class="cluster-stats">
             <span class="stat">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
               </svg>
-              ${conversationCount} convos
+              ${conversationCount > 0 ? `${conversationCount} convos` : `${sharePct}% Anteil`}
             </span>
             <span class="stat quality" style="color: ${qualityColor};">
               ⭐ ${(qualityScore * 100).toFixed(0)}%

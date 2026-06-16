@@ -736,6 +736,23 @@ export class FocusWriter {
     }
   }
 
+  /**
+   * Insert an internal backlink to another note at the cursor.
+   * Called from the context rail ("⊕ Backlink").
+   */
+  insertBacklink(title, id) {
+    if (!this.editor) return;
+    const label = `🔗 ${String(title || "Notiz").slice(0, 40)}`;
+    this.editor
+      .chain()
+      .focus()
+      .insertContent([
+        { type: "text", text: label, marks: [{ type: "link", attrs: { href: `#note/${id}` } }] },
+        { type: "text", text: " " },
+      ])
+      .run();
+  }
+
   addImage() {
     const input = document.createElement("input");
     input.type = "file";
