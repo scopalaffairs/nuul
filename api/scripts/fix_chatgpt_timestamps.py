@@ -48,7 +48,8 @@ async def fix_chatgpt_timestamps(json_file_path: str, dry_run: bool = True):
             
             updates_planned = 0
             messages_to_update = []
-            
+            convs_to_update = []
+
             for i, conv_data in enumerate(conversations):
                 # Try to match with existing conversation by index
                 matching_conv = None
@@ -56,36 +57,48 @@ async def fix_chatgpt_timestamps(json_file_path: str, dry_run: bool = True):
                     if existing['source_index'] == i:
                         matching_conv = existing
                         break
-                
+
                 if not matching_conv:
                     print(f"⚠️  No matching conversation found for index {i}")
                     continue
-                
-                # Extract messages with original timestamps
+
+                # --- Conversation timestamp ---
+                conv_create_time = conv_data.get("create_time", 0)
+                if conv_create_time and conv_create_time > 0:
+                    new_conv_ts = datetime.fromtimestamp(conv_create_time)
+                    if abs((new_conv_ts - matching_conv['created_at']).total_seconds()) > 60:
+                        convs_to_update.append({
+                            'conv_id': matching_conv['id'],
+                            'old_timestamp': matching_conv['created_at'],
+                            'new_timestamp': new_conv_ts,
+                            'conv_index': i,
+                        })
+
+                # --- Message timestamps ---
                 messages = extract_messages_optimized(conv_data)
-                
+
                 if not messages:
                     continue
-                
+
                 # Get existing messages for this conversation
                 existing_messages = await conn.fetch("""
                     SELECT id, created_at, (meta->>'order')::int as message_order
-                    FROM messages 
+                    FROM messages
                     WHERE conversation_id = $1
                     ORDER BY created_at, id
                 """, matching_conv['id'])
-                
+
                 print(f"💬 Conversation {i}: {len(messages)} original messages, {len(existing_messages)} in DB")
-                
+
                 # Match messages by order and update timestamps
                 for j, original_msg in enumerate(messages):
                     if j < len(existing_messages):
                         existing_msg = existing_messages[j]
-                        
+
                         # Calculate new timestamp from original
                         if original_msg.get("timestamp") and original_msg["timestamp"] > 0:
                             new_timestamp = datetime.fromtimestamp(original_msg["timestamp"])
-                            
+
                             # Check if update is needed
                             if abs((new_timestamp - existing_msg['created_at']).total_seconds()) > 60:
                                 messages_to_update.append({
@@ -96,32 +109,54 @@ async def fix_chatgpt_timestamps(json_file_path: str, dry_run: bool = True):
                                     'msg_index': j
                                 })
                                 updates_planned += 1
-            
+
             print(f"\n📋 UPDATE SUMMARY:")
+            print(f"   Conversations to update: {len(convs_to_update)}")
             print(f"   Messages to update: {updates_planned}")
-            
+
+            if convs_to_update:
+                print(f"\n📝 Sample conversation updates:")
+                for update in convs_to_update[:5]:
+                    print(f"   Conv {update['conv_index']}: "
+                          f"{update['old_timestamp']} → {update['new_timestamp']}")
+
             if updates_planned > 0:
-                print(f"\n📝 Sample updates:")
+                print(f"\n📝 Sample message updates:")
                 for update in messages_to_update[:5]:
                     print(f"   Conv {update['conv_index']}, Msg {update['msg_index']}: "
                           f"{update['old_timestamp']} → {update['new_timestamp']}")
-                
-                if not dry_run:
-                    print(f"\n🔄 Executing {updates_planned} timestamp updates...")
-                    
+
+            if not dry_run:
+                if convs_to_update:
+                    print(f"\n🔄 Updating {len(convs_to_update)} conversation timestamps...")
+                    for update in convs_to_update:
+                        await conn.execute("""
+                            UPDATE conversations
+                            SET created_at = $1,
+                                meta = meta || '{"conv_timestamp_corrected": true}'::jsonb
+                            WHERE id = $2
+                        """, update['new_timestamp'], update['conv_id'])
+                    print(f"✅ Updated {len(convs_to_update)} conversation timestamps")
+
+                if updates_planned > 0:
+                    print(f"\n🔄 Executing {updates_planned} message timestamp updates...")
                     for update in messages_to_update:
                         await conn.execute("""
-                            UPDATE messages 
+                            UPDATE messages
                             SET created_at = $1,
                                 meta = meta || '{"timestamp_corrected": true}'::jsonb
                             WHERE id = $2
                         """, update['new_timestamp'], update['message_id'])
-                    
                     print(f"✅ Successfully updated {updates_planned} message timestamps")
-                else:
-                    print(f"\n🔍 DRY RUN - No changes made. Run with dry_run=False to apply changes.")
+
+                if not convs_to_update and not updates_planned:
+                    print("✅ All timestamps are already correct!")
             else:
-                print("✅ All timestamps are already correct!")
+                total = len(convs_to_update) + updates_planned
+                if total > 0:
+                    print(f"\n🔍 DRY RUN - {total} changes pending. Run with --execute to apply.")
+                else:
+                    print("✅ All timestamps are already correct!")
     
     finally:
         await pool.close()

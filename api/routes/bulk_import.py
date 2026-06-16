@@ -245,6 +245,89 @@ class BulkImportManager:
 
         return job_id
 
+    async def process_preloaded_files(
+        self,
+        job_id: str,
+        file_data: List[Dict],  # [{"filename": str, "content": bytes}]
+        auto_tag: bool = True,
+        cluster: bool = True,
+    ):
+        """Process multiple files from pre-read content (safe for background tasks)"""
+
+        if job_id not in self.jobs:
+            return
+
+        job = self.jobs[job_id]
+
+        try:
+            from models import SessionLocal
+
+            db = SessionLocal()
+
+            all_message_ids = []
+            for item in file_data:
+                try:
+                    message_ids = await self._process_file_content(
+                        item["filename"],
+                        item["content"],
+                        job,
+                        db,
+                    )
+                    all_message_ids.extend(message_ids)
+                    job.progress["processed"] += 1
+                except Exception as e:
+                    job.progress["errors"] += 1
+                    job.error_log.append(f"File {item['filename']}: {str(e)}")
+                    print(f"❌ Error processing {item['filename']}: {e}")
+                    continue
+
+            # Batch classification
+            if auto_tag and all_message_ids:
+                print(f"🏷️ Starting classification for {len(all_message_ids)} messages...")
+                classification_errors = 0
+                for msg_id, content in all_message_ids:
+                    try:
+                        await self._classify_message(msg_id, content)
+                    except Exception as e:
+                        classification_errors += 1
+                        job.error_log.append(f"Classification failed for message {msg_id}: {str(e)}")
+                if classification_errors > 0:
+                    job.results["classification_errors"] = classification_errors
+
+            # Finalize
+            job.status = "completed" if job.progress["errors"] == 0 else "partial"
+            job.completed_at = datetime.utcnow()
+            job.results = {
+                "files_processed": job.progress["processed"],
+                "files_failed": job.progress["errors"],
+                "total_messages": job.progress.get("total_messages", 0),
+            }
+
+            # Clustering
+            if cluster and job.progress["processed"] > 0:
+                try:
+                    cluster_with_pgvector, auto_cluster_update = get_clustering_imports()
+                    try:
+                        result = await cluster_with_pgvector()
+                        job.results["clustering_triggered"] = True
+                        job.results["clustering_method"] = "pgvector"
+                        job.results["clusters_created"] = result.get("cluster_count", 0)
+                    except Exception:
+                        await auto_cluster_update()
+                        job.results["clustering_triggered"] = True
+                        job.results["clustering_method"] = "qdrant_fallback"
+                except Exception as e:
+                    job.error_log.append(f"Clustering failed: {str(e)}")
+                    job.results["clustering_error"] = str(e)
+
+            db.close()
+
+        except Exception as e:
+            job.status = "failed"
+            job.completed_at = datetime.utcnow()
+            job.error_log.append(f"Job failed: {str(e)}")
+            print(f"❌ Bulk import job {job_id} failed: {e}")
+
     async def process_files(
         self,
         job_id: str,
@@ -349,6 +432,88 @@ class BulkImportManager:
             job.completed_at = datetime.utcnow()
             job.error_log.append(f"Job failed: {str(e)}")
             print(f"❌ Bulk import job {job_id} failed: {e}")
+
+    async def _process_file_content(
+        self,
+        filename: str,
+        content: bytes,
+        job: BulkImportStatus,
+        db: Session,
+    ):
+        """Process a single file from pre-read bytes"""
+
+        if len(content) > self.processor.max_file_size:
+            raise ValueError(
+                f"File {filename} too large (>{self.processor.max_file_size/1024/1024}MB)"
+            )
+
+        try:
+            content_str = content.decode("utf-8")
+        except UnicodeDecodeError:
+            raise ValueError(f"File {filename} is not valid UTF-8 text")
+
+        file_ext = Path(filename).suffix.lower()
+
+        if file_ext in [".md", ".txt"]:
+            messages = await self.processor.process_markdown_file(content_str, filename)
+        elif file_ext == ".json":
+            messages = await self.processor.process_chatgpt_json(content_str, filename)
+        else:
+            raise ValueError(f"Unsupported file type: {file_ext}")
+
+        return await self._store_messages(filename, messages, job, db)
+
+    async def _store_messages(
+        self,
+        filename: str,
+        messages: List[Dict],
+        job: BulkImportStatus,
+        db: Session,
+    ):
+        """Store extracted messages in the database"""
+        stored_message_data = []
+        for msg_data in messages:
+            try:
+                individual_conversation = Conversation(
+                    session_id=f"bulk_import_individual_{uuid.uuid4()}",
+                    title=f"Document: {msg_data['source_file']}",
+                    meta={
+                        "source_file": msg_data["source_file"],
+                        "bulk_import": True,
+                        "original_bulk_session": job.job_id,
+                        "file_type": msg_data.get("file_type", "unknown"),
+                        **{k: v for k, v in msg_data.items() if k not in ["content", "source_file"]},
+                    },
+                )
+                db.add(individual_conversation)
+                db.commit()
+                db.refresh(individual_conversation)
+
+                db_message = Message(
+                    conversation_id=individual_conversation.id,
+                    role="user",
+                    content=msg_data["content"],
+                    message_type="bulk_import",
+                    meta={
+                        "source_file": msg_data["source_file"],
+                        "bulk_import": True,
+                        **{k: v for k, v in msg_data.items() if k != "content"},
+                    },
+                )
+                db.add(db_message)
+                db.commit()
+                db.refresh(db_message)
+
+                stored_message_data.append((str(db_message.id), msg_data["content"]))
+
+            except Exception as e:
+                job.error_log.append(f"Failed to store message from {filename}: {str(e)}")
+                continue
+
+        job.progress["total_messages"] = job.progress.get("total_messages", 0) + len(stored_message_data)
+        db.commit()
+        print(f"✅ Processed {filename}: {len(stored_message_data)} messages stored")
+        return stored_message_data
 
     async def _process_single_file(
         self,
@@ -558,20 +723,30 @@ async def bulk_upload_files(
                     detail=f"Unsupported file type: {file_ext}. Supported: {', '.join(processor.supported_extensions)}",
                 )
 
-    # Create processing job
-    job_id = bulk_manager.create_job(len(processed_files))
+    # Read file contents NOW (in the request context, before background task runs)
+    # UploadFile streams are closed after the response is sent, so we must eager-read.
+    file_data = []
+    for file in processed_files:
+        try:
+            content = await file.read()
+            file_data.append({"filename": file.filename or "unknown", "content": content})
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=f"Failed to read {file.filename}: {str(e)}")
 
-    # Start background processing
+    # Create processing job
+    job_id = bulk_manager.create_job(len(file_data))
+
+    # Start background processing with pre-read content
     background_tasks.add_task(
-        bulk_manager.process_files, job_id, processed_files, auto_tag, cluster
+        bulk_manager.process_preloaded_files, job_id, file_data, auto_tag, cluster
     )
 
     return BulkImportResponse(
         job_id=job_id,
         status="processing",
-        message=f"Bulk import started for {len(processed_files)} files (auto-tag: {auto_tag})",
+        message=f"Bulk import started for {len(file_data)} files (auto-tag: {auto_tag})",
         timestamp=datetime.utcnow(),
-        estimated_processing_time=f"{len(processed_files) * 2}-{len(processed_files) * 5} seconds",
+        estimated_processing_time=f"{len(file_data) * 2}-{len(file_data) * 5} seconds",
     )
 
 

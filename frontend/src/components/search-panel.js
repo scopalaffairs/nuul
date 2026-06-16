@@ -19,12 +19,19 @@ export class SearchPanel {
     this.searchTimeout = null;
     this.currentQuery = "";
     this.conversationViewer = null;
-    // Removed manual search mode - backend auto-selects best method
 
     // Pagination state
     this.allResults = [];
     this.currentPage = 1;
     this.resultsPerPage = 20;
+
+    // Search history (persisted in localStorage)
+    this.searchHistory = this._loadHistory();
+    this.historyVisible = false;
+
+    // Active filters
+    this.activeFilters = {};
+    this.filtersVisible = false;
 
     this.init();
   }
@@ -86,12 +93,46 @@ export class SearchPanel {
         <div class="search-input-wrapper">
           <textarea class="global-search-input" id="globalSearchInput" rows="1"
             placeholder="suche..."></textarea>
+          <button class="search-filter-toggle hover-glow" id="searchFilterToggle" title="Filter">
+            <svg viewBox="0 0 24 24" width="16" height="16">
+              <path d="M4.25 5.61C6.27 8.2 10 13 10 13v6c0 .55.45 1 1 1h2c.55 0 1-.45 1-1v-6s3.72-4.8 5.74-7.39C20.25 4.95 19.78 4 18.95 4H5.04c-.83 0-1.3.95-.79 1.61z"/>
+            </svg>
+          </button>
           <button class="search-button hover-glow" id="globalSearchButton">
             <svg viewBox="0 0 24 24">
               <path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z" />
             </svg>
           </button>
         </div>
+        <div class="search-filter-panel" id="searchFilterPanel" style="display: none;">
+          <div class="filter-row">
+            <div class="filter-group">
+              <label class="filter-label">Von</label>
+              <input type="date" class="filter-input" id="filterDateFrom" />
+            </div>
+            <div class="filter-group">
+              <label class="filter-label">Bis</label>
+              <input type="date" class="filter-input" id="filterDateTo" />
+            </div>
+            <div class="filter-group">
+              <label class="filter-label">Rolle</label>
+              <select class="filter-input filter-select" id="filterRole">
+                <option value="">Alle</option>
+                <option value="user">User</option>
+                <option value="assistant">Assistant</option>
+              </select>
+            </div>
+            <div class="filter-group filter-group-tags">
+              <label class="filter-label">Tags (kommagetrennt)</label>
+              <input type="text" class="filter-input" id="filterTags" placeholder="z.B. dream, projekt" />
+            </div>
+            <button class="filter-clear-btn" id="filterClearBtn">Zurücksetzen</button>
+          </div>
+          <div class="filter-active-indicator" id="filterActiveIndicator" style="display:none;">
+            <span class="filter-active-text">Filter aktiv</span>
+          </div>
+        </div>
+        <div class="search-history-dropdown" id="searchHistoryDropdown" style="display: none;"></div>
         <div class="search-results" id="searchResults" style="display: none;">
           <div class="search-results-header">
             <span class="results-count" id="resultsCount">0 Ergebnisse</span>
@@ -112,6 +153,15 @@ export class SearchPanel {
       searchResultsList: DomUtils.getElementById("searchResultsList"),
       resultsCount: DomUtils.getElementById("resultsCount"),
       closeButton: DomUtils.getElementById("closeSearchResults"),
+      historyDropdown: DomUtils.getElementById("searchHistoryDropdown"),
+      filterToggle: DomUtils.getElementById("searchFilterToggle"),
+      filterPanel: DomUtils.getElementById("searchFilterPanel"),
+      filterDateFrom: DomUtils.getElementById("filterDateFrom"),
+      filterDateTo: DomUtils.getElementById("filterDateTo"),
+      filterRole: DomUtils.getElementById("filterRole"),
+      filterTags: DomUtils.getElementById("filterTags"),
+      filterClearBtn: DomUtils.getElementById("filterClearBtn"),
+      filterActiveIndicator: DomUtils.getElementById("filterActiveIndicator"),
     };
   }
 
@@ -144,7 +194,46 @@ export class SearchPanel {
       DomUtils.autoResize(this.elements.searchInput);
     });
 
-    // Removed manual search mode toggle - backend auto-selects best method
+    // Show history on focus when input is empty
+    this.elements.searchInput.addEventListener("focus", () => {
+      if (!this.elements.searchInput.value.trim()) {
+        this._showHistory();
+      }
+    });
+
+    // Hide history when clicking outside
+    document.addEventListener("click", (e) => {
+      if (!this.container.contains(e.target)) {
+        this._hideHistory();
+      }
+    });
+
+    // Filter toggle button
+    this.elements.filterToggle?.addEventListener("click", () => {
+      this._toggleFilters();
+    });
+
+    // Filter inputs — re-search on change
+    const filterChangeHandler = () => {
+      this._collectFilters();
+      if (this.currentQuery) {
+        this.currentQuery = ""; // force re-search
+        this.performSearch();
+      }
+    };
+    this.elements.filterDateFrom?.addEventListener("change", filterChangeHandler);
+    this.elements.filterDateTo?.addEventListener("change", filterChangeHandler);
+    this.elements.filterRole?.addEventListener("change", filterChangeHandler);
+    this.elements.filterTags?.addEventListener("change", filterChangeHandler);
+
+    // Clear filters
+    this.elements.filterClearBtn?.addEventListener("click", () => {
+      this._clearFilters();
+      if (this.currentQuery) {
+        this.currentQuery = "";
+        this.performSearch();
+      }
+    });
   }
 
   handleSearchInput() {
@@ -152,12 +241,16 @@ export class SearchPanel {
 
     const query = this.elements.searchInput.value.trim();
 
-    if (query.length >= 2) {
-      this.searchTimeout = setTimeout(() => {
-        this.performSearch();
-      }, AppConfig.ui.searchDebounceDelay);
-    } else if (query.length === 0) {
+    if (query.length === 0) {
+      this._showHistory();
       this.hideSearchResults();
+    } else {
+      this._hideHistory();
+      if (query.length >= 2) {
+        this.searchTimeout = setTimeout(() => {
+          this.performSearch();
+        }, AppConfig.ui.searchDebounceDelay);
+      }
     }
   }
 
@@ -188,12 +281,16 @@ export class SearchPanel {
       this.showLoadingState();
 
       Logger.debug(`Performing intelligent search with query: "${query}"`);
-      const response = await Services.analytics.search(query, 200); // Increased limit for better results
+      const filters = Object.keys(this.activeFilters).length ? this.activeFilters : null;
+      const response = await Services.analytics.search(query, 200, null, filters);
       const results = response.results || [];
 
       // Store all results for pagination
       this.allResults = results;
       this.currentPage = 1;
+
+      // Persist to history
+      this._saveToHistory(query);
 
       this.displaySearchResults(results, query);
 
@@ -569,6 +666,128 @@ export class SearchPanel {
   search(query) {
     this.elements.searchInput.value = query;
     this.performSearch();
+  }
+
+  // --- Filters ---
+
+  _toggleFilters() {
+    this.filtersVisible = !this.filtersVisible;
+    if (this.elements.filterPanel) {
+      this.elements.filterPanel.style.display = this.filtersVisible ? "block" : "none";
+    }
+    if (this.elements.filterToggle) {
+      this.elements.filterToggle.classList.toggle("active", this.filtersVisible);
+    }
+  }
+
+  _collectFilters() {
+    const filters = {};
+    const dateFrom = this.elements.filterDateFrom?.value;
+    const dateTo = this.elements.filterDateTo?.value;
+    const role = this.elements.filterRole?.value;
+    const tags = this.elements.filterTags?.value?.trim();
+
+    if (dateFrom) filters.date_from = dateFrom;
+    if (dateTo) filters.date_to = dateTo;
+    if (role) filters.role = role;
+    if (tags) filters.tags = tags;
+
+    this.activeFilters = filters;
+    const hasFilters = Object.keys(filters).length > 0;
+
+    if (this.elements.filterActiveIndicator) {
+      this.elements.filterActiveIndicator.style.display = hasFilters ? "block" : "none";
+    }
+    if (this.elements.filterToggle) {
+      this.elements.filterToggle.classList.toggle("has-active-filters", hasFilters);
+    }
+  }
+
+  _clearFilters() {
+    if (this.elements.filterDateFrom) this.elements.filterDateFrom.value = "";
+    if (this.elements.filterDateTo) this.elements.filterDateTo.value = "";
+    if (this.elements.filterRole) this.elements.filterRole.value = "";
+    if (this.elements.filterTags) this.elements.filterTags.value = "";
+    this.activeFilters = {};
+    if (this.elements.filterActiveIndicator) {
+      this.elements.filterActiveIndicator.style.display = "none";
+    }
+    if (this.elements.filterToggle) {
+      this.elements.filterToggle.classList.remove("has-active-filters");
+    }
+  }
+
+  // --- Search History ---
+
+  _loadHistory() {
+    try {
+      return JSON.parse(localStorage.getItem("agentic_search_history") || "[]");
+    } catch {
+      return [];
+    }
+  }
+
+  _saveToHistory(query) {
+    const trimmed = query.trim();
+    if (!trimmed) return;
+    this.searchHistory = [trimmed, ...this.searchHistory.filter((q) => q !== trimmed)].slice(0, 10);
+    try {
+      localStorage.setItem("agentic_search_history", JSON.stringify(this.searchHistory));
+    } catch {
+      // storage full or unavailable
+    }
+  }
+
+  _showHistory() {
+    if (!this.elements.historyDropdown || this.searchHistory.length === 0) return;
+    this.historyVisible = true;
+
+    const items = this.searchHistory
+      .map(
+        (q, i) =>
+          `<div class="search-history-item" data-index="${i}">${this.escapeHtml(q)}</div>`
+      )
+      .join("");
+
+    this.elements.historyDropdown.innerHTML = `
+      <div class="search-history-header">
+        <span>Zuletzt gesucht</span>
+        <button class="search-history-clear" id="clearSearchHistory">Löschen</button>
+      </div>
+      ${items}
+    `;
+    this.elements.historyDropdown.style.display = "block";
+
+    // Click handlers
+    this.elements.historyDropdown.querySelectorAll(".search-history-item").forEach((item) => {
+      item.addEventListener("click", () => {
+        const idx = parseInt(item.dataset.index, 10);
+        const q = this.searchHistory[idx];
+        this.elements.searchInput.value = q;
+        this._hideHistory();
+        this.performSearch();
+      });
+    });
+
+    document.getElementById("clearSearchHistory")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.searchHistory = [];
+      localStorage.removeItem("agentic_search_history");
+      this._hideHistory();
+    });
+  }
+
+  _hideHistory() {
+    this.historyVisible = false;
+    if (this.elements.historyDropdown) {
+      this.elements.historyDropdown.style.display = "none";
+    }
+  }
+
+  escapeHtml(text) {
+    const div = document.createElement("div");
+    div.textContent = text;
+    return div.innerHTML;
   }
 
   // Cleanup

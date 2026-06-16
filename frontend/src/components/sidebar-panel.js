@@ -635,7 +635,7 @@ export class SidebarPanel {
 
         DomUtils.downloadFile(
           data.document,
-          `knowledge_${sessionId.substring(-8)}.${fileExt}`,
+          `knowledge_${sessionId.slice(-8)}.${fileExt}`,
           mimeType
         );
 
@@ -697,7 +697,7 @@ export class SidebarPanel {
 
       DomUtils.downloadFile(
         summaryText,
-        `summary_${sessionId.substring(-8)}.txt`,
+        `summary_${sessionId.slice(-8)}.txt`,
         "text/plain"
       );
 
@@ -766,7 +766,7 @@ export class SidebarPanel {
 
   async saveSession() {
     try {
-      this.addSystemMessage("💾 Speichere aktuelle Session...", "system");
+      this.addSystemMessage("💾 Speicher aktuelle Session...", "system");
 
       const sessionId = StateManager.getState("session.id");
       const messages = StateManager.getState("conversation.messages") || [];
@@ -779,7 +779,7 @@ export class SidebarPanel {
 
       DomUtils.downloadFile(
         JSON.stringify(sessionData, null, 2),
-        `session_${sessionId.substring(-8)}.json`,
+        `session_${sessionId.slice(-8)}.json`,
         "application/json"
       );
 
@@ -846,7 +846,7 @@ export class SidebarPanel {
       const sessionIdElement = document.getElementById("sessionId");
       if (sessionIdElement) {
         sessionIdElement.textContent =
-          StateManager.getState("session.id").substring(-8);
+          StateManager.getState("session.id").slice(-8);
       }
 
       Logger.info("Layout integrity ensured");
@@ -860,7 +860,7 @@ export class SidebarPanel {
         "system"
       );
 
-      const response = await Services.analytics.search("*", 5, "dynamic");
+      const response = await Services.analytics.search("*", 5, "hybrid");
 
       if (response.results && response.results.length > 0) {
         const connectionCount = response.results.length;

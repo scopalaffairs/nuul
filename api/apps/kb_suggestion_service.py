@@ -13,6 +13,7 @@ from typing import List, Dict, Optional, Tuple
 from uuid import UUID
 
 import openai
+from config import OPENAI_MODEL
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -36,10 +37,10 @@ SUGGESTION_WEIGHT_DAMPING = 0.85
 class KBSuggestionService:
     """Generate LLM-powered connection suggestions with caching"""
 
-    def __init__(self, model: str = "gpt-4o-mini"):
+    def __init__(self, model: str = OPENAI_MODEL):
         """
         Args:
-            model: OpenAI model to use (default: gpt-4o-mini for cost)
+            model: OpenAI model to use (configured via OPENAI_MODEL env var)
         """
         self.model = model
         self.builder = KBEdgeBuilder()

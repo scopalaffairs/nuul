@@ -14,6 +14,8 @@ import re
 from typing import Dict, List, Optional
 from datetime import datetime
 
+from config import OPENAI_MODEL
+
 import openai
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -146,7 +148,7 @@ JSON only, no explanation:"""
 
         try:
             response = await self.openai_client.chat.completions.create(
-                model="gpt-4o-mini",
+                model=OPENAI_MODEL,
                 messages=[{"role": "user", "content": prompt}],
                 temperature=0.0,
                 max_tokens=300,

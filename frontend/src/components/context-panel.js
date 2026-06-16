@@ -27,8 +27,11 @@ export class ContextPanel {
     container.innerHTML = `
       <div class="context-panel ${this.isCollapsed ? "collapsed" : ""}">
         <div class="context-header">
-          <h3>📚 Context & Assoziationen</h3>
-          <div style="display: flex; gap: 0.5rem;">
+          <h3>Context & Assoziationen</h3>
+          <div style="display: flex; gap: 0.5rem; align-items: center;">
+            <button class="refresh-btn deep-analyze-btn" id="triggerDeepAnalysis" title="Layer-2 Tiefenanalyse starten" style="display:none;">
+              <i class="fa-solid fa-brain"></i>
+            </button>
             <button class="refresh-btn" id="refreshContext" title="Context aktualisieren">
               <i class="fa-solid fa-sync"></i>
             </button>
@@ -43,7 +46,7 @@ export class ContextPanel {
         </div>
         <div class="context-content" id="contextContent">
           <div class="context-empty">
-            <p>💡 Speichere eine Notiz, um verwandte Inhalte zu sehen</p>
+            <p>Speicher eine Notiz, um verwandte Inhalte zu sehen</p>
           </div>
         </div>
       </div>
@@ -56,12 +59,26 @@ export class ContextPanel {
       }
     });
 
+    // Setup deep analysis trigger button
+    document.getElementById("triggerDeepAnalysis")?.addEventListener("click", async () => {
+      if (this.currentNoteId) {
+        await this.triggerDeepAnalysis(this.currentNoteId);
+      }
+    });
+
     // Setup collapse/expand button
     document.getElementById("toggleCollapse")?.addEventListener("click", () => {
       this.toggleCollapse();
     });
 
-    console.log("✅ ContextPanel initialized");
+    // Make entire header clickable to toggle (except refresh button)
+    container.querySelector(".context-header")?.addEventListener("click", (e) => {
+      if (e.target.closest("#refreshContext")) return;
+      if (e.target.closest("#toggleCollapse")) return;
+      this.toggleCollapse();
+    });
+
+    console.log("ContextPanel initialized");
   }
 
   async loadContext(noteId) {
@@ -73,17 +90,24 @@ export class ContextPanel {
 
     try {
       // Parallel requests for better performance
-      const [relatedNotes, searchResults, kbRelated] = await Promise.all([
+      const [relatedNotes, searchResults, kbRelated, deepConnections, deepStatus] = await Promise.all([
         this.fetchRelatedNotes(noteId),
         this.fetchSemanticSearch(noteId),
         this.fetchKBRelated(noteId),
+        this.fetchDeepConnections(noteId),
+        this.fetchDeepAnalysisStatus(noteId),
       ]);
 
       this.contextData = {
         relatedNotes,
         searchResults,
         kbRelated,
+        deepConnections,
+        deepStatus,
       };
+
+      // Show/hide deep analysis button based on status
+      this._updateDeepAnalysisButton(deepStatus);
 
       this.render();
     } catch (error) {
@@ -118,7 +142,14 @@ export class ContextPanel {
       if (!noteResponse.ok) return { results: [] };
 
       const note = await noteResponse.json();
-      const query = note.content || "";
+
+      // Use first 200 chars stripped of markdown headings for focused search.
+      // Full content drowns out specific terms (e.g. "Berge") in generic vocabulary.
+      const query = (note.content || "")
+        .replace(/^#+\s+.*/gm, "")  // strip markdown headings
+        .replace(/\s+/g, " ")        // collapse whitespace
+        .trim()
+        .slice(0, 200);
 
       if (!query.trim()) return { results: [] };
 
@@ -150,6 +181,89 @@ export class ContextPanel {
     }
   }
 
+  async fetchDeepConnections(noteId) {
+    try {
+      const API_BASE =
+        window.location.hostname === "localhost" ? "http://localhost:8000" : "";
+      const response = await fetch(`${API_BASE}/api/deep-analysis/connections/${noteId}`);
+      if (!response.ok) return { deep_connections: [], total_count: 0 };
+      return await response.json();
+    } catch (error) {
+      console.warn("Deep connections fetch failed:", error);
+      return { deep_connections: [], total_count: 0 };
+    }
+  }
+
+  async fetchDeepAnalysisStatus(noteId) {
+    try {
+      const API_BASE =
+        window.location.hostname === "localhost" ? "http://localhost:8000" : "";
+      const response = await fetch(`${API_BASE}/api/deep-analysis/status/${noteId}`);
+      if (!response.ok) return { is_analyzed: false };
+      return await response.json();
+    } catch (error) {
+      console.warn("Deep analysis status fetch failed:", error);
+      return { is_analyzed: false };
+    }
+  }
+
+  async triggerDeepAnalysis(noteId) {
+    const btn = document.getElementById("triggerDeepAnalysis");
+    if (btn) {
+      btn.disabled = true;
+      btn.title = "Analyse läuft...";
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+    }
+
+    try {
+      const API_BASE =
+        window.location.hostname === "localhost" ? "http://localhost:8000" : "";
+      const response = await fetch(
+        `${API_BASE}/api/deep-analysis/analyze/${noteId}`,
+        { method: "POST" }
+      );
+      if (!response.ok) {
+        const err = await response.json();
+        alert(`Tiefenanalyse fehlgeschlagen: ${err.detail || response.statusText}`);
+        return;
+      }
+
+      // Poll for completion (max 30s)
+      let attempts = 0;
+      const poll = setInterval(async () => {
+        attempts++;
+        const status = await this.fetchDeepAnalysisStatus(noteId);
+        if (status.is_analyzed || attempts >= 15) {
+          clearInterval(poll);
+          await this.loadContext(noteId);
+        }
+      }, 2000);
+    } catch (error) {
+      console.error("Trigger deep analysis failed:", error);
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+      }
+    }
+  }
+
+  _updateDeepAnalysisButton(deepStatus) {
+    const btn = document.getElementById("triggerDeepAnalysis");
+    if (!btn) return;
+
+    btn.style.display = "block";
+
+    if (deepStatus?.is_analyzed) {
+      btn.title = "Tiefenanalyse aktualisieren";
+      btn.innerHTML = '<i class="fa-solid fa-brain"></i>';
+      btn.classList.add("analyzed");
+    } else {
+      btn.title = "Layer-2 Tiefenanalyse starten";
+      btn.innerHTML = '<i class="fa-solid fa-brain"></i>';
+      btn.classList.remove("analyzed");
+    }
+  }
+
   showLoading() {
     const content = document.getElementById("contextContent");
     if (!content) return;
@@ -168,7 +282,7 @@ export class ContextPanel {
 
     content.innerHTML = `
       <div class="context-error">
-        <p>⚠️ Fehler beim Laden: ${message}</p>
+        <p>Fehler beim Laden: ${message}</p>
         <button onclick="window.contextPanel?.loadContext('${this.currentNoteId}')">
           Erneut versuchen
         </button>
@@ -180,7 +294,7 @@ export class ContextPanel {
     const content = document.getElementById("contextContent");
     if (!content || !this.contextData) return;
 
-    const { relatedNotes, searchResults, kbRelated } = this.contextData;
+    const { relatedNotes, searchResults, kbRelated, deepConnections } = this.contextData;
 
     // Filter and deduplicate
     const allItems = this.deduplicateItems([
@@ -188,14 +302,17 @@ export class ContextPanel {
       ...(searchResults?.results || []),
     ]);
 
+    const deepItems = deepConnections?.deep_connections || [];
+
     if (
       allItems.length === 0 &&
-      (!kbRelated?.nodes || kbRelated.nodes.length === 0)
+      (!kbRelated?.nodes || kbRelated.nodes.length === 0) &&
+      deepItems.length === 0
     ) {
       content.innerHTML = `
         <div class="context-empty">
-          <p>🔍 Keine Assoziationen gefunden</p>
-          <p class="context-hint">Schreib mehr Notizen für bessere Verbindungen!</p>
+          <p>Keine Assoziationen gefunden</p>
+          <p class="context-hint">Schreib mehr Notizen für bessere Verbindungen.</p>
         </div>
       `;
       return;
@@ -209,13 +326,61 @@ export class ContextPanel {
     const kbNotes = this.transformKBEdgesToNotes(kbRelated);
 
     content.innerHTML = `
-      ${this.renderSection("📝 Verwandte Notizen", notes, "notes")}
-      ${this.renderSection("🔗 Knowledge Graph", kbNotes, "kb-notes")}
-      ${this.renderSection("📸 Bilder & Medien", images, "images")}
+      ${this.renderDeepConnectionsSection(deepItems)}
+      ${this.renderSection("Verwandte Notizen", notes, "notes")}
+      ${this.renderSection("Knowledge Graph", kbNotes, "kb-notes")}
+      ${this.renderSection("Bilder & Medien", images, "images")}
       ${this.renderTags()}
     `;
 
     this.attachEventListeners();
+  }
+
+  renderDeepConnectionsSection(deepConnections) {
+    if (!deepConnections || deepConnections.length === 0) return "";
+
+    const items = deepConnections
+      .map((conn) => {
+        const preview = this.truncateText(conn.target_content_preview || "", 150);
+        const score = conn.deep_weight ? `${Math.round(conn.deep_weight * 100)}%` : "";
+        const axis = (conn.relationship_axis || []).slice(0, 2);
+
+        return `
+          <div class="context-item kb-note-item has-deep-analysis" data-id="${conn.target_id}">
+            <div class="item-content">
+              ${conn.connection_type ? `
+                <div class="connection-type-badge">
+                  ${this.formatConnectionType(conn.connection_type)}
+                </div>` : ""}
+              <p class="item-preview">${this.escapeHtml(preview)}</p>
+              ${conn.explanation ? `
+                <p class="deep-explanation">${this.escapeHtml(conn.explanation)}</p>` : ""}
+              ${axis.length > 0 ? `
+                <div class="relationship-axis">
+                  ${axis.map((a) => `<span class="axis-badge">${this.escapeHtml(a)}</span>`).join("")}
+                </div>` : ""}
+              <div class="item-actions">
+                <button class="item-action-btn view-note-btn" data-message-id="${conn.target_id}">View</button>
+              </div>
+            </div>
+            ${score ? `<div class="item-score kb-score">${score}</div>` : ""}
+          </div>
+        `;
+      })
+      .join("");
+
+    return `
+      <div class="context-section deep-connections-section">
+        <h4 class="section-title">
+          <i class="fa-solid fa-brain" style="margin-right:0.4rem;color:var(--accent-purple)"></i>
+          Tiefe Verbindungen
+          <span class="deep-count-badge">${deepConnections.length}</span>
+        </h4>
+        <div class="context-items kb-notes">
+          ${items}
+        </div>
+      </div>
+    `;
   }
 
   renderSection(title, items, type) {
@@ -274,7 +439,7 @@ export class ContextPanel {
           }
           <div class="item-actions">
             <button class="item-action-btn view-conversation-btn" data-message-id="${messageId}" title="View Full Conversation">
-              📖 Conversation
+              Conversation
             </button>
           </div>
         </div>
@@ -301,7 +466,7 @@ export class ContextPanel {
             connectionType
               ? `
             <div class="connection-type-badge">
-              🧠 ${this.formatConnectionType(connectionType)}
+              ${this.formatConnectionType(connectionType)}
             </div>
           `
               : ""
@@ -342,7 +507,7 @@ export class ContextPanel {
           }
           <div class="item-actions">
             <button class="item-action-btn view-note-btn" data-message-id="${messageId}" title="View Note">
-              📄 View
+              View
             </button>
           </div>
         </div>
@@ -400,7 +565,7 @@ export class ContextPanel {
 
     return `
       <div class="context-section">
-        <h4 class="section-title">🏷️ Tags</h4>
+        <h4 class="section-title">Tags</h4>
         <div class="context-tags">
           ${Array.from(allTags)
             .map(
@@ -528,7 +693,7 @@ export class ContextPanel {
       <div class="modal-overlay" onclick="this.parentElement.remove()"></div>
       <div class="modal-content conversation-modal-content">
         <div class="modal-header">
-          <h2>📖 Full Conversation</h2>
+          <h2>Full Conversation</h2>
           <p class="modal-subtitle">Session: ${this.escapeHtml(sessionId)} • ${
       messages.length
     } messages</p>
@@ -565,7 +730,7 @@ export class ContextPanel {
 
   renderConversationMessage(msg, highlightMessageId, index) {
     const isHighlighted = msg.id === highlightMessageId;
-    const roleIcon = msg.role === "user" ? "👤" : "🤖";
+    const roleIcon = msg.role === "user" ? "user" : "assistant";
     const timestamp = msg.created_at
       ? new Date(msg.created_at).toLocaleString("de-DE")
       : "";
@@ -711,7 +876,7 @@ export class ContextPanel {
     if (content) {
       content.innerHTML = `
         <div class="context-empty">
-          <p>💡 Speichere eine Notiz, um verwandte Inhalte zu sehen</p>
+          <p>Speicher eine Notiz, um verwandte Inhalte zu sehen</p>
         </div>
       `;
     }

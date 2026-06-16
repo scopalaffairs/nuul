@@ -11,6 +11,7 @@ export class DashboardModule {
     this.charts = {};
 
     this.clusterExplorer = new ClusterExplorer(apiBaseUrl);
+    window.clusterExplorer = this.clusterExplorer;
     this.knowledgeGraphExplorer = new KnowledgeGraphExplorer(apiBaseUrl);
 
     this.init();

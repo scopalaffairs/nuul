@@ -9,6 +9,8 @@ Icon
 
 **/.vscode
 
+imports/*
+
 volumes/*
 
 # Thumbnails

@@ -6,7 +6,7 @@ Handles file uploads, processing, and rendering for the knowledge base.
 
 from typing import Optional
 from uuid import UUID, uuid4
-from fastapi import APIRouter, File, UploadFile, HTTPException, Form, Depends
+from fastapi import APIRouter, BackgroundTasks, File, UploadFile, HTTPException, Form, Depends
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
@@ -31,10 +31,36 @@ media_service = MediaService(
 )
 
 
+async def _run_ocr_background(sha256: str, file_data: bytes, mime_type: str):
+    """Background task: extract OCR text and store in media.ocr_text."""
+    from apps.media_ocr import extract_text
+    from models import SessionLocal, Media as MediaModel
+
+    try:
+        text = await extract_text(file_data, mime_type)
+        if not text:
+            return
+
+        db = SessionLocal()
+        try:
+            media = db.query(MediaModel).filter(MediaModel.sha256 == sha256).first()
+            if media:
+                media.ocr_text = text
+                db.commit()
+                import logging
+                logging.getLogger(__name__).info("OCR done for %s (%d chars)", sha256[:12], len(text))
+        finally:
+            db.close()
+    except Exception as exc:
+        import logging
+        logging.getLogger(__name__).warning("OCR background task failed for %s: %s", sha256[:12], exc)
+
+
 @router.post("/upload")
 async def upload_media(
     file: UploadFile = File(...),
     visibility: str = Form("private"),
+    background_tasks: BackgroundTasks = None,
     db: Session = Depends(get_db)
 ):
     """
@@ -144,6 +170,17 @@ async def upload_media(
 
         db.commit()
 
+        # Trigger OCR in background for images and PDFs
+        if background_tasks and media_entity.mime and (
+            media_entity.mime.startswith("image/") or media_entity.mime == "application/pdf"
+        ):
+            background_tasks.add_task(
+                _run_ocr_background,
+                media_entity.sha256,
+                file_data,
+                media_entity.mime,
+            )
+
         return {
             "media_id": media_entity.sha256,
             "filename": file.filename,
@@ -228,6 +265,37 @@ async def render_media(
         raise HTTPException(status_code=500, detail=f"Render failed: {str(e)}")
 
 
+@router.get("/{sha256}/url")
+async def get_media_url(
+    sha256: str,
+    kind: str = "fit_1024",
+    db: Session = Depends(get_db)
+):
+    """
+    Return a URL for the given media + rendition kind.
+
+    Called by the frontend PresignedImage component.
+    For local storage, returns the direct render endpoint URL.
+    kind: 'fit_1024' | 'thumb_256' | 'original'
+    """
+    media = db.query(MediaModel).filter(MediaModel.sha256 == sha256).first()
+
+    if not media:
+        raise HTTPException(status_code=404, detail="Media not found")
+
+    if kind != "original":
+        rendition = db.query(MediaRenditionModel).filter(
+            MediaRenditionModel.media_sha256 == sha256,
+            MediaRenditionModel.kind == kind
+        ).first()
+
+        if rendition:
+            return {"url": f"/api/media/render/{sha256}/{kind}", "kind": kind, "expires_in": 3600, "id_or_alias": sha256}
+
+    # Fall back to original
+    return {"url": f"/api/media/render/{sha256}", "kind": "original", "expires_in": 3600, "id_or_alias": sha256}
+
+
 @router.get("/info/{sha256}")
 async def get_media_info(
     sha256: str,
@@ -273,6 +341,37 @@ async def get_media_info(
             for r in renditions
         ]
     }
+
+
+@router.post("/ocr/{sha256}")
+async def trigger_ocr(
+    sha256: str,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    """
+    Manually trigger OCR text extraction for a media file.
+    Useful for files uploaded before OCR was enabled.
+    """
+    media = db.query(MediaModel).filter(MediaModel.sha256 == sha256).first()
+    if not media:
+        raise HTTPException(status_code=404, detail="Media not found")
+
+    if not (media.mime.startswith("image/") or media.mime == "application/pdf"):
+        raise HTTPException(status_code=400, detail="OCR only supported for images and PDFs")
+
+    # Read file from storage
+    try:
+        file_data = await storage_adapter.get_bytes(
+            bucket=media.storage_bucket or "kb-media",
+            key=media.storage_key_original,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Could not read file from storage: {exc}")
+
+    background_tasks.add_task(_run_ocr_background, sha256, file_data, media.mime)
+
+    return {"status": "ocr_triggered", "sha256": sha256}
 
 
 @router.get("/find-by-filename/{filename}")

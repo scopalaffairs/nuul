@@ -38,6 +38,7 @@ class Message(Base):
     content = Column(Text, nullable=False)
     message_type = Column(String(100), default="text")
     created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=None, onupdate=datetime.utcnow)
     meta = Column(JSON, default={})
 
     # pgvector embedding for semantic search (Layer 1)

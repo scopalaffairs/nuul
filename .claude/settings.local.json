@@ -31,7 +31,12 @@
       "Bash(else)",
       "Bash(fi)",
       "Bash(for collection in \"agentic_dynamic_knowledge\" \"production_knowledge_clusters\" \"knowledge_graph\" \"agentic_tfidf_knowledge\" \"conversation_memory\")",
-      "Bash(do echo \"=== $collection ===\")"
+      "Bash(do echo \"=== $collection ===\")",
+      "Bash(head:*)",
+      "Bash(pip3 install:*)",
+      "Bash(docker exec:*)",
+      "Bash(FOLDER=\"/Users/mother/projects/apps/agentic/imports/ba42986fcce1e8ad0c3622e1021ba2726cd4c05a02609b5c84ebe668f211d78b-2026-03-03-10-08-55-c79a10f6ae934613a4c6170b8fbbba5e\")",
+      "Read(//Users/mother/projects/apps/agentic/**)"
     ],
     "deny": [],
     "ask": []

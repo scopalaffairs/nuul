@@ -25,7 +25,7 @@ export class ClusterVisualization {
         <!-- Header -->
         <div class="viz-header">
           <div class="header-left">
-            <h2>🎨 Knowledge Clusters</h2>
+            <h2>Knowledge Clusters</h2>
             <p class="subtitle">pgvector K-means clustering overview</p>
           </div>
           <div class="header-right">
@@ -101,9 +101,11 @@ export class ClusterVisualization {
   }
 
   setupEventListeners() {
-    document.getElementById("closeVisualization").addEventListener("click", () => {
-      this.hide();
-    });
+    document
+      .getElementById("closeVisualization")
+      .addEventListener("click", () => {
+        this.hide();
+      });
 
     document.getElementById("refreshClusters").addEventListener("click", () => {
       this.refresh();
@@ -135,13 +137,16 @@ export class ClusterVisualization {
 
     try {
       // Trigger background clustering
-      const response = await fetch(`${this.apiBaseUrl}/api/analytics/clusters/refresh`, {
-        method: 'POST'
-      });
+      const response = await fetch(
+        `${this.apiBaseUrl}/api/analytics/clusters/refresh`,
+        {
+          method: "POST",
+        },
+      );
 
       if (response.ok) {
         const result = await response.json();
-        console.log('Clustering started:', result);
+        console.log("Clustering started:", result);
 
         // Show message
         this.renderClusteringInProgress(result.estimated_time);
@@ -151,10 +156,9 @@ export class ClusterVisualization {
       } else {
         throw new Error(`Failed to start clustering: ${response.statusText}`);
       }
-
     } catch (error) {
-      console.error('Error triggering clustering:', error);
-      alert('Fehler beim Starten des Clusterings: ' + error.message);
+      console.error("Error triggering clustering:", error);
+      alert("Fehler beim Starten des Clusterings: " + error.message);
 
       refreshBtn.disabled = false;
       refreshBtn.innerHTML = `
@@ -176,11 +180,13 @@ export class ClusterVisualization {
       attempts++;
 
       try {
-        const response = await fetch(`${this.apiBaseUrl}/api/analytics/clusters`);
+        const response = await fetch(
+          `${this.apiBaseUrl}/api/analytics/clusters`,
+        );
         const data = await response.json();
 
         // Check if we have new data
-        if (data.status === 'available' && data.last_update) {
+        if (data.status === "available" && data.last_update) {
           const lastUpdate = new Date(data.last_update || data.timestamp);
           const now = new Date();
           const ageMinutes = (now - lastUpdate) / 1000 / 60;
@@ -188,7 +194,7 @@ export class ClusterVisualization {
           // If data is less than 1 minute old, clustering just completed!
           if (ageMinutes < 1) {
             clearInterval(pollInterval);
-            console.log('Clustering completed!');
+            console.log("Clustering completed!");
             await this.loadClusterHealth();
 
             const refreshBtn = document.getElementById("refreshClusters");
@@ -207,7 +213,7 @@ export class ClusterVisualization {
         // Stop after max attempts
         if (attempts >= maxAttempts) {
           clearInterval(pollInterval);
-          console.warn('Polling timeout - clustering may still be running');
+          console.warn("Polling timeout - clustering may still be running");
 
           const refreshBtn = document.getElementById("refreshClusters");
           refreshBtn.disabled = false;
@@ -220,11 +226,9 @@ export class ClusterVisualization {
             Refresh
           `;
         }
-
       } catch (error) {
-        console.error('Polling error:', error);
+        console.error("Polling error:", error);
       }
-
     }, 10000); // Poll every 10 seconds
   }
 
@@ -281,29 +285,31 @@ export class ClusterVisualization {
       const data = await response.json();
 
       // Check if we have actual cached data
-      if (data.status === 'available' && data.clusters) {
+      if (data.status === "available" && data.clusters) {
         // Transform cached pgvector cluster data
-        const clusterArray = Object.entries(data.clusters).map(([id, clusterData]) => ({
-          cluster_id: parseInt(id),
-          message_count: clusterData.message_count || 0,
-          quality_score: clusterData.quality_score || 0.7,
-          conversation_count: clusterData.conversation_count || 0
-        }));
+        const clusterArray = Object.entries(data.clusters).map(
+          ([id, clusterData]) => ({
+            cluster_id: parseInt(id),
+            message_count: clusterData.message_count || 0,
+            quality_score: clusterData.quality_score || 0.7,
+            conversation_count: clusterData.conversation_count || 0,
+          }),
+        );
 
         const transformedData = {
-          status: 'good',
+          status: "good",
           health_score: 0.75,
           overall_quality: data.quality_metrics?.overall_quality_score || 0.75,
-          quality_grade: data.quality_metrics?.quality_grade || 'Good',
+          quality_grade: data.quality_metrics?.quality_grade || "Good",
           cluster_count: data.cluster_count || clusterArray.length,
           message_count: data.message_count || 0,
           cluster_details: clusterArray,
           last_update: data.last_update || data.timestamp,
           recommendations: [
-            `Gecachte Daten von: ${data.last_update || 'Unbekannt'}`,
-            'Klicke "Refresh" für aktuelle Clustering-Ergebnisse'
+            `Gecachte Daten von: ${data.last_update || "Unbekannt"}`,
+            'Klicke "Refresh" für aktuelle Clustering-Ergebnisse',
           ],
-          metrics: data.quality_metrics || {}
+          metrics: data.quality_metrics || {},
         };
 
         this.healthData = transformedData;
@@ -313,12 +319,10 @@ export class ClusterVisualization {
         this.renderMetrics(transformedData);
         this.renderClusters(transformedData.cluster_details);
         this.renderRecommendations(transformedData.recommendations);
-
       } else {
         // No cached data available
         this.renderNoData();
       }
-
     } catch (error) {
       console.error("Error loading cluster data:", error);
       this.renderError(error.message);
@@ -328,30 +332,80 @@ export class ClusterVisualization {
   showDemoData() {
     // Show demo data when API is slow/unavailable
     const demoData = {
-      status: 'demo',
+      status: "demo",
       health_score: 0.75,
       overall_quality: 0.75,
-      quality_grade: 'Demo',
+      quality_grade: "Demo",
       cluster_count: 10,
       message_count: 17966,
       cluster_details: [
-        { cluster_id: 0, message_count: 673, quality_score: 0.65, conversation_count: 543 },
-        { cluster_id: 1, message_count: 2184, quality_score: 0.70, conversation_count: 985 },
-        { cluster_id: 2, message_count: 2925, quality_score: 0.80, conversation_count: 1465 },
-        { cluster_id: 3, message_count: 1242, quality_score: 0.68, conversation_count: 440 },
-        { cluster_id: 4, message_count: 1144, quality_score: 0.72, conversation_count: 392 },
-        { cluster_id: 5, message_count: 1619, quality_score: 0.75, conversation_count: 651 },
-        { cluster_id: 6, message_count: 2345, quality_score: 0.78, conversation_count: 892 },
-        { cluster_id: 7, message_count: 3534, quality_score: 0.82, conversation_count: 1245 },
-        { cluster_id: 8, message_count: 1169, quality_score: 0.71, conversation_count: 487 },
-        { cluster_id: 9, message_count: 1131, quality_score: 0.69, conversation_count: 423 }
+        {
+          cluster_id: 0,
+          message_count: 673,
+          quality_score: 0.65,
+          conversation_count: 543,
+        },
+        {
+          cluster_id: 1,
+          message_count: 2184,
+          quality_score: 0.7,
+          conversation_count: 985,
+        },
+        {
+          cluster_id: 2,
+          message_count: 2925,
+          quality_score: 0.8,
+          conversation_count: 1465,
+        },
+        {
+          cluster_id: 3,
+          message_count: 1242,
+          quality_score: 0.68,
+          conversation_count: 440,
+        },
+        {
+          cluster_id: 4,
+          message_count: 1144,
+          quality_score: 0.72,
+          conversation_count: 392,
+        },
+        {
+          cluster_id: 5,
+          message_count: 1619,
+          quality_score: 0.75,
+          conversation_count: 651,
+        },
+        {
+          cluster_id: 6,
+          message_count: 2345,
+          quality_score: 0.78,
+          conversation_count: 892,
+        },
+        {
+          cluster_id: 7,
+          message_count: 3534,
+          quality_score: 0.82,
+          conversation_count: 1245,
+        },
+        {
+          cluster_id: 8,
+          message_count: 1169,
+          quality_score: 0.71,
+          conversation_count: 487,
+        },
+        {
+          cluster_id: 9,
+          message_count: 1131,
+          quality_score: 0.69,
+          conversation_count: 423,
+        },
       ],
       recommendations: [
-        '⚠️ Zeige Demo-Daten - API ist zu langsam',
-        'Das vollständige Clustering dauert mehrere Minuten',
-        'Für echte Daten: Cluster-Cache implementieren oder Datenmenge reduzieren'
+        "⚠️ Zeige Demo-Daten - API ist zu langsam",
+        "Das vollständige Clustering dauert mehrere Minuten",
+        "Für echte Daten: Cluster-Cache implementieren oder Datenmenge reduzieren",
       ],
-      metrics: {}
+      metrics: {},
     };
 
     this.healthData = demoData;
@@ -376,7 +430,7 @@ export class ClusterVisualization {
       poor: { color: "#ef4444", icon: "❌", label: "Poor" },
       demo: { color: "#8b5cf6", icon: "🎨", label: "Demo Modus" },
       error: { color: "#ef4444", icon: "⚠️", label: "Error" },
-      unknown: { color: "#64748b", icon: "❓", label: "Unknown" }
+      unknown: { color: "#64748b", icon: "❓", label: "Unknown" },
     };
 
     const config = statusConfig[status] || statusConfig.unknown;
@@ -387,7 +441,7 @@ export class ClusterVisualization {
         <div class="status-content">
           <span class="status-label">Cluster Health: <strong>${config.label}</strong></span>
           <div class="status-details">
-            <span>Quality Score: ${data.overall_quality ? (data.overall_quality * 100).toFixed(1) + '%' : 'N/A'}</span>
+            <span>Quality Score: ${data.overall_quality ? (data.overall_quality * 100).toFixed(1) + "%" : "N/A"}</span>
             <span>•</span>
             <span>Grade: ${qualityGrade}</span>
             <span>•</span>
@@ -402,12 +456,17 @@ export class ClusterVisualization {
   }
 
   renderMetrics(data) {
-    document.getElementById("metricClusters").textContent = (data.cluster_count || 0).toLocaleString();
-    document.getElementById("metricMessages").textContent = (data.message_count || 0).toLocaleString();
+    document.getElementById("metricClusters").textContent = (
+      data.cluster_count || 0
+    ).toLocaleString();
+    document.getElementById("metricMessages").textContent = (
+      data.message_count || 0
+    ).toLocaleString();
     document.getElementById("metricQuality").textContent = data.overall_quality
-      ? (data.overall_quality * 100).toFixed(1) + '%'
-      : 'N/A';
-    document.getElementById("metricGrade").textContent = data.quality_grade || 'Unknown';
+      ? (data.overall_quality * 100).toFixed(1) + "%"
+      : "N/A";
+    document.getElementById("metricGrade").textContent =
+      data.quality_grade || "Unknown";
   }
 
   renderClusters(clusters) {
@@ -424,7 +483,9 @@ export class ClusterVisualization {
       return;
     }
 
-    grid.innerHTML = clusters.map((cluster) => this.renderClusterCard(cluster)).join("");
+    grid.innerHTML = clusters
+      .map((cluster) => this.renderClusterCard(cluster))
+      .join("");
 
     // Add click handlers
     grid.querySelectorAll(".cluster-card").forEach((card) => {
@@ -449,10 +510,12 @@ export class ClusterVisualization {
     else qualityColor = "#ef4444";
 
     // Calculate bubble size based on message count (min 60px, max 160px)
-    const maxMessages = Math.max(...this.clusters.map(c => c.message_count || 0));
+    const maxMessages = Math.max(
+      ...this.clusters.map((c) => c.message_count || 0),
+    );
     const minSize = 80;
     const maxSize = 160;
-    const size = minSize + ((messageCount / maxMessages) * (maxSize - minSize));
+    const size = minSize + (messageCount / maxMessages) * (maxSize - minSize);
 
     return `
       <div class="cluster-card" data-cluster-id="${clusterId}">
@@ -496,7 +559,7 @@ export class ClusterVisualization {
         <div class="rec-icon">💡</div>
         <div class="rec-content">${this.escapeHtml(rec)}</div>
       </div>
-    `
+    `,
       )
       .join("");
   }

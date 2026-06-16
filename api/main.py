@@ -14,8 +14,9 @@ from datetime import datetime
 
 from config import get_environment_settings
 from core.container import configure_container_from_env
-from fastapi import FastAPI
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from websocket_manager import ws_manager
 
 # Configure logging
 logging.basicConfig(
@@ -203,11 +204,10 @@ except ImportError as e:
 
 # Clustering & Duplicates routes
 try:
-    from routes.analytics.clustering import router as clustering_router
+    from routes.analytics.clusters import router as clusters_router
 
-    app.include_router(
-        clustering_router, prefix="/api/analytics", tags=["Clustering & Duplicates"]
-    )
+    # Note: clusters.py already sets prefix="/api/analytics" on its router
+    app.include_router(clusters_router, tags=["Clustering & Duplicates"])
     logger.info("✅ Clustering routes registered")
 except ImportError as e:
     logger.warning(f"⚠️ Clustering routes not available: {e}")
@@ -296,6 +296,20 @@ async def root():
             "bulk_import": "/api/bulk-import/*",
         },
     }
+
+
+@app.websocket("/ws")
+async def websocket_endpoint(websocket: WebSocket):
+    """
+    WebSocket endpoint for real-time push events.
+    Clients receive events like context_ready after note processing finishes.
+    """
+    await ws_manager.connect(websocket)
+    try:
+        while True:
+            await websocket.receive_text()  # keep-alive / client pings
+    except WebSocketDisconnect:
+        ws_manager.disconnect(websocket)
 
 
 # Background task: Batch classification
@@ -442,7 +456,7 @@ async def batch_deep_analyze_messages():
     deep_analyzer = DeepConnectionAnalyzer(
         openai_client=intelligence_service.openai_client,
         model="gpt-4o-mini",  # Cost-effective for batch processing
-        min_cosine_threshold=0.2,
+        min_cosine_threshold=0.35,  # COST: raised 0.2->0.35 so only stronger candidate pairs hit the API
         min_confidence_threshold=0.6,
     )
 
@@ -483,7 +497,7 @@ async def batch_deep_analyze_messages():
                             # Perform deep analysis on top-K candidates
                             deep_connections = (
                                 await deep_analyzer.analyze_message_batch(
-                                    message_id=message_id, top_k=15, db=db
+                                    message_id=message_id, top_k=5, db=db  # COST: top_k 15->5 (~-67% deep-analysis LLM calls)
                                 )
                             )
 

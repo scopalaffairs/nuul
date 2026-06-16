@@ -1,383 +1,222 @@
-# CLAUDE.md - Legacy Applications Directory
+# CLAUDE.md - Apps Directory
 
-## 🎯 Apps Overview
+## Overview
 
-The `apps/` directory contains **legacy business logic modules** that are being gradually refactored into the Clean Architecture pattern. These applications handle core AI and ML functionality, data processing, and specialized business operations.
+The `apps/` directory contains business logic modules handling AI, ML, search, and data processing. These are primarily "simple module" style — direct, functional, fast to iterate — as opposed to the Clean Architecture layers used for CRUD operations.
 
-### Refactoring Status
+Most modules are stable and production-active. Formal refactoring into Clean Architecture layers happens only when a module's interface has fully stabilized.
 
-- **Current State**: Monolithic application modules with mixed concerns
-- **Target State**: Clean separation into Domain, Application, and Infrastructure layers
-- **Migration Strategy**: Gradual extraction of business logic into Use Cases and Domain Services
-- **Timeline**: Being refactored in phases alongside new feature development
-
-### Architecture Legacy Pattern
-
-- **Monolithic Modules**: Each app handles complete business operations
-- **Direct Dependencies**: Apps directly import external services and databases
-- **Mixed Concerns**: HTTP, business logic, and data access in same modules
-- **Functional Approach**: Stateless functions rather than object-oriented design
-
-## 📁 Legacy Application Structure
+## Module Inventory
 
 ```
 apps/
-├── 🧠 conversational_agent.py        # GPT-4 + Memory + RAG (Phase 3 migration)
-├── 🎯 dynamic_clustering.py          # Auto-updating clusters (Phase 2 migration)
-├── 🏷️ classifier.py                 # OpenAI classification (Phase 2 migration)
-├── ⚡ quick_analyzer_qdrant.py       # TF-IDF + Qdrant storage (Phase 2 migration)
-├── 🤖 ai_clustering.py              # AI-enhanced clustering (Phase 2 migration)
-├── 📄 chatgpt_parser.py             # Production ChatGPT import (Phase 3 migration)
-└── 🔗 intelligent_linker.py         # Cross-domain connection discovery (New)
+├── conversational_agent.py      # GPT-4 conversation with memory + RAG
+├── dynamic_clustering.py        # Auto-updating cluster orchestrator
+├── simple_fast_clustering.py    # pgvector K-means (primary clustering engine)
+├── ai_clustering.py             # LLM-enhanced cluster labeling
+├── classifier.py                # OpenAI intent + tag classification
+├── smart_classifier.py          # Adaptive classifier (routing logic)
+├── centroid_classifier.py       # Centroid-based classification fallback
+├── chatgpt_parser.py            # ChatGPT JSON export import
+├── hybrid_search.py             # Multi-modal search (lexical + semantic + RRF)
+├── kb_edge_builder.py           # Knowledge graph edge computation
+├── deep_connection_analyzer.py  # LLM-powered edge deep analysis (Layer 2)
+├── kb_suggestion_service.py     # Related content suggestions via KB edges
+├── conversation_intelligence.py # Batch conversation analysis + insights
+├── message_intelligence.py      # Per-message intelligence extraction
+├── insights_extractor.py        # Cross-session insight extraction
+├── memory_prelude.py            # Session memory context builder
+├── quick_analyzer_qdrant.py     # TF-IDF + Qdrant analysis
+└── intelligent_linker.py        # Cross-domain connection discovery
 ```
 
-## 🧠 Legacy Applications
+---
 
-### Conversational Agent (`conversational_agent.py`)
+## Module Details
 
-**Purpose**: Intelligent AI responses with memory and retrieval-augmented generation
+### `simple_fast_clustering.py` — Primary Clustering Engine
 
-**Refactoring Status**: ⏳ Phase 3 (AI Services Implementation)
+Runs pgvector K-means on message embeddings to produce topic clusters.
 
-**Key Features**:
+**Key parameters:**
+- `max_clusters = 30` (increased from 8 for better granularity at scale)
+- Adaptive cluster count based on message volume:
+  - ≤4 messages → 2 clusters
+  - ≤10 → 3, ≤20 → 4, ≤50 → 6, ≤500 → 12, ≤2000 → 20, ≤10k → 25, >10k → 30
 
-- GPT-4 powered conversational AI
-- Conversation memory and context management  
-- RAG using Qdrant vector search
-- User profiling and adaptation
-- Cross-domain insight extraction
+**Quality metrics:** `overall_quality` score + `separation_ratio` → grade (Poor / Fair / Good / Excellent)
 
-**Current Usage**:
+**Usage:**
+```python
+from apps.simple_fast_clustering import SimpleFastClustering
 
+clusterer = SimpleFastClustering(max_clusters=30)
+result = await clusterer.cluster_messages(db)
+# Returns: {"clusters": [...], "quality": {...}, "grade": "Good"}
+```
+
+---
+
+### `kb_edge_builder.py` — Knowledge Graph Edge Builder
+
+Computes and stores pre-computed relationships (edges) between messages. Designed for incremental processing of new/updated messages only.
+
+**Edge weight formula:**
+```
+w = 0.70 × semantic_cosine + 0.20 × idf_tag_overlap + 0.10 × same_conversation
+```
+
+**IDF tag weighting:** Rare tags (e.g. `berge`, `schnee`) contribute much more to overlap score than ubiquitous tags (e.g. `dream`, `reflexion`). Prevents "all dreams" retrieval problem where high-frequency tags dilute discriminative signal.
+
+**Optimized parameters:** `K=15` neighbors, `min_weight=0.4` threshold
+- Coverage: ~82% of messages
+- Avg edge weight: 0.555 (+30% quality vs 0.1 threshold)
+- Avg edges per message: 6.8
+
+**Tables:** Reads `messages`, `classification_tags`, writes `kb_edges` + `kb_edge_update_log`
+
+**Usage:**
+```python
+from apps.kb_edge_builder import KBEdgeBuilder, build_edges_batch
+
+# Batch: process all unprocessed
+await build_edges_batch()
+
+# Force rebuild
+await build_edges_batch(force=True)
+
+# Specific messages
+await build_edges_batch(message_ids=[uuid1, uuid2])
+```
+
+---
+
+### `deep_connection_analyzer.py` — Layer 2 Edge Analysis
+
+LLM-powered deep analysis of knowledge graph edges. Runs on-demand after Layer 1 edges exist.
+
+Adds to each edge:
+- `connection_type` — semantic, causal, metaphorical, etc.
+- `deep_explanation` — human-readable relationship description
+- `relationship_axis` — thematic axis of the connection
+- `deep_analysis_weight` — LLM confidence score
+
+---
+
+### `hybrid_search.py` — Multi-Modal Search
+
+Combines multiple search strategies with Reciprocal Rank Fusion (RRF):
+
+| Type | Strategy |
+|------|----------|
+| `hybrid` | Lexical (ts_rank_cd) + Semantic (pgvector cosine) merged via RRF |
+| `quick` | Fast database text search with TF-IDF |
+| `lexical` | Full-text search only (ts_rank_cd) |
+| `qdrant` | Qdrant vector similarity only |
+
+**Usage:**
+```python
+from apps.hybrid_search import HybridSearch
+
+searcher = HybridSearch()
+results = await searcher.search(query="mountain dream", search_type="hybrid", limit=10)
+```
+
+---
+
+### `chatgpt_parser.py` — ChatGPT Import
+
+Production-grade import for ChatGPT JSON exports. Handles small/medium/large datasets with adaptive strategies.
+
+**Key behavior:**
+- Reads `conv_data["create_time"]` for `conversations.created_at` (Unix timestamp → datetime)
+- Reads `msg["create_time"]` for `messages.created_at`; falls back to `now + timedelta(seconds=i)` for order preservation
+- Stores `original_create_time` in `meta` JSONB for both conversations and messages (auditability)
+- Batch insert via `asyncpg.executemany` for performance
+
+**Retroactive timestamp fix:** `api/scripts/fix_chatgpt_timestamps.py`
+```bash
+# Dry run (safe, shows what would change)
+python api/scripts/fix_chatgpt_timestamps.py conversations.json
+
+# Apply
+python api/scripts/fix_chatgpt_timestamps.py conversations.json --execute
+```
+
+---
+
+### `classifier.py` / `smart_classifier.py` — Classification
+
+OpenAI-powered intent classification and tag extraction. Runs in background after message save.
+
+**Output per message:**
+```json
+{
+  "intent": "project_idea",
+  "confidence": 0.85,
+  "tags": ["ai", "startup", "mvp"],
+  "summary": "User wants to build an AI application"
+}
+```
+
+**`smart_classifier.py`** adds routing logic: chooses between GPT-4o, GPT-3.5, and centroid-based fallback based on content complexity and quota.
+
+---
+
+### `conversational_agent.py` — AI Conversation
+
+GPT-4 powered chat with persistent memory and RAG.
+
+**Features:**
+- Retrieves relevant past messages via Qdrant semantic search
+- Builds context window from conversation history + related knowledge
+- Extracts cross-domain insights after each exchange
+- User profiling and adaptation over time
+
+**Usage:**
 ```python
 from apps.conversational_agent import get_ai_response
 
-# Get intelligent response with memory
 response = await get_ai_response(session_id, user_message)
 # Returns: {"response": "...", "context_used": {...}, "insights_extracted": [...]}
 ```
 
-**Migration Plan**: Extract into `AIResponseService` in domain layer and `ChatWithAIUseCase`
+---
 
-### Dynamic Clustering (`dynamic_clustering.py`)
+### `conversation_intelligence.py` / `message_intelligence.py`
 
-**Purpose**: Auto-updating topic clusters that adapt to new content
+Batch analysis pipelines for extracting higher-level insights.
 
-**Refactoring Status**: 🔄 Phase 2 (In Progress - Analytics Services)
-
-**Key Features**:
-
-- Intelligent update detection (only re-cluster when needed)
-- Hybrid TF-IDF + AI clustering strategies
-- Adaptive cluster count based on data size
-- Real-time Qdrant integration
-
-**Current Usage**:
-
-```python
-from apps.dynamic_clustering import auto_cluster_update
-
-# Auto-update clustering if needed
-result = await auto_cluster_update()
-# Returns: {"updated": True/False, "reason": "...", "clusters": {...}}
-```
-
-**Migration Plan**: Extract into `ClusteringService` and `UpdateClustersUseCase`
-
-### Classification System (`classifier.py`)
-
-**Purpose**: OpenAI-powered intent classification and tag extraction
-
-**Refactoring Status**: 🔄 Phase 2 (In Progress - Analytics Services)
-
-**Key Features**:
-
-- OpenAI GPT-3.5/GPT-4 for intent classification
-- Tag extraction and confidence scoring
-- Batch processing for bulk imports
-- Error handling and fallback strategies
-
-**Current Usage**:
-
-```python
-from apps.classifier import classify_message_content
-
-# Classify single message
-classification = await classify_message_content(message_content)
-# Returns: {"intent": "...", "confidence": 0.85, "tags": [...], "summary": "..."}
-```
-
-**Migration Plan**: Extract into `ClassificationService` and various classification use cases
-
-### ChatGPT Parser (`chatgpt_parser.py`)
-
-**Purpose**: Production-grade ChatGPT conversation import
-
-**Refactoring Status**: ⏳ Phase 3 (Bulk Import Services)
-
-**Key Features**:
-
-- Handles any size dataset (small/medium/large strategies)
-- Memory-efficient streaming for massive files
-- Connection pooling and batch processing
-- Comprehensive error handling with partial success
-
-**Current Usage**:
-
-```python
-from apps.chatgpt_parser import ProductionChatGPTParser
-
-async with ProductionChatGPTParser() as parser:
-    async for progress in parser.parse_conversations_production(file, session_id):
-        print(f"Phase: {progress['phase']}, Progress: {progress.get('progress_percent', 0)}")
-```
-
-**Migration Plan**: Extract into `ImportService` and `ImportConversationsUseCase`
-
-## 🆕 New Applications
-
-### Intelligent Linker (`intelligent_linker.py`)
-
-**Purpose**: AI-powered cross-domain connection discovery and relationship mapping
-
-**Status**: ✨ Recently Added (Clean Architecture Compatible)
-
-**Key Features**:
-
-- **Semantic Relationship Detection**: Discover non-obvious connections between concepts
-- **Cross-Domain Analysis**: Find relationships across different knowledge domains
-- **Metaphorical Connections**: Identify metaphorical and analogical relationships
-- **Confidence Scoring**: Rate connection strength and relevance
-- **Human-in-the-Loop**: Present suggestions for human approval
-- **Batch Processing**: Analyze multiple connections simultaneously
-
-**Usage**:
-
-```python
-from apps.intelligent_linker import IntelligentLinker
-
-linker = IntelligentLinker()
-
-# Discover connections for a concept
-connections = await linker.discover_connections(
-    concept="machine learning",
-    domains=["biology", "economics", "psychology"],
-    max_connections=10
-)
-
-# Analyze relationship between two concepts
-relationship = await linker.analyze_relationship(
-    concept_a="neural networks",
-    concept_b="human brain",
-    relationship_types=["functional", "structural", "metaphorical"]
-)
-```
-
-**Response Format**:
-
-```json
-{
-  "connections": [
-    {
-      "source_concept": "machine learning",
-      "target_concept": "natural selection",
-      "relationship_type": "functional_similarity",
-      "confidence_score": 0.87,
-      "explanation": "Both involve iterative optimization processes...",
-      "domain_bridge": ["computer_science", "biology"],
-      "suggested_tags": ["evolution", "optimization", "adaptation"]
-    }
-  ],
-  "metadata": {
-    "total_analyzed": 1500,
-    "processing_time_ms": 2300,
-    "domains_covered": ["biology", "economics", "psychology"]
-  }
-}
-```
-
-**Integration Points**:
-
-- **Knowledge Graph Builder**: Feeds connection data to graph visualization
-- **AI Connection Service**: Provides backend for frontend connection UI
-- **Analytics Pipeline**: Enriches clustering with cross-domain insights
-- **Tag Suggestions**: Generates contextual tags based on connections
-
-## 🔧 Legacy Configuration & Dependencies
-
-### Database Access (Direct - Being Refactored)
-
-```python
-# Current pattern (being replaced)
-from models import get_db, Message, Conversation
-
-with get_db() as db:
-    messages = db.query(Message).filter(...).all()
-```
-
-### External Service Access (Direct - Being Refactored)
-
-```python
-# Current pattern (being replaced)
-import openai
-from config import get_settings
-
-settings = get_settings()
-openai.api_key = settings.openai_api_key
-```
-
-### New Pattern (Target Architecture)
-
-```python
-# New pattern (via dependency injection)
-from core.container import get_container
-
-container = get_container()
-message_repository = container.message_repository()
-openai_client = container.openai_client()
-```
-
-## 🚧 Migration Progress
-
-### Phase 1: Infrastructure Layer ✅
-- Repository interfaces defined in `domain/repositories/`
-- SQL implementations in `infrastructure/database/repositories/`
-- External API clients in `infrastructure/external_apis/`
-
-### Phase 2: Analytics Services 🔄
-- `ClassificationService` ← `classifier.py`
-- `ClusteringService` ← `dynamic_clustering.py`
-- `AnalyticsService` ← `quick_analyzer_qdrant.py`
-
-### Phase 3: AI Services ⏳
-- `AIResponseService` ← `conversational_agent.py`
-- `ImportService` ← `chatgpt_parser.py`
-- `ConnectionDiscoveryService` ← `intelligent_linker.py`
-
-### Phase 4: Complete Migration 📅
-- Remove legacy `apps/` directory
-- All functionality moved to Clean Architecture layers
-- Legacy imports removed from routes
-
-## 🧪 Testing Legacy Applications
-
-### Current Test Strategy
-
-```bash
-# Test individual applications
-python -c "from apps.classifier import classify_message_content; import asyncio; print(asyncio.run(classify_message_content('test')))"
-
-# Test with full API context
-cd api && python scripts/test_api.py
-```
-
-### Migration Test Strategy
-
-```bash
-# Test new use cases alongside legacy
-python -c "from application.use_cases.create_message import CreateMessageUseCase; print('Use case loaded')"
-
-# Integration testing
-python api/test_phase2.py  # Tests migration progress
-```
-
-## 🔍 Code Search Patterns
-
-### Finding Legacy Usage
-
-```bash
-# Find imports of legacy apps
-rg "from apps\." --type py
-
-# Find direct database access
-rg "get_db\(\)" --type py
-
-# Find direct OpenAI usage
-rg "openai\.(chat|Completion)" --type py
-```
-
-### Refactoring Helpers
-
-```bash
-# Check dependency injection usage
-rg "container\." --type py
-
-# Find new repository usage
-rg "repository\." --type py
-
-# Check use case implementations
-rg "UseCase" --type py
-```
-
-## 📈 Performance Notes
-
-### Legacy Performance Issues
-
-- **Direct Database Access**: No connection pooling optimization
-- **Synchronous Operations**: Some blocking I/O in async contexts
-- **No Caching Layer**: Repeated expensive operations
-- **Memory Leaks**: Potential issues in long-running processes
-
-### Migration Performance Improvements
-
-- **Connection Pooling**: Managed by dependency injection container
-- **Async/Await**: Proper async implementation throughout
-- **Repository Pattern**: Consistent data access with optimization opportunities
-- **Service Layer Caching**: Strategic caching at service boundaries
-
-## 🐛 Common Legacy Issues
-
-### Import Problems
-
-```python
-# Old problematic pattern
-from apps.conversational_agent import get_ai_response
-
-# Fix: Use through dependency injection
-from core.container import get_chat_with_ai_use_case
-chat_use_case = get_chat_with_ai_use_case()
-```
-
-### Database Session Issues
-
-```python
-# Old problematic pattern
-with get_db() as db:
-    # Session not properly managed across async boundaries
-
-# Fix: Use repository pattern
-message_repo = container.message_repository()
-await message_repo.create(message_data)
-```
-
-### Configuration Issues
-
-```python
-# Old problematic pattern
-from config import get_settings
-settings = get_settings()  # Called multiple times
-
-# Fix: Singleton configuration
-container = get_container()
-settings = container.settings()  # Cached singleton
-```
-
-## 🎯 Development Guidelines
-
-### Working with Legacy Code
-
-1. **Avoid New Features**: Don't add new functionality to legacy apps
-2. **Extract Gradually**: Move functionality to use cases incrementally
-3. **Test Coverage**: Maintain test coverage during migration
-4. **Documentation**: Update docs as migration progresses
-
-### Migration Best Practices
-
-1. **Interface First**: Define domain interfaces before implementation
-2. **Backwards Compatibility**: Keep legacy functions working during transition
-3. **Feature Flags**: Use feature flags to switch between old/new implementations
-4. **Performance Testing**: Ensure migrations don't degrade performance
+- **conversation_intelligence**: Analyzes full conversations for patterns, themes, recurring topics
+- **message_intelligence**: Per-message enrichment (emotion, topic density, key entities)
 
 ---
 
-**🔄 Migration Status**: The apps directory represents the evolution of the Agentic Knowledge System from a functional monolith to a clean, maintainable architecture. Each application is being carefully extracted into appropriate domain and application services while maintaining system stability and performance.
+### `kb_suggestion_service.py`
+
+Generates content suggestions based on KB edges. Given a message ID, returns topically related notes ranked by edge weight.
+
+---
+
+### `memory_prelude.py`
+
+Builds a memory context string injected into AI conversation prompts. Pulls from recent session history + top KB-related items.
+
+---
+
+## Development Notes
+
+### Do not add to legacy apps
+New standalone business logic should go here only if it's experimental/analytics-oriented. Stable, well-defined CRUD belongs in `domain/` + `application/use_cases/`.
+
+### Running scripts directly
+```bash
+# Build KB edges for unprocessed messages
+cd api && python -m apps.kb_edge_builder
+
+# Force rebuild all edges
+cd api && python -m apps.kb_edge_builder --force
+
+# Fix ChatGPT timestamps (dry run)
+python scripts/fix_chatgpt_timestamps.py /path/to/conversations.json
+```

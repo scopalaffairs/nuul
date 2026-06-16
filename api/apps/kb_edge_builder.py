@@ -42,6 +42,7 @@ class KBEdgeBuilder:
         """
         self.k = k
         self.min_weight = min_weight
+        self._tag_idf_cache: Optional[Dict[str, float]] = None
 
     async def build_edges_incremental(
         self,
@@ -198,10 +199,10 @@ class KBEdgeBuilder:
             # Compute weight components
             semantic_weight = semantic_score  # Already 0-1 from cosine similarity
 
-            # Shared tag weight
+            # IDF-weighted shared tag similarity (rare tags count more)
             neighbor_tags = self._get_message_tags(db, neighbor_id)
             shared_tags = message_tags & neighbor_tags
-            shared_tag_weight = min(len(shared_tags) / max(len(message_tags), 1), 1.0) if message_tags else 0
+            shared_tag_weight = self._idf_tag_weight(db, message_tags, neighbor_tags)
 
             # Same conversation weight
             neighbor_msg = db.query(Message).filter(Message.id == neighbor_id).first()
@@ -314,6 +315,51 @@ class KBEdgeBuilder:
         )
 
         return [(row[0], row[1]) for row in result]
+
+    def _get_tag_idf(self, db: Session) -> Dict[str, float]:
+        """
+        Compute IDF scores for all tags (lazy, cached per instance).
+
+        IDF = log((N+1) / (df+1)) + 1  — smoothed to avoid zero division.
+        High-frequency tags like 'dream' get low IDF; rare tags like 'berge' get high IDF.
+        """
+        if self._tag_idf_cache is not None:
+            return self._tag_idf_cache
+
+        import math
+
+        freq_result = db.execute(text("""
+            SELECT ct.tag, COUNT(DISTINCT c.message_id) AS doc_freq
+            FROM classification_tags ct
+            JOIN classifications c ON c.id = ct.classification_id
+            GROUP BY ct.tag
+        """))
+
+        total = db.execute(text(
+            "SELECT COUNT(*) FROM messages WHERE role = 'user' AND embedding IS NOT NULL"
+        )).scalar() or 1
+
+        self._tag_idf_cache = {
+            row.tag.lower(): math.log((total + 1) / (row.doc_freq + 1)) + 1.0
+            for row in freq_result
+        }
+        return self._tag_idf_cache
+
+    def _idf_tag_weight(self, db: Session, tags_a: Set[str], tags_b: Set[str]) -> float:
+        """
+        IDF-weighted tag overlap between two messages.
+
+        Shared rare tags (e.g. 'berge', 'schnee') contribute much more than
+        ubiquitous tags (e.g. 'dream', 'reflexion').
+        """
+        shared = tags_a & tags_b
+        if not shared or not tags_a:
+            return 0.0
+
+        idf = self._get_tag_idf(db)
+        shared_score = sum(idf.get(t, 1.0) for t in shared)
+        source_score = sum(idf.get(t, 1.0) for t in tags_a)
+        return min(shared_score / max(source_score, 1e-9), 1.0)
 
     def _get_message_tags(self, db: Session, message_id: UUID) -> Set[str]:
         """Get all tags for a message"""

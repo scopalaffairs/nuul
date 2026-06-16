@@ -13,6 +13,8 @@ Key Innovation:
 """
 import asyncio
 import json
+
+from config import OPENAI_MODEL
 import logging
 from datetime import datetime
 from typing import Dict, List, Optional, Tuple
@@ -47,7 +49,7 @@ class DeepConnectionAnalyzer:
     def __init__(
         self,
         openai_client: AsyncOpenAI,
-        model: str = "gpt-4o-mini",
+        model: str = OPENAI_MODEL,
         min_cosine_threshold: float = 0.2,
         min_confidence_threshold: float = 0.6
     ):

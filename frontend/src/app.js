@@ -67,7 +67,7 @@ export class AgenticApp {
     // Update UI with session ID
     const sessionIdElement = DomUtils.getElementById('sessionId');
     if (sessionIdElement) {
-      sessionIdElement.textContent = this.sessionId.substring(-8);
+      sessionIdElement.textContent = this.sessionId.slice(-8);
     }
     
     Logger.info(`Session initialized: ${this.sessionId}`);
