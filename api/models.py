@@ -12,7 +12,28 @@ from pgvector.sqlalchemy import Vector
 DATABASE_URL = os.getenv(
     "DATABASE_URL", "postgresql://agent:secret@postgres:5432/agentic"
 )
-engine = create_engine(DATABASE_URL)
+
+
+def _engine_kwargs() -> dict:
+    """Connection-pool config from env (docker-compose passes these; the engine
+    previously ignored them). pool_pre_ping recovers dropped connections,
+    pool_recycle avoids handing out stale ones."""
+    kwargs: dict = {"pool_pre_ping": True, "pool_recycle": 1800}
+    if v := os.getenv("DB_POOL_SIZE"):
+        kwargs["pool_size"] = int(v)
+    if v := os.getenv("DB_MAX_OVERFLOW"):
+        kwargs["max_overflow"] = int(v)
+    if v := os.getenv("DB_POOL_TIMEOUT"):
+        kwargs["pool_timeout"] = int(v)
+    if os.getenv("DB_ECHO", "").lower() == "true":
+        kwargs["echo"] = True
+    return kwargs
+
+
+# Single shared engine + connection pool for the whole app. Other modules MUST
+# import this (`from models import engine`) instead of calling create_engine()
+# themselves — that previously created several independent pools.
+engine = create_engine(DATABASE_URL, **_engine_kwargs())
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 

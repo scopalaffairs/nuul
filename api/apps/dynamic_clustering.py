@@ -9,7 +9,9 @@ from qdrant_client import QdrantClient
 from qdrant_client.http.models import Distance, PointStruct, VectorParams
 from sklearn.cluster import KMeans
 from sklearn.feature_extraction.text import TfidfVectorizer
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
+
+from models import engine as shared_engine
 
 
 class DynamicClusteringSystem:
@@ -23,7 +25,7 @@ class DynamicClusteringSystem:
         db_url: str = "postgresql://agent:secret@postgres:5432/agentic",
         qdrant_url: str = "http://qdrant:6333",
     ):
-        self.engine = create_engine(db_url)
+        self.engine = shared_engine
         self.qdrant_client = QdrantClient(url=qdrant_url)
         self.collection_name = "agentic_dynamic_knowledge"
 

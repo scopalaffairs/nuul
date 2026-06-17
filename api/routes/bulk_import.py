@@ -1077,9 +1077,9 @@ async def classify_bulk_session(
         import uuid
 
         from apps.classifier import classify_text
-        from sqlalchemy import create_engine, text
+        from sqlalchemy import text
 
-        engine = create_engine("postgresql://agent:secret@postgres:5432/agentic")
+        from models import engine
         classified_count = 0
         error_count = 0
 
@@ -1279,9 +1279,9 @@ async def get_unclassified_stats():
     """Get statistics about unclassified messages"""
 
     try:
-        from sqlalchemy import create_engine, text
+        from sqlalchemy import text
 
-        engine = create_engine("postgresql://agent:secret@postgres:5432/agentic")
+        from models import engine
         with engine.connect() as conn:
             # Count unclassified messages by session prefix
             stats_query = text(

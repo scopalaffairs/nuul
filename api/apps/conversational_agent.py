@@ -14,7 +14,9 @@ from config import OPENAI_MODEL
 from decouple import config
 from qdrant_client import QdrantClient
 from sentence_transformers import SentenceTransformer
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
+
+from models import engine as shared_engine
 
 
 class ConversationalAgent:
@@ -27,7 +29,7 @@ class ConversationalAgent:
         db_url: str = "postgresql://agent:secret@postgres:5432/agentic",
         qdrant_url: str = "http://qdrant:6333",
     ):
-        self.engine = create_engine(db_url)
+        self.engine = shared_engine
         self.qdrant_client = QdrantClient(url=qdrant_url)
         self.clustering_system = DynamicClusteringSystem(db_url, qdrant_url)
 

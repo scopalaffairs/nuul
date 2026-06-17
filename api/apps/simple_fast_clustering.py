@@ -18,6 +18,9 @@ def get_sqlalchemy():
     return create_engine, text
 
 
+from models import engine as shared_engine
+
+
 class SimpleFastClustering:
     """
     Ultra-einfaches Clustering basierend auf pgvector embeddings die bereits in der DB sind.
@@ -30,8 +33,7 @@ class SimpleFastClustering:
         min_cluster_size: int = 2,
         max_clusters: int = 30,
     ):
-        create_engine, text = get_sqlalchemy()
-        self.engine = create_engine(db_url)
+        self.engine = shared_engine
         self.min_cluster_size = min_cluster_size
         self.max_clusters = max_clusters
         self.clusters = {}
