@@ -230,10 +230,6 @@ export class FocusWriter {
             <button class="toolbar-btn" data-action="fullscreen" title="Vollbild (F11)">
               <i class="fa-solid fa-expand"></i>
             </button>
-            <span class="save-indicator" id="saveIndicator">
-              <span class="status-dot"></span>
-              <span class="status-text">Bereit</span>
-            </span>
             <button class="toolbar-btn primary" data-action="save" title="Speichern (Ctrl+S)">
               <i class="fa-solid fa-floppy-disk"></i>
             </button>

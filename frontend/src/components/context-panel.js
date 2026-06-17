@@ -43,13 +43,6 @@ export class ContextPanel {
             <button class="refresh-btn" id="refreshContext" title="Context aktualisieren">
               <i class="fa-solid fa-sync"></i>
             </button>
-            <button class="refresh-btn" id="toggleCollapse" title="${
-              this.isCollapsed ? "Erweitern" : "Minimieren"
-            }">
-              <i class="fa-solid fa-chevron-right rotate ${
-                this.isCollapsed ? "" : "down"
-              }"></i>
-            </button>
           </div>
         </div>
         <div class="context-content" id="contextContent">
@@ -75,16 +68,16 @@ export class ContextPanel {
     });
 
     // Setup collapse/expand button
-    document.getElementById("toggleCollapse")?.addEventListener("click", () => {
-      this.toggleCollapse();
-    });
+    // document.getElementById("toggleCollapse")?.addEventListener("click", () => {
+    //   this.toggleCollapse();
+    // });
 
     // Make entire header clickable to toggle (except refresh button)
-    container.querySelector(".context-header")?.addEventListener("click", (e) => {
-      if (e.target.closest("#refreshContext")) return;
-      if (e.target.closest("#toggleCollapse")) return;
-      this.toggleCollapse();
-    });
+    // container.querySelector(".context-header")?.addEventListener("click", (e) => {
+    //   if (e.target.closest("#refreshContext")) return;
+    //   if (e.target.closest("#toggleCollapse")) return;
+    //   this.toggleCollapse();
+    // });
 
     this.applyRailState();
 
@@ -102,7 +95,7 @@ export class ContextPanel {
       // Parallel requests for better performance
       const [relatedNotes, searchResults, kbRelated, deepConnections, deepStatus] = await Promise.all([
         this.fetchRelatedNotes(noteId),
-        this.fetchSemanticSearch(noteId),
+        Promise.resolve({ results: [] }), // RRF search dropped: related now uses KB cosine edges
         this.fetchKBRelated(noteId),
         this.fetchDeepConnections(noteId),
         this.fetchDeepAnalysisStatus(noteId),
@@ -133,12 +126,22 @@ export class ContextPanel {
       const API_BASE =
         window.location.hostname === "localhost" ? "http://localhost:8000" : "";
 
-      const response = await fetch(`${API_BASE}/api/kb/${noteId}/related`);
-      if (!response.ok) return [];
-      return await response.json();
+      // KB cosine-blended related items (weight 0.4–0.8), NOT the RRF search.
+      const response = await fetch(`${API_BASE}/api/kb/${noteId}/related?k=12&min_weight=0.4`);
+      if (!response.ok) return { items: [] };
+      const data = await response.json();
+      const items = (data.related_items || []).map((it) => ({
+        id: it.id,
+        message_id: it.id,
+        content: it.content,
+        score: it.weight, // real blended cosine similarity (0.4–0.8)
+        reasons: it.reasons || [],
+        created_at: it.created_at,
+      }));
+      return { items };
     } catch (error) {
       console.warn("Related notes fetch failed:", error);
-      return [];
+      return { items: [] };
     }
   }
 
@@ -392,7 +395,6 @@ export class ContextPanel {
       ${this._relevanceControl()}
       ${this.renderDeepConnectionsSection(deepItems)}
       ${this.renderSection("Verwandte Notizen", notes, "notes")}
-      ${this.renderSection("Knowledge Graph", kbNotes, "kb-notes")}
       ${this._renderNeighborhoodGraph(kbRelated)}
       ${this.renderSection("Bilder & Medien", images, "images")}
       ${this.renderTags()}
