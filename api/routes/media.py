@@ -9,12 +9,14 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, BackgroundTasks, File, UploadFile, HTTPException, Form, Depends
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
+from sqlalchemy import func, text
 
 from models import get_db, Media as MediaModel, MediaRendition as MediaRenditionModel
 from domain.value_objects.visibility import Visibility
 from infrastructure.services.media_service import MediaService
 from infrastructure.services.storage_adapters import LocalStorageAdapter
 import os
+import re
 
 router = APIRouter()
 
@@ -29,6 +31,13 @@ media_service = MediaService(
     strip_exif=True,
     enable_virus_scan=False  # Disabled for now
 )
+
+_SHA256_RE = re.compile(r'^[0-9a-f]{64}$', re.IGNORECASE)
+
+
+def _looks_like_sha256(value: str) -> bool:
+    """True if the value is a 64-character hex string (a media content hash)."""
+    return bool(value and _SHA256_RE.match(value))
 
 
 async def _run_ocr_background(sha256: str, file_data: bytes, mime_type: str):
@@ -276,12 +285,27 @@ async def get_media_url(
 
     Called by the frontend PresignedImage component.
     For local storage, returns the direct render endpoint URL.
+
+    The path segment may be a sha256 hash, an original filename, or an alias.
+    Anything that is not a direct sha256 hit is handed back as a by-name
+    resolver URL, which resolves filename/alias/external mount at serve time.
     kind: 'fit_1024' | 'thumb_256' | 'original'
     """
-    media = db.query(MediaModel).filter(MediaModel.sha256 == sha256).first()
+    from urllib.parse import quote
+
+    media = None
+    if _looks_like_sha256(sha256):
+        media = db.query(MediaModel).filter(MediaModel.sha256 == sha256).first()
 
     if not media:
-        raise HTTPException(status_code=404, detail="Media not found")
+        # Not a direct sha256 hit (e.g. a filename or alias). Return a resolver
+        # URL so the client still gets something loadable instead of a 404.
+        return {
+            "url": f"/api/media/by-name/{quote(sha256, safe='')}?kind={kind}",
+            "kind": kind,
+            "expires_in": 3600,
+            "id_or_alias": sha256,
+        }
 
     if kind != "original":
         rendition = db.query(MediaRenditionModel).filter(
@@ -294,6 +318,124 @@ async def get_media_url(
 
     # Fall back to original
     return {"url": f"/api/media/render/{sha256}", "kind": "original", "expires_in": 3600, "id_or_alias": sha256}
+
+
+async def _serve_store_media(media: MediaModel, kind: Optional[str], db: Session) -> Response:
+    """Serve bytes for a media record from local storage (rendition or original)."""
+    storage_key = media.storage_key_original
+    if kind and kind not in ("original", ""):
+        rendition = db.query(MediaRenditionModel).filter(
+            MediaRenditionModel.media_sha256 == media.sha256,
+            MediaRenditionModel.kind == kind,
+        ).first()
+        if rendition:
+            storage_key = rendition.storage_key
+
+    file_data = await storage_adapter.get_bytes(
+        bucket=media.storage_bucket or "kb-media",
+        key=storage_key,
+    )
+    return Response(
+        content=file_data,
+        media_type=media.mime or "application/octet-stream",
+        headers={
+            "Cache-Control": "public, max-age=31536000",
+            "Content-Disposition": f'inline; filename="{media.filename or media.sha256}"',
+        },
+    )
+
+
+@router.get("/by-name/{ref:path}")
+async def serve_media_by_name(
+    ref: str,
+    kind: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    """
+    Robust media resolver used by the TiddlyWiki/Markdown converter and the
+    frontend. Resolves a reference (sha256, original filename, or alias) to the
+    actual bytes, trying each source in order:
+
+        1. media store by sha256
+        2. media store by filename (case-insensitive, exact then basename)
+        3. media_aliases -> media store
+        4. external TiddlyWiki mount (read-only)
+
+    This means a link keeps working whether the file lives in the media store,
+    is only addressable by its original filename, or still sits in the external
+    wiki images folder.
+    """
+    import pathlib
+    import mimetypes
+    import urllib.parse
+
+    ref = urllib.parse.unquote(ref or "").strip()
+    if not ref:
+        raise HTTPException(status_code=404, detail="Empty media reference")
+
+    # 1. Direct sha256 hit
+    if _looks_like_sha256(ref):
+        media = db.query(MediaModel).filter(MediaModel.sha256 == ref.lower()).first()
+        if media:
+            try:
+                return await _serve_store_media(media, kind, db)
+            except Exception:
+                pass  # bytes missing on disk -> try other sources below
+
+    # 2. By filename (exact case-insensitive, then basename)
+    media = db.query(MediaModel).filter(
+        func.lower(MediaModel.filename) == ref.lower()
+    ).first()
+    if not media:
+        base = ref.split("/")[-1]
+        if base != ref:
+            media = db.query(MediaModel).filter(
+                func.lower(MediaModel.filename) == base.lower()
+            ).first()
+    if media:
+        try:
+            return await _serve_store_media(media, kind, db)
+        except Exception:
+            pass
+
+    # 3. Alias -> sha256 (media_aliases is not an ORM model; query directly)
+    try:
+        row = db.execute(
+            text("SELECT media_sha256 FROM media_aliases WHERE alias = :a LIMIT 1"),
+            {"a": ref},
+        ).first()
+        if row:
+            media = db.query(MediaModel).filter(MediaModel.sha256 == row[0]).first()
+            if media:
+                return await _serve_store_media(media, kind, db)
+    except Exception:
+        pass
+
+    # 4. External TiddlyWiki mount (read-only)
+    external_media_path = pathlib.Path("/app/external_media")
+    candidate = external_media_path / ref.split("/")[-1]
+    try:
+        if (
+            candidate.exists()
+            and candidate.is_file()
+            and str(candidate.resolve()).startswith(str(external_media_path.resolve()))
+        ):
+            data = candidate.read_bytes()
+            mime_type, _ = mimetypes.guess_type(str(candidate))
+            return Response(
+                content=data,
+                media_type=mime_type or "application/octet-stream",
+                headers={
+                    "Cache-Control": "public, max-age=31536000",
+                    "Content-Disposition": f'inline; filename="{candidate.name}"',
+                },
+            )
+    except HTTPException:
+        raise
+    except Exception:
+        pass
+
+    raise HTTPException(status_code=404, detail=f"Media not found: {ref}")
 
 
 @router.get("/info/{sha256}")

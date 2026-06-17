@@ -76,42 +76,69 @@ def tiddlywiki_to_markdown(content: str) -> str:
 
     result = content
 
-    # Helper function to resolve image paths
-    def resolve_image_path(path: str) -> str:
-        """Resolve relative image paths to external media or keep as-is."""
-        import urllib.parse
+    # ---- Media handling -------------------------------------------------
+    # Route every media reference through /api/media/by-name/, which resolves
+    # the bytes from the media store (by filename or alias) and falls back to
+    # the external TiddlyWiki mount. Pick the output markup by file type so the
+    # editor renders images, audio, video and PDFs correctly (not just images).
+    import urllib.parse
 
-        # If already absolute URL, keep it
-        if path.startswith('http://') or path.startswith('https://') or path.startswith('/'):
-            return path
+    AUDIO_EXTS = {'mp3', 'wav', 'aif', 'aiff', 'flac', 'ogg', 'oga',
+                  'aac', 'm4a', 'opus'}
+    VIDEO_EXTS = {'mp4', 'webm', 'mov', 'm4v', 'ogv'}
+    IMAGE_EXTS = {'png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp',
+                  'tif', 'tiff', 'heic', 'heif', 'avif'}
 
-        # Relative path - resolve to external media endpoint with URL encoding
-        # IMPORTANT: URL encode the path to handle spaces and special characters
-        encoded_path = urllib.parse.quote(path)
-        return f'/api/media/external/{encoded_path}'
+    def _attr_escape(value: str) -> str:
+        return (value or '').replace('&', '&amp;').replace('"', '&quot;') \
+            .replace('<', '&lt;').replace('>', '&gt;')
 
-    # 1. Convert TiddlyWiki images with title: [img[title|path]] → ![title](resolved_path)
-    def replace_img_with_title(match):
-        title = match.group(1)
-        path = match.group(2)
-        resolved_path = resolve_image_path(path)
-        return f'![{title}]({resolved_path})'
+    def resolve_media_url(ref: str) -> str:
+        """Resolve a media reference (filename, sha256 or URL) to a URL the
+        backend can serve. Absolute URLs and paths are kept as-is; everything
+        else is routed through the by-name resolver endpoint."""
+        ref = (ref or '').strip()
+        if ref.startswith(('http://', 'https://', '/')):
+            return ref
+        return f'/api/media/by-name/{urllib.parse.quote(ref, safe="")}'
 
+    def _ext(ref: str) -> str:
+        name = ref.split('/')[-1].split('?')[0]
+        return name.rsplit('.', 1)[-1].lower() if '.' in name else ''
+
+    def emit_media(ref: str, title: str = '') -> str:
+        """Return Markdown/HTML for a media reference based on its type.
+        Images use Markdown; audio/video/pdf use HTML tags that the editor's
+        Tiptap extensions render as players. Block tags are wrapped in blank
+        lines so the Markdown parser treats them as standalone HTML blocks."""
+        ref = (ref or '').strip()
+        title = (title or '').strip()
+        url = resolve_media_url(ref)
+        ext = _ext(ref)
+        filename = ref.split('/')[-1]
+
+        if ext in AUDIO_EXTS:
+            return f'\n\n<audio src="{_attr_escape(url)}" controls></audio>\n\n'
+        if ext in VIDEO_EXTS:
+            return f'\n\n<video src="{_attr_escape(url)}" controls></video>\n\n'
+        if ext == 'pdf':
+            return (f'\n\n<div data-type="pdf" data-src="{_attr_escape(url)}" '
+                    f'data-filename="{_attr_escape(filename)}"></div>\n\n')
+        # Default: render as image. Covers known image extensions as well as
+        # extension-less / sha256 references (previously treated as images too).
+        return f'![{title}]({url})'
+
+    # 1. TiddlyWiki media with title: [img[title|path]] → typed media markup
     result = re.sub(
-        r'\[img\[([^\|]+)\|([^\]]+)\]\]',
-        replace_img_with_title,
+        r'\[img\[([^\|\]]+)\|([^\]]+)\]\]',
+        lambda m: emit_media(m.group(2), m.group(1)),
         result
     )
 
-    # 2. Convert TiddlyWiki images without title: [img[path]] → ![](resolved_path)
-    def replace_img_without_title(match):
-        path = match.group(1)
-        resolved_path = resolve_image_path(path)
-        return f'![]({resolved_path})'
-
+    # 2. TiddlyWiki media without title: [img[path]] → typed media markup
     result = re.sub(
         r'\[img\[([^\]]+)\]\]',
-        replace_img_without_title,
+        lambda m: emit_media(m.group(1)),
         result
     )
 
@@ -148,6 +175,20 @@ def tiddlywiki_to_markdown(content: str) -> str:
         r'[\1](\1)',
         result
     )
+
+    # 6. Conservative media transclusions: {{file.ext}} where the body is a
+    #    single bare filename with a known media extension. Template macros
+    #    such as {{!!title}} or {{Foo||template}} are left untouched.
+    def _maybe_media_transclusion(match):
+        inner = match.group(1).strip()
+        if any(ch in inner for ch in ('|', '{', '}', '!')):
+            return match.group(0)
+        ext = _ext(inner)
+        if ext in IMAGE_EXTS or ext in AUDIO_EXTS or ext in VIDEO_EXTS or ext == 'pdf':
+            return emit_media(inner)
+        return match.group(0)
+
+    result = re.sub(r'\{\{([^{}]+)\}\}', _maybe_media_transclusion, result)
 
     return result
 
@@ -210,17 +251,20 @@ def get_format_info(content: str) -> Tuple[str, bool]:
 if __name__ == '__main__':
     # Test cases
     test_cases = [
-        # TiddlyWiki images
-        ('[img[photo.jpg]]', '![](photo.jpg)'),
-        ('[img[My Photo|photo.jpg]]', '![My Photo](photo.jpg)'),
+        # TiddlyWiki media -> routed through the by-name resolver, typed by extension
+        ('[img[photo.jpg]]', '![](/api/media/by-name/photo.jpg)'),
+        ('[img[My Photo|photo.jpg]]', '![My Photo](/api/media/by-name/photo.jpg)'),
+        ('[img[song.mp3]]',
+         '\n\n<audio src="/api/media/by-name/song.mp3" controls></audio>\n\n'),
+        ('[img[clip.mp4]]',
+         '\n\n<video src="/api/media/by-name/clip.mp4" controls></video>\n\n'),
+
+        # Absolute URLs are kept as-is
+        ('[img[https://example.com/a.png]]', '![](https://example.com/a.png)'),
 
         # TiddlyWiki links
         ('[[Home]]', '[Home](Home)'),
         ('[[Click Here|https://example.com]]', '[Click Here](https://example.com)'),
-
-        # Mixed content
-        ('Check out [[this link]] and [img[image.png]]!',
-         'Check out [this link](this link) and ![](image.png)!'),
 
         # Already Markdown (should remain unchanged)
         ('![Alt text](image.jpg)', '![Alt text](image.jpg)'),
