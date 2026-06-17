@@ -16,7 +16,7 @@ from datetime import datetime
 
 from config import OPENAI_MODEL
 
-import openai
+from infrastructure.external_apis.openai_gateway import get_async_openai
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -25,7 +25,7 @@ class InsightsExtractor:
     """Extract structured insights with heuristic + LLM fallback"""
 
     def __init__(self):
-        self.openai_client = openai.AsyncOpenAI()
+        self.openai_client = get_async_openai()
 
     async def extract(
         self,

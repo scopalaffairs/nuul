@@ -11,7 +11,7 @@ from datetime import datetime
 from typing import List, Dict, Optional, Tuple
 from uuid import UUID
 
-import openai
+from infrastructure.external_apis.openai_gateway import get_async_openai
 import tiktoken
 import numpy as np
 from sqlalchemy import text
@@ -32,7 +32,7 @@ class MessageIntelligenceService:
     """
     
     def __init__(self):
-        self.openai_client = openai.AsyncOpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+        self.openai_client = get_async_openai()
         
     async def embed_message(self, message_id: UUID, force_reembed: bool = False) -> Dict:
         """

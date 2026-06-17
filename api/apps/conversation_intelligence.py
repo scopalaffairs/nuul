@@ -11,7 +11,7 @@ from datetime import datetime
 from typing import List, Dict, Optional, Tuple
 from uuid import UUID
 
-import openai
+from infrastructure.external_apis.openai_gateway import get_async_openai
 from config import OPENAI_MODEL
 from sqlalchemy import text
 from models import engine, get_db
@@ -31,7 +31,7 @@ class ConversationIntelligenceService:
     """
     
     def __init__(self):
-        self.openai_client = openai.AsyncOpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+        self.openai_client = get_async_openai()
         
     async def analyze_conversation(self, conversation_id: UUID) -> Dict:
         """

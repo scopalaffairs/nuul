@@ -21,7 +21,7 @@ from typing import List, Dict, Optional, Tuple
 from uuid import UUID
 
 import numpy as np
-import openai
+from infrastructure.external_apis.openai_gateway import get_async_openai
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -67,7 +67,7 @@ class CentroidClassifier:
         self.db = db
         self.centroids = {}  # label -> embedding vector
         self.label_counts = {}  # label -> count of samples
-        self.openai_client = openai.AsyncOpenAI()
+        self.openai_client = get_async_openai()
 
         # Load centroids from database
         self._load_centroids()
