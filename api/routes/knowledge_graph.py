@@ -44,6 +44,7 @@ class GraphNode(BaseModel):
     content: str
     created_at: Optional[str]
     depth: int
+    cluster_id: Optional[int] = None
 
 
 class GraphEdge(BaseModel):

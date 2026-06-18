@@ -469,8 +469,12 @@ class KBEdgeBuilder:
                     if edge.target_id not in visited:
                         to_process.append((edge.target_id, current_depth + 1))
 
+        from apps.cluster_lookup import attach_cluster_ids, get_cluster_map
+
+        node_list = list(nodes.values())
+        attach_cluster_ids(node_list, get_cluster_map())
         return {
-            "nodes": list(nodes.values()),
+            "nodes": node_list,
             "edges": edges
         }
 
