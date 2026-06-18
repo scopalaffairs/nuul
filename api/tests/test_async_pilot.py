@@ -43,3 +43,17 @@ def test_stats_endpoints_run_on_async_path():
         b2 = r2.json()
         assert {"timeline", "days", "generated_at"} <= set(b2)
         assert isinstance(b2["timeline"], list)
+
+        # overview: guards the classification_tags JOIN fix (was a 500).
+        r3 = client.get("/api/analytics/stats/overview")
+        assert r3.status_code == 200
+        b3 = r3.json()
+        assert {"total_messages", "total_classifications", "unique_tags"} <= set(b3)
+        assert isinstance(b3["total_messages"], int)
+
+        # confidence-distribution: guards the subquery alias fix (was a 500).
+        r4 = client.get("/api/analytics/stats/confidence-distribution")
+        assert r4.status_code == 200
+        b4 = r4.json()
+        assert {"distribution", "total_classifications", "generated_at"} <= set(b4)
+        assert isinstance(b4["distribution"], list)

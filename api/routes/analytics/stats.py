@@ -12,13 +12,12 @@ engine. Endpoints use `Depends(get_async_db)` + `await db.execute(...)` instead
 of the synchronous `engine.connect()`, so they no longer block the event loop.
 SQL and response shapes are unchanged.
 
-Pre-existing bugs (NOT introduced here, behavior intentionally preserved):
-- GET /overview              -> 500: selects message_id from classification_tags
-                                (no such column).
-- GET /confidence-distribution -> 500: GROUP BY/ORDER BY on the SELECT alias
-                                `confidence_level`, which Postgres rejects here.
-These return 500 on both the sync and async versions; fixing them is a separate
-change.
+Bug fixes (were pre-existing 500s, unrelated to the async migration):
+- GET /overview: `tagged_messages` now LEFT JOINs classification_tags to
+  classifications for `message_id` (classification_tags has no such column).
+- GET /confidence-distribution: the confidence bucket is computed in a subquery
+  so GROUP BY / ORDER BY can reference it as a real column (Postgres rejects an
+  output alias used inside an expression).
 """
 
 from datetime import datetime, timedelta
@@ -114,10 +113,11 @@ async def get_overview_statistics(db: AsyncSession = Depends(get_async_db)):
     tag_stats = (await db.execute(
         text("""
             SELECT
-                COUNT(DISTINCT tag) as unique_tags,
+                COUNT(DISTINCT ct.tag) as unique_tags,
                 COUNT(*) as total_tags,
-                COUNT(DISTINCT message_id) as tagged_messages
-            FROM classification_tags
+                COUNT(DISTINCT c.message_id) as tagged_messages
+            FROM classification_tags ct
+            LEFT JOIN classifications c ON c.id = ct.classification_id
         """)
     )).fetchone()
 
@@ -237,15 +237,20 @@ async def get_confidence_distribution(db: AsyncSession = Depends(get_async_db)):
     result = await db.execute(
         text("""
             SELECT
-                CASE
-                    WHEN confidence >= 80 THEN 'high'
-                    WHEN confidence >= 50 THEN 'medium'
-                    ELSE 'low'
-                END as confidence_level,
+                confidence_level,
                 COUNT(*) as count,
                 ROUND(AVG(confidence), 2) as avg_confidence
-            FROM classifications
-            WHERE confidence IS NOT NULL
+            FROM (
+                SELECT
+                    CASE
+                        WHEN confidence >= 80 THEN 'high'
+                        WHEN confidence >= 50 THEN 'medium'
+                        ELSE 'low'
+                    END as confidence_level,
+                    confidence
+                FROM classifications
+                WHERE confidence IS NOT NULL
+            ) sub
             GROUP BY confidence_level
             ORDER BY
                 CASE confidence_level
