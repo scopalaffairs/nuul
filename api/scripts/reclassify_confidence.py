@@ -67,8 +67,14 @@ def fetch_batch(last_id, batch_size):
 async def classify_one(sem, cid, content):
     async with sem:
         try:
-            result = await classify_with_context(
-                text=content, context=None, use_cache=False, model=OPENAI_MODEL
+            # Hard per-call timeout so a half-open connection can never wedge the
+            # whole batch (the long-running process previously hung on an OpenAI
+            # 'Server disconnected' burst).
+            result = await asyncio.wait_for(
+                classify_with_context(
+                    text=content, context=None, use_cache=False, model=OPENAI_MODEL
+                ),
+                timeout=60,
             )
             if result.get("intent") in ERROR_INTENTS:
                 return cid, None, "failed"
