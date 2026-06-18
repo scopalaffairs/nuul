@@ -260,6 +260,9 @@ export class GraphView {
   // Glowing-star node renderer. Center note is brightest/largest; neighbors
   // scale with degree. Labels show only for the center or at high zoom.
   _renderNode(node, ctx, globalScale) {
+    // Force-graph assigns x/y a tick after graphData is set; skip drawing
+    // until then so createRadialGradient never gets a non-finite value.
+    if (!Number.isFinite(node.x) || !Number.isFinite(node.y)) return;
     const r = node.isCenter ? 7 : 2.5 + Math.min(node.degree, 8) * 0.7;
     const core = node.isCenter ? "#f5f3ff" : "#bcd2ff";
     const glow = node.isCenter ? "rgba(167,139,250,0.95)" : "rgba(96,165,250,0.75)";
