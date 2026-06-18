@@ -21,7 +21,8 @@ and bloom. The user: "so kann ich den knowledge graphen nicht nutzen."
 - Match the reference aesthetic: a **3D**, drag-to-rotate, scroll-to-zoom graph
   with **UnrealBloom** glow on a dark space background.
 - **Nodes colored by cluster** (the reference's "By School" signal), sized by
-  degree.
+  degree, with **LLM-generated topic labels** per cluster (e.g. "Foundations &
+  Graph Theory") shown in the legend — like the reference.
 - **Labels off by default**, shown only on hover/click (kills the text wall).
 - Two modes via a header toggle: **Ego** (per-note neighborhood, today's data)
   and **Galaxie** (a sampled global cluster-graph approximating the reference's
@@ -65,12 +66,30 @@ Frontend (graph-view.js, 3D)                Backend (FastAPI, additive)
 - Builds and memoizes (keyed on the cache file's mtime):
   - `message_id (str) → cluster_id (int)` map (inverted from each cluster's
     `message_ids`).
-  - `clusters: [{ cluster_id, label, count }]` where `label` = `"Cluster {id}"`
-    (count from `message_count`). (LLM topic-labels are explicitly out of scope;
-    color + id + count is enough, and a representative snippet can be added
-    later.)
+  - `clusters: [{ cluster_id, label, count }]` where `label` is the
+    **topic label** from the label cache (see below), falling back to
+    `"Cluster {id}"` when no label exists; `count` from `message_count`.
 - `get_cluster_map() -> dict[str,int]` and `get_clusters() -> list[dict]`.
 - If no cache exists: both return empty; callers degrade gracefully.
+
+**1b. Cluster topic-labeling** — new `api/scripts/label_clusters.py` +
+`cluster_labels.json` cache (next to the clustering cache).
+- Reads `clustering_state.json`; for each cluster, builds a prompt from that
+  cluster's `content_samples` and asks the LLM for a concise 2–4 word topic
+  label. Uses the project's canonical gateway:
+  `from infrastructure.external_apis.openai_gateway import resilient_chat`,
+  `model=OPENAI_MODEL` (from `config`), `response_format={"type":"json_object"}`,
+  low temperature. Mirrors the existing `deep_connection_analyzer` LLM pattern.
+- Writes `{ signature, labels: { "<cluster_id>": "Topic Name" } }` to
+  `/app/data/cluster_labels.json` (with the `/tmp` fallback the cluster route
+  already uses). `signature` = the clustering cache's `last_update` +
+  `cluster_count`, so labels are detectably stale after re-clustering.
+- **The LLM is only ever called by this script** — run manually / after
+  clustering. The ego-graph and galaxy request paths never call the LLM
+  inline (latency/cost); they only read the cached labels via `cluster_lookup`.
+- `cluster_lookup.get_clusters()` reads `cluster_labels.json`; if the signature
+  matches the current clustering cache it uses the topic labels, otherwise it
+  falls back to `"Cluster {id}"`.
 
 **2. Ego-graph enrichment** — `api/apps/kb_edge_builder.py::get_ego_graph` and
 the `EgoGraphResponse` node schema in `api/routes/knowledge_graph.py`.
@@ -155,7 +174,8 @@ chrome, hint/empty states, `esc()`. Changes:
 
 | File | New/Changed | Responsibility |
 |---|---|---|
-| `api/apps/cluster_lookup.py` | new | Read cluster cache → id↔cluster map + cluster metadata; memoized. |
+| `api/apps/cluster_lookup.py` | new | Read cluster cache → id↔cluster map + cluster metadata (with topic labels); memoized. |
+| `api/scripts/label_clusters.py` | new | LLM topic-labeling of clusters → `cluster_labels.json` (offline/triggered). |
 | `api/apps/kb_edge_builder.py` | changed | `get_ego_graph` adds `cluster_id` per node. |
 | `api/routes/knowledge_graph.py` | changed | `EgoGraphResponse` node gains optional `cluster_id`; new `GET /api/kb/galaxy`. |
 | `frontend/src/components/cluster-colors.js` | new | Pure cluster→color ramp + constants. Unit-tested. |
@@ -197,7 +217,9 @@ Galaxie: toggle=galaxy → GET /api/kb/galaxy?per_cluster=50&min_weight=0.3
 - **Pure units (vitest):** `cluster-colors.js` — determinism (same id → same
   color), distinctness/format of output, constant exports. `graph-semantics.js`
   tests remain green (reused).
-- **Backend:** `cluster_lookup` map inversion + empty-cache degradation;
+- **Backend:** `cluster_lookup` map inversion, topic-label merge with
+  signature match/mismatch (uses label vs `"Cluster N"` fallback), and
+  empty-cache degradation;
   `/api/kb/galaxy` returns ≤ `per_cluster × clusters` nodes, edges respect
   `min_weight` + `max_edges`, every node carries a `cluster_id`, and
   `clustered:false` path when no cache. (Run via the project's pytest in the
@@ -219,7 +241,9 @@ Galaxie: toggle=galaxy → GET /api/kb/galaxy?per_cluster=50&min_weight=0.3
   (optional optimization, not required for correctness).
 - **Cluster cache staleness/absence:** galaxy depends on clustering having run;
   handled by the `clustered:false` degradation path.
-- **Cluster labels are minimal** ("Cluster N"): acceptable for v1; richer
-  topic labels are a deliberate future enhancement, not in scope.
+- **Topic-label staleness/cost:** labels are produced offline by
+  `label_clusters.py` (LLM cost is bounded — one call per cluster, ~25). After
+  re-clustering the signature mismatches and the legend shows `"Cluster N"`
+  until the script is rerun. The request paths never call the LLM inline.
 - **Ego data density unchanged:** a per-note ego (~24 nodes) is inherently small;
   the Galaxie mode is what delivers the reference's density.
