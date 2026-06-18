@@ -297,7 +297,7 @@ async def batch_classify_unclassified_messages():
                             classification = Classification(
                                 message_id=uuid.UUID(str(row.id)),
                                 intent=classification_data.get("intent", "unknown"),
-                                confidence=classification_data.get("confidence", 0),
+                                confidence=int(round((classification_data.get("confidence") or 0) * 100)),
                                 summary=classification_data.get("summary", ""),
                             )
                             db.add(classification)

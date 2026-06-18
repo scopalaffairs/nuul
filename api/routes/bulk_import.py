@@ -631,7 +631,7 @@ class BulkImportManager:
                 classification = Classification(
                     message_id=uuid.UUID(message_id),
                     intent=classification_data.get("intent", "unknown"),
-                    confidence=classification_data.get("confidence"),
+                    confidence=int(round((classification_data.get("confidence") or 0) * 100)),
                     summary=classification_data.get("summary"),
                 )
                 db.add(classification)

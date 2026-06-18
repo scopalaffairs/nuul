@@ -331,7 +331,7 @@ async def should_reclassify(
     Cost-optimization strategy:
     - Skip if text change < 20%
     - Skip if only formatting changed
-    - Skip if confidence was high (>0.8) and change is minor
+    - Skip if confidence was high (>80, 0-100 scale) and change is minor
     - Always re-classify if text doubled/halved in size
     """
     if original_text == edited_text:
@@ -349,7 +349,7 @@ async def should_reclassify(
     change_ratio = abs(edited_len - original_len) / max(original_len, 1)
 
     # High confidence + minor change = skip
-    if original_classification.get('confidence', 0) > 0.8 and change_ratio < 0.2:
+    if original_classification.get('confidence', 0) > 80 and change_ratio < 0.2:
         return False
 
     # Moderate change

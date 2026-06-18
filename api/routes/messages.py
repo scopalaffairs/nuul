@@ -53,7 +53,7 @@ async def process_classification(message_id: str, content: str, context: Optiona
         classification = Classification(
             message_id=uuid.UUID(message_id),
             intent=classification_data.get("intent", "unknown"),
-            confidence=classification_data.get("confidence"),
+            confidence=int(round((classification_data.get("confidence") or 0) * 100)),
             summary=classification_data.get("summary"),
         )
         db.add(classification)
@@ -136,7 +136,7 @@ async def process_reclassification(
         if original_classification_obj:
             # Update existing
             original_classification_obj.intent = classification_data.get("intent", "unknown")
-            original_classification_obj.confidence = classification_data.get("confidence")
+            original_classification_obj.confidence = int(round((classification_data.get("confidence") or 0) * 100))
             original_classification_obj.summary = classification_data.get("summary")
 
             # Delete old tags
@@ -149,7 +149,7 @@ async def process_reclassification(
             original_classification_obj = Classification(
                 message_id=uuid.UUID(message_id),
                 intent=classification_data.get("intent", "unknown"),
-                confidence=classification_data.get("confidence"),
+                confidence=int(round((classification_data.get("confidence") or 0) * 100)),
                 summary=classification_data.get("summary"),
             )
             db.add(original_classification_obj)
