@@ -291,8 +291,9 @@ export class GraphView {
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
       ctx.fillStyle = node.isCenter ? "#e9e6ff" : "#9fb0c8";
-      const label = node.label.length > 28 ? node.label.slice(0, 27) + "…" : node.label;
-      ctx.fillText(label, node.x, node.y + r * 3.4);
+      const label = (node.label || "");
+      const text = label.length > 28 ? label.slice(0, 27) + "…" : label;
+      ctx.fillText(text, node.x, node.y + r * 3.4);
     }
   }
 
