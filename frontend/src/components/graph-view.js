@@ -54,7 +54,8 @@ export class GraphView {
     stylesInjected = true;
     const css = `
     .gv-overlay{position:fixed;inset:0;z-index:9000;display:none;flex-direction:column;
-      background:radial-gradient(1100px 700px at 70% -10%,rgba(139,92,246,.10),transparent 60%),#0a0b0d}
+      background:radial-gradient(1100px 700px at 70% -10%,rgba(139,92,246,.12),transparent 60%),
+                 radial-gradient(900px 600px at 8% 112%,rgba(59,130,246,.10),transparent 55%),#08090c}
     .gv-overlay.gv-on{display:flex}
     .gv-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;
       border-bottom:1px solid rgba(255,255,255,.08);flex-shrink:0}
@@ -216,8 +217,14 @@ export class GraphView {
       this.graph
         .backgroundColor("rgba(0,0,0,0)")
         .nodeLabel((n) => esc(n.label))
-        .nodeColor((n) => (n.isCenter ? "#ede9fe" : "#3b82f6"))
-        .nodeVal((n) => (n.isCenter ? 10 : 3 + Math.min(n.degree, 8)))
+        .nodeCanvasObject((n, ctx, scale) => this._renderNode(n, ctx, scale))
+        .nodePointerAreaPaint((n, color, ctx) => {
+          const r = n.isCenter ? 9 : 4 + Math.min(n.degree, 8) * 0.7;
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.arc(n.x, n.y, r, 0, 2 * Math.PI);
+          ctx.fill();
+        })
         .linkColor((l) => this._linkColor(l))
         .linkWidth((l) => this._linkWidth(l))
         .linkLineDash((l) => (l.isSemantic ? null : [2, 3]))
@@ -248,6 +255,45 @@ export class GraphView {
     if (this._typeFilter && l.type !== this._typeFilter) return 0.4;
     const base = l.isSemantic ? 1.4 : 0.5;
     return base + (l.w / this._maxW) * (l.isSemantic ? 2.2 : 1.2);
+  }
+
+  // Glowing-star node renderer. Center note is brightest/largest; neighbors
+  // scale with degree. Labels show only for the center or at high zoom.
+  _renderNode(node, ctx, globalScale) {
+    const r = node.isCenter ? 7 : 2.5 + Math.min(node.degree, 8) * 0.7;
+    const core = node.isCenter ? "#f5f3ff" : "#bcd2ff";
+    const glow = node.isCenter ? "rgba(167,139,250,0.95)" : "rgba(96,165,250,0.75)";
+
+    const halo = ctx.createRadialGradient(node.x, node.y, 0, node.x, node.y, r * 3.2);
+    halo.addColorStop(0, glow);
+    halo.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(node.x, node.y, r * 3.2, 0, 2 * Math.PI);
+    ctx.fill();
+
+    ctx.fillStyle = core;
+    ctx.beginPath();
+    ctx.arc(node.x, node.y, r, 0, 2 * Math.PI);
+    ctx.fill();
+
+    if (node.isCenter) {
+      ctx.strokeStyle = "rgba(167,139,250,0.55)";
+      ctx.lineWidth = 1.2 / globalScale;
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, r + 4, 0, 2 * Math.PI);
+      ctx.stroke();
+    }
+
+    if (node.isCenter || globalScale > 2.2) {
+      const fontSize = Math.max(10, 11 / globalScale);
+      ctx.font = `${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      ctx.fillStyle = node.isCenter ? "#e9e6ff" : "#9fb0c8";
+      const label = node.label.length > 28 ? node.label.slice(0, 27) + "…" : node.label;
+      ctx.fillText(label, node.x, node.y + r * 3.4);
+    }
   }
 
   _linkTooltip(l) {
