@@ -1,3 +1,5 @@
+import json
+import apps.cluster_lookup as cl
 from apps.cluster_lookup import (
     signature_of, build_cluster_map, build_clusters, attach_cluster_ids,
 )
@@ -49,3 +51,38 @@ def test_attach_cluster_ids_sets_known_and_none():
     attach_cluster_ids(nodes, {"a": 3})
     assert nodes[0]["cluster_id"] == 3
     assert nodes[1]["cluster_id"] is None
+
+
+def test_get_cluster_map_reads_file_end_to_end(tmp_path, monkeypatch):
+    state_file = tmp_path / "clustering_state.json"
+    state_file.write_text(json.dumps(STATE))
+    monkeypatch.setattr(cl, "CLUSTERING_CACHE_PATHS", [str(state_file)])
+    assert cl.get_cluster_map() == {"a": 0, "b": 0, "c": 1}
+
+
+def test_get_clusters_uses_matching_labels_file(tmp_path, monkeypatch):
+    state_file = tmp_path / "clustering_state.json"
+    state_file.write_text(json.dumps(STATE))
+    labels_file = tmp_path / "cluster_labels.json"
+    labels_file.write_text(json.dumps({"signature": cl.signature_of(STATE), "labels": {"0": "Dreams", "1": "Projects"}}))
+    monkeypatch.setattr(cl, "CLUSTERING_CACHE_PATHS", [str(state_file)])
+    monkeypatch.setattr(cl, "LABELS_CACHE_PATHS", [str(labels_file)])
+    assert [c["label"] for c in cl.get_clusters()] == ["Dreams", "Projects"]
+
+
+def test_get_clusters_falls_back_when_labels_stale(tmp_path, monkeypatch):
+    state_file = tmp_path / "clustering_state.json"
+    state_file.write_text(json.dumps(STATE))
+    labels_file = tmp_path / "cluster_labels.json"
+    labels_file.write_text(json.dumps({"signature": "OLD::9", "labels": {"0": "Dreams"}}))
+    monkeypatch.setattr(cl, "CLUSTERING_CACHE_PATHS", [str(state_file)])
+    monkeypatch.setattr(cl, "LABELS_CACHE_PATHS", [str(labels_file)])
+    assert [c["label"] for c in cl.get_clusters()] == ["Cluster 0", "Cluster 1"]
+
+
+def test_get_functions_degrade_when_no_file(tmp_path, monkeypatch):
+    missing = str(tmp_path / "nope.json")
+    monkeypatch.setattr(cl, "CLUSTERING_CACHE_PATHS", [missing])
+    monkeypatch.setattr(cl, "LABELS_CACHE_PATHS", [missing])
+    assert cl.get_cluster_map() == {}
+    assert cl.get_clusters() == []
