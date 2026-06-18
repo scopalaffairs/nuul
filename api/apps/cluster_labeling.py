@@ -54,11 +54,12 @@ async def generate_labels(state) -> dict:
     label_by_id = {}
     for cid, cluster in (state.get("clusters") or {}).items():
         try:
+            cid_key = str(int(cid))
             label = await _label_one(cluster)
         except Exception as e:  # noqa: BLE001 - keep labeling resilient
             print(f"⚠️ Cluster {cid} labeling failed: {e}")
-            label = ""
+            continue
         if label:
-            label_by_id[str(int(cid))] = label
+            label_by_id[cid_key] = label
             print(f"🔹 Cluster {cid}: {label}")
     return label_by_id
