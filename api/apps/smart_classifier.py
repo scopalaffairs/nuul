@@ -248,6 +248,11 @@ async def classify_with_context(
             ],
             "temperature": 0.3,  # Low temperature for consistent results
             "max_tokens": 500,
+            # Force valid JSON output. Without this the model wraps JSON in
+            # markdown fences / prose on long or code-heavy content, which made
+            # json.loads() fail (~40% "parsing_error"). The system prompt already
+            # contains the word "JSON" as required by this mode.
+            "response_format": {"type": "json_object"},
         }
 
         # Call OpenAI API
