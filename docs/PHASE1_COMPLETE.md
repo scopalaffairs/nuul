@@ -1,4 +1,8 @@
-# Phase 1: Clustering Optimization - COMPLETE ✅
+# Cost/Perf Optimization Track — Step 1: Clustering Optimization (COMPLETE ✅)
+
+> **Naming note:** This is the **Cost/Perf Optimization** track, *not* the
+> Refactor track's phase-1. See `docs/CLAUDE.md` → "Phase numbering". Its
+> later "Phase 2/3/4" headings refer to Cost/Perf steps 2/3/4.
 
 ## 🎯 Objective
 

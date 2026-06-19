@@ -4,63 +4,33 @@
 
 **Agentic Knowledge System** is a production-ready, hybrid AI-human knowledge management platform that combines conversational AI, dynamic clustering, and knowledge graph visualization. It's designed for non-linear thinking and cross-domain connection discovery.
 
-### Current Architecture Status
+## Architecture in one paragraph
 
-- **Clean Architecture**: Phase 1 implemented with Domain/Application/Infrastructure layers
-- **Hybrid Legacy**: Legacy apps being gradually migrated to clean architecture
-- **Production-Ready**: Docker containerized with robust error handling
-- **Modern Frontend**: Vite + Vanilla JavaScript with D3.js visualizations
-- **Smart Analytics**: CPU-optimized ML with fallback strategies
+The Agentic backend is a FastAPI app built as **fat route controllers calling
+procedural service modules over a single synchronous SQLAlchemy engine** —
+deliberately **not** Clean Architecture. `api/routes/*.py` are the HTTP
+controllers; `api/apps/*.py` are procedural ML/AI/business services;
+`api/infrastructure/*` holds technical gateways (OpenAI, Qdrant, DB, cache, ML
+embedders); `api/models.py` defines one synchronous engine and ORM models (no
+foreign keys, plain `JSON`). The `api/domain/` package exists **only** for the
+media vertical. A Clean-Architecture layering (domain/application/presentation
+plus a DI container) was built earlier, judged over-engineered, and
+intentionally removed — do not reintroduce it. An incremental async-DB
+migration is in progress (`api/infrastructure/db_async.py`), starting with
+`routes/analytics/stats.py`. The frontend lives in `frontend/`.
 
 ## 🏗️ Current System Architecture
 
-### Clean Architecture Implementation (Phase 1 Complete)
+### Apps Directory (`api/apps/`)
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                 PRESENTATION LAYER ✅                       │
-├─────────────────┬─────────────────┬─────────────────────────┤
-│   Frontend      │   FastAPI       │   Controllers           │
-│ (Vite + D3.js)  │  Routes & DTOs  │  (Clean Architecture)   │
-│   Port: 5173    │   Port: 8000    │  Message/Conversation   │
-└─────────────────┴─────────────────┴─────────────────────────┘
-                         │
-┌─────────────────────────────────────────────────────────────┐
-│                 APPLICATION LAYER ✅                        │
-├─────────────────┬─────────────────┬─────────────────────────┤
-│   Use Cases     │   Dependency    │   Legacy Routes         │
-│  CreateMessage  │   Injection     │   (Being Migrated)      │
-│  ChatWithAI     │   Container     │   Analytics, Import     │
-└─────────────────┴─────────────────┴─────────────────────────┘
-                         │
-┌─────────────────────────────────────────────────────────────┐
-│                  DOMAIN LAYER ✅                            │
-├─────────────────┬─────────────────┬─────────────────────────┤
-│   Entities      │   Value         │   Repository            │
-│  Message, Conv  │   Objects       │   Interfaces            │
-│  Classification │  MessageRole    │   (Defined)             │
-└─────────────────┴─────────────────┴─────────────────────────┘
-                         │
-┌─────────────────────────────────────────────────────────────┐
-│               INFRASTRUCTURE LAYER 🔄                       │
-├─────────────────┬─────────────────┬─────────────────────────┤
-│   PostgreSQL    │   Qdrant        │   External APIs         │
-│   + pgvector    │   Vector DB     │   OpenAI Client         │
-│   Port: 5432    │   Port: 6333    │   (In Progress)         │
-└─────────────────┴─────────────────┴─────────────────────────┘
-```
-
-### Legacy Apps Directory (Being Migrated)
-
-```
-api/apps/                           # Legacy business logic modules
+api/apps/                           # Procedural business logic modules
 ├── 🧠 conversational_agent.py      # GPT-4 + Memory + RAG
 ├── 🎯 dynamic_clustering.py        # Auto-updating clusters  
 ├── ⚡ simple_fast_clustering.py    # Fast pgvector clustering
 ├── 🏷️ classifier.py               # OpenAI classification
 ├── 🤖 ai_clustering.py            # AI-enhanced clustering
 ├── 📄 chatgpt_parser.py           # Production ChatGPT import
-├── 🔗 intelligent_linker.py       # Cross-domain connections
 ├── 🧠 conversation_intelligence.py # Advanced conversation analysis
 └── 💬 message_intelligence.py     # Message-level insights
 ```
@@ -103,7 +73,7 @@ SQLAlchemy 2.0.23              # Modern ORM with async support
 Pydantic 2.5.0                 # Data validation and serialization
 Sentence Transformers 2.2.2    # Embedding models (CPU optimized)
 OpenAI 1.102.0                 # GPT-4 for classification and chat
-Dependency Injector 4.48.1     # IoC container for clean architecture
+Dependency Injector 4.48.1     # IoC container (media vertical, qdrant_export)
 ```
 
 ### Frontend (Modern JavaScript + D3)
@@ -129,67 +99,6 @@ Hot Module Reload             # Frontend development
 Volume Mounting               # Development file sync
 ```
 
-## 📁 Project Structure (Current State)
-
-```
-agentic-knowledge-system/
-├── 📁 api/                          # FastAPI Backend
-│   ├── 📁 presentation/ ✅          # HTTP Controllers & DTOs (Clean Architecture)  
-│   │   ├── 📁 controllers/          # Message/Conversation controllers
-│   │   ├── 📁 dto/                  # Request/Response models
-│   │   └── 📁 middleware/           # Error handling
-│   ├── 📁 application/ ✅           # Use Cases (Clean Architecture)
-│   │   └── 📁 use_cases/            # CreateMessage, ChatWithAI
-│   ├── 📁 domain/ ✅                # Entities & Business Logic
-│   │   ├── 📁 entities/             # Message, Conversation, Classification
-│   │   ├── 📁 repositories/         # Repository interfaces
-│   │   └── 📁 value_objects/        # MessageRole, MessageType
-│   ├── 📁 infrastructure/ ✅        # External Services & Data
-│   │   ├── 📁 database/             # Database implementations
-│   │   └── 📁 external_apis/        # OpenAI, Qdrant clients
-│   ├── 📁 core/ ✅                  # Dependency Injection
-│   │   ├── container.py             # IoC Container
-│   │   └── exceptions.py            # Custom exceptions
-│   ├── 📁 routes/ 🔄                # API Endpoints (Legacy + New)
-│   │   ├── messages.py              # Legacy message endpoints
-│   │   ├── conversations.py         # Legacy conversation endpoints  
-│   │   ├── bulk_import.py           # Bulk import functionality
-│   │   ├── wellness.py              # Wellness analytics
-│   │   └── 📁 analytics/            # Analytics endpoints
-│   │       ├── analytics.py         # Search & clustering
-│   │       ├── clusters.py          # Cluster information
-│   │       ├── conversation_intelligence.py  # Advanced analysis
-│   │       └── message_intelligence.py       # Message insights
-│   ├── 📁 apps/ 🔄                  # Legacy Applications (Being Migrated)
-│   │   ├── conversational_agent.py  # GPT-4 + Memory + RAG
-│   │   ├── dynamic_clustering.py    # Auto-updating clusters
-│   │   ├── simple_fast_clustering.py # Fast pgvector clustering  
-│   │   ├── classifier.py            # OpenAI classification
-│   │   ├── chatgpt_parser.py        # Production ChatGPT import
-│   │   └── intelligent_linker.py    # Cross-domain connections
-│   ├── 📁 scripts/                  # Development Utilities
-│   │   ├── init_db.py               # Database initialization
-│   │   └── test_api.py              # Comprehensive API tests
-│   ├── main.py ✅                   # FastAPI app with Clean Architecture
-│   ├── config.py                    # Environment configuration
-│   ├── models.py                    # Legacy SQLAlchemy models  
-│   └── requirements.txt             # Python dependencies
-├── 📁 agentic-ui/                   # Vite Frontend
-│   ├── 📁 src/                      # Source code
-│   │   ├── app.js                   # Main application logic
-│   │   ├── dashboard.js             # Analytics dashboard
-│   │   ├── cluster-explorer.js      # Content exploration
-│   │   └── 📁 styles/               # CSS modules
-│   ├── index.html                   # Main app entry
-│   ├── package.json                 # Frontend dependencies
-│   └── vite.config.js               # Build configuration
-├── 📁 volumes/                      # Docker persistent storage
-├── docker-compose.yml               # Service orchestration
-├── README.md                        # Quick start guide
-├── Roadmap.md                       # Development roadmap
-└── CLAUDE.md                        # This file - project documentation
-```
-
 ## 🎮 Quick Start Commands
 
 ### Development
@@ -200,7 +109,7 @@ docker-compose up -d
 
 # View logs for debugging
 docker-compose logs -f api          # Backend logs
-docker-compose logs -f agentic-ui    # Frontend logs
+docker-compose logs -f frontend      # Frontend logs
 
 # Access services
 open http://localhost:5173           # Frontend (Vite dev server)
@@ -292,33 +201,43 @@ curl -X POST http://localhost:8000/api/bulk-import/folder \
 
 ## 🔮 Migration Status & Roadmap
 
-### Phase 1: Clean Architecture Foundation ✅ (Completed)
+### Service Improvements 🔄 (In Progress)
 
-- **Domain Layer**: Entities, value objects, repository interfaces
-- **Application Layer**: Use cases and dependency injection container  
-- **Infrastructure Layer**: Database and external API implementations
-- **Presentation Layer**: Controllers and DTOs for clean separation
-
-### Phase 2: Service Migration 🔄 (In Progress)
-
-- **Analytics Services**: Migrate clustering and classification logic
+- **Analytics Services**: Improve clustering and classification logic
 - **AI Services**: Extract conversational agent and intelligence features
 - **Import Services**: Refactor bulk import and ChatGPT parser
-- **Route Modernization**: Update legacy routes to use clean architecture
+- **Route Modernization**: Incremental async migration (see "Phase numbering" below)
 
-### Phase 3: Advanced Features ⏳ (Planned)
+### Advanced Features ⏳ (Planned, unscheduled)
 
 - **Knowledge Graph UI**: Interactive D3.js graph visualization
 - **Connection Discovery**: AI-powered relationship suggestions with approval workflow
 - **Real-time Collaboration**: Multi-user support and sharing
 - **Mobile Interface**: PWA or React Native implementation
 
-### Phase 4: Production Optimization 📅 (Future)
+### Production Hardening 📅 (Future, unscheduled)
 
 - **Performance Scaling**: Caching layers, database optimization
 - **Security Hardening**: Authentication, authorization, rate limiting
 - **Monitoring & Observability**: Metrics, logging, health checks
 - **Cloud Deployment**: Kubernetes, CI/CD, auto-scaling
+
+## Phase numbering (read this before using the word "Phase")
+
+There is **one** numbered track — the **Refactor track**:
+- **phase-0** (done): fail-fast router registry in `main.py`, env-based CORS,
+  central `infrastructure/external_apis/openai_gateway.py`, dead
+  message/conversation/classification slice removed, single env-configured sync
+  engine in `models.py`, async runway `infrastructure/db_async.py`.
+- **phase-1** (in progress): cut dead ends + restore documentation truth +
+  document the simple target structure. See
+  `docs/superpowers/specs/2026-06-19-refactor-phase-1-cut-dead-ends-and-doc-truth-design.md`.
+
+Two **other** "Phase" usages are NOT this track and must not be confused with it:
+- `docs/PHASE1_COMPLETE.md` is the **Cost/Perf Optimization** track (clustering
+  cost reduction). Unrelated to architecture.
+- Any "Clean-Architecture Phase 1 complete" claim is obsolete — that work was
+  reverted.
 
 ## 🐛 Debugging & Development
 
@@ -350,8 +269,8 @@ api/config.py              # Configuration management
 docker-compose.yml         # Service orchestration
 
 # Frontend configuration  
-agentic-ui/vite.config.js  # Vite build settings
-agentic-ui/package.json    # Dependencies and scripts
+frontend/vite.config.js    # Vite build settings
+frontend/package.json      # Dependencies and scripts
 ```
 
 ### Database Management
@@ -612,7 +531,7 @@ done
 ### Development Metrics
 
 - Code coverage from automated tests
-- Clean architecture migration progress
+- Refactor track progress (see "Phase numbering")
 - Technical debt and code quality scores
 - Documentation completeness and accuracy
 
@@ -628,25 +547,33 @@ done
 
 ### Code Standards
 
-- **Clean Architecture**: Follow domain/application/infrastructure separation
+- **Fat Routes, Procedural Services**: Routes in `api/routes/*.py` call service
+  functions in `api/apps/*.py`; do not introduce a new domain/application/
+  presentation layering (see "Architecture in one paragraph" above)
 - **Type Hints**: Use Python type hints for better code quality
-- **Async/Await**: Prefer async functions for I/O operations
+- **Async/Await**: Prefer async functions for I/O operations; new DB access
+  should go through `infrastructure/db_async.py` where practical
 - **Error Handling**: Implement comprehensive error handling with logging
 - **Documentation**: Update CLAUDE.md when making architectural changes
 
 ### Migration Guidelines
 
-- **Legacy Code**: Don't add new features to `apps/` directory  
-- **Clean Architecture**: Use dependency injection container for new services
-- **Backwards Compatibility**: Keep legacy routes working during migration
+- **Legacy Code**: `apps/` is the standing pattern for business logic, not
+  legacy to be replaced — extend it rather than reaching for a new layer
+- **Async Migration**: Incremental; see "Phase numbering" below
+- **Backwards Compatibility**: Keep existing routes working during refactors
 - **Testing**: Maintain test coverage during refactoring
 - **Documentation**: Update architecture diagrams and documentation
 
 ---
 
-**💡 Current Focus**: The system is in a hybrid state with clean architecture foundation implemented and legacy applications being gradually migrated. Priority is on maintaining stability while modernizing the codebase and adding new intelligent features.
+**💡 Current Focus**: The system is fat-route-controllers-over-procedural-services
+with a single synchronous DB engine. Priority is on maintaining stability,
+cutting dead code paths, and incrementally migrating to async DB access where
+it matters for performance.
 
-**🎯 Next Steps**: Complete Phase 2 service migration, implement knowledge graph visualization, and enhance the AI-powered connection discovery system.
+**🎯 Next Steps**: See "Phase numbering" above for the active Refactor-track
+phase-1 work (cutting dead ends, documentation truth, target structure).
 
 ## 🎉 Mission Phase 3 Complete - Enhanced Clustering System
 
