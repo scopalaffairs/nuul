@@ -73,7 +73,7 @@ SQLAlchemy 2.0.23              # Modern ORM with async support
 Pydantic 2.5.0                 # Data validation and serialization
 Sentence Transformers 2.2.2    # Embedding models (CPU optimized)
 OpenAI 1.102.0                 # GPT-4 for classification and chat
-Dependency Injector 4.48.1     # IoC container (media vertical, qdrant_export)
+Dependency Injector 4.48.1     # IoC container (boot config + qdrant_export)
 ```
 
 ### Frontend (Modern JavaScript + D3)
