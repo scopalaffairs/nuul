@@ -19,21 +19,7 @@ asyncpg gotcha (for migrated endpoints): asyncpg does **not** interpolate
 
 ## This directory (`api/infrastructure/database/`)
 
-This directory itself is the **media-vertical exception** referenced in
-`api/CLAUDE.md`: `domain/` (entities, value objects, repository interface) is
-media-only, and this is its concrete implementation.
-
-- `repositories/media_repository.py` — `SQLMediaRepository`, the real
-  repository implementing `domain.repositories.media_repository.MediaRepository`.
-  It runs its queries through SQLAlchemy's async session API — this is the one
-  legitimate async-repository usage in the codebase, scoped to media, not a
-  general pattern to replicate elsewhere.
-- `models.py` — SQLAlchemy models for the media tables (`MediaModel`,
-  `MediaRenditionModel`, `MediaAliasModel`), separate from the main
-  `api/models.py` models.
-- `engine.py`, `session.py` — sync helpers (`create_engine`/`sessionmaker`)
-  used for engine/session construction in this vertical. Despite older
-  docstrings implying otherwise, neither file uses an async engine.
-
-Do not extend this repository-interface pattern to non-media features; see
-`api/CLAUDE.md` for why the broader Clean-Architecture layering was removed.
+- `engine.py`, `session.py` — plain synchronous helpers
+  (`create_engine`/`sessionmaker`) used for engine/session construction.
+  Despite older docstrings implying otherwise, neither file uses an async
+  engine.
