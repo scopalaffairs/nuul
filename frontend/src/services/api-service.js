@@ -202,7 +202,7 @@ export class AnalyticsService extends ApiService {
     return this.get(this.endpoints.analytics.stats);
   }
 
-  async search(query, limit = 200, searchType = null, filters = null) {
+  async search(query, limit = 200, searchType = null, filters = null, options = {}) {
     try {
       // Validate query before sending
       if (!query || typeof query !== 'string') {
@@ -222,6 +222,12 @@ export class AnalyticsService extends ApiService {
       // Only add search_type if it's a backend-supported value
       if (searchType && ['hybrid', 'quick', 'lexical', 'qdrant'].includes(searchType)) {
         params.search_type = searchType;
+      }
+
+      // semantic=false → fast lexical-only path (skips the embedding API call).
+      // Used for progressive 'lexical-first' rendering.
+      if (options && options.semantic === false) {
+        params.semantic = false;
       }
 
       // Optional filters

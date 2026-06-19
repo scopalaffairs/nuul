@@ -441,12 +441,14 @@ class FocusWriterApp {
   }
 
   // Dynamic palette results: jump to a note by searching content.
-  async _searchNotes(q) {
-    try {
-      const res = await fetch(`${this._apiBase()}/api/analytics/search?query=${encodeURIComponent(q)}&limit=6`);
-      if (!res.ok) return [];
-      const data = await res.json();
-      return (data.results || []).map((r) => {
+  // Two-phase for perceived speed: a fast lexical-only pass (~200ms) is pushed
+  // immediately via onPartial, then the full hybrid pass (which may wait on a
+  // cold embedding API call) replaces it with semantically-ranked results.
+  async _searchNotes(q, onPartial) {
+    const base = this._apiBase();
+    const enc = encodeURIComponent(q);
+    const toCommands = (data) =>
+      (data.results || []).map((r) => {
         const id = r.message_id || r.id;
         const preview = (r.content || '').replace(/\s+/g, ' ').trim().slice(0, 60);
         return {
@@ -457,6 +459,24 @@ class FocusWriterApp {
           run: () => this.loadNote(id),
         };
       });
+
+    try {
+      // Phase 1 — fast lexical hits (skips the embedding API call server-side).
+      let lexical = [];
+      const lexRes = await fetch(`${base}/api/analytics/search?query=${enc}&limit=6&semantic=false`);
+      if (lexRes.ok) {
+        lexical = toCommands(await lexRes.json());
+        if (onPartial) onPartial(lexical);
+      }
+
+      // Short queries skip embedding anyway (backend MIN_CONTENT_LENGTH), so the
+      // hybrid pass would be identical — return lexical and avoid a 2nd request.
+      if (q.length < 10) return lexical;
+
+      // Phase 2 — full hybrid (lexical + semantic, RRF-ranked).
+      const hybRes = await fetch(`${base}/api/analytics/search?query=${enc}&limit=6`);
+      if (hybRes.ok) return toCommands(await hybRes.json());
+      return lexical;
     } catch (_) {
       return [];
     }

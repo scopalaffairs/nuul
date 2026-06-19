@@ -3,10 +3,13 @@
  *
  * Self-contained: injects its own DOM + styles, owns its keyboard handling.
  * Generic by design — the host app passes in `commands` and an optional async
- * `searchProvider(query)` for dynamic results (e.g. jump-to-note).
+ * `searchProvider(query, onPartial)` for dynamic results (e.g. jump-to-note).
  *
  * Command shape: { id?, icon?, title, hint?, group?, run:()=>void }
- * searchProvider(query) -> Promise<Array<command>>
+ * searchProvider(query, onPartial) -> Promise<Array<command>>
+ *   onPartial(commands) may be called 0+ times before the promise resolves to
+ *   stream early results (e.g. fast lexical hits) while slower ones load. The
+ *   final resolved array replaces any partials.
  */
 
 let stylesInjected = false;
@@ -20,6 +23,7 @@ export class CommandPalette {
     this.open_ = false;
     this._searchToken = 0;
     this._debounce = null;
+    this._searching = false;
 
     this._injectStyles();
     this._buildDOM();
@@ -39,6 +43,7 @@ export class CommandPalette {
     this.open_ = true;
     this.scrim.classList.add("cmdp-on");
     this.input.value = "";
+    this._setSearching(false);
     this._render("");
     // focus after paint so the caret lands correctly
     requestAnimationFrame(() => this.input.focus());
@@ -85,6 +90,11 @@ export class CommandPalette {
     .cmdp-hint{font-size:11.5px;color:var(--color-text-muted,#64748b);margin-left:auto;flex-shrink:0}
     .cmdp-item.cmdp-sel .cmdp-hint{color:rgba(255,255,255,.85)}
     .cmdp-empty{padding:24px 12px;text-align:center;color:var(--color-text-muted,#64748b);font-size:13px}
+    .cmdp-spin{display:inline-block;width:14px;height:14px;vertical-align:-2px;
+      border:2px solid rgba(255,255,255,.2);border-top-color:#8b5cf6;border-radius:50%;
+      animation:cmdpSpin .6s linear infinite}
+    .cmdp-empty .cmdp-spin{margin-right:8px}
+    @keyframes cmdpSpin{to{transform:rotate(360deg)}}
     .cmdp-foot{display:flex;gap:16px;padding:9px 16px;border-top:1px solid rgba(255,255,255,.1);
       font-size:11px;color:var(--color-text-muted,#64748b)}
     .cmdp-foot kbd{font-family:"SF Mono",Monaco,monospace;font-size:10px;background:rgba(255,255,255,.08);
@@ -116,6 +126,7 @@ export class CommandPalette {
 
     this.input = this.scrim.querySelector(".cmdp-input");
     this.list = this.scrim.querySelector(".cmdp-list");
+    this.mag = this.scrim.querySelector(".cmdp-mag");
 
     this.scrim.addEventListener("click", (e) => {
       if (e.target === this.scrim) this.close();
@@ -150,20 +161,42 @@ export class CommandPalette {
   }
 
   _onQuery(q) {
+    const willSearch = this.searchProvider && q.trim().length >= 1;
+    // Flip the loading state BEFORE rendering so the empty state shows
+    // "Suche läuft…" instead of "Keine Treffer" while results are in flight.
+    this._setSearching(willSearch);
     this._render(q);
-    if (this.searchProvider && q.trim().length >= 1) {
+    if (!willSearch) {
       clearTimeout(this._debounce);
-      const token = ++this._searchToken;
-      this._debounce = setTimeout(async () => {
-        try {
-          const dynamic = await this.searchProvider(q.trim());
-          if (token !== this._searchToken || !this.open_) return; // stale
-          this._render(q, dynamic || []);
-        } catch (_) {
-          /* ignore search errors in palette */
-        }
-      }, 180);
+      return;
     }
+    clearTimeout(this._debounce);
+    const token = ++this._searchToken;
+    this._debounce = setTimeout(async () => {
+      // Stream early (lexical) results without clearing the spinner — the
+      // slower semantic pass replaces them when the promise resolves.
+      const onPartial = (partial) => {
+        if (token !== this._searchToken || !this.open_) return; // stale
+        this._render(q, partial || []);
+      };
+      try {
+        const dynamic = await this.searchProvider(q.trim(), onPartial);
+        if (token !== this._searchToken || !this.open_) return; // stale
+        this._setSearching(false);
+        this._render(q, dynamic || []);
+      } catch (_) {
+        // ignore search errors in palette, but clear the spinner
+        if (token === this._searchToken) {
+          this._setSearching(false);
+          this._render(q);
+        }
+      }
+    }, 180);
+  }
+
+  _setSearching(on) {
+    this._searching = on;
+    if (this.mag) this.mag.innerHTML = on ? '<span class="cmdp-spin"></span>' : "🔎";
   }
 
   _matches(q) {
@@ -180,7 +213,9 @@ export class CommandPalette {
     this.selected = 0;
 
     if (this.filtered.length === 0) {
-      this.list.innerHTML = `<div class="cmdp-empty">Keine Treffer für „${this._esc(q)}"</div>`;
+      this.list.innerHTML = this._searching
+        ? `<div class="cmdp-empty"><span class="cmdp-spin"></span>Suche läuft…</div>`
+        : `<div class="cmdp-empty">Keine Treffer für „${this._esc(q)}"</div>`;
       return;
     }
 
