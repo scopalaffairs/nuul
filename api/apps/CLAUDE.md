@@ -1,34 +1,19 @@
 # CLAUDE.md - Apps Directory
 
-## Overview
+## apps/ — the procedural service layer
 
-The `apps/` directory contains business logic modules handling AI, ML, search, and data processing. These are primarily "simple module" style — direct, functional, fast to iterate — as opposed to the Clean Architecture layers used for CRUD operations.
+Plain Python modules holding ML / AI / business logic, called directly by
+`routes/` controllers. No classes-as-ceremony, no DI — procedural functions.
+This is intentional (the Clean-Architecture service layer was removed).
 
-Most modules are stable and production-active. Formal refactoring into Clean Architecture layers happens only when a module's interface has fully stabilized.
+Modules: `ai_clustering`, `centroid_classifier`, `chatgpt_parser`,
+`classifier`, `cluster_labeling`, `cluster_lookup`, `conversation_intelligence`,
+`conversational_agent`, `deep_connection_analyzer`, `dynamic_clustering`,
+`galaxy_graph`, `hybrid_search`, `insights_extractor`, `kb_edge_builder`,
+`kb_suggestion_service`, `media_ocr`, `memory_prelude`, `message_intelligence`,
+`quick_analyzer_qdrant`, `simple_fast_clustering`, `smart_classifier`.
 
-## Module Inventory
-
-```
-apps/
-├── conversational_agent.py      # GPT-4 conversation with memory + RAG
-├── dynamic_clustering.py        # Auto-updating cluster orchestrator
-├── simple_fast_clustering.py    # pgvector K-means (primary clustering engine)
-├── ai_clustering.py             # LLM-enhanced cluster labeling
-├── classifier.py                # OpenAI intent + tag classification
-├── smart_classifier.py          # Adaptive classifier (routing logic)
-├── centroid_classifier.py       # Centroid-based classification fallback
-├── chatgpt_parser.py            # ChatGPT JSON export import
-├── hybrid_search.py             # Multi-modal search (lexical + semantic + RRF)
-├── kb_edge_builder.py           # Knowledge graph edge computation
-├── deep_connection_analyzer.py  # LLM-powered edge deep analysis (Layer 2)
-├── kb_suggestion_service.py     # Related content suggestions via KB edges
-├── conversation_intelligence.py # Batch conversation analysis + insights
-├── message_intelligence.py      # Per-message intelligence extraction
-├── insights_extractor.py        # Cross-session insight extraction
-├── memory_prelude.py            # Session memory context builder
-├── quick_analyzer_qdrant.py     # TF-IDF + Qdrant analysis
-└── intelligent_linker.py        # Cross-domain connection discovery
-```
+There is no `intelligent_linker.py` (old docs referenced it — it does not exist).
 
 ---
 
@@ -206,8 +191,10 @@ Builds a memory context string injected into AI conversation prompts. Pulls from
 
 ## Development Notes
 
-### Do not add to legacy apps
-New standalone business logic should go here only if it's experimental/analytics-oriented. Stable, well-defined CRUD belongs in `domain/` + `application/use_cases/`.
+### Where new business logic goes
+New ML / AI / analytics business logic belongs here, as a plain procedural
+module. `domain/` is media-vertical-only — nothing else should import it, and
+there is no separate use-cases layer to route through.
 
 ### Running scripts directly
 ```bash

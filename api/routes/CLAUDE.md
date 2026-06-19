@@ -1,16 +1,24 @@
 # CLAUDE.md - API Routes Directory
 
-## Routes Overview
+## routes/ — the HTTP layer
 
-The `routes/` directory contains **FastAPI endpoint definitions** that expose the core business logic via HTTP APIs. Each route module handles a specific domain of functionality with proper validation, error handling, and documentation.
+One controller module per feature. Routers are registered through a
+**declarative fail-fast registry** in `main.py` (`_ROUTE_REGISTRY` +
+`_register_routers`): a required router that fails to import crashes startup
+loudly instead of silently 404-ing. Only `routes.analytics.duplicates` is
+`optional=True` (known-absent in this codebase).
 
-### Architecture Philosophy
+Registered routers (18): `analytics/conversation_intelligence`,
+`analytics/conversation_batch_management`, `analytics/message_intelligence`,
+`wellness`, `knowledge_graph`, `kb_suggestions`, `memory`, `deep_analysis`,
+`analytics/tags`, `analytics/stats`, `analytics/analytics`, `bulk_import`,
+`conversations`, `messages`, `analytics/qdrant_export`, `media`,
+`analytics/clusters`, (`analytics/duplicates` — optional/absent).
 
-- **Separation of Concerns**: Routes handle HTTP, apps handle business logic
-- **Async-First**: All endpoints are asynchronous for scalability
-- **Validation**: Pydantic schemas for request/response validation
-- **Error Handling**: Consistent error responses across all endpoints
-- **Documentation**: Auto-generated OpenAPI/Swagger docs
+Controllers are currently fat (e.g. `bulk_import.py` ~1343 LOC, `messages.py`
+~1295, `analytics/analytics.py` ~792, `media.py` ~678). Breaking these up is a
+later refactor phase — not done yet. Controllers call `apps/` services and
+`infrastructure/` gateways; they do not contain a domain/use-case layer.
 
 ## Route Structure
 
