@@ -323,7 +323,7 @@ docker-compose logs postgres
 docker-compose exec postgres psql -U agent -d agentic
 
 # Python import issues
-cd api && python -c "import apps.main_analyzer"
+cd api && python -c "import apps.classifier"
 
 # OpenAI API issues
 echo $OPENAI_API_KEY | cut -c1-10  # Check key prefix

@@ -116,7 +116,7 @@ Production-grade import for ChatGPT JSON exports. Handles small/medium/large dat
 **Key behavior:**
 - Reads `conv_data["create_time"]` for `conversations.created_at` (Unix timestamp → datetime)
 - Reads `msg["create_time"]` for `messages.created_at`; falls back to `now + timedelta(seconds=i)` for order preservation
-- Stores `original_create_time` in `meta` JSONB for both conversations and messages (auditability)
+- Stores `original_create_time` in `meta` (SQLAlchemy `JSON`) for both conversations and messages (auditability)
 - Batch insert via `asyncpg.executemany` for performance
 
 **Retroactive timestamp fix:** `api/scripts/fix_chatgpt_timestamps.py`
