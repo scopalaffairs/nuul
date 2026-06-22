@@ -46,25 +46,18 @@ In `api/routes/CLAUDE.md`, delete these three `###` sections in their entirety (
 
 Also delete the `### Usage Examples` block that immediately follows them (the one whose `curl` commands only exercise those dead endpoints: `.../status/health`, `.../suggest-tags/msg-uuid-123`, `.../classifications/batch`). Do NOT delete the *earlier* `### Usage Examples` block (search / cluster-update / clusters) higher in the Analytics section — that one exercises live endpoints.
 
-- [ ] **Step 2: Correct the drifted `GET /api/analytics/status` entry**
+- [ ] **Step 2: Remove the dead `GET /api/analytics/status` entry**
 
-Higher in the Analytics section there is a `#### `GET /api/analytics/status`` entry whose code block shows `@router.get("/status", response_model=AnalyticsStatus)` — that signature is from the **dead** `status.py`. The path is reachable, but via the registered `qdrant_export.py`. Replace that entry's body so it is accurate. Change the section to:
+Higher in the Analytics section there is a `#### `GET /api/analytics/status`` entry whose code block shows `@router.get("/status", response_model=AnalyticsStatus)` — that signature is from the **dead** `status.py`. **Correction (verified against the live container's `/openapi.json` 2026-06-22):** there is **no** bare `/api/analytics/status` path in the live route table. `qdrant_export.py`'s router has its own prefix `/qdrant-export`, which FastAPI composes with the registry prefix `/api/analytics` to give `/api/analytics/qdrant-export/status` (a different path, already documented separately as `GET /api/analytics/qdrant-export`). So `GET /api/analytics/status` is a dead path, not a drifted-attribution one.
 
-```markdown
-#### `GET /api/analytics/status`
+Therefore: **delete the entire `#### `GET /api/analytics/status`` entry** (its `**Purpose**` line and the `@router.get("/status", response_model=AnalyticsStatus)` code block) — do not re-attribute it.
 
-**Purpose**: Export/system status. Served by the registered `qdrant_export.py`
-router (prefix `/api/analytics`), not by `analytics.py`.
-
-```python
-# routes/analytics/qdrant_export.py
-@router.get("/status")
-async def status():
-    ...
+Also remove the matching dead line from the *live* Usage Examples block higher up — the two lines:
+```bash
+# Get system status
+curl http://localhost:8000/api/analytics/status
 ```
-```
-
-(If, on reading `routes/analytics/qdrant_export.py`, the `/status` handler turns out to describe something more specific, use that real description — but do NOT attribute it to `analytics.py` or `status.py`.)
+(Leave the other live examples in that block — search, cluster-update, clusters — untouched.)
 
 - [ ] **Step 3: Remove the dead `POST /api/kb-hooks` endpoint entry and fix the KB Files list**
 
