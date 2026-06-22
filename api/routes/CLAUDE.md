@@ -32,7 +32,6 @@ routes/
 ├── memory.py                # Session memory management
 ├── knowledge_graph.py       # KG visualization data
 ├── kb_suggestions.py        # KB content suggestions
-├── kb_hooks.py              # Post-save webhooks (trigger edge building etc.)
 ├── deep_analysis.py         # Deep edge analysis
 ├── analytics/               # Analytics endpoints (modularized)
 │   ├── analytics.py                     # Search & clustering
@@ -263,16 +262,6 @@ async def run_knowledge_analysis(background_tasks: BackgroundTasks):
     # Full system analysis using dynamic clustering
 ```
 
-#### `GET /api/analytics/status`
-
-**Purpose**: Get analytics system health status
-
-```python
-@router.get("/status", response_model=AnalyticsStatus)
-async def get_analytics_status():
-    # Database stats, clustering status, system health
-```
-
 ### Additional Analytics Endpoints
 
 #### `GET /api/analytics/stats` (`stats.py`)
@@ -315,9 +304,6 @@ curl "http://localhost:8000/api/analytics/search?query=machine%20learning&limit=
 # Trigger clustering update
 curl -X POST "http://localhost:8000/api/analytics/cluster-update?force=true"
 
-# Get system status
-curl http://localhost:8000/api/analytics/status
-
 # Get cluster overview
 curl http://localhost:8000/api/analytics/clusters
 
@@ -325,57 +311,9 @@ curl http://localhost:8000/api/analytics/clusters
 curl http://localhost:8000/api/analytics/clusters/cluster-uuid-123/messages
 ```
 
-### Classification Management (`analytics/classifications.py`)
-
-**Purpose**: Manage AI classifications and tag suggestions
-
-**Endpoints**:
-
-- `GET /api/analytics/classifications/{message_id}` — Get classification for specific message
-- `POST /api/analytics/classifications/batch` — Bulk classification operations
-- `PUT /api/analytics/classifications/{id}` — Update classification data
-- `DELETE /api/analytics/classifications/{id}` — Remove classification
-
-### System Status (`analytics/status.py`)
-
-**Purpose**: Comprehensive system health monitoring
-
-**Endpoints**:
-
-- `GET /api/analytics/status/health` — Overall system health check
-- `GET /api/analytics/status/database` — Database connection and stats
-- `GET /api/analytics/status/qdrant` — Vector database status
-- `GET /api/analytics/status/openai` — OpenAI API connectivity
-
-### Tag Suggestions (`analytics/suggest_tags.py`)
-
-**Purpose**: AI-powered tag suggestions and management
-
-**Endpoints**:
-
-- `GET /api/analytics/suggest-tags/{message_id}` — Get AI tag suggestions for message
-- `POST /api/analytics/suggest-tags/batch` — Bulk tag suggestions
-- `POST /api/analytics/suggest-tags/approve` — Approve suggested tags
-- `GET /api/analytics/suggest-tags/popular` — Get most popular tags
-
-### Usage Examples
-
-```bash
-# Get system health status
-curl http://localhost:8000/api/analytics/status/health
-
-# Get AI tag suggestions for a message
-curl http://localhost:8000/api/analytics/suggest-tags/msg-uuid-123
-
-# Bulk classification operation
-curl -X POST http://localhost:8000/api/analytics/classifications/batch \
-  -H "Content-Type: application/json" \
-  -d '{"message_ids": ["id1", "id2"], "force_reclassify": true}'
-```
-
 ## Knowledge Base (KB) Routes
 
-**Files**: `knowledge_graph.py`, `kb_suggestions.py`, `kb_hooks.py`
+**Files**: `knowledge_graph.py`, `kb_suggestions.py`
 **Purpose**: Knowledge graph edge access, ego graph visualization, content suggestions, and post-save webhooks
 
 ### Core Endpoints
@@ -411,10 +349,6 @@ KG visualization data for the frontend D3.js graph renderer.
 #### `GET /api/kb-suggestions`
 
 KB-based content suggestions powered by `kb_suggestion_service.py`.
-
-#### `POST /api/kb-hooks`
-
-Post-save webhooks — called after message saves to trigger downstream processes such as edge building and classification.
 
 ## Deep Analysis Routes
 
