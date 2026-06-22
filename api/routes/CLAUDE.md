@@ -35,10 +35,7 @@ routes/
 ├── deep_analysis.py         # Deep edge analysis
 ├── analytics/               # Analytics endpoints (modularized)
 │   ├── analytics.py                     # Search & clustering
-│   ├── classifications.py               # Classification management
 │   ├── clusters.py                      # Cluster information
-│   ├── status.py                        # System health & analytics status
-│   ├── suggest_tags.py                  # AI-powered tag suggestions
 │   ├── stats.py                         # Statistics endpoint
 │   ├── tags.py                          # Tag management
 │   ├── qdrant_export.py                 # Vector DB export
