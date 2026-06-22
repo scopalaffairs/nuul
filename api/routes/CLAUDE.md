@@ -311,7 +311,7 @@ curl http://localhost:8000/api/analytics/clusters/cluster-uuid-123/messages
 ## Knowledge Base (KB) Routes
 
 **Files**: `knowledge_graph.py`, `kb_suggestions.py`
-**Purpose**: Knowledge graph edge access, ego graph visualization, content suggestions, and post-save webhooks
+**Purpose**: Knowledge graph edge access, ego graph visualization, content suggestions
 
 ### Core Endpoints
 

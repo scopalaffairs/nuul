@@ -137,9 +137,9 @@ Verified via static importer analysis on 2026-06-19. Status legend:
 | `api/routes/messages.py.bak` | backup file | **DEAD** |
 | `api/routes/messages.py.bak2` | backup file | **DEAD** |
 | `api/routes/kb_hooks.py` | 0 importers, defines no router, not in `_ROUTE_REGISTRY` | **DEAD** |
-| `api/routes/analytics/classifications.py` | 0 importers, router defined but never registered | **DEAD** |
-| `api/routes/analytics/status.py` | 0 importers, router defined but never registered | **DEAD** |
-| `api/routes/analytics/suggest_tags.py` | 0 importers, router defined but never registered | **DEAD** |
+| `api/routes/analytics/classifications.py` | imported only by routes/__init__.py (line 11), router never registered in _ROUTE_REGISTRY — removal must also prune that import | **DEAD** |
+| `api/routes/analytics/status.py` | imported only by routes/__init__.py (line 13), router never registered in _ROUTE_REGISTRY — removal must also prune that import | **DEAD** |
+| `api/routes/analytics/suggest_tags.py` | imported only by routes/__init__.py (line 14), router never registered in _ROUTE_REGISTRY — removal must also prune that import | **DEAD** |
 
 > Note: `core/settings.py` and `core/media_dependencies.py` *do* reference
 > media services/repos, but they are themselves unreferenced — dead pointing at
