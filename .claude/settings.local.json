@@ -49,7 +49,9 @@
       "Bash($SCRIPTS/review-package b611cbb *)",
       "Bash(rm -f \"/Users/mother/projects/apps/agentic/.claude/projects/-Users-mother-projects-apps-agentic/memory/agentic-tsvector-index-gotcha.md\")",
       "Bash(rmdir -p \"/Users/mother/projects/apps/agentic/.claude/projects/-Users-mother-projects-apps-agentic/memory\")",
-      "Bash(xargs -n1 basename)"
+      "Bash(xargs -n1 basename)",
+      "Bash(docker image *)",
+      "Bash(git *)"
     ],
     "deny": [],
     "ask": []
