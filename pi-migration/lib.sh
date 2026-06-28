@@ -15,7 +15,9 @@ fi
 
 ARTIFACT_ROOT="${ARTIFACT_ROOT:-$LIB_HERE/artifacts}"
 QDRANT_DIR="$ARTIFACT_ROOT/qdrant"
-MANIFEST="$ARTIFACT_ROOT/manifest.json"
+# Honor a pre-set MANIFEST (e.g. 08_verify.sh's documented `MANIFEST=... bash 08_verify.sh`
+# override) the same way ARTIFACT_ROOT is honored above.
+MANIFEST="${MANIFEST:-$ARTIFACT_ROOT/manifest.json}"
 
 log() { printf '[%s] %s\n' "$(date +%H:%M:%S 2>/dev/null || echo --:--:--)" "$*" >&2; }
 die() { printf '[FATAL] %s\n' "$*" >&2; exit 1; }
