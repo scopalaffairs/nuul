@@ -514,8 +514,8 @@ trap 'docker compose -f "$HERE/dryrun/docker-compose.dryrun.yml" down -v >/dev/n
 
 docker compose -f "$HERE/dryrun/docker-compose.dryrun.yml" up -d
 # wait for target postgres + qdrant to accept connections
-for i in $(seq 1 30); do docker exec "$TGT_PG_CONTAINER" pg_isready -U "$PGUSER" -d "$PGDATABASE" >/dev/null 2>&1 && break; sleep 2; done
-for i in $(seq 1 30); do curl -fsS "$TGT_QDRANT_URL/" >/dev/null 2>&1 && break; sleep 2; done
+for i in $(seq 1 30); do docker exec "$TGT_PG_CONTAINER" pg_isready -U "$PGUSER" -d "$PGDATABASE" >/dev/null 2>&1 && break; [[ $i -eq 30 ]] && { echo "[FATAL] target postgres never became ready"; exit 1; }; sleep 2; done
+for i in $(seq 1 30); do curl -fsS "$TGT_QDRANT_URL/" >/dev/null 2>&1 && break; [[ $i -eq 30 ]] && { echo "[FATAL] target qdrant never became ready"; exit 1; }; sleep 2; done
 
 bash "$HERE/06_restore_postgres.sh"
 bash "$HERE/07_restore_qdrant.sh"
@@ -651,8 +651,8 @@ trap 'docker compose -f "$HERE/dryrun/docker-compose.dryrun.yml" down -v >/dev/n
 [[ -s "$ARTIFACT_ROOT/agentic_pg.dump" ]] || bash "$HERE/03_export_postgres.sh"
 [[ -s "$QDRANT_DIR/knowledge_graph.snapshot" ]] || bash "$HERE/04_export_qdrant.sh"
 docker compose -f "$HERE/dryrun/docker-compose.dryrun.yml" up -d
-for i in $(seq 1 30); do docker exec "$TGT_PG_CONTAINER" pg_isready -U "$PGUSER" -d "$PGDATABASE" >/dev/null 2>&1 && break; sleep 2; done
-for i in $(seq 1 30); do curl -fsS "$TGT_QDRANT_URL/" >/dev/null 2>&1 && break; sleep 2; done
+for i in $(seq 1 30); do docker exec "$TGT_PG_CONTAINER" pg_isready -U "$PGUSER" -d "$PGDATABASE" >/dev/null 2>&1 && break; [[ $i -eq 30 ]] && { echo "[FATAL] target postgres never became ready"; exit 1; }; sleep 2; done
+for i in $(seq 1 30); do curl -fsS "$TGT_QDRANT_URL/" >/dev/null 2>&1 && break; [[ $i -eq 30 ]] && { echo "[FATAL] target qdrant never became ready"; exit 1; }; sleep 2; done
 bash "$HERE/06_restore_postgres.sh"
 bash "$HERE/07_restore_qdrant.sh"
 
@@ -866,8 +866,8 @@ log "== 2/6 export postgres ==";             bash "$HERE/03_export_postgres.sh"
 log "== 3/6 export qdrant ==";               bash "$HERE/04_export_qdrant.sh"
 log "== 4/6 bring up throwaway target =="
 docker compose -f "$compose" up -d
-for i in $(seq 1 30); do docker exec "$TGT_PG_CONTAINER" pg_isready -U "$PGUSER" -d "$PGDATABASE" >/dev/null 2>&1 && break; sleep 2; done
-for i in $(seq 1 30); do curl -fsS "$TGT_QDRANT_URL/" >/dev/null 2>&1 && break; sleep 2; done
+for i in $(seq 1 30); do docker exec "$TGT_PG_CONTAINER" pg_isready -U "$PGUSER" -d "$PGDATABASE" >/dev/null 2>&1 && break; [[ $i -eq 30 ]] && { echo "[FATAL] target postgres never became ready"; exit 1; }; sleep 2; done
+for i in $(seq 1 30); do curl -fsS "$TGT_QDRANT_URL/" >/dev/null 2>&1 && break; [[ $i -eq 30 ]] && { echo "[FATAL] target qdrant never became ready"; exit 1; }; sleep 2; done
 log "== 5/6 restore =="
 bash "$HERE/06_restore_postgres.sh"
 bash "$HERE/07_restore_qdrant.sh"
