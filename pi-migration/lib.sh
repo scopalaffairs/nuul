@@ -32,7 +32,12 @@ sha256_check() { if command -v sha256sum >/dev/null 2>&1; then sha256sum -c "$1"
 
 reset_checksums() { mkdir -p "$ARTIFACT_ROOT"; : > "$ARTIFACT_ROOT/checksums.sha256"; }
 record_checksum() { # $1 = path relative to ARTIFACT_ROOT
-  ( cd "$ARTIFACT_ROOT" && sha256_file "$1" ) >> "$ARTIFACT_ROOT/checksums.sha256"
+  local f="$ARTIFACT_ROOT/checksums.sha256" rel="$1"
+  if [[ -f "$f" ]]; then
+    grep -vF "  $rel" "$f" > "$f.tmp" || true
+    mv "$f.tmp" "$f"
+  fi
+  ( cd "$ARTIFACT_ROOT" && sha256_file "$rel" ) >> "$f"
 }
 
 src_psql() { docker exec "$SRC_PG_CONTAINER" psql -U "$PGUSER" -d "$PGDATABASE" -tAc "$1"; }
