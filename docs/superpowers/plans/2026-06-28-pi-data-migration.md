@@ -577,7 +577,11 @@ restore_log="$ARTIFACT_ROOT/restore_pg.log"
 docker exec -i "$TGT_PG_CONTAINER" \
   pg_restore -U "$PGUSER" -d "$PGDATABASE" --no-owner --no-acl < "$dump" \
   > "$restore_log" 2>&1 || true
-errs=$(grep -c 'error:' "$restore_log" 2>/dev/null || echo 0)
+errs=0
+if [[ -f "$restore_log" ]]; then
+  # grep -c prints "0" AND exits 1 on zero matches (BSD/macOS) — capture count, ignore exit
+  errs=$(grep -c 'error:' "$restore_log" 2>/dev/null) || true
+fi
 log "restore finished with ${errs} 'error:' line(s); full log at $restore_log"
 [[ "$errs" -gt 0 ]] && log "WARN: inspect $restore_log before cutover (08_verify.sh counts remain the gate)."
 true
