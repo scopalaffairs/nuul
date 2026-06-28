@@ -1,160 +1,52 @@
 # CLAUDE.md - API Backend
 
-## 🎯 Backend Overview
+## Backend Overview
 
-The **API backend** is a production-ready FastAPI application that powers the Agentic Knowledge System using **Clean Architecture** principles. It provides conversational AI, dynamic clustering, semantic search, and bulk import capabilities.
+A FastAPI backend: **fat route controllers calling procedural service modules
+over a single synchronous SQLAlchemy engine.** This is deliberate — an earlier
+Clean-Architecture layering (separate domain, application and presentation
+layers) was judged over-engineered and intentionally removed. Do not
+reintroduce those layers, a DI container, use-case objects, or repository
+interfaces outside the media vertical.
 
-### Architecture Pattern
-
-- **Clean Architecture**: Domain-driven design with clear layer separation
-- **Dependency Injection**: IoC container for loose coupling and testability  
-- **CQRS-like Pattern**: Use Cases orchestrate business logic
-- **Async-First**: All database and AI operations are asynchronous
-- **Error Resilience**: Comprehensive error handling with fallback strategies
-- **Resource Adaptation**: CPU/GPU adaptive ML processing
-
-## 🏗️ Clean Architecture Directory Structure
+## Directory structure (real)
 
 ```
 api/
-├── 📁 presentation/            # HTTP Layer (Controllers, DTOs)
-│   ├── 📁 controllers/         # Request handlers
-│   │   ├── 💬 message_controller.py        # Message operations
-│   │   └── 📋 conversation_controller.py   # Conversation operations
-│   ├── 📁 dto/                 # Data Transfer Objects
-│   │   └── 📝 message_dto.py              # Request/Response models
-│   └── 📁 middleware/          # HTTP middleware
-│       └── 🛡️ error_handler.py           # HTTP error handling
-├── 📁 application/             # Use Cases (Business Logic)
-│   └── 📁 use_cases/           # Application-specific business rules
-│       ├── 💬 create_message.py           # Create message use case
-│       ├── 🤖 chat_with_ai.py             # AI conversation use case
-│       └── 📋 get_conversation.py         # Retrieve conversation
-├── 📁 domain/                  # Core Business Logic
-│   ├── 📁 entities/            # Core business objects
-│   │   ├── 💬 message.py                  # Message entity
-│   │   ├── 📋 conversation.py             # Conversation entity
-│   │   └── 🏷️ classification.py          # Classification entity
-│   ├── 📁 repositories/        # Repository interfaces
-│   │   ├── 💬 message_repository.py       # Message repo interface
-│   │   ├── 📋 conversation_repository.py  # Conversation repo interface
-│   │   └── 🏷️ classification_repository.py # Classification repo interface
-│   └── 📁 value_objects/       # Immutable value objects
-│       ├── 👤 message_role.py             # User/Assistant roles
-│       └── 📄 message_type.py             # Message type definitions
-├── 📁 infrastructure/          # External Concerns
-│   ├── 📁 database/            # Database implementations
-│   │   ├── ⚙️ engine.py                  # Database connection
-│   │   ├── 🔧 session.py                 # Session management
-│   │   └── 📁 repositories/              # Repository implementations
-│   │       ├── 💬 message_repository.py       # SQL message repo
-│   │       ├── 📋 conversation_repository.py  # SQL conversation repo
-│   │       └── 🏷️ classification_repository.py # SQL classification repo
-│   ├── 📁 external_apis/       # External service clients
-│   │   ├── 🤖 openai_client.py           # OpenAI API client
-│   │   └── 🔍 qdrant_client.py           # Vector database client
-│   └── 📁 messaging/           # Background processing
-│       └── 📡 background_service.py      # Event bus & background tasks
-├── 📁 core/                    # Cross-cutting Concerns
-│   ├── 📦 container.py                    # Dependency injection container
-│   └── ⚠️ exceptions.py                  # Custom exceptions
-├── 📁 routes/                  # FastAPI Route Definitions
-│   ├── 💬 messages.py                    # Message endpoints
-│   ├── 📋 conversations.py               # Conversation endpoints
-│   ├── 📦 bulk_import.py                 # Bulk import endpoints
-│   └── 📁 analytics/                     # Analytics endpoints
-│       ├── 📊 analytics.py                   # Search & clustering
-│       ├── 🏷️ classifications.py            # Classification management
-│       ├── 🌐 clusters.py                    # Cluster information
-│       ├── 📈 status.py                      # System status
-│       └── 🏷️ suggest_tags.py                # Tag suggestions
-├── 📁 apps/                    # Legacy Applications (being refactored)
-│   ├── 🧠 conversational_agent.py        # GPT-4 + Memory + RAG
-│   ├── 🎯 dynamic_clustering.py          # Auto-updating clusters
-│   ├── 🏷️ classifier.py                 # OpenAI classification
-│   ├── ⚡ quick_analyzer_qdrant.py       # TF-IDF + Qdrant storage
-│   ├── 🤖 ai_clustering.py              # AI-enhanced clustering
-│   ├── 📄 chatgpt_parser.py             # Production ChatGPT import
-│   └── 🔗 intelligent_linker.py         # Cross-domain connection discovery
-├── 📁 middleware/              # Global Middleware (deprecated, moved to presentation)
-├── 📁 scripts/                 # Development & Testing Utilities
-│   ├── 🏥 init_db.py                    # Database initialization
-│   ├── 🧪 test_api.py                   # Comprehensive API tests
-│   └── 📦 batch_imports.py              # Bulk import examples
-├── ⚙️ config.py                          # Environment configuration
-├── 🗄️ models.py                          # Legacy SQLAlchemy models
-├── 📝 schemas.py                         # Legacy Pydantic schemas
-├── 🚀 main.py                            # FastAPI application entry
-├── 📋 requirements.txt                   # Python dependencies
-└── 🐳 Dockerfile                         # Container definition
+  main.py          # app factory + fail-fast router registry (_register_routers)
+  models.py        # ONE synchronous SQLAlchemy engine; ORM models (no FKs, plain JSON)
+  schemas.py       # Pydantic request/response models
+  config.py        # env configuration
+  routes/          # HTTP layer: one controller module per feature
+    analytics/     #   analytics sub-routers
+  apps/            # procedural service modules (ML / AI / business) = the service layer
+  infrastructure/  # technical concerns: db engine + async runway, openai_gateway,
+                   #   qdrant, cache, ml embedders, media services
+  domain/          # ONLY the media vertical (entities / value_objects / repository)
+  core/            # exceptions + media_settings  (container.py = legacy/gutted)
+  middleware/ utils/ scripts/ alembic/
 ```
 
-## 🏗️ Clean Architecture Components
+## Layering rule
 
-### Dependency Injection Container (`core/container.py`)
+`routes/` (controllers) → `apps/` (procedural services) and/or
+`infrastructure/` (technical gateways). `domain/` is **media-only**; nothing
+else imports it. No DI container, use-case objects, or repository interfaces are
+expected outside the media vertical.
 
-**Purpose**: Centralized dependency management following IoC principles
+The DB engine is synchronous today; an incremental async runway exists
+(`infrastructure/db_async.py`, first migrated module `routes/analytics/stats.py`).
+Describe async as *migration in progress* — it is not the default and never was.
 
-**Key Features**:
+## Legacy DI container (`core/container.py`)
 
-- **Configuration Management**: Environment-aware settings
-- **Database Infrastructure**: Engine and session factory providers  
-- **External Services**: OpenAI and Qdrant client management
-- **Repository Pattern**: Interface-based data access
-- **Use Case Orchestration**: Business logic dependency injection
-- **Background Services**: Event bus and task processing
+`core/container.py` still exists and is still imported (`main.py`,
+`core/media_dependencies.py`, `routes/analytics/qdrant_export.py`), but its
+providers are gutted — it is a holdover from the removed Clean-Architecture
+layering, not an active pattern to extend. Do not wire new code through it;
+new routes call `apps/` service functions directly.
 
-**Usage**:
-
-```python
-from core.container import get_container, configure_container_from_env
-
-# Configure from environment
-configure_container_from_env()
-
-# Get use case instance
-container = get_container()
-create_message_use_case = container.create_message_use_case()
-```
-
-### Use Cases (`application/use_cases/`)
-
-**Purpose**: Application-specific business logic orchestration
-
-**Key Use Cases**:
-
-- **CreateMessageUseCase**: Handle message creation with validation
-- **ChatWithAIUseCase**: Orchestrate AI conversations with context
-- **GetConversationUseCase**: Retrieve conversation with all related data
-
-**Benefits**:
-
-- **Testable**: Pure business logic without external dependencies
-- **Reusable**: Can be called from different presentation layers
-- **Single Responsibility**: Each use case handles one business operation
-
-### Domain Layer (`domain/`)
-
-**Purpose**: Core business entities and rules
-
-**Components**:
-
-- **Entities**: Core business objects (Message, Conversation, Classification)
-- **Value Objects**: Immutable data structures (MessageRole, MessageType)
-- **Repository Interfaces**: Abstract data access contracts
-- **Domain Services**: Business logic that doesn't fit in entities
-
-### Infrastructure Layer (`infrastructure/`)
-
-**Purpose**: External system implementations
-
-**Key Components**:
-
-- **Database Repositories**: SQL implementations of domain repositories
-- **External API Clients**: OpenAI and Qdrant service wrappers
-- **Background Services**: Event bus for async task processing
-
-## 🧠 Legacy Applications (Being Refactored)
+## Apps (`apps/`) — procedural service modules
 
 ### Conversational Agent (`apps/conversational_agent.py`)
 
@@ -222,6 +114,11 @@ async with ProductionChatGPTParser() as parser:
 
 ## 🛣️ API Routes
 
+Route modules are plain FastAPI `APIRouter` controllers, registered by the
+`_register_routers` fail-fast registry in `api/main.py` (see "Directory
+structure" above). They call into `apps/` service functions; they do not call
+use-cases or go through a container.
+
 ### Messages (`routes/messages.py`)
 
 **Endpoints**:
@@ -233,19 +130,22 @@ async with ProductionChatGPTParser() as parser:
 
 **Key Features**:
 
-- Async classification processing
+- Classification processing (calls `apps/classifier.py` / `apps/smart_classifier.py`)
 - GPT-powered insight extraction
 - Knowledge document generation (Markdown/JSON)
 - Background clustering triggers
 
-### Analytics (`routes/analytics.py`)
+### Analytics (`routes/analytics/analytics.py`)
 
 **Endpoints**:
 
 - `GET /api/analytics/search` - Multi-modal semantic search
-- `POST /api/analytics/cluster-update` - Trigger clustering
-- `GET /api/analytics/clusters` - Get cluster information
 - `POST /api/analytics/run-analysis` - Full system analysis
+- `GET /api/analytics/top-themes` - Theme aggregation
+- `POST /api/analytics/auto-update-hook` - Clustering trigger hook
+
+Cluster-specific endpoints (`/cluster-update`, `/clusters`, `/cluster-status`,
+etc.) live in the sibling module `routes/analytics/clusters.py`.
 
 **Key Features**:
 
@@ -286,8 +186,8 @@ classification_tags # Extracted tags (separate table for flexibility)
 **Key Design Decisions**:
 
 - UUID primary keys for scalability
-- JSONB metadata for flexibility
-- Proper foreign key relationships
+- Plain `JSON` columns for metadata (not the binary Postgres variant; no FK
+  constraints — see "Directory structure" above)
 - Optimized indexes for common queries
 
 ### Database Operations
@@ -395,7 +295,7 @@ python scripts/init_db.py health
 
 - Connection pooling via SQLAlchemy
 - Optimized indexes on common query patterns
-- Async database operations
+- Synchronous engine today; async migration in progress (`infrastructure/db_async.py`)
 - Query optimization for analytics
 
 ### AI/ML
@@ -407,7 +307,8 @@ python scripts/init_db.py health
 
 ### API
 
-- Async endpoints throughout
+- Async route handlers where migrated (`Depends(get_async_db)`); most routes
+  still call the synchronous engine
 - Background task processing
 - Request/response compression
 - Connection keep-alive
@@ -422,7 +323,7 @@ docker-compose logs postgres
 docker-compose exec postgres psql -U agent -d agentic
 
 # Python import issues
-cd api && python -c "import apps.main_analyzer"
+cd api && python -c "import apps.classifier"
 
 # OpenAI API issues
 echo $OPENAI_API_KEY | cut -c1-10  # Check key prefix

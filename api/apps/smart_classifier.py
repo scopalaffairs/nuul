@@ -248,6 +248,11 @@ async def classify_with_context(
             ],
             "temperature": 0.3,  # Low temperature for consistent results
             "max_tokens": 500,
+            # Force valid JSON output. Without this the model wraps JSON in
+            # markdown fences / prose on long or code-heavy content, which made
+            # json.loads() fail (~40% "parsing_error"). The system prompt already
+            # contains the word "JSON" as required by this mode.
+            "response_format": {"type": "json_object"},
         }
 
         # Call OpenAI API
@@ -331,7 +336,7 @@ async def should_reclassify(
     Cost-optimization strategy:
     - Skip if text change < 20%
     - Skip if only formatting changed
-    - Skip if confidence was high (>0.8) and change is minor
+    - Skip if confidence was high (>80, 0-100 scale) and change is minor
     - Always re-classify if text doubled/halved in size
     """
     if original_text == edited_text:
@@ -349,7 +354,7 @@ async def should_reclassify(
     change_ratio = abs(edited_len - original_len) / max(original_len, 1)
 
     # High confidence + minor change = skip
-    if original_classification.get('confidence', 0) > 0.8 and change_ratio < 0.2:
+    if original_classification.get('confidence', 0) > 80 and change_ratio < 0.2:
         return False
 
     # Moderate change

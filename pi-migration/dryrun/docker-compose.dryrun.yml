@@ -1,0 +1,20 @@
+name: agentic-dryrun
+services:
+  pg-dryrun:
+    image: pgvector/pgvector@sha256:7c3bd411071aec600f60ecdae6a1ecbfb54e8e3f1e75ff200c3dcd0c1be70af7
+    container_name: agentic-pg-dryrun
+    environment:
+      POSTGRES_DB: agentic
+      POSTGRES_USER: agent
+      POSTGRES_PASSWORD: secret
+    ports:
+      - "5442:5432"
+    tmpfs:
+      - /var/lib/postgresql/data   # throwaway: wiped on `down`
+  qdrant-dryrun:
+    image: qdrant/qdrant:v1.14.1
+    container_name: agentic-qdrant-dryrun
+    ports:
+      - "7333:6333"
+    tmpfs:
+      - /qdrant/storage            # throwaway: wiped on `down`

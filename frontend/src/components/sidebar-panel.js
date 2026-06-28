@@ -2,6 +2,7 @@ import { DomUtils } from "../utils/dom-utils.js";
 import Logger from "../utils/logger.js";
 import StateManager from "../services/state-manager.js";
 import Services from "../services/api-service.js";
+import { API_BASE } from "../config/api-base.js";
 
 export class SidebarPanel {
   constructor(containerId) {
@@ -626,7 +627,7 @@ export class SidebarPanel {
 
       const sessionId = StateManager.getState("session.id");
       const response = await fetch(
-        `http://localhost:8000/api/messages/extract-knowledge?session_id=${sessionId}&format_type=${formatType}`,
+        `${API_BASE}/api/messages/extract-knowledge?session_id=${sessionId}&format_type=${formatType}`,
         { method: "POST" }
       );
 
@@ -976,7 +977,7 @@ export class SidebarPanel {
       themesList.innerHTML = '<div class="theme-loading">Lade Themes...</div>';
 
       const response = await fetch(
-        "http://localhost:8000/api/analytics/top-themes?limit=3"
+        `${API_BASE}/api/analytics/top-themes?limit=3`
       );
       const data = await response.json();
 

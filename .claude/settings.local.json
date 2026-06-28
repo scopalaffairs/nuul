@@ -36,7 +36,22 @@
       "Bash(pip3 install:*)",
       "Bash(docker exec:*)",
       "Bash(FOLDER=\"/Users/mother/projects/apps/agentic/imports/ba42986fcce1e8ad0c3622e1021ba2726cd4c05a02609b5c84ebe668f211d78b-2026-03-03-10-08-55-c79a10f6ae934613a4c6170b8fbbba5e\")",
-      "Read(//Users/mother/projects/apps/agentic/**)"
+      "Read(//Users/mother/projects/apps/agentic/**)",
+      "Bash(awk -F/ '{print $1}')",
+      "Bash(command -v rg)",
+      "Bash(docker --version)",
+      "Bash(docker compose *)",
+      "Bash(PYTHONPATH=/Users/mother/projects/apps/agentic/api python3 -c \"import main; print\\('IMPORT OK — routes:', len\\(main.app.routes\\)\\)\")",
+      "Bash(npx vitest *)",
+      "Bash(npx vite *)",
+      "Bash($SCRIPTS/review-package 7440fdb *)",
+      "Bash(git status *)",
+      "Bash($SCRIPTS/review-package b611cbb *)",
+      "Bash(rm -f \"/Users/mother/projects/apps/agentic/.claude/projects/-Users-mother-projects-apps-agentic/memory/agentic-tsvector-index-gotcha.md\")",
+      "Bash(rmdir -p \"/Users/mother/projects/apps/agentic/.claude/projects/-Users-mother-projects-apps-agentic/memory\")",
+      "Bash(xargs -n1 basename)",
+      "Bash(docker image *)",
+      "Bash(git *)"
     ],
     "deny": [],
     "ask": []

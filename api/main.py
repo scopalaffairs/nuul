@@ -9,7 +9,9 @@ Production-ready FastAPI application with pragmatic structure:
 Hybrid approach: Simple modules for fast iteration, structured infrastructure for stability.
 """
 
+import importlib
 import logging
+import os
 from datetime import datetime
 
 from config import get_environment_settings
@@ -57,10 +59,13 @@ app = FastAPI(
     license_info={"name": "MIT", "url": "https://opensource.org/licenses/MIT"},
 )
 
-# CORS Middleware
+# CORS Middleware — origins from CORS_ORIGINS env (comma-separated).
+# Default "*" reproduces the previous hardcoded behavior; production can pin
+# explicit origins without a code change (docker-compose already passes CORS_ORIGINS).
+_cors_origins = [o.strip() for o in os.getenv("CORS_ORIGINS", "*").split(",") if o.strip()]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Allow all origins for development
+    allow_origins=_cors_origins,
     allow_credentials=True,
     allow_methods=[
         "GET",
@@ -81,147 +86,57 @@ logger.info("️🪶 Kn🦉edge Graph initialized")
 # - Clustering & Duplicates, Knowledge Graph, Import & Export, System
 # ============================================================================
 
-# Intelligence routes
-try:
-    from routes.analytics.conversation_batch_management import (
-        router as conversation_batch_router,
-    )
-    from routes.analytics.conversation_intelligence import (
-        router as conversation_intelligence_router,
-    )
+# ----------------------------------------------------------------------------
+# Declarative router registry. Each entry:
+#   (module_path, router_attr, include_router_kwargs, optional)
+#
+# Required routers (optional=False) are imported eagerly: a broken import now
+# FAILS STARTUP LOUDLY instead of silently dropping endpoints as runtime 404s.
+# The previous try/except-ImportError wall hid missing routers — e.g. it was
+# masking that routes.analytics.duplicates does not exist in this codebase.
+#
+# optional=True is reserved for routers known to be absent here, so a fresh
+# checkout boots with the exact same route surface as production.
+# Order, prefixes and tags below are preserved verbatim from the old block.
+# ----------------------------------------------------------------------------
+_ROUTE_REGISTRY = [
+    ("routes.analytics.conversation_intelligence", "router", {"tags": ["Intelligence"]}, False),
+    ("routes.analytics.conversation_batch_management", "router", {"tags": ["Intelligence"]}, False),
+    ("routes.analytics.message_intelligence", "router", {"tags": ["Intelligence"]}, False),
+    ("routes.wellness", "router", {"tags": ["Mindfulness"]}, False),
+    ("routes.knowledge_graph", "router", {"tags": ["Knowledge Graph"]}, False),
+    ("routes.kb_suggestions", "router", {"tags": ["Knowledge Graph"]}, False),
+    ("routes.memory", "router", {"tags": ["Memory"]}, False),
+    ("routes.deep_analysis", "router", {"tags": ["Knowledge Graph"]}, False),
+    ("routes.analytics.tags", "router", {"tags": ["Search & Analytics"]}, False),
+    ("routes.analytics.stats", "router", {"tags": ["Search & Analytics"]}, False),
+    ("routes.analytics.analytics", "router", {"tags": ["Search & Analytics"]}, False),
+    ("routes.bulk_import", "router", {"tags": ["Import & Export"]}, False),
+    ("routes.conversations", "router", {"tags": ["Conversations"]}, False),
+    ("routes.messages", "router", {"tags": ["Messages"]}, False),
+    ("routes.analytics.qdrant_export", "router", {"prefix": "/api/analytics", "tags": ["Import & Export"]}, False),
+    ("routes.media", "router", {"prefix": "/api/media", "tags": ["Media"]}, False),
+    ("routes.analytics.clusters", "router", {"tags": ["Clustering & Duplicates"]}, False),
+    # Known-absent in this codebase; kept optional to preserve the route surface.
+    ("routes.analytics.duplicates", "router", {"prefix": "/api/analytics", "tags": ["Clustering & Duplicates"]}, True),
+]
 
-    app.include_router(conversation_intelligence_router, tags=["Intelligence"])
-    app.include_router(conversation_batch_router, tags=["Intelligence"])
-    logger.info("✅ Conversation Intelligence routes registered")
-except ImportError as e:
-    logger.warning(f"⚠️ Conversation Intelligence not available: {e}")
 
-try:
-    from routes.analytics.message_intelligence import (
-        router as message_intelligence_router,
-    )
+def _register_routers(application) -> None:
+    for module_path, attr, include_kwargs, optional in _ROUTE_REGISTRY:
+        try:
+            module = importlib.import_module(module_path)
+        except ImportError:
+            if optional:
+                logger.warning(f"⚠️ Optional router not available: {module_path}")
+                continue
+            logger.error(f"❌ Required router failed to import: {module_path}")
+            raise
+        application.include_router(getattr(module, attr), **include_kwargs)
+        logger.info(f"✅ Registered router: {module_path}")
 
-    app.include_router(message_intelligence_router, tags=["Intelligence"])
-    logger.info("✅ Message Intelligence routes registered")
-except ImportError as e:
-    logger.warning(f"⚠️ Message Intelligence not available: {e}")
 
-# System routes (Wellness, Memory, Media)
-try:
-    from routes.wellness import router as wellness_router
-
-    app.include_router(wellness_router, tags=["Mindfulness"])
-    logger.info("✅ Wellness routes registered")
-except ImportError as e:
-    logger.warning(f"⚠️ Wellness not available: {e}")
-
-# Knowledge Graph routes
-try:
-    from routes.knowledge_graph import router as knowledge_graph_router
-
-    app.include_router(knowledge_graph_router, tags=["Knowledge Graph"])
-    logger.info("✅ Knowledge Graph routes registered")
-except ImportError as e:
-    logger.warning(f"⚠️ Knowledge Graph not available: {e}")
-
-try:
-    from routes.kb_suggestions import router as kb_suggestions_router
-
-    app.include_router(kb_suggestions_router, tags=["Knowledge Graph"])
-    logger.info("✅ KB Suggestions routes registered")
-except ImportError as e:
-    logger.warning(f"⚠️ KB Suggestions not available: {e}")
-
-try:
-    from routes.memory import router as memory_router
-
-    app.include_router(memory_router, tags=["Memory"])
-    logger.info("✅ Memory Management routes registered")
-except ImportError as e:
-    logger.warning(f"⚠️ Memory Management not available: {e}")
-
-try:
-    from routes.deep_analysis import router as deep_analysis_router
-
-    app.include_router(deep_analysis_router, tags=["Knowledge Graph"])
-    logger.info("✅ Deep Analysis routes registered")
-except ImportError as e:
-    logger.warning(f"⚠️ Deep Analysis not available: {e}")
-
-# Search & Analytics routes
-try:
-    from routes.analytics.tags import router as tags_router
-
-    app.include_router(tags_router, tags=["Search & Analytics"])
-    logger.info("✅ Tag Analytics routes registered")
-except ImportError as e:
-    logger.warning(f"⚠️ Tag Analytics not available: {e}")
-
-try:
-    from routes.analytics.stats import router as stats_router
-
-    app.include_router(stats_router, tags=["Search & Analytics"])
-    logger.info("✅ Statistics routes registered")
-except ImportError as e:
-    logger.warning(f"⚠️ Statistics not available: {e}")
-
-# Core routes (Messages, Conversations, Analytics/Search)
-try:
-    from routes.analytics.analytics import router as analytics_router
-    from routes.bulk_import import router as bulk_import_router
-    from routes.conversations import router as conversations_router
-    from routes.messages import router as messages_router
-
-    app.include_router(analytics_router, tags=["Search & Analytics"])
-    app.include_router(bulk_import_router, tags=["Import & Export"])
-    app.include_router(conversations_router, tags=["Conversations"])
-    app.include_router(messages_router, tags=["Messages"])
-    logger.info("✅ Core routes registered (Messages, Conversations, Analytics)")
-except ImportError as e:
-    logger.warning(f"⚠️ Core routes not available: {e}")
-
-# NOTE: clusters_router removed - use /api/analytics/clustering/* instead
-
-# Import & Export routes
-try:
-    from routes.analytics.qdrant_export import router as qdrant_export_router
-
-    app.include_router(
-        qdrant_export_router, prefix="/api/analytics", tags=["Import & Export"]
-    )
-    logger.info("✅ Qdrant Export routes registered")
-except ImportError as e:
-    logger.warning(f"⚠️ Qdrant Export routes not available: {e}")
-
-# Media routes
-try:
-    from routes.media import router as media_router
-
-    app.include_router(media_router, prefix="/api/media", tags=["Media"])
-    logger.info("✅ Media routes registered")
-except ImportError as e:
-    logger.warning(f"⚠️ Media routes not available: {e}")
-
-# Clustering & Duplicates routes
-try:
-    from routes.analytics.clusters import router as clusters_router
-
-    # Note: clusters.py already sets prefix="/api/analytics" on its router
-    app.include_router(clusters_router, tags=["Clustering & Duplicates"])
-    logger.info("✅ Clustering routes registered")
-except ImportError as e:
-    logger.warning(f"⚠️ Clustering routes not available: {e}")
-
-try:
-    from routes.analytics.duplicates import router as duplicates_router
-
-    app.include_router(
-        duplicates_router, prefix="/api/analytics", tags=["Clustering & Duplicates"]
-    )
-    logger.info("✅ Duplicate Detection routes registered")
-except ImportError as e:
-    logger.warning(f"⚠️ Duplicate Detection routes not available: {e}")
-
+_register_routers(app)
 logger.info("✅ All routes registered")
 
 
@@ -382,7 +297,7 @@ async def batch_classify_unclassified_messages():
                             classification = Classification(
                                 message_id=uuid.UUID(str(row.id)),
                                 intent=classification_data.get("intent", "unknown"),
-                                confidence=classification_data.get("confidence", 0),
+                                confidence=int(round((classification_data.get("confidence") or 0) * 100)),
                                 summary=classification_data.get("summary", ""),
                             )
                             db.add(classification)

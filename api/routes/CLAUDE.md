@@ -1,16 +1,24 @@
 # CLAUDE.md - API Routes Directory
 
-## Routes Overview
+## routes/ — the HTTP layer
 
-The `routes/` directory contains **FastAPI endpoint definitions** that expose the core business logic via HTTP APIs. Each route module handles a specific domain of functionality with proper validation, error handling, and documentation.
+One controller module per feature. Routers are registered through a
+**declarative fail-fast registry** in `main.py` (`_ROUTE_REGISTRY` +
+`_register_routers`): a required router that fails to import crashes startup
+loudly instead of silently 404-ing. Only `routes.analytics.duplicates` is
+`optional=True` (known-absent in this codebase).
 
-### Architecture Philosophy
+Registered routers (18): `analytics/conversation_intelligence`,
+`analytics/conversation_batch_management`, `analytics/message_intelligence`,
+`wellness`, `knowledge_graph`, `kb_suggestions`, `memory`, `deep_analysis`,
+`analytics/tags`, `analytics/stats`, `analytics/analytics`, `bulk_import`,
+`conversations`, `messages`, `analytics/qdrant_export`, `media`,
+`analytics/clusters`, (`analytics/duplicates` — optional/absent).
 
-- **Separation of Concerns**: Routes handle HTTP, apps handle business logic
-- **Async-First**: All endpoints are asynchronous for scalability
-- **Validation**: Pydantic schemas for request/response validation
-- **Error Handling**: Consistent error responses across all endpoints
-- **Documentation**: Auto-generated OpenAPI/Swagger docs
+Controllers are currently fat (e.g. `bulk_import.py` ~1343 LOC, `messages.py`
+~1295, `analytics/analytics.py` ~792, `media.py` ~678). Breaking these up is a
+later refactor phase — not done yet. Controllers call `apps/` services and
+`infrastructure/` gateways; they do not contain a domain/use-case layer.
 
 ## Route Structure
 
@@ -24,14 +32,10 @@ routes/
 ├── memory.py                # Session memory management
 ├── knowledge_graph.py       # KG visualization data
 ├── kb_suggestions.py        # KB content suggestions
-├── kb_hooks.py              # Post-save webhooks (trigger edge building etc.)
 ├── deep_analysis.py         # Deep edge analysis
 ├── analytics/               # Analytics endpoints (modularized)
 │   ├── analytics.py                     # Search & clustering
-│   ├── classifications.py               # Classification management
 │   ├── clusters.py                      # Cluster information
-│   ├── status.py                        # System health & analytics status
-│   ├── suggest_tags.py                  # AI-powered tag suggestions
 │   ├── stats.py                         # Statistics endpoint
 │   ├── tags.py                          # Tag management
 │   ├── qdrant_export.py                 # Vector DB export
@@ -255,16 +259,6 @@ async def run_knowledge_analysis(background_tasks: BackgroundTasks):
     # Full system analysis using dynamic clustering
 ```
 
-#### `GET /api/analytics/status`
-
-**Purpose**: Get analytics system health status
-
-```python
-@router.get("/status", response_model=AnalyticsStatus)
-async def get_analytics_status():
-    # Database stats, clustering status, system health
-```
-
 ### Additional Analytics Endpoints
 
 #### `GET /api/analytics/stats` (`stats.py`)
@@ -307,9 +301,6 @@ curl "http://localhost:8000/api/analytics/search?query=machine%20learning&limit=
 # Trigger clustering update
 curl -X POST "http://localhost:8000/api/analytics/cluster-update?force=true"
 
-# Get system status
-curl http://localhost:8000/api/analytics/status
-
 # Get cluster overview
 curl http://localhost:8000/api/analytics/clusters
 
@@ -317,58 +308,10 @@ curl http://localhost:8000/api/analytics/clusters
 curl http://localhost:8000/api/analytics/clusters/cluster-uuid-123/messages
 ```
 
-### Classification Management (`analytics/classifications.py`)
-
-**Purpose**: Manage AI classifications and tag suggestions
-
-**Endpoints**:
-
-- `GET /api/analytics/classifications/{message_id}` — Get classification for specific message
-- `POST /api/analytics/classifications/batch` — Bulk classification operations
-- `PUT /api/analytics/classifications/{id}` — Update classification data
-- `DELETE /api/analytics/classifications/{id}` — Remove classification
-
-### System Status (`analytics/status.py`)
-
-**Purpose**: Comprehensive system health monitoring
-
-**Endpoints**:
-
-- `GET /api/analytics/status/health` — Overall system health check
-- `GET /api/analytics/status/database` — Database connection and stats
-- `GET /api/analytics/status/qdrant` — Vector database status
-- `GET /api/analytics/status/openai` — OpenAI API connectivity
-
-### Tag Suggestions (`analytics/suggest_tags.py`)
-
-**Purpose**: AI-powered tag suggestions and management
-
-**Endpoints**:
-
-- `GET /api/analytics/suggest-tags/{message_id}` — Get AI tag suggestions for message
-- `POST /api/analytics/suggest-tags/batch` — Bulk tag suggestions
-- `POST /api/analytics/suggest-tags/approve` — Approve suggested tags
-- `GET /api/analytics/suggest-tags/popular` — Get most popular tags
-
-### Usage Examples
-
-```bash
-# Get system health status
-curl http://localhost:8000/api/analytics/status/health
-
-# Get AI tag suggestions for a message
-curl http://localhost:8000/api/analytics/suggest-tags/msg-uuid-123
-
-# Bulk classification operation
-curl -X POST http://localhost:8000/api/analytics/classifications/batch \
-  -H "Content-Type: application/json" \
-  -d '{"message_ids": ["id1", "id2"], "force_reclassify": true}'
-```
-
 ## Knowledge Base (KB) Routes
 
-**Files**: `knowledge_graph.py`, `kb_suggestions.py`, `kb_hooks.py`
-**Purpose**: Knowledge graph edge access, ego graph visualization, content suggestions, and post-save webhooks
+**Files**: `knowledge_graph.py`, `kb_suggestions.py`
+**Purpose**: Knowledge graph edge access, ego graph visualization, content suggestions
 
 ### Core Endpoints
 
@@ -403,10 +346,6 @@ KG visualization data for the frontend D3.js graph renderer.
 #### `GET /api/kb-suggestions`
 
 KB-based content suggestions powered by `kb_suggestion_service.py`.
-
-#### `POST /api/kb-hooks`
-
-Post-save webhooks — called after message saves to trigger downstream processes such as edge building and classification.
 
 ## Deep Analysis Routes
 

@@ -155,6 +155,7 @@ async def semantic_search(
         "hybrid", regex="^(hybrid|quick|lexical|qdrant)$", description="Search method: hybrid (RRF), quick (lexical-only), lexical (legacy), qdrant (vector DB)"
     ),
     diversify: bool = Query(False, description="Apply MMR diversity to results"),
+    semantic: bool = Query(True, description="Include semantic (embedding) results. False = fast lexical-only path that skips the embedding API call (~300ms vs ~3.5s cold). Used for progressive 'lexical-first' UX."),
     min_sim: float = Query(0.70, ge=0.0, le=1.0, description="Minimum semantic similarity threshold"),
     date_from: str = Query(None, description="Filter: ISO date string (e.g. 2024-01-01)"),
     date_to: str = Query(None, description="Filter: ISO date string (e.g. 2024-12-31)"),
@@ -274,8 +275,14 @@ async def semantic_search(
             # Generate query embedding for semantic search
             query_embedding = None
 
-            # Skip embedding for very short queries (cost optimization)
-            if len(query.strip()) < MIN_CONTENT_LENGTH:
+            # Skip embedding when caller opts out (fast lexical-first path) or
+            # for very short queries (cost optimization). hybrid_search() with a
+            # None embedding runs lexical-only and returns in ~300ms instead of
+            # blocking ~3.5s on a cold embedding API call.
+            if not semantic:
+                print("  ⏩ semantic=false → lexical-only fast path (skipping embedding)")
+                query_embedding = None
+            elif len(query.strip()) < MIN_CONTENT_LENGTH:
                 print(f"  ⏩ Query too short ({len(query)} chars), skipping embedding (cost optimization)")
                 query_embedding = None
             else:
@@ -322,11 +329,15 @@ async def semantic_search(
                     filters=filters,
                 )
 
-                # Convert RRF results to SearchResult format
-                for i, rrf_result in enumerate(rrf_results):
-                    # Fetch message details from database
+                # Batch-fetch ALL message details in a single query. Previously
+                # this opened a fresh DB connection + ran a query per result
+                # (N+1), which scaled linearly with `limit` (~2-3s @ 100 hits).
+                # One ANY(uuid[]) query does the same work in ~90ms.
+                rrf_ids = [str(rrf_result['id']) for rrf_result in rrf_results]
+                rows_by_id = {}
+                if rrf_ids:
                     with engine.connect() as conn:
-                        msg_query = text("""
+                        detail_query = text("""
                             SELECT m.id, m.content, m.role, m.created_at, m.conversation_id,
                                    c.intent, c.summary, conv.session_id,
                                    ARRAY_AGG(DISTINCT ct.tag) FILTER (WHERE ct.tag IS NOT NULL AND ct.tag != 'error') as tags
@@ -334,40 +345,44 @@ async def semantic_search(
                             LEFT JOIN classifications c ON c.message_id = m.id
                             LEFT JOIN classification_tags ct ON ct.classification_id = c.id
                             LEFT JOIN conversations conv ON conv.id = m.conversation_id
-                            WHERE m.id = :message_id
+                            WHERE m.id = ANY(CAST(:message_ids AS uuid[]))
                             GROUP BY m.id, m.content, m.role, m.created_at, m.conversation_id, c.intent, c.summary, conv.session_id
                         """)
+                        for row in conn.execute(detail_query, {"message_ids": rrf_ids}):
+                            rows_by_id[str(row.id)] = row
 
-                        msg_result = conn.execute(msg_query, {"message_id": rrf_result['id']})
-                        row = msg_result.first()
+                # Build SearchResults in RRF rank order (dict lookup preserves order)
+                for i, rrf_result in enumerate(rrf_results):
+                    row = rows_by_id.get(str(rrf_result['id']))
+                    if not row:
+                        continue
 
-                        if row:
-                            # Clean tags
-                            clean_tags = []
-                            if row.tags:
-                                clean_tags = [
-                                    tag for tag in row.tags
-                                    if tag and tag.strip() and tag != "error"
-                                ]
+                    # Clean tags
+                    clean_tags = []
+                    if row.tags:
+                        clean_tags = [
+                            tag for tag in row.tags
+                            if tag and tag.strip() and tag != "error"
+                        ]
 
-                            # Role prefix for clarity
-                            role_prefix = "🤖 " if row.role == "assistant" else "👤 "
-                            display_content = f"{role_prefix}{row.content[:500]}"
+                    # Role prefix for clarity
+                    role_prefix = "🤖 " if row.role == "assistant" else "👤 "
+                    display_content = f"{role_prefix}{row.content[:500]}"
 
-                            results.append(
-                                SearchResult(
-                                    rank=i + 1,
-                                    score=rrf_result['rrf_score'],
-                                    type="hybrid_rrf",
-                                    content=display_content,
-                                    tags=clean_tags[:5],
-                                    clusters=[],
-                                    session_id=getattr(row, "session_id", None),
-                                    conversation_id=str(row.conversation_id) if row.conversation_id else None,
-                                    message_id=str(row.id),
-                                    created_at=row.created_at.isoformat() if row.created_at else None
-                                )
-                            )
+                    results.append(
+                        SearchResult(
+                            rank=i + 1,
+                            score=rrf_result['rrf_score'],
+                            type="hybrid_rrf",
+                            content=display_content,
+                            tags=clean_tags[:5],
+                            clusters=[],
+                            session_id=getattr(row, "session_id", None),
+                            conversation_id=str(row.conversation_id) if row.conversation_id else None,
+                            message_id=str(row.id),
+                            created_at=row.created_at.isoformat() if row.created_at else None
+                        )
+                    )
 
                 search_method = "hybrid_rrf_search"
                 print(f"✅ Hybrid RRF search returned {len(results)} results")

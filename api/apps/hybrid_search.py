@@ -167,16 +167,20 @@ class HybridSearchEngine:
         Returns:
             List of (message_id, rank_score) tuples, ordered by rank desc
         """
+        # NOTE: the tsvector expression MUST match the GIN index
+        # `idx_messages_tsv` exactly — to_tsvector('simple', COALESCE(content, ''))
+        # — or Postgres falls back to a full seq scan recomputing tsvector for
+        # every row (~4s @ 48k rows vs ~280ms via the index).
         query_sql = text(f"""
             SELECT
                 m.id,
                 ts_rank_cd(
-                    to_tsvector('simple', m.content),
+                    to_tsvector('simple', COALESCE(m.content, '')),
                     plainto_tsquery('simple', :query)
                 ) AS rank_score
             FROM messages m
             WHERE
-                to_tsvector('simple', m.content) @@ plainto_tsquery('simple', :query)
+                to_tsvector('simple', COALESCE(m.content, '')) @@ plainto_tsquery('simple', :query)
                 AND m.content IS NOT NULL
                 AND LENGTH(m.content) > 10
                 {filter_sql}

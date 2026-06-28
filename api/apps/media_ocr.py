@@ -22,10 +22,10 @@ async def extract_text_from_image(image_data: bytes, mime_type: str) -> Optional
     Use GPT-4o Vision to extract all text from an image.
     Returns extracted text or None if no text found / API error.
     """
-    from openai import AsyncOpenAI
+    from infrastructure.external_apis.openai_gateway import get_async_openai
     from config import OPENAI_MODEL
 
-    client = AsyncOpenAI()
+    client = get_async_openai()
     b64 = base64.b64encode(image_data).decode("utf-8")
     data_url = f"data:{mime_type};base64,{b64}"
 

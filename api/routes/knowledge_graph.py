@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field
 
-from models import get_db, Message
+from models import get_db, Message, KBEdge
 from apps.kb_edge_builder import KBEdgeBuilder, build_edges_batch
 
 
@@ -44,6 +44,7 @@ class GraphNode(BaseModel):
     content: str
     created_at: Optional[str]
     depth: int
+    cluster_id: Optional[int] = None
 
 
 class GraphEdge(BaseModel):
@@ -179,6 +180,62 @@ async def get_ego_graph(
         edge_count=len(graph["edges"]),
         response_time_ms=response_time_ms
     )
+
+
+@router.get("/galaxy")
+async def get_galaxy(
+    per_cluster: int = Query(50, ge=1, le=500, description="Top-degree nodes per cluster"),
+    min_weight: float = Query(0.3, ge=0.0, le=1.0, description="Minimum edge weight"),
+    max_edges: int = Query(5000, ge=1, le=50000, description="Hard cap on returned edges"),
+    db: Session = Depends(get_db),
+):
+    """Sampled global cluster-graph for the 'Galaxie' view.
+
+    Returns per-cluster top-degree nodes, weight-thresholded edges among them,
+    and cluster metadata. `clustered` is False when no clustering cache exists.
+    """
+    from uuid import UUID
+    from sqlalchemy import func
+    from apps.cluster_lookup import get_cluster_map, get_clusters
+    from apps.galaxy_graph import select_top_k_per_cluster, filter_edges_within
+
+    cluster_map = get_cluster_map()
+    if not cluster_map:
+        return {"nodes": [], "edges": [], "clusters": [], "clustered": False}
+
+    # Degree per message from kb_edge, both endpoints.
+    degree = {}
+    for col in (KBEdge.source_id, KBEdge.target_id):
+        for mid, cnt in db.query(col, func.count()).group_by(col).all():
+            degree[str(mid)] = degree.get(str(mid), 0) + cnt
+
+    selected = select_top_k_per_cluster(cluster_map, degree, per_cluster)
+    if not selected:
+        return {"nodes": [], "edges": [], "clusters": [], "clustered": True}
+
+    sel_uuids = [UUID(s) for s in selected]
+    msgs = db.query(Message).filter(Message.id.in_(sel_uuids)).all()
+    nodes = [{
+        "id": str(m.id),
+        "content": (m.content or "")[:100],
+        "cluster_id": cluster_map.get(str(m.id)),
+        "degree": degree.get(str(m.id), 0),
+    } for m in msgs]
+
+    raw_edges = [{
+        "source": str(e.source_id),
+        "target": str(e.target_id),
+        "weight": e.weight,
+    } for e in db.query(KBEdge).filter(
+        KBEdge.source_id.in_(sel_uuids),
+        KBEdge.target_id.in_(sel_uuids),
+        KBEdge.weight >= min_weight,
+    ).all()]
+    edges = filter_edges_within(raw_edges, selected, min_weight, max_edges)
+
+    present = {n["cluster_id"] for n in nodes}
+    clusters = [c for c in get_clusters() if c["cluster_id"] in present]
+    return {"nodes": nodes, "edges": edges, "clusters": clusters, "clustered": True}
 
 
 @router.post("/build-edges", response_model=BuildEdgesResponse)

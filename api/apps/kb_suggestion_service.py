@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 from typing import List, Dict, Optional, Tuple
 from uuid import UUID
 
-import openai
+from infrastructure.external_apis.openai_gateway import get_openai
 from config import OPENAI_MODEL
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -426,7 +426,7 @@ If no good suggestions, return empty array: []"""
 
         # Call OpenAI
         try:
-            client = openai.OpenAI()
+            client = get_openai()
             response = client.chat.completions.create(
                 model=self.model,
                 messages=[

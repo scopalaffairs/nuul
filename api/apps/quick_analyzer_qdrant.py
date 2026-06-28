@@ -3,7 +3,7 @@ from qdrant_client import QdrantClient
 from qdrant_client.http.models import Distance, PointStruct, VectorParams
 from sklearn.cluster import KMeans
 from sklearn.feature_extraction.text import TfidfVectorizer
-from sqlalchemy import create_engine
+from models import engine as shared_engine
 
 
 class QuickAnalyzerWithQdrant:
@@ -18,7 +18,7 @@ class QuickAnalyzerWithQdrant:
         qdrant_url: str = "http://qdrant:6333",
     ):
 
-        self.engine = create_engine(db_url)
+        self.engine = shared_engine
 
         # Qdrant client
         self.qdrant_client = QdrantClient(url=qdrant_url)

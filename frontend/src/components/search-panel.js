@@ -282,16 +282,32 @@ export class SearchPanel {
 
       Logger.debug(`Performing intelligent search with query: "${query}"`);
       const filters = Object.keys(this.activeFilters).length ? this.activeFilters : null;
-      const response = await Services.analytics.search(query, 200, null, filters);
-      const results = response.results || [];
 
-      // Store all results for pagination
-      this.allResults = results;
+      // Phase 1 — fast lexical-only pass (~200ms; skips the embedding API call).
+      // Render immediately so the user isn't blocked on a cold embedding.
+      const lexResponse = await Services.analytics.search(query, 200, null, filters, { semantic: false });
+      if (query !== this.currentQuery) return; // a newer search superseded us
+      const lexResults = lexResponse.results || [];
+      this.allResults = lexResults;
       this.currentPage = 1;
+      this.displaySearchResults(lexResults, query);
 
-      // Persist to history
+      // Short queries skip the embedding server-side anyway, so the hybrid pass
+      // would return identical results — finalize here, no second request.
+      if (query.length < 10) {
+        this._saveToHistory(query);
+        return;
+      }
+
+      // Signal that semantic refinement is still loading.
+      this.elements.resultsCount.textContent += " · verfeinere…";
+
+      // Phase 2 — full hybrid (lexical + semantic, RRF-ranked). Replaces phase 1.
+      const response = await Services.analytics.search(query, 200, null, filters);
+      if (query !== this.currentQuery) return; // stale
+      const results = response.results || [];
+      this.allResults = results;
       this._saveToHistory(query);
-
       this.displaySearchResults(results, query);
 
       Logger.debug(
