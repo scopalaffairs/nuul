@@ -82,7 +82,8 @@ rm -f "$tmp"
 
 # require_cmds passes for a present command, fails for an absent one
 require_cmds bash
-if require_cmds definitely_not_a_real_cmd_xyz 2>/dev/null; then
+# subshell: require_cmds -> die -> `exit 1` would otherwise terminate this test process
+if ( require_cmds definitely_not_a_real_cmd_xyz ) 2>/dev/null; then
   echo "FAIL require_cmds should have errored on missing cmd"; exit 1
 fi
 echo "test_lib OK"
