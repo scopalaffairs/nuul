@@ -135,9 +135,51 @@ class TestIntegrationErrorCases:
     def test_nonexistent_conversation(self, client):
         """Test retrieving non-existent conversation."""
         response = client.get("/api/conversations/nonexistent_session_999999")
-        
+
         # Should return 404 or empty conversation
         assert response.status_code in [200, 404]
+
+
+class TestIntegrationRecentMessages:
+    """Integration tests for GET /api/messages/recent."""
+
+    def test_recent_includes_newly_created_message(self, client, test_session_id):
+        create_response = client.post("/api/messages", json={
+            "session_id": test_session_id,
+            "content": "Recent-notes integration test message",
+            "role": "user",
+        })
+        assert create_response.status_code == 200
+        message_id = create_response.json()["message_id"]
+
+        response = client.get("/api/messages/recent?limit=50")
+        assert response.status_code == 200
+        data = response.json()
+        assert "results" in data
+        ids = [r["message_id"] for r in data["results"]]
+        assert message_id in ids
+
+    def test_recent_respects_limit(self, client):
+        response = client.get("/api/messages/recent?limit=3")
+        assert response.status_code == 200
+        assert len(response.json()["results"]) <= 3
+
+    def test_recent_orders_most_recent_first(self, client, test_session_id):
+        first_id = client.post("/api/messages", json={
+            "session_id": test_session_id,
+            "content": "Older of the two ordering-test messages",
+            "role": "user",
+        }).json()["message_id"]
+
+        second_id = client.post("/api/messages", json={
+            "session_id": test_session_id,
+            "content": "Newer of the two ordering-test messages",
+            "role": "user",
+        }).json()["message_id"]
+
+        response = client.get("/api/messages/recent?limit=50")
+        ids = [r["message_id"] for r in response.json()["results"]]
+        assert ids.index(second_id) < ids.index(first_id)
 
 
 if __name__ == "__main__":

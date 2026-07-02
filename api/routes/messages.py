@@ -22,7 +22,7 @@ from models import (
     get_db,
 )
 from schemas import ConversationResponse, MessageCreate, MessageResponse
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, func, text
 from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/api/messages")
@@ -585,6 +585,33 @@ def generate_json_knowledge_doc(messages, insights, session_id):
             }
             for msg in messages
         ],
+    }
+
+
+@router.get("/recent", response_model=dict)
+async def list_recent_messages(
+    limit: int = Query(20, ge=1, le=50, description="Number of recent messages to return"),
+    db: Session = Depends(get_db),
+):
+    """
+    List the most recently edited/created messages across all sessions,
+    for the command palette's "recent notes" view.
+    """
+    messages = (
+        db.query(Message)
+        .order_by(func.coalesce(Message.updated_at, Message.created_at).desc())
+        .limit(limit)
+        .all()
+    )
+    return {
+        "results": [
+            {
+                "message_id": str(m.id),
+                "content": m.content,
+                "updated_at": (m.updated_at or m.created_at).isoformat(),
+            }
+            for m in messages
+        ]
     }
 
 

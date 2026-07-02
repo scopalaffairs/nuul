@@ -240,6 +240,11 @@
       border-color: rgba(59, 130, 246, 0.5);
     }
 
+    .header-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
     /* Stack vertically on narrow screens */
     @media (max-width: 900px) {
       .editor-area { flex-direction: column; }
@@ -279,6 +284,8 @@
       </div>
       <div class="app-header-right">
         <div class="save-status" id="saveStatus"><span class="save-dot"></span><span class="save-text">Bereit</span></div>
+        <button id="navBack" class="header-btn" title="Zurück" disabled>←</button>
+        <button id="navForward" class="header-btn" title="Vorwärts" disabled>→</button>
         <button id="toggleRail" class="header-btn active" title="Kontext-Leiste ein/aus">⊟ Kontext</button>
       </div>
     </header>
