@@ -70,6 +70,7 @@ class FocusWriterApp {
     this.commandPalette = new CommandPalette({
       commands: this._buildCommands(),
       searchProvider: (q) => this._searchNotes(q),
+      recentProvider: () => this._recentNotes(),
     });
     window.commandPalette = this.commandPalette;
 
@@ -519,6 +520,28 @@ class FocusWriterApp {
       const hybRes = await fetch(`${base}/api/analytics/search?query=${enc}&limit=6`);
       if (hybRes.ok) return toCommands(await hybRes.json());
       return lexical;
+    } catch (_) {
+      return [];
+    }
+  }
+
+  // Palette's default view when opened with an empty query: recently
+  // edited/created notes across all sessions.
+  async _recentNotes() {
+    try {
+      const res = await fetch(`${this._apiBase()}/api/messages/recent?limit=20`);
+      if (!res.ok) return [];
+      const data = await res.json();
+      return (data.results || []).map((r) => {
+        const id = r.message_id || r.id;
+        const preview = (r.content || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+        return {
+          group: 'Zuletzt bearbeitet',
+          icon: '🕐',
+          title: preview || `Notiz ${id}`,
+          run: () => this.loadNote(id),
+        };
+      });
     } catch (_) {
       return [];
     }

@@ -3,21 +3,27 @@
  *
  * Self-contained: injects its own DOM + styles, owns its keyboard handling.
  * Generic by design — the host app passes in `commands` and an optional async
- * `searchProvider(query, onPartial)` for dynamic results (e.g. jump-to-note).
+ * `searchProvider(query, onPartial)` for dynamic results (e.g. jump-to-note),
+ * plus an optional async `recentProvider()` for a default list shown when the
+ * palette opens with an empty query (e.g. recently edited notes).
  *
  * Command shape: { id?, icon?, title, hint?, group?, run:()=>void }
  * searchProvider(query, onPartial) -> Promise<Array<command>>
  *   onPartial(commands) may be called 0+ times before the promise resolves to
  *   stream early results (e.g. fast lexical hits) while slower ones load. The
  *   final resolved array replaces any partials.
+ * recentProvider() -> Promise<Array<command>>
+ *   Called once each time the palette opens with an empty query. Its result
+ *   is rendered ahead of the static commands (see `dynamicFirst` in _render).
  */
 
 let stylesInjected = false;
 
 export class CommandPalette {
-  constructor({ commands = [], searchProvider = null } = {}) {
+  constructor({ commands = [], searchProvider = null, recentProvider = null } = {}) {
     this.commands = commands;
     this.searchProvider = searchProvider;
+    this.recentProvider = recentProvider;
     this.filtered = [];
     this.selected = 0;
     this.open_ = false;
@@ -45,6 +51,15 @@ export class CommandPalette {
     this.input.value = "";
     this._setSearching(false);
     this._render("");
+    if (this.recentProvider) {
+      // Reuse the search-staleness token: any keystroke bumps it via
+      // _onQuery, so a slow recentProvider() can never clobber live results.
+      const token = ++this._searchToken;
+      Promise.resolve(this.recentProvider()).then((recent) => {
+        if (token !== this._searchToken || !this.open_) return;
+        this._render("", recent || [], { dynamicFirst: true });
+      }).catch(() => {});
+    }
     // focus after paint so the caret lands correctly
     requestAnimationFrame(() => this.input.focus());
   }
@@ -207,9 +222,9 @@ export class CommandPalette {
     );
   }
 
-  _render(q, dynamic = []) {
+  _render(q, dynamic = [], { dynamicFirst = false } = {}) {
     const statics = this._matches(q);
-    this.filtered = [...statics, ...dynamic];
+    this.filtered = dynamicFirst ? [...dynamic, ...statics] : [...statics, ...dynamic];
     this.selected = 0;
 
     if (this.filtered.length === 0) {
