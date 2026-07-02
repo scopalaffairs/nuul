@@ -1,7 +1,7 @@
 # Note History & Recent Notes — Design
 
 **Date:** 2026-07-01
-**Status:** Approved (design), pending implementation plan
+**Status:** Implemented
 **Scope owner files:** `frontend/src/main-focus.js`, `frontend/src/components/command-palette.js`, `api/routes/messages.py`
 
 ## Problem
