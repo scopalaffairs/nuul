@@ -50,21 +50,18 @@ class TestIntegrationMessages:
         
         assert create_response.status_code == 200
         message_data = create_response.json()
-        assert message_data["message"]["content"] == "This is an integration test message"
-        
-        message_id = message_data["message"]["id"]
-        
-        # Wait a moment for background classification
-        import time
-        time.sleep(1)
-        
+        assert message_data["success"] is True
+        assert message_data["content"] == "This is an integration test message"
+
+        message_id = message_data["message_id"]
+
         # Retrieve conversation
         conv_response = client.get(f"/api/conversations/{test_session_id}")
         assert conv_response.status_code == 200
-        
+
         conv_data = conv_response.json()
         assert conv_data["session_id"] == test_session_id
-        assert len(conv_data["messages"]) >= 1
+        assert message_id in [m["id"] for m in conv_data["messages"]]
     
     def test_chat_with_ai(self, client, test_session_id):
         """Test AI chat endpoint with conversation context."""
@@ -110,12 +107,21 @@ class TestIntegrationBulkImport:
         
         markdown_content = b"# Test Document\n\nThis is a test markdown file."
         files = {"files": ("test.md", io.BytesIO(markdown_content), "text/markdown")}
-        
-        response = client.post("/api/bulk-import/upload", files=files)
-        
+
+        # auto_tag/cluster must be off here: TestClient runs the endpoint's
+        # background task synchronously in this process, and the full
+        # classification+clustering pipeline gets the test runner OOM-killed
+        # (exit 137) inside the container's 4GiB cgroup.
+        response = client.post(
+            "/api/bulk-import/upload",
+            files=files,
+            data={"auto_tag": "false", "cluster": "false"},
+        )
+
         assert response.status_code == 200
         data = response.json()
-        assert "success" in data
+        assert data["status"] == "processing"
+        assert data["job_id"]
 
 
 class TestIntegrationErrorCases:
