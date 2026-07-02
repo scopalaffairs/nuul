@@ -11,6 +11,7 @@ import wsService from './services/ws-service.js';
 import { CommandPalette } from './components/command-palette.js';
 import { GraphView } from './components/graph-view.js';
 import toast from './utils/toast.js';
+import { NoteHistory } from './services/note-history.js';
 
 class FocusWriterApp {
   constructor() {
@@ -19,6 +20,7 @@ class FocusWriterApp {
     this.clusterViz = null;
     this.searchInput = null;
     this.currentEditingNoteId = null; // Track which note we're editing
+    this._history = new NoteHistory(null); // Back/forward stack for note navigation
 
     this.init();
   }
@@ -155,6 +157,7 @@ class FocusWriterApp {
 
       // Update edit state
       this.currentEditingNoteId = noteId;
+      this._history.setCurrent(noteId); // keep history in sync even when creating a brand-new note
       this.updateEditIndicator();
       this._setSave('saved');
 
@@ -192,13 +195,29 @@ class FocusWriterApp {
     }
   }
 
+  // Public entry point for jumping to a note (context panel, graph view,
+  // command palette). Always records the navigation in the back/forward
+  // history stack — see _goBack()/_goForward().
   async loadNote(noteId) {
-    try {
-      const API_BASE = window.location.hostname === 'localhost'
-        ? 'http://localhost:8000'
-        : '';
+    this._history.navigate(noteId);
+    await this._applyNote(noteId);
+  }
 
-      const response = await fetch(`${API_BASE}/api/messages/${noteId}`);
+  // Loads `noteId` into the editor without touching history. Used by
+  // loadNote() (after recording history) and by _goBack()/_goForward()
+  // (which manage history themselves).
+  async _applyNote(noteId) {
+    if (noteId === null) {
+      this.editor.clear();
+      this.contextPanel.clear();
+      this.currentEditingNoteId = null;
+      this.updateEditIndicator();
+      this._updateNavButtons();
+      return;
+    }
+
+    try {
+      const response = await fetch(`${this._apiBase()}/api/messages/${noteId}`);
       if (!response.ok) return;
 
       const note = await response.json();
@@ -213,11 +232,32 @@ class FocusWriterApp {
       // Load context
       this.contextPanel.loadContext(noteId);
 
+      this._updateNavButtons();
+
       console.log(`📝 Loaded note ${noteId} for editing`);
 
     } catch (error) {
       console.error('Failed to load note:', error);
     }
+  }
+
+  async _goBack() {
+    if (!this._history.canGoBack()) return;
+    const noteId = this._history.goBack();
+    await this._applyNote(noteId);
+  }
+
+  async _goForward() {
+    if (!this._history.canGoForward()) return;
+    const noteId = this._history.goForward();
+    await this._applyNote(noteId);
+  }
+
+  _updateNavButtons() {
+    const back = document.getElementById('navBack');
+    const forward = document.getElementById('navForward');
+    if (back) back.disabled = !this._history.canGoBack();
+    if (forward) forward.disabled = !this._history.canGoForward();
   }
 
   async searchByTag(tag) {
@@ -344,10 +384,8 @@ class FocusWriterApp {
 
   // Public API
   newNote() {
-    this.editor.clear();
-    this.contextPanel.clear();
-    this.currentEditingNoteId = null;
-    this.updateEditIndicator();
+    this._history.navigate(null);
+    this._applyNote(null);
     this.editor.focus();
     console.log('📄 Neue Notiz erstellen');
   }
@@ -370,6 +408,8 @@ class FocusWriterApp {
     seg?.querySelectorAll('button').forEach((b) =>
       b.addEventListener('click', () => this._setView(b.dataset.view))
     );
+    document.getElementById('navBack')?.addEventListener('click', () => this._goBack());
+    document.getElementById('navForward')?.addEventListener('click', () => this._goForward());
   }
 
   _setView(view) {
@@ -430,6 +470,8 @@ class FocusWriterApp {
       { group: 'Navigation', icon: '◳', title: 'Knowledge Clusters öffnen', run: () => this.clusterViz?.show() },
       { group: 'Navigation', icon: '🔎', title: 'Suche fokussieren', run: () => this.focusSearch() },
       { group: 'Navigation', icon: '⊟', title: 'Kontext-Leiste ein/aus', run: () => this.contextPanel?.toggleCollapse() },
+      { group: 'Navigation', icon: '←', title: 'Zurück', run: () => this._goBack() },
+      { group: 'Navigation', icon: '→', title: 'Vorwärts', run: () => this._goForward() },
       { group: 'Navigation', icon: '⟢', title: 'Graph-Explorer öffnen', run: () =>
           window.knowledgeGraphExplorer ? window.knowledgeGraphExplorer.show()
             : toast.info('Graph-Explorer ist in dieser Ansicht nicht verfügbar') },
