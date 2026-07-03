@@ -132,14 +132,14 @@ Verified via static importer analysis on 2026-06-19. Status legend:
 
 | Path | Evidence | Status |
 | --- | --- | --- |
-| `api/core/settings.py` | 0 live importers (only dead modules reference it) | **DEAD** |
-| `api/core/media_dependencies.py` | 0 live importers | **DEAD** |
-| `api/routes/messages.py.bak` | backup file | **DEAD** |
-| `api/routes/messages.py.bak2` | backup file | **DEAD** |
-| `api/routes/kb_hooks.py` | 0 importers, defines no router, not in `_ROUTE_REGISTRY` | **DEAD** |
-| `api/routes/analytics/classifications.py` | imported only by routes/__init__.py (line 11), router never registered in _ROUTE_REGISTRY — removal must also prune that import | **DEAD** |
-| `api/routes/analytics/status.py` | imported only by routes/__init__.py (line 13), router never registered in _ROUTE_REGISTRY — removal must also prune that import | **DEAD** |
-| `api/routes/analytics/suggest_tags.py` | imported only by routes/__init__.py (line 14), router never registered in _ROUTE_REGISTRY — removal must also prune that import | **DEAD** |
+| `api/core/settings.py` | 0 live importers (only dead modules reference it) | **REMOVED** (2026-07 dead-end-removal pass) |
+| `api/core/media_dependencies.py` | 0 live importers | **REMOVED** (2026-07 dead-end-removal pass) |
+| `api/routes/messages.py.bak` | backup file | **REMOVED** (2026-07 dead-end-removal pass) |
+| `api/routes/messages.py.bak2` | backup file | **REMOVED** (2026-07 dead-end-removal pass) |
+| `api/routes/kb_hooks.py` | 0 importers, defines no router, not in `_ROUTE_REGISTRY` | **REMOVED** (2026-07 dead-end-removal pass) |
+| `api/routes/analytics/classifications.py` | imported only by routes/__init__.py (line 11), router never registered in _ROUTE_REGISTRY — removal must also prune that import | **REMOVED** (2026-07 dead-end-removal pass) |
+| `api/routes/analytics/status.py` | imported only by routes/__init__.py (line 13), router never registered in _ROUTE_REGISTRY — removal must also prune that import | **REMOVED** (2026-07 dead-end-removal pass) |
+| `api/routes/analytics/suggest_tags.py` | imported only by routes/__init__.py (line 14), router never registered in _ROUTE_REGISTRY — removal must also prune that import | **REMOVED** (2026-07 dead-end-removal pass) |
 
 > Note: `core/settings.py` and `core/media_dependencies.py` *do* reference
 > media services/repos, but they are themselves unreferenced — dead pointing at
@@ -155,10 +155,10 @@ tests, and `infrastructure/services/media_token_renderer.py`.
 
 | Live module | Duplicate-suspect | Referenced by | Status |
 | --- | --- | --- | --- |
-| `infrastructure/services/media_service.py` | `…/production_media_service.py` | `media_dependencies.py` (dead), `media_token_renderer.py`, `test_media_integration.py` | **VERIFY** |
-| `infrastructure/database/repositories/media_repository.py` | `…/database/production_media_repository.py` | `media_dependencies.py` (dead), `media_token_renderer.py`, `test_media_integration.py` | **VERIFY** |
-| `infrastructure/services/storage_adapters.py` | `…/production_storage_adapters.py` | — (confirm) | **VERIFY** |
-| `infrastructure/external_apis/openai_gateway.py` (new central) | `…/external_apis/openai_client.py` (legacy) | confirm importers | **VERIFY** |
+| `infrastructure/services/media_service.py` | `…/production_media_service.py` | `media_dependencies.py` (dead), `media_token_renderer.py`, `test_media_integration.py` | **REMOVED** (2026-07: renderer was test-only → cluster dead) |
+| `infrastructure/database/repositories/media_repository.py` | `…/database/production_media_repository.py` | `media_dependencies.py` (dead), `media_token_renderer.py`, `test_media_integration.py` | **REMOVED** (2026-07: renderer was test-only → cluster dead) |
+| `infrastructure/services/storage_adapters.py` | `…/production_storage_adapters.py` | — (confirm) | **REMOVED** (2026-07: 0 live importers) |
+| `infrastructure/external_apis/openai_gateway.py` (new central) | `…/external_apis/openai_client.py` (legacy) | confirm importers | **RESOLVED — LIVE, keep** (10 live importers incl. main.py; consolidation onto openai_gateway is a later phase) |
 
 **Verification gate before removing any VERIFY item:** confirm whether
 `infrastructure/services/media_token_renderer.py` is itself live (imported by a
@@ -167,14 +167,19 @@ cluster collapses to dead. If it is live, the `production_*` variants stay and
 the *non-production* ones may be the duplicates — resolve direction before
 touching anything.
 
+> **Gate answer (2026-07-03):** `media_token_renderer.py` was imported only by
+> `tests/test_media_integration.py` and `tests/run_tests.py` → the entire
+> `production_*` cluster was dead and has been removed. See
+> `2026-07-03-refactor-phase-1-dead-end-removal-design.md`.
+
 ### 5.3 Live — keep, do not touch
 
 | Path | Live importers |
 | --- | --- |
 | `api/core/exceptions.py` | 8 |
-| `api/core/media_settings.py` | 2 |
-| `api/core/container.py` | 3 (legacy/gutted DI — keep; re-document as legacy, verify before any change) |
-| `api/domain/entities/media.py`, `…/repositories/media_repository.py`, `…/value_objects/visibility.py` | media vertical (live via `media_service`) |
+| ~~`api/core/media_settings.py`~~ | correction 2026-07: both counted importers (`core/settings.py`, `core/media_dependencies.py`) were themselves in §5.1 — **REMOVED** in the dead-end pass |
+| `api/core/container.py` | 2 since the 2026-07 pass (`main.py`, `routes/analytics/qdrant_export.py`) — legacy/gutted DI; keep, verify before any change |
+| `api/domain/entities/media.py`, `…/value_objects/visibility.py` | media vertical (live via `media_service`); the abstract `…/repositories/media_repository.py` had only dead implementors — **REMOVED** in the 2026-07 pass |
 
 ---
 

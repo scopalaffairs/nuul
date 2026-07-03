@@ -3,8 +3,9 @@
 > **Scope: media vertical only.** `domain/` is **not** a general-purpose layer.
 > The only live consumer is the media path
 > (`routes/media.py` → `infrastructure/services/media_service.py` →
-> `domain.entities.media` + `domain.value_objects.visibility` +
-> `domain.repositories.media_repository`). Do not add non-media entities or
+> `domain.entities.media` + `domain.value_objects.visibility`; persistence
+> goes through the ORM models in root `models.py` — there is no repository
+> layer). Do not add non-media entities or
 > repositories here, and do not treat this as evidence of Clean Architecture —
 > the general domain/application/presentation layers were removed.
 
@@ -58,6 +59,6 @@ allowed set and the storage key character set in `__post_init__`. Helpers:
 ## Related
 
 - `domain/value_objects/visibility.py` — the `Visibility` enum used by `Media`.
-- `domain/repositories/media_repository.py` — the abstract repository
-  interface that persists `Media`/`MediaRendition` (see that directory's
-  `CLAUDE.md`).
+- Persistence: `Media`/`MediaRendition` rows are written through the ORM
+  models in root `models.py` (see `routes/media.py`); there is no
+  repository layer (removed 2026-07, dead-end pass).
