@@ -1,7 +1,7 @@
 # Conversation Modal Redesign — Design
 
 **Date:** 2026-07-03
-**Status:** Approved (design), pending implementation plan
+**Status:** Implemented
 **Scope owner files:** `frontend/src/components/context-panel.js`, `frontend/src/styles/conversation-modal.css` (new), `frontend/index.html`
 
 ## Problem
