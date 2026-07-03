@@ -105,7 +105,7 @@ async def media_health_check():
     """
     try:
         # Test S3 connectivity
-        settings = get_media_settings()
+        settings = get_media_settings()  # historical: core/media_settings.py removed 2026-07; media config now lives as env vars used inline in routes/media.py
         storage = create_storage_adapter()
 
         # Attempt bucket access

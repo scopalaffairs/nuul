@@ -137,21 +137,29 @@ curl http://localhost:8000/api/kb/stats
 
 ### Trigger Edge Building After Bulk Import
 
-```python
-from routes.kb_hooks import on_bulk_import_complete
-
-# After importing conversations
-await on_bulk_import_complete(session_id)
+```bash
+curl -X POST http://localhost:8000/api/kb/build-edges \
+  -H "Content-Type: application/json" \
+  -d '{"force": false, "k": 12}'
 ```
+
+This incremental build-edges endpoint is the live trigger path after a bulk
+import. (`routes/kb_hooks.on_bulk_import_complete` was dead code — removed
+2026-07; it never had a caller.)
 
 ### Compute Edges for New Messages
 
 ```python
-from routes.kb_hooks import on_message_embedded
+from apps.kb_edge_builder import KBEdgeBuilder
 
 # After creating an embedding
-await on_message_embedded(message_id, background=True)
+builder = KBEdgeBuilder()
+await builder.build_edges_incremental(db, message_ids=[message_id])
 ```
+
+`routes/messages.py` calls this after embedding a message.
+(`routes/kb_hooks.on_message_embedded` was dead code — removed 2026-07; it
+never had a caller.)
 
 ### Manual Batch Processing
 

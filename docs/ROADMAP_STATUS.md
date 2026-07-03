@@ -148,7 +148,8 @@ api/
 │   └── kb_edge_builder.py              ✅ Core edge computation
 ├── routes/
 │   ├── knowledge_graph.py              ✅ API endpoints
-│   └── kb_hooks.py                     ✅ Event integration
+│   └── kb_hooks.py                     (removed 2026-07 — dead code, no callers;
+│                                          edge building lives in apps/kb_edge_builder.py)
 ├── models.py                           ✅ Updated with KBEdge models
 ├── migrations/
 │   └── 001_create_kb_edge.sql         ✅ Database schema

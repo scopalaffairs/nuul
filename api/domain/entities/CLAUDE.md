@@ -1,13 +1,13 @@
 # CLAUDE.md - Domain Entities
 
-> **Scope: media vertical only.** `domain/` is **not** a general-purpose layer.
-> The only live consumer is the media path
-> (`routes/media.py` → `infrastructure/services/media_service.py` →
-> `domain.entities.media` + `domain.value_objects.visibility`; persistence
-> goes through the ORM models in root `models.py` — there is no repository
-> layer). Do not add non-media entities or
-> repositories here, and do not treat this as evidence of Clean Architecture —
-> the general domain/application/presentation layers were removed.
+> **Scope: media vertical only.** `domain/` is **not** a general-purpose
+> layer. The only live consumer is the media path (`routes/media.py` →
+> `infrastructure/services/media_service.py` → `domain.entities.media` +
+> `domain.value_objects.visibility`; persistence goes through the ORM models
+> in root `models.py` — there is no repository layer (removed 2026-07,
+> dead-end pass)). Do not add non-media entities or repositories here, and do
+> not treat this as evidence of Clean Architecture — the general
+> domain/application/presentation layers were removed.
 
 ## Entities Overview
 

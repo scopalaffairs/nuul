@@ -1,3 +1,8 @@
+> **Historical (pre-2026-06):** this document describes the abandoned
+> Clean-Architecture design. It is kept as a record. For the real
+> architecture see api/CLAUDE.md and docs/CLAUDE.md ("Architecture in one
+> paragraph").
+
 # Backend Architecture - Hybrid Pragmatic Approach
 
 ## Philosophy
@@ -63,7 +68,7 @@ api/
 │   ├── memory.py          # Session memory management
 │   ├── knowledge_graph.py # KG visualization data
 │   ├── kb_suggestions.py  # KB content suggestions
-│   ├── kb_hooks.py        # Post-save webhooks
+│   ├── kb_hooks.py        # (removed 2026-07 — dead code, no callers)
 │   ├── deep_analysis.py   # Deep edge analysis
 │   └── analytics/         # Analytics endpoints
 │       ├── analytics.py                    # Search, clustering
@@ -143,7 +148,8 @@ application/use_cases/create_message.py
     ↓
 domain/entities/message.py
     ↓
-infrastructure/database/repositories/message_repository.py
+models.py (ORM models, root api/models.py — no repository layer;
+           removed 2026-07)
     ↓
 PostgreSQL
 ```
@@ -321,8 +327,10 @@ Supported `search_type` values:
 ### Adding a New CRUD Feature
 
 1. Create entity in `domain/entities/`
-2. Define repository interface in `domain/repositories/`
-3. Implement repository in `infrastructure/database/repositories/`
+2. ~~Define repository interface in `domain/repositories/`~~ — repository
+   layer removed 2026-07; persist via the ORM models in root `models.py`
+3. ~~Implement repository in `infrastructure/database/repositories/`~~ —
+   same: use `models.py` directly, there is no repository layer
 4. Create use case in `application/use_cases/`
 5. Add controller in `presentation/controllers/`
 6. Register route in `main.py`
