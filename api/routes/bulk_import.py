@@ -6,12 +6,13 @@ import os
 import tempfile
 import uuid
 import zipfile
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from pydoc import text
 from typing import Any, Dict, List, Optional
 
 from apps.classifier import classify_text
+from apps.llm_export_parser import parse_llm_export
 
 # Clustering imports - pgvector primary, qdrant fallback
 def get_clustering_imports():
@@ -32,6 +33,10 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/api/bulk-import")
+
+# Inline classification cap per import job; the rest can be classified
+# afterwards via POST /api/bulk-import/classify-bulk/{session_prefix}
+MAX_INLINE_CLASSIFICATIONS = 200
 
 
 # Schemas
@@ -62,6 +67,13 @@ class FileProcessor:
     def __init__(self):
         self.supported_extensions = {".md", ".txt", ".json"}
         self.max_file_size = 100 * 1024 * 1024  # 100MB
+        # LLM exports (ChatGPT/Claude conversations.json) can be much larger
+        self.max_json_file_size = 512 * 1024 * 1024  # 512MB
+
+    def max_size_for(self, filename: str) -> int:
+        if Path(filename or "").suffix.lower() == ".json":
+            return self.max_json_file_size
+        return self.max_file_size
 
     async def process_markdown_file(self, content: str, filename: str) -> List[Dict]:
         """Process markdown files - ONE message per file (not split)"""
@@ -136,7 +148,8 @@ class FileProcessor:
                 conv_messages = self._extract_chatgpt_messages(
                     conversation, filename, conv_idx
                 )
-                all_user_messages.extend([msg["content"] for msg in conv_messages])
+                # _extract_chatgpt_messages returns plain content strings
+                all_user_messages.extend(conv_messages)
 
             # Combine all user messages into ONE message
             if all_user_messages:
@@ -281,11 +294,14 @@ class BulkImportManager:
                     print(f"❌ Error processing {item['filename']}: {e}")
                     continue
 
-            # Batch classification
+            # Batch classification (capped: huge LLM imports are classified
+            # later via POST /api/bulk-import/classify-bulk/llm_import)
             if auto_tag and all_message_ids:
-                print(f"🏷️ Starting classification for {len(all_message_ids)} messages...")
+                to_classify = all_message_ids[:MAX_INLINE_CLASSIFICATIONS]
+                skipped = len(all_message_ids) - len(to_classify)
+                print(f"🏷️ Starting classification for {len(to_classify)} messages...")
                 classification_errors = 0
-                for msg_id, content in all_message_ids:
+                for msg_id, content in to_classify:
                     try:
                         await self._classify_message(msg_id, content)
                     except Exception as e:
@@ -293,15 +309,20 @@ class BulkImportManager:
                         job.error_log.append(f"Classification failed for message {msg_id}: {str(e)}")
                 if classification_errors > 0:
                     job.results["classification_errors"] = classification_errors
+                if skipped > 0:
+                    job.results["classification_skipped"] = skipped
+                    job.results["classification_hint"] = (
+                        "Use POST /api/bulk-import/classify-bulk/llm_import to classify the rest"
+                    )
 
-            # Finalize
+            # Finalize (update, don't replace — detected_formats etc. live here)
             job.status = "completed" if job.progress["errors"] == 0 else "partial"
             job.completed_at = datetime.utcnow()
-            job.results = {
+            job.results.update({
                 "files_processed": job.progress["processed"],
                 "files_failed": job.progress["errors"],
                 "total_messages": job.progress.get("total_messages", 0),
-            }
+            })
 
             # Clustering
             if cluster and job.progress["processed"] > 0:
@@ -368,14 +389,16 @@ class BulkImportManager:
                     print(f"❌ Error processing {file.filename}: {e}")
                     continue  # Skip file, continue with others
 
-            # Now do classification for all messages in batch
+            # Now do classification for all messages in batch (capped)
             if auto_tag and all_message_ids:
+                to_classify = all_message_ids[:MAX_INLINE_CLASSIFICATIONS]
+                skipped = len(all_message_ids) - len(to_classify)
                 print(
-                    f"🏷️ Starting classification for {len(all_message_ids)} messages..."
+                    f"🏷️ Starting classification for {len(to_classify)} messages..."
                 )
                 classification_errors = 0
 
-                for msg_id, content in all_message_ids:
+                for msg_id, content in to_classify:
                     try:
                         await self._classify_message(msg_id, content)
                     except Exception as e:
@@ -387,17 +410,19 @@ class BulkImportManager:
                 if classification_errors > 0:
                     print(f"⚠️ {classification_errors} classification errors")
                     job.results["classification_errors"] = classification_errors
+                if skipped > 0:
+                    job.results["classification_skipped"] = skipped
 
-            # Finalize job
+            # Finalize job (update, don't replace — detected_formats etc. live here)
             job.status = "completed" if job.progress["errors"] == 0 else "partial"
             job.completed_at = datetime.utcnow()
-            job.results = {
+            job.results.update({
                 "session_id": session_id,
                 "files_processed": job.progress["processed"],
                 "files_failed": job.progress["errors"],
                 "total_messages": job.progress.get("total_messages", 0),
                 "individual_conversations_created": True,
-            }
+            })
 
             # Trigger clustering if requested and we processed files successfully
             if cluster and job.progress["processed"] > 0:
@@ -442,9 +467,10 @@ class BulkImportManager:
     ):
         """Process a single file from pre-read bytes"""
 
-        if len(content) > self.processor.max_file_size:
+        max_size = self.processor.max_size_for(filename)
+        if len(content) > max_size:
             raise ValueError(
-                f"File {filename} too large (>{self.processor.max_file_size/1024/1024}MB)"
+                f"File {filename} too large (>{max_size/1024/1024:.0f}MB)"
             )
 
         try:
@@ -457,11 +483,119 @@ class BulkImportManager:
         if file_ext in [".md", ".txt"]:
             messages = await self.processor.process_markdown_file(content_str, filename)
         elif file_ext == ".json":
+            try:
+                data = json.loads(content_str)
+            except json.JSONDecodeError as e:
+                raise ValueError(f"Invalid JSON in {filename}: {str(e)}")
+
+            # Auto-detect LLM conversation exports (ChatGPT / Claude) and
+            # import them structure-preserving; anything else falls back to
+            # the legacy flattening path.
+            llm_format, conversations = parse_llm_export(data)
+            if llm_format:
+                return await self._store_llm_conversations(
+                    filename, llm_format, conversations, job, db
+                )
+
             messages = await self.processor.process_chatgpt_json(content_str, filename)
         else:
             raise ValueError(f"Unsupported file type: {file_ext}")
 
         return await self._store_messages(filename, messages, job, db)
+
+    async def _store_llm_conversations(
+        self,
+        filename: str,
+        llm_format: str,
+        conversations: List[Dict],
+        job: BulkImportStatus,
+        db: Session,
+    ):
+        """Store normalized LLM conversations, one Conversation row per
+        exported conversation and one Message row per message (roles and
+        original timestamps preserved). Returns (id, content) pairs of user
+        messages for classification."""
+
+        if not conversations:
+            raise ValueError(
+                f"{filename}: detected {llm_format} export but found no conversations"
+            )
+
+        user_message_data = []
+        stored_messages = 0
+        now = datetime.utcnow()
+
+        for conv in conversations:
+            try:
+                db_conversation = Conversation(
+                    session_id=f"llm_import_{llm_format}_{uuid.uuid4()}",
+                    title=conv["title"],
+                    created_at=conv.get("created_at") or now,
+                    meta={
+                        "source_file": filename,
+                        "bulk_import": True,
+                        "original_bulk_session": job.job_id,
+                        "file_type": f"{llm_format}_export",
+                        "llm_format": llm_format,
+                        "source_conversation_id": conv.get("source_id"),
+                        "message_count": len(conv["messages"]),
+                    },
+                )
+                db.add(db_conversation)
+                db.commit()
+                db.refresh(db_conversation)
+
+                for i, msg in enumerate(conv["messages"]):
+                    # fallback keeps original ordering when timestamps are missing
+                    created_at = msg.get("created_at") or (now + timedelta(seconds=i))
+                    db_message = Message(
+                        conversation_id=db_conversation.id,
+                        role=msg["role"],
+                        content=msg["content"],
+                        message_type="llm_import",
+                        created_at=created_at,
+                        meta={
+                            "source_file": filename,
+                            "bulk_import": True,
+                            "llm_format": llm_format,
+                            "order": i,
+                        },
+                    )
+                    db.add(db_message)
+
+                db.commit()
+                stored_messages += len(conv["messages"])
+
+                # classify user messages only (assistant answers would flood
+                # the classifier and skew clustering toward AI phrasing)
+                for db_message in (
+                    db.query(Message)
+                    .filter(Message.conversation_id == db_conversation.id)
+                    .filter(Message.role == "user")
+                    .all()
+                ):
+                    user_message_data.append((str(db_message.id), db_message.content))
+
+                job.progress["conversations_imported"] = (
+                    job.progress.get("conversations_imported", 0) + 1
+                )
+
+            except Exception as e:
+                db.rollback()
+                job.error_log.append(
+                    f"Failed to store conversation '{conv.get('title')}' from {filename}: {str(e)}"
+                )
+                continue
+
+        job.progress["total_messages"] = (
+            job.progress.get("total_messages", 0) + stored_messages
+        )
+        job.results.setdefault("detected_formats", {})[filename] = llm_format
+        print(
+            f"✅ Processed {filename} as {llm_format} export: "
+            f"{len(conversations)} conversations, {stored_messages} messages stored"
+        )
+        return user_message_data
 
     async def _store_messages(
         self,
@@ -524,94 +658,10 @@ class BulkImportManager:
     ):
         """Process a single file and extract messages"""
 
-        # Read file content
         content = await file.read()
-
-        # Check file size
-        if len(content) > self.processor.max_file_size:
-            raise ValueError(
-                f"File {file.filename} too large (>{self.processor.max_file_size/1024/1024}MB)"
-            )
-
-        # Decode content
-        try:
-            content_str = content.decode("utf-8")
-        except UnicodeDecodeError:
-            raise ValueError(f"File {file.filename} is not valid UTF-8 text")
-
-        # Process based on file extension
-        file_ext = Path(file.filename or "").suffix.lower()
-
-        if file_ext in [".md", ".txt"]:
-            messages = await self.processor.process_markdown_file(
-                content_str, file.filename
-            )
-        elif file_ext == ".json":
-            messages = await self.processor.process_chatgpt_json(
-                content_str, file.filename
-            )
-        else:
-            raise ValueError(f"Unsupported file type: {file_ext}")
-
-        # Store messages in database - each message gets its own conversation
-        stored_message_data = []
-        for msg_data in messages:
-            try:
-                # Create individual conversation for this message
-                individual_conversation = Conversation(
-                    session_id=f"bulk_import_individual_{uuid.uuid4()}",
-                    title=f"Document: {msg_data['source_file']}",
-                    meta={
-                        "source_file": msg_data["source_file"],
-                        "bulk_import": True,
-                        "original_bulk_session": job.job_id,
-                        "file_type": msg_data.get("file_type", "unknown"),
-                        **{k: v for k, v in msg_data.items() if k not in ["content", "source_file"]},
-                    },
-                )
-                db.add(individual_conversation)
-                db.commit()
-                db.refresh(individual_conversation)
-
-                # Create message linked to individual conversation
-                db_message = Message(
-                    conversation_id=individual_conversation.id,
-                    role="user",
-                    content=msg_data["content"],
-                    message_type="bulk_import",
-                    meta={
-                        "source_file": msg_data["source_file"],
-                        "bulk_import": True,
-                        **{k: v for k, v in msg_data.items() if k != "content"},
-                    },
-                )
-                db.add(db_message)
-                db.commit()
-                db.refresh(db_message)
-
-                # Store message ID and content for later classification
-                stored_message_data.append((str(db_message.id), msg_data["content"]))
-
-            except Exception as e:
-                # Log error but continue with other messages
-                job.error_log.append(
-                    f"Failed to store message from {file.filename}: {str(e)}"
-                )
-                continue
-
-        # Update job progress
-        job.progress["total_messages"] = job.progress.get("total_messages", 0) + len(
-            stored_message_data
+        return await self._process_file_content(
+            file.filename or "unknown", content, job, db
         )
-
-        print(
-            f"✅ Processed {file.filename}: {len(stored_message_data)} messages stored"
-        )
-
-        # Commit all changes
-        db.commit()
-
-        return stored_message_data  # Return for batch classification
 
     async def _classify_message(self, message_id: str, content: str):
         """Background classification for bulk imported messages"""

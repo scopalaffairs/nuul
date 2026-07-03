@@ -66,7 +66,7 @@ export class FileUploadModal {
         <div class="fum-dropzone" id="fumDropzone">
           <i class="fa-solid fa-cloud-arrow-up fum-drop-icon"></i>
           <p class="fum-drop-text">Dateien hier ablegen</p>
-          <p class="fum-drop-hint">.md · .txt · .json</p>
+          <p class="fum-drop-hint">.md · .txt · .json — ChatGPT- &amp; Claude-Exporte (conversations.json) werden automatisch erkannt</p>
           <button class="fum-pick-btn" id="fumPickBtn">
             <i class="fa-solid fa-folder-open"></i> Dateien wählen
           </button>
@@ -266,7 +266,7 @@ export class FileUploadModal {
   }
 
   async _pollJob(jobId, loadingToast) {
-    const maxAttempts = 60; // 60 × 2s = 2 min
+    const maxAttempts = 150; // 150 × 2s = 5 min (LLM-Exporte brauchen länger)
     let attempt = 0;
 
     while (attempt < maxAttempts) {
@@ -278,9 +278,19 @@ export class FileUploadModal {
         if (!res.ok) continue;
 
         const status = await res.json();
-        const { processed = 0, total = 0, errors = 0 } = status.progress || {};
+        const {
+          processed = 0,
+          total = 0,
+          errors = 0,
+          conversations_imported: convs = 0,
+        } = status.progress || {};
 
-        if (total > 0) {
+        if (convs > 0) {
+          loadingToast.update(
+            `${convs} Konversation${convs !== 1 ? "en" : ""} importiert…`,
+            "loading"
+          );
+        } else if (total > 0) {
           loadingToast.update(
             `Verarbeite ${processed}/${total} Dateien…`,
             "loading"

@@ -463,8 +463,17 @@ async def classify_bulk_session(
 ### Supported File Formats
 
 - **Markdown**: `.md`, `.txt` files processed as single messages
-- **ChatGPT JSON**: Various ChatGPT export formats (reads `create_time` for original timestamps)
-- **ZIP Archives**: Bulk folder uploads with filtering
+- **LLM conversation exports** (`.json`): ChatGPT and Claude `conversations.json`
+  are auto-detected (`apps/llm_export_parser.py` — ChatGPT via `mapping` node
+  graph, Claude via `chat_messages`) and imported structure-preserving: one
+  conversation row per exported conversation, one message row per user/assistant
+  message, original timestamps kept (`create_time` unix / `created_at` ISO).
+  Sessions are prefixed `llm_import_{format}_`. Inline classification is capped
+  at 200 user messages per job (`MAX_INLINE_CLASSIFICATIONS`); the rest via
+  `POST /api/bulk-import/classify-bulk/llm_import`. JSON size limit: 512MB.
+- **Generic JSON**: anything not detected as an LLM export falls back to the
+  legacy flattening path (all user texts combined into one message)
+- **ZIP Archives**: Bulk folder uploads with filtering (same auto-detection)
 
 ### Processing Features
 
