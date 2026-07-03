@@ -125,6 +125,22 @@
   to { transform: rotate(360deg); }
 }
 
+/* Note Meta — dezente Erstellt/Geändert-Zeile oben rechts */
+.note-meta {
+  align-self: flex-end;
+  padding: 0.4rem 1.5rem 0;
+  font-size: 0.72rem;
+  color: var(--text-muted, #64748b);
+  opacity: 0.8;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.note-meta[hidden] {
+  display: none;
+}
+
 /* Editor Content Area */
 .editor-content {
   flex: 1;

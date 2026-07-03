@@ -119,7 +119,7 @@ Both paths share:
   • infrastructure/resilience.py    (Circuit breaker, retry logic)
   • infrastructure/database/         (PostgreSQL models & connection)
   • infrastructure/external_apis/    (OpenAI, Qdrant clients)
-  • core/settings.py                 (Environment configuration)
+  • config.py                         (Environment configuration; core/settings.py removed 2026-07)
   • core/exceptions.py               (Custom exceptions)
 
 

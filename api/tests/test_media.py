@@ -11,11 +11,10 @@ from uuid import uuid4
 from io import BytesIO
 
 # Domain layer tests
-from api.domain.entities.media import Media, MediaRendition
-from api.domain.value_objects.visibility import Visibility
-from api.infrastructure.services.media_service import MediaService, guess_mime_type
-from api.infrastructure.services.storage_adapters import LocalStorageAdapter
-from api.application.use_cases.media_upload_usecase import MediaUploadUseCase, MediaUploadRequest
+from domain.entities.media import Media, MediaRendition
+from domain.value_objects.visibility import Visibility
+from infrastructure.services.media_service import MediaService, guess_mime_type
+from infrastructure.services.storage_adapters import LocalStorageAdapter
 
 
 class TestVisibilityValueObject:
@@ -336,78 +335,6 @@ class TestMediaService:
         valid_data = b"small data"
         with pytest.raises(ValueError, match="MIME type .* not allowed"):
             service._validate_file(valid_data, "application/exe")
-
-
-class TestMediaUploadUseCase:
-    """Test media upload use case."""
-    
-    @pytest.mark.asyncio
-    async def test_upload_use_case_validation(self):
-        """Test upload use case request validation."""
-        # Mock dependencies
-        mock_repo = AsyncMock()
-        mock_service = AsyncMock()
-        
-        use_case = MediaUploadUseCase(
-            media_repository=mock_repo,
-            media_service=mock_service
-        )
-        
-        # Test empty file data
-        with pytest.raises(ValueError, match="File data cannot be empty"):
-            request = MediaUploadRequest(
-                file_data=b"",  # Empty data
-                filename="test.jpg",
-                mime_type="image/jpeg",
-                owner_id=uuid4(),
-                visibility="private"
-            )
-            use_case._validate_upload_request(request)
-        
-        # Test empty filename
-        with pytest.raises(ValueError, match="Filename cannot be empty"):
-            request = MediaUploadRequest(
-                file_data=b"test data",
-                filename="",  # Empty filename
-                mime_type="image/jpeg",
-                owner_id=uuid4(),
-                visibility="private"
-            )
-            use_case._validate_upload_request(request)
-        
-        # Test invalid visibility
-        with pytest.raises(ValueError, match="Invalid visibility level"):
-            request = MediaUploadRequest(
-                file_data=b"test data",
-                filename="test.jpg",
-                mime_type="image/jpeg",
-                owner_id=uuid4(),
-                visibility="invalid"  # Invalid visibility
-            )
-            use_case._validate_upload_request(request)
-    
-    @pytest.mark.asyncio
-    async def test_url_resolution_validation(self):
-        """Test URL resolution parameter validation."""
-        mock_repo = AsyncMock()
-        mock_service = AsyncMock()
-        
-        use_case = MediaUploadUseCase(
-            media_repository=mock_repo,
-            media_service=mock_service
-        )
-        
-        # Test empty ID
-        with pytest.raises(ValueError, match="ID or alias is required"):
-            use_case._validate_url_request("", "fit_1024", 900)
-        
-        # Test invalid kind
-        with pytest.raises(ValueError, match="Invalid rendition kind"):
-            use_case._validate_url_request("test_id", "invalid_kind", 900)
-        
-        # Test invalid TTL
-        with pytest.raises(ValueError, match="TTL must be between"):
-            use_case._validate_url_request("test_id", "fit_1024", 30)  # Too short
 
 
 # Integration test helpers

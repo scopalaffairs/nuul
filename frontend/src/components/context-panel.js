@@ -5,6 +5,7 @@
  */
 
 import toast from "../utils/toast.js";
+import { previewText, formatTocTimestamp } from "./conversation-toc.js";
 
 export class ContextPanel {
   constructor(options = {}) {
@@ -852,9 +853,13 @@ export class ContextPanel {
           <p class="modal-subtitle">Session: ${this.escapeHtml(sessionId)} • ${
       messages.length
     } messages</p>
+          <button class="conversation-toc-toggle">Übersicht</button>
           <button class="modal-close" onclick="this.closest('.conversation-modal').remove()">✕</button>
         </div>
         <div class="modal-body">
+          <div class="conversation-toc">
+            ${this.renderConversationToc(messages, highlightMessageId)}
+          </div>
           <div class="conversation-timeline">
             ${messages
               .map((msg, index) =>
@@ -874,18 +879,76 @@ export class ContextPanel {
     // Show modal
     modal.style.display = "block";
 
-    // Scroll to highlighted message
+    // TOC entry click → scroll the matching timeline message into view and
+    // move the active highlight (TOC + timeline) to it.
+    modal.querySelectorAll(".toc-entry").forEach((entry) => {
+      entry.addEventListener("click", () => {
+        const messageId = entry.dataset.messageId;
+        const target = modal.querySelector(
+          `.conversation-message[data-message-id="${messageId}"]`
+        );
+        if (!target) return;
+
+        modal
+          .querySelectorAll(".message-highlighted")
+          .forEach((el) => el.classList.remove("message-highlighted"));
+        modal
+          .querySelectorAll(".toc-entry-active")
+          .forEach((el) => el.classList.remove("toc-entry-active"));
+
+        target.classList.add("message-highlighted");
+        entry.classList.add("toc-entry-active");
+        target.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+    });
+
+    // Mobile: toggle the TOC sidebar
+    const tocToggle = modal.querySelector(".conversation-toc-toggle");
+    const toc = modal.querySelector(".conversation-toc");
+    if (tocToggle && toc) {
+      tocToggle.addEventListener("click", () => {
+        toc.classList.toggle("toc-open");
+      });
+    }
+
+    // Scroll to highlighted message (timeline + TOC) on open
     setTimeout(() => {
       const highlighted = modal.querySelector(".message-highlighted");
       if (highlighted) {
         highlighted.scrollIntoView({ behavior: "smooth", block: "center" });
       }
+      const activeTocEntry = modal.querySelector(".toc-entry-active");
+      if (activeTocEntry) {
+        activeTocEntry.scrollIntoView({ block: "center" });
+      }
     }, 100);
+  }
+
+  renderConversationToc(messages, highlightMessageId) {
+    return messages
+      .map((msg) => {
+        const isActive = msg.id === highlightMessageId;
+        const roleIcon = msg.role === "user" ? "fa-user" : "fa-robot";
+        return `
+          <button class="toc-entry ${
+            isActive ? "toc-entry-active" : ""
+          }" data-message-id="${msg.id}">
+            <span class="toc-role"><i class="fa-solid ${roleIcon}"></i></span>
+            <span class="toc-preview">${this.escapeHtml(
+              previewText(msg.content || "")
+            )}</span>
+            <span class="toc-time">${formatTocTimestamp(
+              msg.created_at
+            )}</span>
+          </button>
+        `;
+      })
+      .join("");
   }
 
   renderConversationMessage(msg, highlightMessageId, index) {
     const isHighlighted = msg.id === highlightMessageId;
-    const roleIcon = msg.role === "user" ? "user" : "assistant";
+    const roleIcon = msg.role === "user" ? "fa-user" : "fa-robot";
     const timestamp = msg.created_at
       ? new Date(msg.created_at).toLocaleString("de-DE")
       : "";
@@ -895,7 +958,7 @@ export class ContextPanel {
         isHighlighted ? "message-highlighted" : ""
       }" data-message-id="${msg.id}">
         <div class="message-header">
-          <span class="message-role">${roleIcon} ${msg.role}</span>
+          <span class="message-role"><i class="fa-solid ${roleIcon}"></i> ${msg.role}</span>
           <span class="message-index">#${index + 1}</span>
           <span class="message-timestamp">${timestamp}</span>
         </div>

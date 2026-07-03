@@ -1,7 +1,7 @@
 # Refactor Phase 1 — Dead-End Removal Pass
 
 - **Date:** 2026-07-03
-- **Status:** Design — awaiting review
+- **Status:** Implemented (2026-07, branch refactor/dead-end-removal)
 - **Track:** Refactor phase-1 (the removal follow-up promised in
   `2026-06-19-refactor-phase-1-cut-dead-ends-and-doc-truth-design.md` §8 step 3)
 - **Branch:** `main` (current)

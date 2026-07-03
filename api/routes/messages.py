@@ -657,6 +657,7 @@ async def get_message(
         "content": content,  # Converted if TiddlyWiki detected
         "message_type": message.message_type,
         "created_at": message.created_at,
+        "updated_at": message.updated_at,
         "meta": message.meta or {}
     }
 

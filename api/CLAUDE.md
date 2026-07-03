@@ -22,8 +22,8 @@ api/
   apps/            # procedural service modules (ML / AI / business) = the service layer
   infrastructure/  # technical concerns: db engine + async runway, openai_gateway,
                    #   qdrant, cache, ml embedders, media services
-  domain/          # ONLY the media vertical (entities / value_objects / repository)
-  core/            # exceptions + media_settings  (container.py = legacy/gutted)
+  domain/          # ONLY the media vertical (entities / value_objects)
+  core/            # exceptions  (container.py = legacy/gutted)
   middleware/ utils/ scripts/ alembic/
 ```
 
@@ -41,7 +41,7 @@ Describe async as *migration in progress* — it is not the default and never wa
 ## Legacy DI container (`core/container.py`)
 
 `core/container.py` still exists and is still imported (`main.py`,
-`core/media_dependencies.py`, `routes/analytics/qdrant_export.py`), but its
+`routes/analytics/qdrant_export.py`), but its
 providers are gutted — it is a holdover from the removed Clean-Architecture
 layering, not an active pattern to extend. Do not wire new code through it;
 new routes call `apps/` service functions directly.

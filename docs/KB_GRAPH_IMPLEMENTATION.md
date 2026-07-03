@@ -248,16 +248,14 @@ docker-compose exec api python -m apps.kb_edge_builder
 docker-compose exec api python -m apps.kb_edge_builder --force
 ```
 
-### Event Hooks
+### Event Hooks (removed 2026-07 — dead code; live trigger: POST /api/kb/build-edges)
 
 ```python
-from routes.kb_hooks import on_message_embedded, on_bulk_import_complete
-
-# After embedding a message
-await on_message_embedded(message_id, background=True)
-
-# After bulk import
-await on_bulk_import_complete(session_id)
+# routes/kb_hooks.py (removed 2026-07 — dead code, never had a caller):
+# from routes.kb_hooks import on_message_embedded, on_bulk_import_complete
+#
+# await on_message_embedded(message_id, background=True)   # after embedding a message
+# await on_bulk_import_complete(session_id)                 # after bulk import
 ```
 
 ## Performance Results
@@ -316,7 +314,7 @@ api/
 │   └── kb_edge_builder.py              # Core edge computation logic
 ├── routes/
 │   ├── knowledge_graph.py              # API endpoints
-│   └── kb_hooks.py                     # Event integration hooks
+│   └── kb_hooks.py                     # (removed 2026-07 — dead code; live trigger: POST /api/kb/build-edges)
 ├── models.py                           # SQLAlchemy models (KBEdge, KBEdgeUpdateLog)
 ├── migrations/
 │   └── 001_create_kb_edge.sql         # Database schema
