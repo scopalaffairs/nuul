@@ -23,10 +23,6 @@ export function formatTocTimestamp(createdAt) {
   const date = new Date(createdAt);
   if (Number.isNaN(date.getTime())) return "";
 
-  return date.toLocaleString("de-DE", {
-    day: "2-digit",
-    month: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}. ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
