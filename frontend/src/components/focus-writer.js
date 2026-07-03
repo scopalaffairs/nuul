@@ -259,6 +259,8 @@ export class FocusWriter {
           </button>
         </div>
 
+        <div class="note-meta" id="noteMeta" hidden></div>
+
         <div class="editor-content" id="tiptapEditor"></div>
       </div>
     `;
@@ -1198,6 +1200,7 @@ export class FocusWriter {
     this.isDirty = false;
     this.editor.commands.clearContent();
     this.editor.commands.focus();
+    this.setNoteDates(null);
     this.updateSaveIndicator("ready");
 
     toast.success("Neue Session gestartet");
@@ -1240,6 +1243,64 @@ export class FocusWriter {
     }
   }
 
+  /**
+   * Show created/modified dates of the current note (dezente Zeile oben rechts).
+   * Pass null (or an object without dates) to hide, e.g. for a new unsaved note.
+   */
+  setNoteDates(dates) {
+    const el = document.getElementById("noteMeta");
+    if (!el) return;
+
+    const created = this.parseNoteDate(dates?.createdAt);
+    const updated = this.parseNoteDate(dates?.updatedAt);
+
+    const parts = [];
+    const tips = [];
+    if (created) {
+      parts.push(`Erstellt ${this.formatNoteDate(created)}`);
+      tips.push(`Erstellt: ${this.formatNoteDateTime(created)}`);
+    }
+    // Only show "Geändert" when it meaningfully differs from creation
+    if (updated && (!created || updated.getTime() - created.getTime() > 60000)) {
+      parts.push(`Geändert ${this.formatNoteDate(updated)}`);
+      tips.push(`Geändert: ${this.formatNoteDateTime(updated)}`);
+    }
+
+    el.textContent = parts.join(" · ");
+    el.title = tips.join("\n");
+    el.hidden = parts.length === 0;
+  }
+
+  parseNoteDate(value) {
+    if (!value) return null;
+    // Backend serializes naive UTC timestamps without timezone suffix —
+    // append "Z" so they convert to local time instead of being read as local
+    const iso =
+      typeof value === "string" && !/(Z|[+-]\d{2}:?\d{2})$/.test(value)
+        ? value + "Z"
+        : value;
+    const d = new Date(iso);
+    return isNaN(d.getTime()) ? null : d;
+  }
+
+  formatNoteDate(d) {
+    return d.toLocaleDateString("de-DE", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    });
+  }
+
+  formatNoteDateTime(d) {
+    return d.toLocaleString("de-DE", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }
+
   // Public API
   getContent() {
     // Return markdown for portability
@@ -1276,6 +1337,7 @@ export class FocusWriter {
     this.editor.commands.clearContent();
     this.currentNoteId = null;
     this.isDirty = false;
+    this.setNoteDates(null);
     this.updateSaveIndicator("ready");
   }
 

@@ -132,6 +132,11 @@ class FocusWriterApp {
         const data = await response.json();
         noteId = data.message_id || data.id || this.currentEditingNoteId;
 
+        this._noteDates = {
+          createdAt: this._noteDates?.createdAt || null,
+          updatedAt: new Date().toISOString(),
+        };
+
         console.log('✅ Note updated:', noteId);
 
       } else {
@@ -153,6 +158,11 @@ class FocusWriterApp {
         const data = await response.json();
         noteId = data.message_id || data.id;
 
+        this._noteDates = {
+          createdAt: new Date().toISOString(),
+          updatedAt: null,
+        };
+
         console.log('✅ Note created:', noteId);
       }
 
@@ -160,6 +170,7 @@ class FocusWriterApp {
       this.currentEditingNoteId = noteId;
       this._history.setCurrent(noteId); // keep history in sync even when creating a brand-new note
       this.updateEditIndicator();
+      this.editor.setNoteDates(this._noteDates);
       this._setSave('saved');
 
       // Wait for backend to finish embedding + edge building (WS event),
@@ -211,6 +222,7 @@ class FocusWriterApp {
     if (noteId === null) {
       this.editor.clear();
       this.contextPanel.clear();
+      this._noteDates = null;
       this.currentEditingNoteId = null;
       this.updateEditIndicator();
       this._updateNavButtons();
@@ -225,6 +237,14 @@ class FocusWriterApp {
 
       // Load content into editor
       this.editor.setContent(note.content || '');
+
+      // Show created/modified dates (imported LLM messages carry their
+      // original per-message timestamp in created_at)
+      this._noteDates = {
+        createdAt: note.created_at || null,
+        updatedAt: note.updated_at || null,
+      };
+      this.editor.setNoteDates(this._noteDates);
 
       // Set edit mode
       this.currentEditingNoteId = noteId;
