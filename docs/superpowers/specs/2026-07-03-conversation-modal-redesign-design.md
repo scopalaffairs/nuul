@@ -81,11 +81,15 @@ separate effort to wire it into the live app, and is out of scope.
 ### 1. New stylesheet: `frontend/src/styles/conversation-modal.css`
 
 All conversation-modal-related CSS moves here (adapted from the dead rules
-in `styles.css`), scoped under `.conversation-modal-content …` so nothing
-collides with same-named classes used elsewhere (e.g. `.message-content` is
-also used by the live chat area in `styles.css`/other components — scoping
-avoids any ambiguity even though that file isn't loaded today). Linked in
-`frontend/index.html` next to the existing `context-panel.css`:
+in `styles.css`), scoped under `.conversation-modal …` — the outer container,
+not `.conversation-modal-content` — so nothing collides with same-named
+classes used elsewhere (e.g. `.message-content` is also used by the live
+chat area in `styles.css`/other components — scoping avoids any ambiguity
+even though that file isn't loaded today). The outer container is the
+correct scoping root because `.modal-overlay` is a *sibling* of
+`.conversation-modal-content`, not a descendant — scoping under content
+would have left the backdrop unstyled. Linked in `frontend/index.html` next
+to the existing `context-panel.css`:
 
 ```html
 <link rel="stylesheet" href="./src/styles/context-panel.css">
@@ -132,8 +136,16 @@ For each message, a compact entry:
 
 - `preview`: `formatMessageContent`'s input content, stripped of markdown
   markup and truncated to ~70 chars with `…` — a new small helper
-  `previewText(content, 70)` (strip `#`/`*`/newlines, then slice), kept in
-  `context-panel.js` next to `formatMessageContent`.
+  `previewText(content, 70)` (strip `#`/`*`/newlines, then slice). Implemented
+  in a separate pure module, `frontend/src/components/conversation-toc.js`
+  (no DOM, unit-testable in plain node), alongside `formatTocTimestamp` —
+  following the codebase's existing pattern for pure helpers (see
+  `graph-semantics.js`) rather than adding to `context-panel.js` itself.
+- `shortTimestamp`: `formatTocTimestamp(msg.created_at)`, also from
+  `conversation-toc.js`. Builds a zero-padded `"DD.MM. HH:MM"` string
+  manually from the `Date` object's local getters — deliberately not
+  `toLocaleString`, whose `de-DE` output inserts a comma
+  (`"DD.MM., HH:MM"`) and depends on the runtime's ICU/locale-data version.
 - Click handler (delegated, same pattern as the existing
   `.view-conversation-btn` delegation in `attachEventListeners`): finds the
   matching `.conversation-message[data-message-id="…"]` in the timeline and
@@ -200,7 +212,7 @@ timeline — there is no independent TOC fetch path that can fail on its own.
 
 - **Class name collisions with dead `styles.css`:** since `styles.css` is
   never loaded, there is no actual collision risk at runtime; the scoping
-  under `.conversation-modal-content` is defensive/future-proofing only, in
+  under `.conversation-modal` is defensive/future-proofing only, in
   case `styles.css` (or a subset of it) is ever wired back in as part of a
   later cleanup pass.
 - **DOM size:** rendering all messages plus a TOC entry per message roughly

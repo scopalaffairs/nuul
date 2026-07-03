@@ -26,7 +26,7 @@
 - Test: `frontend/src/components/conversation-toc.test.js`
 
 **Interfaces:**
-- Produces: `previewText(content, maxLen = 70)` → string (markdown-stripped, whitespace-collapsed, truncated with `…`, `""` for falsy input). `formatTocTimestamp(createdAt)` → string (`"DD.MM. HH:MM"` via `toLocaleString("de-DE", ...)`, `""` for falsy/invalid input).
+- Produces: `previewText(content, maxLen = 70)` → string (markdown-stripped, whitespace-collapsed, truncated with `…`, `""` for falsy input). `formatTocTimestamp(createdAt)` → string (zero-padded `"DD.MM. HH:MM"`, built manually — not via `toLocaleString`, see the post-implementation correction below — `""` for falsy/invalid input).
 
 - [ ] **Step 1: Write the failing test file**
 
@@ -69,15 +69,15 @@ describe("previewText", () => {
 });
 
 describe("formatTocTimestamp", () => {
-  it("formats an ISO timestamp as DD.MM. HH:MM (locale-rendered, timezone-independent)", () => {
+  it("formats a timestamp as DD.MM. HH:MM (zero-padded, no comma)", () => {
     const iso = "2025-08-22T23:35:24Z";
-    const expected = new Date(iso).toLocaleString("de-DE", {
-      day: "2-digit",
-      month: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-    expect(formatTocTimestamp(iso)).toBe(expected);
+    const date = new Date(iso);
+    const pad = (n) => String(n).padStart(2, "0");
+    const expected = `${pad(date.getDate())}.${pad(date.getMonth() + 1)}. ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+
+    const result = formatTocTimestamp(iso);
+    expect(result).toBe(expected);
+    expect(result).toMatch(/^\d{2}\.\d{2}\. \d{2}:\d{2}$/);
   });
 
   it("returns empty string for falsy input", () => {
@@ -126,14 +126,17 @@ export function formatTocTimestamp(createdAt) {
   const date = new Date(createdAt);
   if (Number.isNaN(date.getTime())) return "";
 
-  return date.toLocaleString("de-DE", {
-    day: "2-digit",
-    month: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}. ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 ```
+
+> **Post-implementation correction:** the `toLocaleString("de-DE", ...)`
+> version originally here produced `"DD.MM., HH:MM"` (ICU inserts a comma)
+> instead of the documented `"DD.MM. HH:MM"`, and depends on the runtime's
+> locale-data version. Found by task review, fixed in commit `a2ffb8f`. The
+> code block above reflects the fixed, shipped version — build a manual,
+> zero-padded string instead of relying on `toLocaleString`.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
