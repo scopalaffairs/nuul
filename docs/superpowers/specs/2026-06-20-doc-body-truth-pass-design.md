@@ -1,7 +1,7 @@
 # Documentation Body Truth Pass — Design
 
 - **Date:** 2026-06-20
-- **Status:** Design — awaiting review
+- **Status:** Implemented (commits `c2d059e`, `dd283c9`, `9ce8af9`, `d815d5f`; verified against live `/openapi.json` 2026-07-03)
 - **Track:** Refactor phase-1 (follow-up to the doc-truth pass)
 - **Branch:** `refactor/perf` (current)
 - **Behavior change:** None. Documentation only; no `.py` deletions.

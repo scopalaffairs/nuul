@@ -42,8 +42,8 @@ routes/
 │   ├── conversation_batch_management.py # Batch conversation ops
 │   ├── conversation_intelligence.py     # Conversation insights
 │   ├── message_intelligence.py          # Message insights
-│   └── __init__.py                      # Analytics route registry
-└── __init__.py              # Main route registry & imports
+│   └── __init__.py                      # package marker (comment only)
+└── __init__.py              # legacy re-exports only — the registry lives in main.py
 ```
 
 ## Messages Routes
@@ -269,9 +269,14 @@ Statistics and aggregate metrics endpoint.
 
 Tag management — list, filter, and manage tags across the knowledge base.
 
-#### `GET /api/analytics/qdrant-export` (`qdrant_export.py`)
+#### `/api/analytics/qdrant-export/*` (`qdrant_export.py`)
 
-Export vector embeddings and metadata from Qdrant.
+Export vector embeddings and metadata from Qdrant. The router carries its own
+`/qdrant-export` prefix on top of the registry's `/api/analytics`:
+
+- `POST /api/analytics/qdrant-export/trigger` - Start an export
+- `GET /api/analytics/qdrant-export/status` - Export status
+- `GET /api/analytics/qdrant-export/collections/{collection_name}` - Collection info
 
 #### `GET /api/analytics/conversations` (`conversation_batch_management.py`)
 
