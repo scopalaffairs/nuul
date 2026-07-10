@@ -1,7 +1,46 @@
 /**
- * Simple Code Block NodeView with Language Selector
- * Simplified implementation for stability
+ * Code Block NodeView with Language Selector + Mini-Runtime
+ *
+ * JavaScript and Python blocks get a ▶-button: JS runs in a throwaway Web
+ * Worker, Python via Pyodide/WASM — both strictly in the browser sandbox
+ * (see code-runner.js for the security rationale). Output is ephemeral and
+ * lives in a panel under the block; "⊕ In Notiz übernehmen" inserts it as a
+ * code block so results can become part of the note deliberately.
  */
+
+import { run as runCode, isRunnable } from './code-runner.js';
+
+let runnerStylesInjected = false;
+function injectRunnerStyles() {
+  if (runnerStylesInjected) return;
+  runnerStylesInjected = true;
+  const st = document.createElement('style');
+  st.textContent = `
+    .code-block-toolbar{display:flex;align-items:center;gap:8px}
+    .code-run-btn{display:none;align-items:center;gap:5px;padding:2px 10px;border-radius:6px;
+      background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.35);color:#4ade80;
+      font-size:11.5px;cursor:pointer;transition:all .15s;line-height:1.6}
+    .code-run-btn.on{display:inline-flex}
+    .code-run-btn:hover{background:rgba(34,197,94,.22)}
+    .code-run-btn:disabled{opacity:.5;cursor:default}
+    .code-run-output{display:none;margin-top:2px;border:1px solid rgba(255,255,255,.10);
+      border-radius:8px;background:rgba(17,19,26,.55);overflow:hidden}
+    .code-run-output.on{display:block}
+    .code-run-status{display:flex;align-items:center;gap:8px;padding:5px 10px;font-size:11px;
+      color:#8b95a5;border-bottom:1px solid rgba(255,255,255,.08)}
+    .code-run-status .ok{color:#4ade80}
+    .code-run-status .err{color:#f87171}
+    .code-run-status .t{margin-left:auto;font-variant-numeric:tabular-nums}
+    .code-run-body{margin:0;padding:8px 10px;font-size:12px;line-height:1.5;color:#cbd5e1;
+      white-space:pre-wrap;word-break:break-word;max-height:240px;overflow-y:auto;
+      font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+    .code-run-body .res{color:#a5b4fc}
+    .code-run-actions{display:flex;gap:8px;padding:6px 10px;border-top:1px solid rgba(255,255,255,.08)}
+    .code-run-actions button{padding:2px 9px;border-radius:6px;font-size:11px;cursor:pointer;
+      background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#cbd5e1}
+    .code-run-actions button:hover{background:rgba(255,255,255,.12)}`;
+  document.head.appendChild(st);
+}
 
 export function createCodeBlockNodeView({ node, view, getPos, decorations, extension, editor }) {
   // Validate parameters
@@ -19,9 +58,16 @@ export function createCodeBlockNodeView({ node, view, getPos, decorations, exten
     };
   }
 
+  injectRunnerStyles();
+
   // Create wrapper
   const dom = document.createElement('div');
   dom.className = 'code-block-wrapper';
+
+  // Toolbar: language selector + run button
+  const toolbar = document.createElement('div');
+  toolbar.className = 'code-block-toolbar';
+  toolbar.contentEditable = 'false';
 
   // Create language selector
   const select = document.createElement('select');
@@ -57,14 +103,34 @@ export function createCodeBlockNodeView({ node, view, getPos, decorations, exten
   const currentLang = node?.attrs?.language || 'null';
   select.value = currentLang;
 
+  // Run button (only visible for runnable languages)
+  const runBtn = document.createElement('button');
+  runBtn.className = 'code-run-btn';
+  runBtn.type = 'button';
+  runBtn.innerHTML = '▶ Ausführen';
+  runBtn.title = 'Im Browser-Sandkasten ausführen (Worker/WASM, kein Server)';
+
+  // Output panel
+  const output = document.createElement('div');
+  output.className = 'code-run-output';
+  output.contentEditable = 'false';
+
+  const syncRunBtn = (lang) => {
+    runBtn.classList.toggle('on', isRunnable(lang));
+    if (!isRunnable(lang)) output.classList.remove('on');
+  };
+  syncRunBtn(currentLang);
+
   // Handle language change
   select.addEventListener('change', (e) => {
     const newLang = e.target.value === 'null' ? null : e.target.value;
+    syncRunBtn(newLang);
 
     if (typeof getPos === 'function') {
       const pos = getPos();
+      const current = view.state.doc.nodeAt(pos);
       const tr = view.state.tr.setNodeMarkup(pos, null, {
-        ...(node?.attrs || {}),
+        ...((current || node)?.attrs || {}),
         language: newLang
       });
       view.dispatch(tr);
@@ -81,9 +147,94 @@ export function createCodeBlockNodeView({ node, view, getPos, decorations, exten
 
   pre.appendChild(code);
 
+  // --- Run handling ---------------------------------------------------
+
+  let lastOutputText = '';
+
+  const renderOutput = ({ status, statusClass = '', body = '', done = false, durationMs = null }) => {
+    output.classList.add('on');
+    const t = durationMs != null ? `<span class="t">${durationMs} ms</span>` : '';
+    output.innerHTML = `
+      <div class="code-run-status"><span class="${statusClass}">${status}</span>${t}</div>
+      ${body ? `<pre class="code-run-body">${body}</pre>` : ''}
+      ${done ? `
+        <div class="code-run-actions">
+          ${lastOutputText ? '<button data-act="adopt">⊕ In Notiz übernehmen</button>' : ''}
+          <button data-act="close">Schließen</button>
+        </div>` : ''}`;
+
+    output.querySelector('[data-act="close"]')?.addEventListener('click', () => {
+      output.classList.remove('on');
+    });
+    output.querySelector('[data-act="adopt"]')?.addEventListener('click', () => {
+      adoptOutput();
+    });
+  };
+
+  const esc = (s) => {
+    const d = document.createElement('div');
+    d.textContent = String(s == null ? '' : s);
+    return d.innerHTML;
+  };
+
+  // Insert the output as a plain code block right below this one.
+  const adoptOutput = () => {
+    if (!lastOutputText || typeof getPos !== 'function') return;
+    try {
+      const pos = getPos();
+      const current = view.state.doc.nodeAt(pos);
+      if (!current) return;
+      const insertAt = pos + current.nodeSize;
+      const type = current.type; // same codeBlock type
+      const content = view.state.schema.text(`# Output\n${lastOutputText}`);
+      const outNode = type.create({ language: null }, content);
+      view.dispatch(view.state.tr.insert(insertAt, outNode));
+      output.classList.remove('on');
+    } catch (err) {
+      console.error('adoptOutput failed:', err);
+    }
+  };
+
+  runBtn.addEventListener('click', async () => {
+    const lang = select.value === 'null' ? null : select.value;
+    const source = code.textContent || '';
+    if (!source.trim() || !isRunnable(lang)) return;
+
+    runBtn.disabled = true;
+    lastOutputText = '';
+    renderOutput({ status: 'Führe aus…' });
+
+    const res = await runCode(lang, source, {
+      onStatus: (msg) => renderOutput({ status: esc(msg) }),
+    });
+
+    const parts = [];
+    if (res.logs && res.logs.length) parts.push(esc(res.logs.join('\n')));
+    if (res.ok && res.result !== undefined) parts.push(`<span class="res">→ ${esc(res.result)}</span>`);
+    if (!res.ok) parts.push(`<span style="color:#f87171">${esc(res.error)}</span>`);
+
+    lastOutputText = [
+      ...(res.logs || []),
+      ...(res.ok && res.result !== undefined ? [`→ ${res.result}`] : []),
+      ...(!res.ok ? [`Fehler: ${res.error}`] : []),
+    ].join('\n');
+
+    renderOutput({
+      status: res.ok ? '✓ Fertig' : '✗ Fehler',
+      statusClass: res.ok ? 'ok' : 'err',
+      body: parts.join('\n') || '<span style="color:#8b95a5">(kein Output)</span>',
+      done: true,
+      durationMs: res.durationMs ?? null,
+    });
+    runBtn.disabled = false;
+  });
+
   // Assemble
-  dom.appendChild(select);
+  toolbar.appendChild(select);
+  toolbar.appendChild(runBtn);
+  dom.appendChild(toolbar);
   dom.appendChild(pre);
+  dom.appendChild(output);
 
   return {
     dom,
@@ -97,9 +248,12 @@ export function createCodeBlockNodeView({ node, view, getPos, decorations, exten
       const newLang = updatedNode?.attrs?.language || 'null';
       select.value = newLang;
       code.className = newLang && newLang !== 'null' ? `language-${newLang}` : '';
+      syncRunBtn(newLang === 'null' ? null : newLang);
 
       return true;
     },
+    // The output panel is ours, not ProseMirror's — ignore mutations inside.
+    ignoreMutation: (m) => output.contains(m.target) || toolbar.contains(m.target),
     selectNode: () => {
       dom.classList.add('ProseMirror-selectednode');
     },
