@@ -34,6 +34,7 @@ import { DrawingModal } from "./drawing-modal.js";
 import { createCodeBlockNodeView } from "./tiptap-codeblock-nodeview.js";
 import { FileUploadModal } from "./file-upload-modal.js";
 import toast from "../utils/toast.js";
+import { LookupCard } from "./lookup-card.js";
 
 // Import common languages for syntax highlighting
 import javascript from "highlight.js/lib/languages/javascript";
@@ -257,6 +258,10 @@ export class FocusWriter {
           <button class="bubble-btn" data-action="highlight" title="Markieren">
             <i class="fa-solid fa-highlighter"></i>
           </button>
+          <span class="bubble-divider"></span>
+          <button class="bubble-btn" data-action="lookup" title="Nachschlagen (Wörterbuch/Web)">
+            <i class="fa-solid fa-book-open"></i>
+          </button>
         </div>
 
         <div class="note-meta" id="noteMeta" hidden></div>
@@ -391,6 +396,9 @@ export class FocusWriter {
 
     // Setup keyboard shortcuts
     this.setupKeyboardShortcuts();
+
+    // Setup inline word lookup (glass card, "Nachschlagen")
+    this.setupLookup();
 
     console.log("✅ FocusWriter initialized with modern toolbar");
   }
@@ -548,8 +556,65 @@ export class FocusWriter {
         case "highlight":
           this.editor.chain().focus().toggleHighlight().run();
           break;
+        case "lookup":
+          this.lookupSelection();
+          break;
       }
     });
+  }
+
+  // --- Inline word lookup ("Nachschlagen") -------------------------------
+
+  setupLookup() {
+    this.lookupCard = new LookupCard({
+      // After "In KB übernehmen": drop a backlink to the new lexicon note
+      // at the cursor, so note and term are visibly linked.
+      onSavedToKb: (term, messageId) => this.insertBacklink(term, messageId),
+    });
+
+    // Hovering a highlighted word that has a cached lookup → instant card.
+    const dom = this.editor.view.dom;
+    dom.addEventListener("mouseover", (e) => {
+      const mark = e.target.closest("mark");
+      if (!mark) return;
+      const term = (mark.textContent || "").trim();
+      if (term.length < 2 || term.length > 60) return;
+      this.lookupCard.showForHover(term, mark.getBoundingClientRect());
+    });
+    dom.addEventListener("mouseout", (e) => {
+      if (e.target.closest("mark")) this.lookupCard.cancelHover();
+    });
+  }
+
+  lookupSelection() {
+    const { from, to, empty } = this.editor.state.selection;
+    if (empty) return;
+
+    const term = this.editor.state.doc.textBetween(from, to, " ").trim();
+    if (!term || term.length < 2) return;
+    if (term.length > 80) {
+      toast.warning("Bitte ein Wort oder einen kurzen Ausdruck markieren.");
+      return;
+    }
+
+    // Surrounding text disambiguates (Bank/Bank, Radotage bei Lacan, …)
+    const docSize = this.editor.state.doc.content.size;
+    const context = this.editor.state.doc
+      .textBetween(Math.max(0, from - 120), Math.min(docSize, to + 120), " ")
+      .replace(/\s+/g, " ")
+      .trim();
+
+    const start = this.editor.view.coordsAtPos(from);
+    const end = this.editor.view.coordsAtPos(to);
+    const anchorRect = {
+      left: Math.min(start.left, end.left),
+      top: Math.min(start.top, end.top),
+      bottom: Math.max(start.bottom, end.bottom),
+      width: Math.max(Math.abs(end.left - start.left), 4),
+      height: Math.max(end.bottom - start.top, 16),
+    };
+
+    this.lookupCard.show(term, { anchorRect, context });
   }
 
   setupDropdowns() {

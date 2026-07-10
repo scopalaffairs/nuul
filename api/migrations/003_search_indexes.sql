@@ -22,11 +22,17 @@
 --     locks writes. Single-user system: acceptable. For zero write-lock use
 --     CREATE INDEX CONCURRENTLY instead (must run OUTSIDE a transaction, i.e.
 --     via psql directly, not through a migration runner that wraps in BEGIN).
---   * Faster build (optional, run before, needs ~512MB free):
---       SET maintenance_work_mem = '512MB';
 --   * Requires pgvector >= 0.5 (image pgvector/pgvector:pg15 ships far newer).
 --     If your pull is ancient and HNSW errors, fallback:
 --       CREATE INDEX ... USING ivfflat (embedding vector_cosine_ops) WITH (lists = 100);
+
+-- Session-scoped build settings (reset automatically when psql exits).
+-- Default maintenance_work_mem (64MB) fits only ~9k of the 1536-dim tuples,
+-- then the build spills to disk and slows down massively. 512MB keeps the
+-- whole graph in memory at this scale; on a low-RAM box use '256MB'.
+SET maintenance_work_mem = '512MB';
+-- Parallel build workers (pgvector >= 0.6.1); harmless if fewer cores.
+SET max_parallel_maintenance_workers = 2;
 
 -- 1) Vector index for the semantic leg (cosine distance operator <=>)
 CREATE INDEX IF NOT EXISTS idx_messages_embedding_hnsw

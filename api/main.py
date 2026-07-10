@@ -105,6 +105,7 @@ _ROUTE_REGISTRY = [
     ("routes.analytics.message_intelligence", "router", {"tags": ["Intelligence"]}, False),
     ("routes.wellness", "router", {"tags": ["Mindfulness"]}, False),
     ("routes.knowledge_graph", "router", {"tags": ["Knowledge Graph"]}, False),
+    ("routes.lookup", "router", {"tags": ["Lookup"]}, False),
     ("routes.kb_suggestions", "router", {"tags": ["Knowledge Graph"]}, False),
     ("routes.memory", "router", {"tags": ["Memory"]}, False),
     ("routes.deep_analysis", "router", {"tags": ["Knowledge Graph"]}, False),

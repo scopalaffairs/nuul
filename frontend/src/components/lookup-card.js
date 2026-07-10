@@ -1,0 +1,299 @@
+/**
+ * LookupCard — interactive glass card for inline word lookups ("Nachschlagen").
+ *
+ * Select a word in the editor → bubble-menu button → this card appears next to
+ * the selection with a condensed dictionary entry (backend cascade: Wikipedia/
+ * Wiktionary/DWDS, Brave fallback, LLM condensate — cached per term).
+ *
+ * "In KB übernehmen" turns the lookup into a lexicon note (session "lexikon"):
+ * POST /api/messages auto-embeds + builds edges, so the term becomes part of
+ * hybrid search and the knowledge graph. A backlink lands in the current note.
+ *
+ * Unlike NodeHoverCard this card is interactive (buttons, links) and stays
+ * open until dismissed (Esc, ✕, outside click).
+ */
+
+import { marked } from "marked";
+import DOMPurify from "dompurify";
+import toast from "../utils/toast.js";
+import { ensureGlassStyles } from "./node-hover-card.js";
+
+const API_BASE =
+  window.location.hostname === "localhost" ? "http://localhost:8000" : "";
+
+const norm = (t) => String(t || "").trim().toLowerCase().replace(/\s+/g, " ");
+
+let lkcStylesInjected = false;
+function injectLookupStyles() {
+  if (lkcStylesInjected) return;
+  lkcStylesInjected = true;
+  const css = `
+  .lkc-card{position:fixed;z-index:10060;width:380px;max-width:calc(100vw - 32px);
+    pointer-events:auto;opacity:0;transform:translateY(4px);
+    transition:opacity .14s ease,transform .14s ease}
+  .lkc-card.lkc-on{opacity:1;transform:translateY(0)}
+  .lkc-head{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+  .lkc-term{font-size:15px;font-weight:600;color:#f8fafc;flex:1;min-width:0;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .lkc-kind{font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#8b95a5;
+    border:1px solid rgba(255,255,255,.14);padding:1px 7px;border-radius:99px;white-space:nowrap}
+  .lkc-kind.web{color:#fbbf24;border-color:rgba(251,191,36,.4)}
+  .lkc-kind.llm_only{color:#f87171;border-color:rgba(248,113,113,.4)}
+  .lkc-close{width:24px;height:24px;border-radius:6px;background:transparent;flex-shrink:0;
+    border:1px solid rgba(255,255,255,.12);color:#8b95a5;font-size:12px;cursor:pointer;line-height:1}
+  .lkc-close:hover{color:#fff;background:rgba(255,255,255,.08)}
+  .lkc-body{font-size:12.5px;color:#cbd5e1;line-height:1.55;max-height:300px;overflow-y:auto}
+  .lkc-body p{margin:0 0 8px}
+  .lkc-body ul,.lkc-body ol{margin:0 0 8px;padding-left:18px}
+  .lkc-body li{margin-bottom:3px}
+  .lkc-body strong{color:#f8fafc}
+  .lkc-loading{display:flex;align-items:center;gap:10px;color:#8b95a5;font-size:12.5px;
+    font-style:italic;padding:6px 0}
+  .lkc-spin{width:14px;height:14px;border:2px solid rgba(255,255,255,.15);flex-shrink:0;
+    border-top-color:#a78bfa;border-radius:50%;animation:lkcspin .8s linear infinite}
+  @keyframes lkcspin{to{transform:rotate(360deg)}}
+  .lkc-sources{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .lkc-src{font-size:10.5px;color:#93c5fd;text-decoration:none;background:rgba(59,130,246,.12);
+    padding:1px 8px;border-radius:99px;white-space:nowrap}
+  .lkc-src:hover{background:rgba(59,130,246,.25)}
+  .lkc-actions{display:flex;gap:8px;margin-top:10px;padding-top:10px;
+    border-top:1px solid rgba(255,255,255,.10)}
+  .lkc-btn{flex:1;padding:6px 10px;border-radius:8px;font-size:12px;cursor:pointer;
+    background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#e2e8f0;
+    transition:all .15s}
+  .lkc-btn:hover{background:rgba(255,255,255,.12)}
+  .lkc-btn.primary{background:rgba(139,92,246,.2);border-color:rgba(139,92,246,.45);color:#c4b5fd}
+  .lkc-btn.primary:hover{background:rgba(139,92,246,.35)}
+  .lkc-btn:disabled{opacity:.5;cursor:default}
+  .lkc-saved{font-size:11px;color:#22c55e;margin-top:8px}`;
+  const el = document.createElement("style");
+  el.textContent = css;
+  document.head.appendChild(el);
+}
+
+export class LookupCard {
+  constructor({ onSavedToKb = null } = {}) {
+    ensureGlassStyles();
+    injectLookupStyles();
+    this.onSavedToKb = onSavedToKb;
+    this.current = null; // last lookup payload
+    this._hoverTimer = null;
+
+    this.el = document.createElement("div");
+    this.el.className = "nhc-card lkc-card";
+    this.el.setAttribute("role", "dialog");
+    this.el.style.display = "none";
+    document.body.appendChild(this.el);
+
+    // Known cached terms → instant hover cards on <mark> elements
+    this.knownTerms = new Set();
+    this._loadKnownTerms();
+
+    this._onKey = (e) => { if (e.key === "Escape") this.hide(); };
+    this._onDocClick = (e) => {
+      if (this.el.style.display !== "none" && !this.el.contains(e.target)) this.hide();
+    };
+    window.addEventListener("keydown", this._onKey);
+    document.addEventListener("mousedown", this._onDocClick);
+  }
+
+  async _loadKnownTerms() {
+    try {
+      const res = await fetch(`${API_BASE}/api/lookup/terms`);
+      if (res.ok) {
+        const data = await res.json();
+        this.knownTerms = new Set(data.terms || []);
+      }
+    } catch (_) { /* offline — hover feature simply stays off */ }
+  }
+
+  isKnown(term) { return this.knownTerms.has(norm(term)); }
+
+  /** Main entry: look up a term next to an anchor rect. */
+  async show(term, { anchorRect = null, context = "" } = {}) {
+    term = String(term || "").trim();
+    if (term.length < 2) return;
+    this.current = null;
+
+    this.el.innerHTML = `
+      <div class="lkc-head">
+        <span class="lkc-term">${this._esc(term)}</span>
+        <button class="lkc-close" aria-label="Schließen">✕</button>
+      </div>
+      <div class="lkc-loading"><span class="lkc-spin"></span>Schlage nach…</div>`;
+    this._wireClose();
+    this._position(anchorRect);
+
+    try {
+      const params = new URLSearchParams({ term, context });
+      const res = await fetch(`${API_BASE}/api/lookup?${params}`);
+      if (!res.ok) throw new Error(`API ${res.status}`);
+      const data = await res.json();
+      this.current = { ...data, context };
+      this.knownTerms.add(norm(term));
+      this._render(data);
+      this._position(anchorRect); // re-clamp with real height
+    } catch (err) {
+      this.el.querySelector(".lkc-loading").outerHTML =
+        `<p class="lkc-body" style="color:#f87171">Nachschlagen fehlgeschlagen: ${this._esc(err.message)}</p>`;
+    }
+  }
+
+  /** Debounced hover variant — only fires for already-cached terms. */
+  showForHover(term, anchorRect) {
+    if (!this.isKnown(term)) return;
+    clearTimeout(this._hoverTimer);
+    this._hoverTimer = setTimeout(() => this.show(term, { anchorRect }), 350);
+  }
+
+  cancelHover() { clearTimeout(this._hoverTimer); }
+
+  hide() {
+    clearTimeout(this._hoverTimer);
+    this.el.classList.remove("lkc-on");
+    this.el.style.display = "none";
+  }
+
+  destroy() {
+    window.removeEventListener("keydown", this._onKey);
+    document.removeEventListener("mousedown", this._onDocClick);
+    this.el.remove();
+  }
+
+  // ------------------------------------------------------------ internals --
+
+  _render(data) {
+    const kindLabel = { dictionary: "Wörterbuch", web: "Web", llm_only: "nur LLM" }[data.source_kind] || data.source_kind;
+    const html = DOMPurify.sanitize(marked.parse(data.summary_md || ""));
+    const sources = (data.sources || [])
+      .filter((s) => s.url)
+      .map((s) => `<a class="lkc-src" href="${this._esc(s.url)}" target="_blank" rel="noopener">${this._esc(s.title || s.kind)}</a>`)
+      .join("");
+    const alreadySaved = !!data.kb_message_id;
+
+    this.el.innerHTML = `
+      <div class="lkc-head">
+        <span class="lkc-term">${this._esc(data.term)}</span>
+        <span class="lkc-kind ${this._esc(data.source_kind)}">${this._esc(kindLabel)}</span>
+        <button class="lkc-close" aria-label="Schließen">✕</button>
+      </div>
+      <div class="lkc-body">${html}</div>
+      ${sources ? `<div class="lkc-sources">${sources}</div>` : ""}
+      <div class="lkc-actions">
+        <button class="lkc-btn primary" id="lkcSaveKb" ${alreadySaved ? "disabled" : ""}>
+          ${alreadySaved ? "✓ In KB" : "⊕ In KB übernehmen"}
+        </button>
+        <button class="lkc-btn" id="lkcRefresh" title="Cache umgehen, neu nachschlagen">↻</button>
+      </div>
+      ${alreadySaved ? `<p class="lkc-saved">Bereits als Lexikon-Notiz gespeichert.</p>` : ""}`;
+    this._wireClose();
+
+    this.el.querySelector("#lkcSaveKb")?.addEventListener("click", () => this._saveToKb());
+    this.el.querySelector("#lkcRefresh")?.addEventListener("click", () => {
+      const rect = this.el.getBoundingClientRect();
+      this._refresh(rect);
+    });
+  }
+
+  async _refresh(anchorRect) {
+    if (!this.current) return;
+    const { term, context } = this.current;
+    this.el.querySelector(".lkc-body").innerHTML =
+      `<div class="lkc-loading"><span class="lkc-spin"></span>Schlage neu nach…</div>`;
+    try {
+      const params = new URLSearchParams({ term, context: context || "", refresh: "true" });
+      const res = await fetch(`${API_BASE}/api/lookup?${params}`);
+      if (!res.ok) throw new Error(`API ${res.status}`);
+      const data = await res.json();
+      this.current = { ...data, context };
+      this._render(data);
+      this._position(anchorRect);
+    } catch (err) {
+      toast.error(`Neu nachschlagen fehlgeschlagen: ${err.message}`);
+    }
+  }
+
+  /**
+   * Save the lookup as a lexicon note. POST /api/messages auto-embeds and
+   * auto-builds KB edges server-side — that is what makes the term searchable.
+   */
+  async _saveToKb() {
+    if (!this.current) return;
+    const btn = this.el.querySelector("#lkcSaveKb");
+    if (btn) { btn.disabled = true; btn.textContent = "Speichere…"; }
+
+    const { term, summary_md, sources } = this.current;
+    const sourceLines = (sources || [])
+      .filter((s) => s.url)
+      .map((s) => `- [${s.title || s.kind}](${s.url})`)
+      .join("\n");
+    const content =
+      `# ${term}\n\n${summary_md}\n\n` +
+      (sourceLines ? `---\n\nQuellen:\n${sourceLines}\n` : "") +
+      `\n#lexikon`;
+
+    try {
+      const res = await fetch(`${API_BASE}/api/messages?auto_classify=true`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: "lexikon", content, role: "user" }),
+      });
+      if (!res.ok) throw new Error(`API ${res.status}`);
+      const data = await res.json();
+      const messageId = data.message_id || data.id;
+
+      // Remember in the cache (card shows "✓ In KB" from now on)
+      fetch(`${API_BASE}/api/lookup/mark-saved`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ term, message_id: messageId }),
+      }).catch(() => {});
+
+      this.current.kb_message_id = messageId;
+      if (btn) { btn.textContent = "✓ In KB"; }
+      toast.success(`„${term}“ ist jetzt Teil der Knowledge Base`);
+
+      if (this.onSavedToKb) this.onSavedToKb(term, messageId);
+    } catch (err) {
+      if (btn) { btn.disabled = false; btn.textContent = "⊕ In KB übernehmen"; }
+      toast.error(`Speichern fehlgeschlagen: ${err.message}`);
+    }
+  }
+
+  _position(anchorRect) {
+    this.el.style.display = "block";
+    // measure
+    this.el.style.left = "-9999px";
+    this.el.style.top = "0px";
+    requestAnimationFrame(() => {
+      const { width: w, height: h } = this.el.getBoundingClientRect();
+      const vw = window.innerWidth, vh = window.innerHeight, gap = 10;
+      let left, top;
+      if (anchorRect) {
+        left = anchorRect.left + anchorRect.width / 2 - w / 2;
+        top = anchorRect.bottom + gap;
+        if (top + h > vh - 8) top = anchorRect.top - h - gap; // flip above
+        left = Math.max(8, Math.min(left, vw - w - 8));
+        top = Math.max(8, Math.min(top, vh - h - 8));
+      } else {
+        left = (vw - w) / 2;
+        top = Math.max(8, vh * 0.2);
+      }
+      this.el.style.left = `${Math.round(left)}px`;
+      this.el.style.top = `${Math.round(top)}px`;
+      this.el.classList.add("lkc-on");
+    });
+  }
+
+  _wireClose() {
+    this.el.querySelector(".lkc-close")?.addEventListener("click", () => this.hide());
+  }
+
+  _esc(s) {
+    const div = document.createElement("div");
+    div.textContent = String(s == null ? "" : s);
+    return div.innerHTML;
+  }
+}
+
+export default LookupCard;

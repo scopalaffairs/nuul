@@ -50,6 +50,9 @@ export function formatCardDate(iso) {
 const weightColor = (w) => (w >= 0.7 ? "#22c55e" : w >= 0.4 ? "#60a5fa" : "#a78bfa");
 
 let stylesInjected = false;
+/** Shared glass-card base styles (.nhc-card) — also used by LookupCard. */
+export function ensureGlassStyles() { injectStyles(); }
+
 function injectStyles() {
   if (stylesInjected) return;
   stylesInjected = true;
