@@ -400,6 +400,9 @@ export class FocusWriter {
     // Setup inline word lookup (glass card, "Nachschlagen")
     this.setupLookup();
 
+    // Setup link opening (⌘/Strg-Klick öffnet, Klick editiert)
+    this.setupLinkOpening();
+
     console.log("✅ FocusWriter initialized with modern toolbar");
   }
 
@@ -584,6 +587,105 @@ export class FocusWriter {
     dom.addEventListener("mouseout", (e) => {
       if (e.target.closest("mark")) this.lookupCard.cancelHover();
     });
+  }
+
+  // --- Link opening (editierbar bleibt Klick, öffnen ist ⌘/Strg-Klick) ---
+
+  setupLinkOpening() {
+    const dom = this.editor.view.dom;
+    const isMac = /mac/i.test(navigator.platform);
+    this._modKeyLabel = isMac ? "⌘" : "Strg";
+
+    // Styles: pointer while modifier held + the hover hint chip
+    if (!document.getElementById("fw-link-styles")) {
+      const st = document.createElement("style");
+      st.id = "fw-link-styles";
+      st.textContent = `
+        .fw-mod-held a { cursor: pointer !important; }
+        .fw-link-chip{position:fixed;z-index:10070;pointer-events:none;
+          background:rgba(17,19,26,0.7);-webkit-backdrop-filter:blur(10px);
+          backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.14);
+          border-radius:8px;padding:4px 10px;font-size:11px;color:#cbd5e1;
+          max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+          box-shadow:0 6px 20px rgba(0,0,0,.4);opacity:0;transition:opacity .12s}
+        .fw-link-chip.on{opacity:1}
+        .fw-link-chip .hk{color:#a78bfa;margin-left:6px}`;
+      document.head.appendChild(st);
+    }
+
+    // Open on modifier-click; plain click keeps editing as before
+    dom.addEventListener("click", (e) => {
+      if (!(e.metaKey || e.ctrlKey)) return;
+      const a = e.target.closest("a");
+      if (!a) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.openLink(a.getAttribute("href"));
+    });
+
+    // Cursor affordance while ⌘/Strg is held
+    const setMod = (on) => dom.classList.toggle("fw-mod-held", on);
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Meta" || e.key === "Control") setMod(true);
+    });
+    window.addEventListener("keyup", (e) => {
+      if (e.key === "Meta" || e.key === "Control") setMod(false);
+    });
+    window.addEventListener("blur", () => setMod(false));
+
+    // Hover chip: shows target + hotkey hint
+    this._linkChip = document.createElement("div");
+    this._linkChip.className = "fw-link-chip";
+    document.body.appendChild(this._linkChip);
+
+    let chipTimer = null;
+    dom.addEventListener("mouseover", (e) => {
+      const a = e.target.closest("a");
+      if (!a) return;
+      clearTimeout(chipTimer);
+      chipTimer = setTimeout(() => {
+        const href = a.getAttribute("href") || "";
+        const label = href.startsWith("#note/")
+          ? "Notiz öffnen"
+          : href.replace(/^https?:\/\//, "").slice(0, 60);
+        this._linkChip.innerHTML =
+          `${this._escapeChip(label)}<span class="hk">${this._modKeyLabel}-Klick</span>`;
+        const r = a.getBoundingClientRect();
+        this._linkChip.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - 360))}px`;
+        this._linkChip.style.top = `${r.bottom + 6}px`;
+        this._linkChip.classList.add("on");
+      }, 250);
+    });
+    dom.addEventListener("mouseout", (e) => {
+      if (!e.target.closest("a")) return;
+      clearTimeout(chipTimer);
+      this._linkChip.classList.remove("on");
+    });
+  }
+
+  openLink(href) {
+    if (!href) return;
+    this._linkChip?.classList.remove("on");
+
+    // Interne Backlinks: Notiz in-app laden statt Tab
+    if (href.startsWith("#note/")) {
+      const id = href.slice("#note/".length);
+      if (window.focusApp && typeof window.focusApp.loadNote === "function") {
+        window.focusApp.loadNote(id);
+      } else {
+        window.location.hash = href;
+      }
+      return;
+    }
+
+    // Externe Links: neuer Tab
+    window.open(href, "_blank", "noopener");
+  }
+
+  _escapeChip(s) {
+    const div = document.createElement("div");
+    div.textContent = String(s == null ? "" : s);
+    return div.innerHTML;
   }
 
   lookupSelection() {
