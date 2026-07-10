@@ -6,6 +6,9 @@
 
 import toast from "../utils/toast.js";
 import { previewText, formatTocTimestamp } from "./conversation-toc.js";
+import { NodeHoverCard, shortLabel } from "./node-hover-card.js";
+import { humanizeType } from "./graph-semantics.js";
+import { clusterColor } from "./cluster-colors.js";
 
 export class ContextPanel {
   constructor(options = {}) {
@@ -20,6 +23,10 @@ export class ContextPanel {
       try { return localStorage.getItem("ctx_rail_collapsed") === "1"; } catch (_) { return false; }
     })();
     this.relevanceThreshold = 0.4; // hide weak (<40%) associations by default
+
+    // Glass hover card for the neighborhood mini-graph (shared component with GraphView)
+    this._hoverCard = new NodeHoverCard({ mode: "float", hint: "Klick öffnet die Notiz" });
+    this._egoNeighborData = new Map();
 
     this.init();
   }
@@ -402,6 +409,7 @@ export class ContextPanel {
     `;
 
     this.attachEventListeners();
+    this._attachGraphHoverListeners();
     this._applyThreshold();
   }
 
@@ -483,10 +491,12 @@ export class ContextPanel {
       .score-bar > i{display:block;height:100%;border-radius:99px}
       .ctx-graph-section{margin-top:6px}
       .ctx-mini-graph{display:block;width:100%;height:auto;margin-top:6px;
-        background:radial-gradient(circle at 50% 45%,rgba(139,92,246,.07),transparent 70%);
+        background:radial-gradient(circle at 50% 50%,rgba(139,92,246,.07),transparent 70%);
         border:1px solid rgba(255,255,255,.08);border-radius:12px}
       .ctx-graph-node{cursor:pointer;transition:opacity .15s}
       .ctx-graph-node:hover{opacity:1;stroke:#fff;stroke-width:1.5}
+      .ctx-graph-label{font-size:9px;fill:var(--color-text-secondary,#94a3b8);pointer-events:none}
+      .ctx-graph-label-center{font-size:9.5px;fill:var(--color-text-muted,#8b95a5);font-style:italic}
     `;
     document.head.appendChild(el);
   }
@@ -1012,60 +1022,109 @@ export class ContextPanel {
   }
 
   // Helper methods
-  // Renders the current note's KB neighborhood as a small radial graph (mockup parity).
+  // Renders the current note's KB neighborhood as a radial graph with labels.
+  // Hovering a node shows the glass card (real summary/tags via enriched ego-graph).
   _renderNeighborhoodGraph(kbRelated) {
     const nodes = (kbRelated && kbRelated.nodes) || [];
     const edges = (kbRelated && kbRelated.edges) || [];
+    this._egoNeighborData = new Map();
     if (nodes.length < 2 || edges.length === 0) return "";
 
-    const labelById = new Map();
-    nodes.forEach((n) =>
-      labelById.set(
-        n.id,
-        (n.content || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 48)
-      )
-    );
+    const nodeById = new Map(nodes.map((n) => [n.id, n]));
 
-    // Strongest edge weight per neighbor (excluding the note itself)
-    const wById = new Map();
+    // Strongest edge per neighbor (either direction, excluding the note itself)
+    const edgeById = new Map();
     edges.forEach((e) => {
-      const other = e.target === this.currentNoteId ? e.source : e.target;
+      const other = e.target === this.currentNoteId ? e.source
+        : e.source === this.currentNoteId ? e.target : null;
       if (!other || other === this.currentNoteId) return;
-      const w = e.weight || 0;
-      if (!wById.has(other) || w > wById.get(other)) wById.set(other, w);
+      const prev = edgeById.get(other);
+      if (!prev || (e.weight || 0) > (prev.weight || 0)) edgeById.set(other, e);
     });
 
-    const neighbors = [...wById.entries()]
-      .map(([id, w]) => ({ id, w }))
+    const neighbors = [...edgeById.entries()]
+      .map(([id, edge]) => ({ id, w: edge.weight || 0, edge }))
       .sort((a, b) => b.w - a.w)
       .slice(0, 8);
     if (neighbors.length === 0) return "";
 
-    const cx = 160, cy = 104, R = 72;
+    const cx = 160, cy = 140, R = 92;
     const color = (w) => (w >= 0.7 ? "#22c55e" : w >= 0.4 ? "#60a5fa" : "#a78bfa");
     let lines = "";
     let dots = "";
+    let labels = "";
     neighbors.forEach((nb, i) => {
+      const node = nodeById.get(nb.id) || {};
+      this._egoNeighborData.set(nb.id, { node, edge: nb.edge });
+
       const ang = (i / neighbors.length) * Math.PI * 2 - Math.PI / 2;
-      const x = cx + Math.cos(ang) * R;
-      const y = cy + Math.sin(ang) * R;
-      const r = 4 + (nb.w || 0) * 6;
-      const op = (0.1 + (nb.w || 0) * 0.3).toFixed(2);
+      const cos = Math.cos(ang), sin = Math.sin(ang);
+      const x = cx + cos * R;
+      const y = cy + sin * R;
+      const r = 5 + (nb.w || 0) * 7;
+      const op = (0.12 + (nb.w || 0) * 0.3).toFixed(2);
       lines += `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="rgba(255,255,255,${op})" stroke-width="1"/>`;
-      const lbl = labelById.get(nb.id) || "Notiz";
-      dots += `<circle class="ctx-graph-node" data-graph-id="${nb.id}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="${color(nb.w)}" onclick="window.contextPanel && window.contextPanel._openNeighbor('${nb.id}')"><title>${this.escapeHtml(lbl)} · ${Math.round((nb.w || 0) * 100)}%</title></circle>`;
+      dots += `<circle class="ctx-graph-node" data-graph-id="${nb.id}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="${color(nb.w)}" onclick="window.contextPanel && window.contextPanel._openNeighbor('${nb.id}')"></circle>`;
+
+      // Radial label just outside the node
+      const lx = cx + cos * (R + r + 7);
+      const ly = cy + sin * (R + r + 7);
+      const anchor = cos > 0.35 ? "start" : cos < -0.35 ? "end" : "middle";
+      const dy = sin > 0.35 ? 9 : sin < -0.35 ? -4 : 3;
+      labels += `<text class="ctx-graph-label" x="${lx.toFixed(1)}" y="${(ly + dy).toFixed(1)}" text-anchor="${anchor}">${this.escapeHtml(shortLabel(node.content, 15))}</text>`;
     });
+
+    const centerNode = nodeById.get(this.currentNoteId) || {};
+    const centerLabel = this.escapeHtml(shortLabel(centerNode.content, 18));
 
     return `
       <div class="context-section ctx-graph-section">
         <h4 class="section-title">⟢ Nachbarschaft dieser Notiz</h4>
-        <svg class="ctx-mini-graph" viewBox="0 0 320 208" width="100%" preserveAspectRatio="xMidYMid meet">
+        <svg class="ctx-mini-graph" viewBox="0 0 320 280" width="100%" preserveAspectRatio="xMidYMid meet">
           ${lines}
           <circle cx="${cx}" cy="${cy}" r="17" fill="none" stroke="#a78bfa" stroke-width="1" opacity="0.4"/>
           <circle cx="${cx}" cy="${cy}" r="11" fill="#8b5cf6" stroke="#fff" stroke-width="1.5"/>
+          <text class="ctx-graph-label ctx-graph-label-center" x="${cx}" y="${cy + 30}" text-anchor="middle">${centerLabel}</text>
           ${dots}
+          ${labels}
         </svg>
       </div>`;
+  }
+
+  // Hover wiring for the mini-graph nodes → glass card next to the node.
+  _attachGraphHoverListeners() {
+    const content = document.getElementById("contextContent");
+    if (!content) return;
+    content.querySelectorAll(".ctx-graph-node").forEach((el) => {
+      el.addEventListener("mouseenter", () => {
+        const data = this._egoNeighborData.get(el.dataset.graphId);
+        if (!data) return;
+        const { node, edge } = data;
+        this._hoverCard.show(
+          {
+            content: node.content,
+            summary: node.summary,
+            tags: node.tags || [],
+            intent: node.intent,
+            createdAt: node.created_at,
+            clusterId: node.cluster_id,
+            accentColor: clusterColor(node.cluster_id ?? null),
+            connection: edge
+              ? {
+                  label: "Zur aktuellen Notiz",
+                  weight: edge.weight,
+                  type: edge.connection_type ? humanizeType(edge.connection_type) : null,
+                  axis: edge.relationship_axis,
+                  explanation: edge.deep_explanation,
+                  reasons: edge.reasons,
+                }
+              : null,
+          },
+          el.getBoundingClientRect()
+        );
+      });
+      el.addEventListener("mouseleave", () => this._hoverCard.hide());
+    });
   }
 
   _openNeighbor(id) {

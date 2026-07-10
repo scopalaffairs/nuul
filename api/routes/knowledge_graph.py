@@ -45,6 +45,10 @@ class GraphNode(BaseModel):
     created_at: Optional[str]
     depth: int
     cluster_id: Optional[int] = None
+    # Classification enrichment for hover cards (best-effort, may be None)
+    summary: Optional[str] = None
+    intent: Optional[str] = None
+    tags: List[str] = Field(default_factory=list)
 
 
 class GraphEdge(BaseModel):

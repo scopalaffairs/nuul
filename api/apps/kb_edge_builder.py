@@ -438,7 +438,8 @@ class KBEdgeBuilder:
             if msg:
                 nodes[str(current_id)] = {
                     "id": str(current_id),
-                    "content": msg.content[:100],
+                    # 240 chars so hover cards can derive a title + readable preview
+                    "content": msg.content[:240],
                     "created_at": msg.created_at.isoformat() if msg.created_at else None,
                     "depth": current_depth
                 }
@@ -473,10 +474,61 @@ class KBEdgeBuilder:
 
         node_list = list(nodes.values())
         attach_cluster_ids(node_list, get_cluster_map())
+        self._attach_classifications(db, node_list)
         return {
             "nodes": node_list,
             "edges": edges
         }
+
+    def _attach_classifications(self, db: Session, node_list: List[Dict]) -> None:
+        """
+        Enrich ego-graph nodes with classification summary/intent/tags.
+
+        One aggregated query for all nodes (not per-node) so the hover cards in
+        the frontend get real summaries without extra round-trips.
+        """
+        if not node_list:
+            return
+
+        try:
+            ids = [UUID(n["id"]) for n in node_list]
+            rows = (
+                db.query(
+                    Classification.message_id,
+                    Classification.summary,
+                    Classification.intent,
+                    Classification.created_at,
+                    func.array_agg(func.distinct(ClassificationTag.tag)).label("tags"),
+                )
+                .outerjoin(
+                    ClassificationTag,
+                    ClassificationTag.classification_id == Classification.id,
+                )
+                .filter(Classification.message_id.in_(ids))
+                .group_by(
+                    Classification.message_id,
+                    Classification.summary,
+                    Classification.intent,
+                    Classification.created_at,
+                )
+                .order_by(Classification.message_id, Classification.created_at.desc())
+                .all()
+            )
+        except Exception as e:
+            # Enrichment is best-effort: the graph still renders without it.
+            print(f"⚠️ Ego-graph classification enrichment failed: {e}")
+            rows = []
+
+        newest_by_msg: Dict[str, object] = {}
+        for row in rows:
+            newest_by_msg.setdefault(str(row.message_id), row)
+
+        for node in node_list:
+            row = newest_by_msg.get(node["id"])
+            tags = [t for t in (row.tags or []) if t and t != "error"] if row else []
+            node["summary"] = row.summary if row else None
+            node["intent"] = row.intent if row else None
+            node["tags"] = tags[:6]
 
 
 async def build_edges_batch(

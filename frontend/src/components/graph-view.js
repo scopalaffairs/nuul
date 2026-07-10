@@ -8,9 +8,10 @@
 import ForceGraph3D from "3d-force-graph";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import {
-  classifyEdges, buildColorMap, summarize, humanizeType, formatAxis, SIMILARITY_COLOR,
+  classifyEdges, buildColorMap, summarize, humanizeType, SIMILARITY_COLOR,
 } from "./graph-semantics.js";
 import { clusterColor, CENTER_COLOR } from "./cluster-colors.js";
+import { NodeHoverCard, deriveTitle } from "./node-hover-card.js";
 
 let stylesInjected = false;
 
@@ -93,6 +94,10 @@ export class GraphView {
     this.subEl = this.overlay.querySelector("#gvSub");
     this.statsEl = this.overlay.querySelector("#gvStats");
     this.legendEl = this.overlay.querySelector("#gvLegend");
+    // Docked glass HUD (top right): fills on node/edge hover, keeps the last
+    // hovered item so the panel stays calm while the camera moves.
+    this.hud = new NodeHoverCard({ mode: "dock", host: this.canvasEl, hint: "Klick öffnet die Notiz" });
+    this.hud.clear();
     this.overlay.querySelector("#gvClose").addEventListener("click", () => {
       this.hide();
       if (this.onClose) this.onClose();
@@ -123,6 +128,7 @@ export class GraphView {
   _hidePanels() {
     if (this.statsEl) this.statsEl.style.display = "none";
     if (this.legendEl) this.legendEl.style.display = "none";
+    if (this.hud) this.hud.clear();
   }
 
   _ensureGraph() {
@@ -132,7 +138,9 @@ export class GraphView {
       .showNavInfo(false)
       .nodeRelSize(4)
       .nodeOpacity(0.95)
-      .nodeLabel((n) => esc(n.label))
+      .nodeLabel(() => "") // default cursor tooltip replaced by the glass HUD
+      .onNodeHover((n) => this._onHoverNode(n))
+      .onLinkHover((l) => this._onHoverLink(l))
       .onNodeClick((n) => this._onNode(n));
     this._enableBloom();
   }
@@ -178,7 +186,12 @@ export class GraphView {
 
     const gnodes = nodes.map((n) => ({
       id: n.id,
-      label: (n.content || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) || "Notiz",
+      label: deriveTitle(n.content, 60),
+      content: n.content || "",
+      summary: n.summary || null,
+      intent: n.intent || null,
+      tags: Array.isArray(n.tags) ? n.tags : [],
+      createdAt: n.created_at || null,
       isCenter: n.id === noteId,
       cluster: n.cluster_id ?? null,
       degree: degree.get(n.id) || 0,
@@ -188,10 +201,29 @@ export class GraphView {
       return {
         source: e.source, target: e.target, w: e.weight || 0, type: e.connection_type || null,
         color: isSemantic ? (colorOf.get(e.connection_type) || SIMILARITY_COLOR) : SIMILARITY_COLOR,
-        isSemantic, axis: formatAxis(e.relationship_axis), explanation: e.deep_explanation || "",
+        isSemantic, axis: e.relationship_axis || null, explanation: e.deep_explanation || "",
         reasons: Array.isArray(e.reasons) ? e.reasons : [],
       };
     });
+
+    // Per node: the most meaningful connection for the HUD — prefer the edge to
+    // the center note, then higher weight. Plain data only (graphData() mutates
+    // link source/target into object refs afterwards).
+    this._nodeTitle = new Map(gnodes.map((g) => [g.id, g.label]));
+    this._connOf = new Map();
+    for (const l of links) {
+      for (const [self, other] of [[l.source, l.target], [l.target, l.source]]) {
+        const cand = {
+          weight: l.w, type: l.type, axis: l.axis, explanation: l.explanation,
+          reasons: l.reasons, toCenter: other === noteId, otherId: other,
+        };
+        const cur = this._connOf.get(self);
+        if (!cur || (cand.toCenter && !cur.toCenter) ||
+            (cand.toCenter === cur.toCenter && cand.weight > cur.weight)) {
+          this._connOf.set(self, cand);
+        }
+      }
+    }
 
     if (this.subEl) this.subEl.textContent = `${gnodes.length} Knoten · ${links.length} Kanten`;
     this._renderStats(summary);
@@ -205,10 +237,10 @@ export class GraphView {
         .linkColor((l) => this._linkColor(l))
         .linkWidth((l) => this._linkWidth(l))
         .linkOpacity(0.5)
-        .linkLabel((l) => this._linkTooltip(l))
         .width(this.canvasEl.clientWidth)
         .height(this.canvasEl.clientHeight)
         .graphData({ nodes: gnodes, links });
+      this.hud.setEmpty("Über Knoten oder Kanten hovern für Details");
       setTimeout(() => { try { this.graph.zoomToFit(600, 80); } catch (_) {} }, 500);
     } catch (err) {
       console.error("GraphView render failed:", err);
@@ -228,15 +260,49 @@ export class GraphView {
     return base + (l.w / this._maxW) * (l.isSemantic ? 1.6 : 0.8);
   }
 
-  _linkTooltip(l) {
-    if (l.isSemantic) {
-      const out = [`<b>${esc(humanizeType(l.type))}</b>`];
-      if (l.axis) out.push(`<span style="color:#a78bfa">${esc(l.axis)}</span>`);
-      if (l.explanation) out.push(`<div style="max-width:280px;margin-top:4px">${esc(l.explanation)}</div>`);
-      return out.join("<br>");
-    }
-    const reasons = l.reasons.length ? l.reasons.map(esc).join("<br>") : "Ähnlichkeit";
-    return `<b>Ähnlichkeit</b><div style="max-width:280px;margin-top:4px">${reasons}</div>`;
+  _onHoverNode(n) {
+    this.canvasEl.style.cursor = n ? "pointer" : "";
+    if (!n) return; // keep the last card visible — calmer than flicker on/off
+    const conn = n.isCenter ? null : this._connOf?.get(n.id);
+    this.hud.show({
+      title: n.label,
+      content: n.content,
+      summary: n.summary,
+      tags: n.tags,
+      intent: n.isCenter ? "Aktuelle Notiz" : n.intent,
+      createdAt: n.createdAt,
+      clusterId: n.cluster,
+      accentColor: n.isCenter ? CENTER_COLOR : clusterColor(n.cluster),
+      connection: conn
+        ? {
+            label: conn.toCenter ? "Zur aktuellen Notiz" : "Stärkste Verbindung",
+            weight: conn.weight,
+            type: conn.type ? humanizeType(conn.type) : null,
+            axis: conn.axis,
+            explanation: conn.explanation,
+            reasons: conn.reasons,
+          }
+        : null,
+    });
+  }
+
+  _onHoverLink(l) {
+    if (!l) return;
+    const idOf = (x) => (typeof x === "object" && x !== null ? x.id : x);
+    const a = this._nodeTitle?.get(idOf(l.source)) || "Notiz";
+    const b = this._nodeTitle?.get(idOf(l.target)) || "Notiz";
+    this.hud.show({
+      title: `${a} ⟷ ${b}`,
+      accentColor: l.isSemantic ? l.color : SIMILARITY_COLOR,
+      connection: {
+        label: l.isSemantic ? "Semantische Kante" : "Ähnlichkeit",
+        weight: l.w,
+        type: l.type ? humanizeType(l.type) : null,
+        axis: l.axis,
+        explanation: l.explanation,
+        reasons: l.reasons,
+      },
+    });
   }
 
   _renderStats(summary) {
