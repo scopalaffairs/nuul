@@ -18,6 +18,18 @@ router = APIRouter(prefix="/api/analytics")
 MIN_CONTENT_LENGTH = 10  # Skip embedding for very short queries
 embedding_cache_service = EmbeddingCacheService(default_ttl_hours=24)
 
+# Reuse one AsyncOpenAI client across searches. Constructing
+# MessageIntelligenceService per request threw away the HTTP connection pool,
+# adding a fresh TLS handshake (~100-300ms) to every embedding call.
+_intelligence_service = None
+
+
+def _get_intelligence_service() -> MessageIntelligenceService:
+    global _intelligence_service
+    if _intelligence_service is None:
+        _intelligence_service = MessageIntelligenceService()
+    return _intelligence_service
+
 
 def _search_media_ocr(query: str, limit: int = 10, filters: dict = None) -> list:
     """Search media files by OCR text. Returns SearchResult-compatible dicts."""
@@ -207,7 +219,7 @@ async def semantic_search(
                 db_session = next(get_db())
                 try:
                     async def create_embedding(text: str, **kwargs):
-                        intelligence_service = MessageIntelligenceService()
+                        intelligence_service = _get_intelligence_service()
                         response = await intelligence_service.openai_client.embeddings.create(
                             model="text-embedding-3-small",
                             input=text.strip()
@@ -292,7 +304,7 @@ async def semantic_search(
                     try:
                         async def create_embedding(text: str, **kwargs):
                             """Wrapper for OpenAI embedding API"""
-                            intelligence_service = MessageIntelligenceService()
+                            intelligence_service = _get_intelligence_service()
                             response = await intelligence_service.openai_client.embeddings.create(
                                 model="text-embedding-3-small",
                                 input=text.strip()

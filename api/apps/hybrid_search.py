@@ -208,6 +208,16 @@ class HybridSearchEngine:
         """
         embedding_text = '[' + ','.join(map(str, query_embedding)) + ']'
 
+        # HNSW returns at most ef_search candidates per scan (default 40).
+        # top_n is 50 and the WHERE clauses post-filter, so raise it — otherwise
+        # the index scan silently returns fewer rows than LIMIT asks for.
+        # SET LOCAL is transaction-scoped; harmless no-op guard for DBs without
+        # pgvector's GUC (e.g. tests against plain Postgres).
+        try:
+            db.execute(text("SET LOCAL hnsw.ef_search = 100"))
+        except Exception:
+            pass
+
         query_sql = text(f"""
             SELECT
                 m.id,
