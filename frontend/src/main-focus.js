@@ -10,6 +10,7 @@ import { ClusterVisualization } from './cluster-visualization.js';
 import wsService from './services/ws-service.js';
 import { CommandPalette } from './components/command-palette.js';
 import { GraphView } from './components/graph-view.js';
+import { TimelineView } from './components/timeline-view.js';
 import toast from './utils/toast.js';
 import { NoteHistory } from './services/note-history.js';
 
@@ -86,6 +87,18 @@ class FocusWriterApp {
     });
     this.graphView.onClose = () => this._setView('editor');
     window.graphView = this.graphView;
+
+    // Timeline view (browse notes by date, zoomable ranges + filters)
+    this.timelineView = new TimelineView({
+      apiBase: this._apiBase(),
+      onOpenNote: (id) => {
+        this.loadNote(id);
+        this._setView('editor');
+      },
+    });
+    this.timelineView.onClose = () => this._setView('editor');
+    window.timelineView = this.timelineView;
+
     this._setupTopbar();
 
     // Expose to window for debugging
@@ -438,13 +451,20 @@ class FocusWriterApp {
     if (seg) seg.querySelectorAll('button').forEach((b) => b.classList.toggle('seg-on', b.dataset.view === view));
     if (view === 'clusters') {
       this.graphView?.hide();
+      this.timelineView?.hide();
       this.clusterViz?.show();
     } else if (view === 'graph') {
       this.clusterViz?.hide?.();
+      this.timelineView?.hide();
       this.graphView?.show(this.currentEditingNoteId);
+    } else if (view === 'timeline') {
+      this.clusterViz?.hide?.();
+      this.graphView?.hide();
+      this.timelineView?.show();
     } else {
       this.clusterViz?.hide?.();
       this.graphView?.hide();
+      this.timelineView?.hide();
       this.focusEditor();
     }
   }
@@ -489,6 +509,7 @@ class FocusWriterApp {
     return [
       { group: 'Navigation', icon: '✎', title: 'Editor fokussieren', hint: 'schreiben', run: () => this.focusEditor() },
       { group: 'Navigation', icon: '◳', title: 'Knowledge Clusters öffnen', run: () => this.clusterViz?.show() },
+      { group: 'Navigation', icon: '▤', title: 'Timeline — Notizen nach Datum browsen', run: () => this._setView('timeline') },
       { group: 'Navigation', icon: '🔎', title: 'Suche fokussieren', run: () => this.focusSearch() },
       { group: 'Navigation', icon: '⊟', title: 'Kontext-Leiste ein/aus', run: () => this.contextPanel?.toggleCollapse() },
       { group: 'Navigation', icon: '←', title: 'Zurück', run: () => this._goBack() },

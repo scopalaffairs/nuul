@@ -615,6 +615,175 @@ async def list_recent_messages(
     }
 
 
+# ---------------------------------------------------------------------------
+# Date browsing (Timeline view)
+# NOTE: these routes must stay ABOVE /{message_id}, otherwise "date-histogram"
+# and "by-date" would be captured as a message_id path parameter.
+# ---------------------------------------------------------------------------
+
+def _timeline_date_expr(date_field: str):
+    """Column expression to browse by: created_at, or updated_at with fallback."""
+    if date_field == "updated":
+        return func.coalesce(Message.updated_at, Message.created_at)
+    return Message.created_at
+
+
+def _timeline_filters(date_expr, start, end, q, tag, intent):
+    """Shared filter list for date-histogram and by-date."""
+    from sqlalchemy import and_, exists
+    from datetime import timedelta
+
+    filters = []
+    if start:
+        filters.append(date_expr >= datetime.fromisoformat(start))
+    if end:
+        end_dt = datetime.fromisoformat(end)
+        if len(end) == 10:  # bare date → make the end day inclusive
+            end_dt += timedelta(days=1)
+        filters.append(date_expr < end_dt)
+    if q:
+        filters.append(Message.content.ilike(f"%{q}%"))
+    if intent:
+        filters.append(
+            exists().where(and_(
+                Classification.message_id == Message.id,
+                Classification.intent == intent,
+            ))
+        )
+    if tag:
+        filters.append(
+            exists().where(and_(
+                Classification.message_id == Message.id,
+                ClassificationTag.classification_id == Classification.id,
+                ClassificationTag.tag == tag,
+            ))
+        )
+    return filters
+
+
+@router.get("/date-histogram", response_model=dict)
+async def messages_date_histogram(
+    start: Optional[str] = Query(None, description="ISO date/datetime, inclusive"),
+    end: Optional[str] = Query(None, description="ISO date/datetime, inclusive"),
+    granularity: str = Query("day", pattern="^(day|week|month)$"),
+    date_field: str = Query("created", pattern="^(created|updated)$"),
+    q: Optional[str] = Query(None, description="Substring filter on content"),
+    tag: Optional[str] = Query(None, description="Classification tag filter"),
+    intent: Optional[str] = Query(None, description="Classification intent filter"),
+    db: Session = Depends(get_db),
+):
+    """
+    Note counts bucketed by day/week/month for the timeline chart.
+
+    Also returns the overall min/max date under the current non-date filters,
+    so the client can size its full zoomable domain.
+    """
+    date_expr = _timeline_date_expr(date_field)
+    filters = _timeline_filters(date_expr, start, end, q, tag, intent)
+
+    bucket = func.date_trunc(granularity, date_expr).label("bucket")
+    rows = (
+        db.query(bucket, func.count(Message.id))
+        .filter(*filters)
+        .group_by(bucket)
+        .order_by(bucket)
+        .all()
+    )
+
+    # Domain bounds ignore start/end but respect content filters (for "Alles").
+    domain_filters = _timeline_filters(date_expr, None, None, q, tag, intent)
+    min_date, max_date = (
+        db.query(func.min(date_expr), func.max(date_expr)).filter(*domain_filters).first()
+    )
+
+    return {
+        "granularity": granularity,
+        "date_field": date_field,
+        "buckets": [
+            {"date": b.isoformat(), "count": c} for b, c in rows if b is not None
+        ],
+        "total": sum(c for b, c in rows if b is not None),
+        "min_date": min_date.isoformat() if min_date else None,
+        "max_date": max_date.isoformat() if max_date else None,
+    }
+
+
+@router.get("/by-date", response_model=dict)
+async def list_messages_by_date(
+    start: Optional[str] = Query(None, description="ISO date/datetime, inclusive"),
+    end: Optional[str] = Query(None, description="ISO date/datetime, inclusive"),
+    date_field: str = Query("created", pattern="^(created|updated)$"),
+    q: Optional[str] = Query(None, description="Substring filter on content"),
+    tag: Optional[str] = Query(None, description="Classification tag filter"),
+    intent: Optional[str] = Query(None, description="Classification intent filter"),
+    sort: str = Query("desc", pattern="^(asc|desc)$"),
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+):
+    """
+    Notes within a date range for the timeline list, newest first by default.
+    Includes intent/tags per note (batch-loaded) and a total for pagination.
+    """
+    date_expr = _timeline_date_expr(date_field)
+    filters = _timeline_filters(date_expr, start, end, q, tag, intent)
+
+    base = db.query(Message).filter(*filters)
+    total = base.with_entities(func.count(Message.id)).scalar() or 0
+
+    order = date_expr.desc() if sort == "desc" else date_expr.asc()
+    messages = base.order_by(order).offset(offset).limit(limit).all()
+
+    # Batch-load classifications + tags for this page (avoids N+1).
+    ids = [m.id for m in messages]
+    intent_by_msg: Dict[str, str] = {}
+    tags_by_msg: Dict[str, List[str]] = {}
+    if ids:
+        classifications = (
+            db.query(Classification)
+            .filter(Classification.message_id.in_(ids))
+            .order_by(Classification.created_at.asc())
+            .all()
+        )
+        cls_to_msg = {}
+        for c in classifications:
+            cls_to_msg[c.id] = c.message_id
+            if c.intent:  # later classifications win
+                intent_by_msg[str(c.message_id)] = c.intent
+        if cls_to_msg:
+            tag_rows = (
+                db.query(ClassificationTag)
+                .filter(ClassificationTag.classification_id.in_(cls_to_msg.keys()))
+                .all()
+            )
+            for t in tag_rows:
+                mid = str(cls_to_msg[t.classification_id])
+                bucket_tags = tags_by_msg.setdefault(mid, [])
+                if t.tag not in bucket_tags:
+                    bucket_tags.append(t.tag)
+
+    def _preview(content: str, max_len: int = 400) -> str:
+        return content if len(content) <= max_len else content[:max_len] + "…"
+
+    return {
+        "total": total,
+        "offset": offset,
+        "limit": limit,
+        "results": [
+            {
+                "message_id": str(m.id),
+                "preview": _preview(m.content or ""),
+                "content_length": len(m.content or ""),
+                "created_at": m.created_at.isoformat() if m.created_at else None,
+                "updated_at": m.updated_at.isoformat() if m.updated_at else None,
+                "intent": intent_by_msg.get(str(m.id)),
+                "tags": tags_by_msg.get(str(m.id), []),
+            }
+            for m in messages
+        ],
+    }
+
+
 @router.get("/{message_id}", response_model=dict)
 async def get_message(
     message_id: str,
