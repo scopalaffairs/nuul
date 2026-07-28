@@ -65,6 +65,7 @@ export class FocusWriter {
   constructor(options = {}) {
     this.containerId = options.containerId || "focus-writer-container";
     this.onSave = options.onSave || null;
+    this.onDelete = options.onDelete || null;
     this.onContentChange = options.onContentChange || null;
     this.autosaveDelay = options.autosaveDelay || 3000; // 3 seconds
 
@@ -230,6 +231,9 @@ export class FocusWriter {
             <span class="toolbar-divider"></span>
             <button class="toolbar-btn" data-action="fullscreen" title="Vollbild (F11)">
               <i class="fa-solid fa-expand"></i>
+            </button>
+            <button class="toolbar-btn danger" data-action="delete" title="Notiz löschen" disabled>
+              <i class="fa-solid fa-trash"></i>
             </button>
             <button class="toolbar-btn primary" data-action="save" title="Speichern (Ctrl+S)">
               <i class="fa-solid fa-floppy-disk"></i>
@@ -526,6 +530,11 @@ export class FocusWriter {
         // Save
         case "save":
           this.save();
+          break;
+
+        // Delete
+        case "delete":
+          this.deleteNote();
           break;
       }
     });
@@ -1350,6 +1359,12 @@ export class FocusWriter {
       localStorage.setItem("agentic_session_id", sessionId);
     }
     return sessionId;
+  }
+
+  async deleteNote() {
+    if (this.onDelete) {
+      await this.onDelete();
+    }
   }
 
   newSession() {

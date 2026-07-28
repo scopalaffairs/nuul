@@ -1071,6 +1071,37 @@ async def update_message(
     }
 
 
+@router.delete("/{message_id}", response_model=dict)
+async def delete_message(
+    message_id: str,
+    db: Session = Depends(get_db),
+):
+    """
+    Permanently delete a message.
+
+    classifications/tags, kb_edge (both directions), kb_edge_update_log, and
+    kb_suggestion_cache all carry ON DELETE CASCADE foreign keys to messages
+    (see migrations/001_create_kb_edge.sql, 002_create_suggestion_cache.sql),
+    so Postgres removes them automatically. The parent conversation and the
+    content-hash-keyed embedding_cache are untouched.
+    """
+    from uuid import UUID
+
+    try:
+        msg_uuid = UUID(message_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid message ID format")
+
+    message = db.query(Message).filter(Message.id == msg_uuid).first()
+    if not message:
+        raise HTTPException(status_code=404, detail="Message not found")
+
+    db.delete(message)
+    db.commit()
+
+    return {"deleted": message_id, "status": "success"}
+
+
 @router.post("", response_model=dict)
 async def create_message(
     message: MessageCreate,

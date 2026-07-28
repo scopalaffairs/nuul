@@ -34,6 +34,9 @@ class FocusWriterApp {
       onSave: async (content, plainText) => {
         return await this.handleSave(content, plainText);
       },
+      onDelete: async () => {
+        await this.deleteCurrentNote();
+      },
       onContentChange: () => {
         this._setSave('dirty');
       }
@@ -193,6 +196,25 @@ class FocusWriterApp {
     } catch (error) {
       console.error('❌ Save failed:', error);
       throw error;
+    }
+  }
+
+  async deleteCurrentNote() {
+    if (!this.currentEditingNoteId) {
+      toast.warning('Keine Notiz geöffnet — nichts zu löschen.');
+      return;
+    }
+    if (!confirm('Notiz endgültig löschen? Das kann nicht rückgängig gemacht werden.')) return;
+
+    const id = this.currentEditingNoteId;
+    try {
+      const response = await fetch(`${this._apiBase()}/api/messages/${id}`, { method: 'DELETE' });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      toast.success('Notiz gelöscht');
+      this.newNote();
+    } catch (error) {
+      console.error('❌ Delete failed:', error);
+      toast.error(`Löschen fehlgeschlagen: ${error.message}`);
     }
   }
 
@@ -375,6 +397,9 @@ class FocusWriterApp {
   }
 
   updateEditIndicator() {
+    const deleteBtn = document.querySelector('[data-action="delete"]');
+    if (deleteBtn) deleteBtn.disabled = !this.currentEditingNoteId;
+
     const title = document.querySelector('.app-title');
     if (!title) return;
 

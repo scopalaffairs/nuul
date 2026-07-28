@@ -180,5 +180,130 @@ class TestIntegrationRecentMessages:
         assert ids.index(second_id) < ids.index(first_id)
 
 
+class TestIntegrationDeleteMessage:
+    """Integration tests for DELETE /api/messages/{id}."""
+
+    def test_delete_removes_message_and_cascades(self, client, test_session_id):
+        import uuid
+        from models import (
+            SessionLocal, Classification, ClassificationTag,
+            KBEdge, KBEdgeUpdateLog, KBSuggestionCache,
+        )
+
+        create_response = client.post(
+            "/api/messages",
+            json={
+                "session_id": f"{test_session_id}_delete",
+                "content": "Message to be deleted in cascade test",
+                "role": "user",
+            },
+            params={"auto_embed": "false"},
+        )
+        assert create_response.status_code == 200
+        message_id = create_response.json()["message_id"]
+        msg_uuid = uuid.UUID(message_id)
+
+        # kb_edge.source_id/target_id carry real FKs to messages(id), so the
+        # counterpart needs to be an actual row, not a random UUID.
+        other_response = client.post(
+            "/api/messages",
+            json={
+                "session_id": f"{test_session_id}_delete",
+                "content": "Edge counterpart message",
+                "role": "user",
+            },
+            params={"auto_embed": "false"},
+        )
+        other_id = uuid.UUID(other_response.json()["message_id"])
+
+        # Seed derived KB rows directly — this test only cares that delete
+        # cascades correctly, not that the real classification/embedding
+        # pipeline produced them.
+        db = SessionLocal()
+        try:
+            classification = Classification(
+                message_id=msg_uuid, intent="test_intent", confidence=90, summary="test"
+            )
+            db.add(classification)
+            db.commit()
+            db.refresh(classification)
+            classification_id = classification.id
+
+            db.add(ClassificationTag(classification_id=classification_id, tag="test-tag"))
+
+            db.add(KBEdge(
+                source_id=msg_uuid, target_id=other_id,
+                semantic_weight=0.5, shared_tag_weight=0, conversation_weight=0,
+                weight=0.5,
+            ))
+            db.add(KBEdge(
+                source_id=other_id, target_id=msg_uuid,
+                semantic_weight=0.5, shared_tag_weight=0, conversation_weight=0,
+                weight=0.5,
+            ))
+            db.add(KBEdgeUpdateLog(message_id=msg_uuid))
+            db.add(KBSuggestionCache(
+                message_id=msg_uuid, input_hash=f"testhash{msg_uuid.hex}", suggestions=[],
+            ))
+            db.commit()
+        finally:
+            db.close()
+
+        response = client.delete(f"/api/messages/{message_id}")
+        assert response.status_code == 200
+        data = response.json()
+        assert data["deleted"] == message_id
+        assert data["status"] == "success"
+
+        db = SessionLocal()
+        try:
+            assert db.query(Classification).filter(
+                Classification.message_id == msg_uuid).count() == 0
+            assert db.query(ClassificationTag).filter(
+                ClassificationTag.classification_id == classification_id).count() == 0
+            assert db.query(KBEdge).filter(KBEdge.source_id == msg_uuid).count() == 0
+            assert db.query(KBEdge).filter(KBEdge.target_id == msg_uuid).count() == 0
+            assert db.query(KBEdgeUpdateLog).filter(
+                KBEdgeUpdateLog.message_id == msg_uuid).count() == 0
+            assert db.query(KBSuggestionCache).filter(
+                KBSuggestionCache.message_id == msg_uuid).count() == 0
+        finally:
+            db.close()
+
+        get_response = client.get(f"/api/messages/{message_id}")
+        assert get_response.status_code == 404
+
+        # Cleanup: the edge counterpart is only test fixture data, not the
+        # subject under test — remove it so runs don't pile up in the DB.
+        client.delete(f"/api/messages/{other_id}")
+
+    def test_delete_nonexistent_returns_404(self, client):
+        import uuid
+        response = client.delete(f"/api/messages/{uuid.uuid4()}")
+        assert response.status_code == 404
+
+    def test_delete_invalid_id_returns_400(self, client):
+        response = client.delete("/api/messages/not-a-uuid")
+        assert response.status_code == 400
+
+    def test_delete_twice_returns_404_second_time(self, client, test_session_id):
+        create_response = client.post(
+            "/api/messages",
+            json={
+                "session_id": f"{test_session_id}_delete_twice",
+                "content": "Message deleted twice",
+                "role": "user",
+            },
+            params={"auto_embed": "false"},
+        )
+        message_id = create_response.json()["message_id"]
+
+        first = client.delete(f"/api/messages/{message_id}")
+        assert first.status_code == 200
+
+        second = client.delete(f"/api/messages/{message_id}")
+        assert second.status_code == 404
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v", "-s"])

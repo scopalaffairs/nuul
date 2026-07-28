@@ -17,6 +17,7 @@
  * list timestamps/day-groups are shown in local time.
  */
 import * as d3 from "d3";
+import toast from "../utils/toast.js";
 
 let stylesInjected = false;
 
@@ -145,6 +146,11 @@ export class TimelineView {
     .tl-item:hover{background:rgba(255,255,255,.06)}
     .tl-time{color:#8b95a5;font-size:12px;font-variant-numeric:tabular-nums;flex-shrink:0;width:40px}
     .tl-item-main{min-width:0;flex:1}
+    .tl-item-del{flex-shrink:0;align-self:center;width:26px;height:26px;border-radius:7px;cursor:pointer;
+      background:transparent;border:1px solid transparent;color:#8b95a5;opacity:0;transition:all .15s ease;
+      display:flex;align-items:center;justify-content:center;font-size:12px}
+    .tl-item:hover .tl-item-del{opacity:1}
+    .tl-item-del:hover{background:rgba(239,68,68,.16);border-color:rgba(239,68,68,.4);color:#f87171}
     .tl-item-title{font-size:13.5px;color:#f1f5f9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .tl-item-sub{font-size:12px;color:#8b95a5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
     .tl-item-meta{display:flex;gap:5px;margin-top:4px;flex-wrap:wrap}
@@ -243,8 +249,14 @@ export class TimelineView {
     this.tagSel.addEventListener("change", () => { this.state.tag = this.tagSel.value; this._onFiltersChanged(); });
     this.intentSel.addEventListener("change", () => { this.state.intent = this.intentSel.value; this._onFiltersChanged(); });
 
-    // Delegated note-open
+    // Delegated note-open / delete
     this.listEl.addEventListener("click", (e) => {
+      const del = e.target.closest(".tl-item-del[data-del-id]");
+      if (del) {
+        e.stopPropagation();
+        this._deleteItem(del.dataset.delId);
+        return;
+      }
       const item = e.target.closest(".tl-item[data-id]");
       if (item) this.onOpenNote?.(item.dataset.id);
       const more = e.target.closest(".tl-more");
@@ -644,12 +656,31 @@ export class TimelineView {
             ${rest ? `<div class="tl-item-sub">${esc(rest.slice(0, 180))}</div>` : ""}
             ${chips.length ? `<div class="tl-item-meta">${chips.join("")}</div>` : ""}
           </div>
+          <button class="tl-item-del" data-del-id="${esc(r.message_id)}" title="Notiz löschen">
+            <i class="fa-solid fa-trash"></i>
+          </button>
         </div>`);
     }
     if (this._results.length < this._total) {
       parts.push(`<button class="tl-more">Mehr laden (${this._results.length} von ${this._total})</button>`);
     }
     this._renderListShell(parts.join(""));
+  }
+
+  async _deleteItem(id) {
+    if (!confirm("Notiz endgültig löschen? Das kann nicht rückgängig gemacht werden.")) return;
+    try {
+      const res = await fetch(`${this.apiBase}/api/messages/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      this._results = this._results.filter((r) => r.message_id !== id);
+      this._total = Math.max(0, this._total - 1);
+      this._renderList();
+      this._updateCount();
+      toast.success("Notiz gelöscht");
+    } catch (err) {
+      console.error("[Timeline] delete failed:", err);
+      toast.error(`Löschen fehlgeschlagen: ${err.message}`);
+    }
   }
 
   _updateCount() {
