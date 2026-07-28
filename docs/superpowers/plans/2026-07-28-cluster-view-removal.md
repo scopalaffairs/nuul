@@ -134,9 +134,11 @@ with:
   async _refreshClustering() {
     try {
       const res = await fetch(`${this._apiBase()}/api/analytics/clusters/refresh`, { method: 'POST' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       toast.info(data.message || 'Clustering im Hintergrund gestartet');
-    } catch (_) {
+    } catch (err) {
+      console.error('❌ Clustering-Refresh fehlgeschlagen:', err);
       toast.error('Clustering konnte nicht gestartet werden');
     }
   }
