@@ -84,9 +84,9 @@ Edges between KB entries are computed with blended weights and cached in a `kb_e
 - 20% IDF-weighted tag overlap
 - 10% same-conversation bonus
 
-### Cluster Visualization
+### Clustering
 
-K-means clustering via pgvector. Supports up to 30 clusters (previously 8), with adaptive count based on total message volume.
+Clustering runs as a batch job that feeds the graph view's node colors, not a standalone view. Trigger a rebuild via the palette command "Clustering neu berechnen" or `curl -X POST http://localhost:8000/api/analytics/clusters/refresh`.
 
 ### Classification
 
@@ -134,10 +134,7 @@ GET /api/conversations/{id}
 # Semantic search
 GET /api/analytics/search?query=...&limit=5&search_type=hybrid
 
-# Trigger K-means clustering
-POST /api/analytics/cluster-update
-
-# Get cluster info
+# Get cluster info (feeds graph node colors)
 GET /api/analytics/clusters
 
 # System health

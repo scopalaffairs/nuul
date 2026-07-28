@@ -1,7 +1,7 @@
 # Cluster View Removal — Design
 
 - **Date:** 2026-07-28
-- **Status:** Design — awaiting user review
+- **Status:** Implemented (2026-07, this plan)
 - **Track:** Modernization (step QW1+QW2 of the 2026-07-28 roadmap; see
   `2026-07-28-supermemory-architecture-design.md` §9 for the full sequence)
 - **Branch:** `main` (current)
@@ -145,9 +145,9 @@ console free of the `Cluster Viz button not found` warning.
 
 ## 8. Acceptance criteria
 
-- [ ] Topbar shows Editor · Graph · Timeline only; no cluster UI code in the live tree.
-- [ ] Exactly the 9 §5.2 paths gone from `/openapi.json`; everything else identical.
-- [ ] `pytest tests/` → 0 collection errors, no new failures.
+- [x] Topbar shows Editor · Graph · Timeline only; no cluster UI code in the live tree.
+- [x] Exactly the 9 §5.2 paths gone from `/openapi.json`; everything else identical.
+- [x] `pytest tests/` → 0 collection errors, no new failures.
 - [ ] Palette command rebuilds the cluster cache; ego-graph coloring unchanged.
 - [ ] Gate grep clean outside the dead `app.js` tree; docs synced.
 - [ ] One revertable commit per sub-step (QW1 frontend, QW2 backend).

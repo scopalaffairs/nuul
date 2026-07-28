@@ -51,7 +51,7 @@ This document captures the current operational state of the Agentic Knowledge Sy
 | pgvector K-means | ✅ Working |
 | Adaptive cluster count (up to 30) | ✅ Active — was 8, now 30 |
 | Quality grades (Poor→Excellent) | ✅ Active |
-| Cluster visualization (frontend) | ✅ Working — route re-registered in main.py |
+| Cluster View removed 2026-07 | clusters survive as graph-node colors/labels |
 | Auto-trigger after import | ✅ Working |
 
 ### Search
@@ -133,5 +133,7 @@ POST /api/messages
   → background: classify (OpenAI) → store classification + tags
   → background: generate embedding (text-embedding-3-small) → store in pgvector
   → background: build KB edges (kb_edge_builder) → store in kb_edges
-  → background: trigger cluster-update if needed
 ```
+
+Clustering is not triggered per-message; rebuild the cache manually via
+`POST /api/analytics/clusters/refresh` (palette: "Clustering neu berechnen").

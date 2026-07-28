@@ -140,17 +140,19 @@ use-cases or go through a container.
 **Endpoints**:
 
 - `GET /api/analytics/search` - Multi-modal semantic search
-- `POST /api/analytics/run-analysis` - Full system analysis
-- `GET /api/analytics/top-themes` - Theme aggregation
-- `POST /api/analytics/auto-update-hook` - Clustering trigger hook
 
-Cluster-specific endpoints (`/cluster-update`, `/clusters`, `/cluster-status`,
-etc.) live in the sibling module `routes/analytics/clusters.py`.
+Cluster endpoints (`GET /api/analytics/clusters`, `POST
+/api/analytics/clusters/refresh`) live in the sibling module
+`routes/analytics/clusters.py`; the refresh endpoint is the cache producer
+feeding the graph view's node coloring. (2026-07: `run-analysis`,
+`top-themes`, `auto-update-hook`, `cluster-update`, `cluster-status`,
+`cluster-simple`, `cluster-health`, `cluster-info-simple/{id}`, and
+`similar-messages/{id}` were removed with the Cluster View — see
+`docs/superpowers/specs/2026-07-28-cluster-view-removal-design.md`.)
 
 **Key Features**:
 
 - Database + vector hybrid search
-- Dynamic clustering with smart update detection
 - Fallback strategies for reliability
 - Real-time analytics status
 

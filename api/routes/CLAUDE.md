@@ -222,22 +222,11 @@ async def semantic_search(
 - `lexical` — full-text search only (ts_rank_cd)
 - `qdrant` — Qdrant vector database search
 
-#### `POST /api/analytics/cluster-update`
+#### `GET /api/analytics/clusters` (`clusters.py`)
 
-**Purpose**: Trigger intelligent clustering updates
-
-```python
-@router.post("/cluster-update", response_model=ClusterUpdateResponse)
-async def trigger_cluster_update(
-    background_tasks: BackgroundTasks,
-    force: bool = Query(False)
-):
-    # Smart clustering that only updates when needed
-```
-
-#### `GET /api/analytics/clusters`
-
-**Purpose**: Get cluster overview — cluster structure, tags, and metadata
+**Purpose**: Get cluster overview — cluster structure, tags, and metadata.
+Reads the cache written by the refresh endpoint below; feeds the graph
+view's node coloring.
 
 ```python
 @router.get("/clusters")
@@ -245,19 +234,24 @@ async def get_current_clusters():
     # Returns cluster overview with tags and metadata
 ```
 
-#### `GET /api/analytics/clusters/{cluster_id}/messages`
+#### `POST /api/analytics/clusters/refresh` (`clusters.py`)
 
-**Purpose**: Get all messages belonging to a specific cluster
-
-#### `POST /api/analytics/run-analysis`
-
-**Purpose**: Trigger comprehensive knowledge analysis
+**Purpose**: The only cluster-cache producer — runs
+`scripts/cluster_and_cache.py` in the background to rebuild
+`/app/data/clustering_state.json`. Triggered by the palette command
+"Clustering neu berechnen".
 
 ```python
-@router.post("/run-analysis")
-async def run_knowledge_analysis(background_tasks: BackgroundTasks):
-    # Full system analysis using dynamic clustering
+@router.post("/clusters/refresh")
+async def refresh_clusters(background_tasks: BackgroundTasks):
+    # Kicks off the clustering script as a background job
 ```
+
+(2026-07: `cluster-update`, `cluster-status`, `cluster-simple`,
+`cluster-health`, `cluster-info-simple/{id}`, `similar-messages/{id}`,
+`run-analysis`, `top-themes`, and `auto-update-hook` were removed with the
+Cluster View — see
+`docs/superpowers/specs/2026-07-28-cluster-view-removal-design.md`.)
 
 ### Additional Analytics Endpoints
 
@@ -303,14 +297,11 @@ Message-level intelligence and insight extraction.
 # Search knowledge base (hybrid mode)
 curl "http://localhost:8000/api/analytics/search?query=machine%20learning&limit=5&search_type=hybrid"
 
-# Trigger clustering update
-curl -X POST "http://localhost:8000/api/analytics/cluster-update?force=true"
-
 # Get cluster overview
 curl http://localhost:8000/api/analytics/clusters
 
-# Get messages in a specific cluster
-curl http://localhost:8000/api/analytics/clusters/cluster-uuid-123/messages
+# Rebuild the cluster cache (also triggered by palette: "Clustering neu berechnen")
+curl -X POST http://localhost:8000/api/analytics/clusters/refresh
 ```
 
 ## Knowledge Base (KB) Routes

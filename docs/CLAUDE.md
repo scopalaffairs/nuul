@@ -132,9 +132,6 @@ curl -X POST http://localhost:8000/api/messages/chat \
 # Semantic search
 curl "http://localhost:8000/api/analytics/search?query=AI&limit=5"
 
-# Trigger clustering update
-curl -X POST http://localhost:8000/api/analytics/cluster-update
-
 # Get conversation intelligence
 curl "http://localhost:8000/api/analytics/conversation-batch-insights?session_id=test"
 
@@ -594,26 +591,15 @@ Successfully migrated the ML background tasks from failing Qdrant dependencies t
 - **Balance Analysis**: Cluster size distribution and optimization suggestions
 
 #### 2. **Health Monitoring & Recommendations**
-- **Real-time Health Monitoring**: `/api/analytics/cluster-health` endpoint
+- **Real-time Health Monitoring**: `/api/analytics/cluster-health` endpoint (removed 2026-07 — see Phase 3 API Endpoints note below)
 - **Smart Recommendations**: AI-powered optimization suggestions
 - **Performance Metrics**: Comprehensive cluster analysis and reporting
 - **Status Dashboard**: Health scores and actionable insights
 
 #### 3. **Production-Ready API Endpoints**
 
-```bash
-# Enhanced clustering with quality metrics
-curl -X POST "http://localhost:8000/api/analytics/cluster-simple"
-
-# Comprehensive health monitoring
-curl "http://localhost:8000/api/analytics/cluster-health"
-
-# Main clustering (pgvector primary, qdrant fallback)
-curl -X POST "http://localhost:8000/api/analytics/cluster-update?force=true"
-
-# Clustering status with format compatibility
-curl "http://localhost:8000/api/analytics/cluster-status"
-```
+(2026-07: these endpoints were removed with the Cluster View; the cache
+producer is `POST /api/analytics/clusters/refresh`.)
 
 #### 4. **Quality Metrics Sample Output**
 ```
