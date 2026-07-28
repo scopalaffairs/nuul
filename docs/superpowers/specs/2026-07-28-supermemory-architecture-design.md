@@ -51,7 +51,9 @@ tables are dropped in the M2 teardown first, freeing the namespace).
 | Field | Meaning |
 | --- | --- |
 | `id` UUID | |
-| `kind` | `concept` · `belief` · `theme` · `loop` · `journey` · `identity` |
+| `kind` | `concept` · `belief` · `theme` · `loop` · `journey` · `identity` — deliberately **coarse**; boundaries overlap by design (a theme may act as a concept, identity emerges from beliefs). Stored as text, not a DB enum |
+| `subtype` | nullable free-form refinement below `kind` (e.g. `belief/value`, `loop/open-question`); new subtypes require no migration |
+| `taxonomy_version` | int; which revision of the kind/subtype taxonomy this row was written under — lets the taxonomy evolve without reinterpreting old rows |
 | `title`, `statement` | short name + current interpretation (markdown). For `review_state = pending`, the interpretation prompt MUST phrase `statement` as a hypothesis (see §5) |
 | `status` | `emerging` → `active` → (`contradicted` \| `resolved` \| `dormant`) → (`merged` \| `superseded`) |
 | `revision` int, `supersedes_id` UUID | revisions are immutable rows; a changed interpretation is a NEW row; the old row flips to `superseded` |
@@ -232,7 +234,7 @@ grep). All specs and plans in English; UI strings German.
 | Hypotheses read as facts | three-layer contract (§5): prompt, API field, UI badge; banned phrasing checked in the interpretation prompt tests |
 | Queue drainer dies silently | drainer heartbeat in `/health`; unprocessed-item age surfaced there; dedupe keys make re-enqueue safe |
 | Interpretation quality on thin evidence | minimum-evidence thresholds before Phase 2 fires; `emerging` status + damping until confirmed |
-| Schema lock-in before experience | L1 ships `concept` only; `belief/theme/loop/journey` (L2) and `identity` (L3) land after the model is exercised — the enum grows, the tables don't change |
+| Schema lock-in before experience | L1 ships `concept` only; `belief/theme/loop/journey` (L2) and `identity` (L3) land after the model is exercised. `kind` is coarse text + `subtype` + `taxonomy_version` (§3.1), so the taxonomy evolves without migrations or reinterpretation of old rows |
 | Revision-chain bloat | revisions are text rows + one embedding each, created only on meaningful change; no per-read writes except the access log |
 
 ## 12. Acceptance criteria (for this spec)
