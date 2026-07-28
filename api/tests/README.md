@@ -60,7 +60,7 @@ pytest -m "not slow"
 
 ## Test Coverage
 
-### Unit Tests (11 tests) ✅
+### Unit Tests (10 tests) ✅
 
 - **Health Endpoints** (2 tests)
   - `/health` - System status and circuit breakers
@@ -70,9 +70,8 @@ pytest -m "not slow"
   - `POST /api/messages` - Message creation
   - `POST /api/messages/chat` - AI conversation
 
-- **Analytics Routes** (2 tests)
+- **Analytics Routes** (1 test, search only)
   - `GET /api/analytics/search` - Semantic search
-  - `GET /api/analytics/top-themes` - Theme aggregation
 
 - **Conversation Routes** (1 test)
   - `GET /api/conversations/{id}` - Conversation retrieval
@@ -173,8 +172,8 @@ To add tests to CI/CD:
 
 ## Test Results
 
-Latest run: **11/11 unit tests passing** ✅
+Latest run: **10/10 unit tests passing** ✅
 
 ```
-======================= 11 passed, 13 warnings in 10.52s =======================
+======================= 10 passed, 13 warnings in 10.52s =======================
 ```

@@ -313,7 +313,6 @@ analytics: {
   stats: '/api/analytics/stats',
   search: '/api/analytics/search',
   clusters: '/api/analytics/clusters',
-  clusterUpdate: '/api/analytics/cluster-update',
   sessionMetrics: '/api/analytics/stats',
   sessionTimeline: '/api/analytics/stats',
   sessionTopics: '/api/analytics/clusters',
@@ -394,7 +393,6 @@ Zoom/Pan → Node Details → Relationship Types → Human Review → Graph Upda
 | `GET` | `/api/kb/{id}/ego-graph` | Knowledge graph subgraph |
 | `GET` | `/api/analytics/stats` | System statistics |
 | `GET` | `/api/analytics/clusters` | Cluster data |
-| `POST` | `/api/analytics/cluster-update` | Update cluster |
 | `GET` | `/api/messages/insights` | Conversation insights |
 
 ### API Client Pattern

@@ -11,7 +11,10 @@ Modules: `ai_clustering`, `centroid_classifier`, `chatgpt_parser`,
 `conversational_agent`, `deep_connection_analyzer`, `dynamic_clustering`,
 `galaxy_graph`, `hybrid_search`, `insights_extractor`, `kb_edge_builder`,
 `kb_suggestion_service`, `media_ocr`, `memory_prelude`, `message_intelligence`,
-`quick_analyzer_qdrant`, `simple_fast_clustering`, `smart_classifier`.
+`simple_fast_clustering`, `smart_classifier`.
+
+(`quick_analyzer_qdrant` removed 2026-07 — zero importers, deleted with the
+Cluster View.)
 
 There is no `intelligent_linker.py` (old docs referenced it — it does not exist).
 

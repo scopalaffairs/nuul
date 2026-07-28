@@ -1,12 +1,9 @@
-import asyncio
-import json
 import os
 from datetime import datetime
 
-from apps.dynamic_clustering import DynamicClusteringSystem
 from apps.hybrid_search import hybrid_search
 from apps.message_intelligence import MessageIntelligenceService
-from fastapi import APIRouter, BackgroundTasks, Query
+from fastapi import APIRouter, Query
 from infrastructure.cache.embedding_cache import EmbeddingCacheService
 from models import engine, get_db
 from schemas import SearchResponse, SearchResult
@@ -109,54 +106,6 @@ def create_pgvector_semantic_search_query():
         LIMIT :limit;
     """
     )
-
-
-@router.post("/run-analysis")
-async def run_knowledge_analysis(background_tasks: BackgroundTasks):
-    """Trigger knowledge analysis using available systems"""
-
-    def run_analysis():
-        try:
-            # Use dynamic clustering system for analysis
-            system = DynamicClusteringSystem()
-            result = asyncio.run(system.auto_update_system())
-
-            # Save analysis result
-            with open("/tmp/analysis_result.json", "w") as f:
-                json.dump(
-                    {
-                        "timestamp": datetime.utcnow().isoformat(),
-                        "result": result,
-                        "analysis_type": "dynamic_clustering",
-                    },
-                    f,
-                    default=str,
-                )
-
-            return result
-
-        except Exception as e:
-            print(f"Analysis error: {e}")
-            error_result = {
-                "success": False,
-                "error": str(e),
-                "timestamp": datetime.utcnow().isoformat(),
-            }
-
-            with open("/tmp/analysis_result.json", "w") as f:
-                json.dump(error_result, f)
-
-            return error_result
-
-    # Run as background task
-    background_tasks.add_task(run_analysis)
-
-    return {
-        "status": "started",
-        "message": "Knowledge analysis started in background",
-        "analysis_type": "dynamic_clustering",
-        "timestamp": datetime.utcnow().isoformat(),
-    }
 
 
 @router.get("/search", response_model=SearchResponse)
@@ -694,111 +643,3 @@ async def semantic_search(
             search_type="error_handler",
             timestamp=datetime.utcnow(),
         )
-
-
-@router.get("/top-themes")
-async def get_top_themes(
-    limit: int = Query(3, ge=1, le=10, description="Number of top themes")
-):
-    """
-    Analytics "Top Themes" from neighbor graph (T8).
-
-    Extracts top themes from kb_edge graph by analyzing:
-    - Most connected messages (high edge count)
-    - Shared tags across neighbors
-    - Semantic cluster analysis
-
-    Returns 3 tiles that link to filtered search.
-    """
-    try:
-        with engine.connect() as conn:
-            # Get top themes from neighbor graph
-            result = conn.execute(
-                text("""
-                    WITH edge_stats AS (
-                        SELECT
-                            e.source_id,
-                            COUNT(*) as neighbor_count,
-                            AVG(e.weight) as avg_weight
-                        FROM kb_edge e
-                        GROUP BY e.source_id
-                        HAVING COUNT(*) >= 3
-                        ORDER BY neighbor_count DESC, avg_weight DESC
-                        LIMIT 50
-                    ),
-                    theme_extraction AS (
-                        SELECT
-                            ct.tag as theme,
-                            COUNT(DISTINCT es.source_id) as message_count,
-                            AVG(es.neighbor_count) as avg_connectivity
-                        FROM edge_stats es
-                        JOIN messages m ON m.id = es.source_id
-                        JOIN classifications c ON c.message_id = m.id
-                        JOIN classification_tags ct ON ct.classification_id = c.id
-                        WHERE ct.tag IS NOT NULL AND ct.tag != 'error'
-                        GROUP BY ct.tag
-                        HAVING COUNT(DISTINCT es.source_id) >= 2
-                    )
-                    SELECT
-                        theme,
-                        message_count,
-                        ROUND(avg_connectivity::numeric, 2) as avg_connectivity
-                    FROM theme_extraction
-                    ORDER BY message_count DESC, avg_connectivity DESC
-                    LIMIT :limit
-                """),
-                {"limit": limit}
-            )
-
-            themes = []
-            for row in result:
-                themes.append({
-                    "theme": row.theme,
-                    "message_count": row.message_count,
-                    "avg_connectivity": float(row.avg_connectivity),
-                    "search_link": f"/api/analytics/search?query={row.theme}&limit=20"
-                })
-
-            return {
-                "success": True,
-                "themes": themes,
-                "count": len(themes),
-                "timestamp": datetime.utcnow().isoformat()
-            }
-
-    except Exception as e:
-        print(f"❌ Top themes extraction failed: {e}")
-        return {
-            "success": False,
-            "themes": [],
-            "count": 0,
-            "error": str(e)
-        }
-
-
-@router.post("/auto-update-hook")
-async def auto_update_hook(background_tasks: BackgroundTasks):
-    """Webhook to trigger automatic clustering check after new messages"""
-
-    def check_and_update():
-        try:
-            # Only update if significant changes
-            system = DynamicClusteringSystem()
-            result = asyncio.run(system.auto_update_system())
-
-            with open("/tmp/auto_update_log.json", "w") as f:
-                json.dump(
-                    {"timestamp": datetime.utcnow().isoformat(), "result": result},
-                    f,
-                    default=str,
-                )
-
-        except Exception as e:
-            with open("/tmp/auto_update_log.json", "w") as f:
-                json.dump(
-                    {"timestamp": datetime.utcnow().isoformat(), "error": str(e)}, f
-                )
-
-    background_tasks.add_task(check_and_update)
-
-    return {"status": "auto_update_triggered", "timestamp": datetime.utcnow()}

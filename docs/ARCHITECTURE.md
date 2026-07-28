@@ -57,7 +57,7 @@ api/
 │   ├── deep_connection_analyzer.py   # Layer-2 deep LLM edge analysis
 │   ├── kb_suggestion_service.py      # KB-based content suggestions
 │   ├── memory_prelude.py             # Session memory context building
-│   └── quick_analyzer_qdrant.py      # TF-IDF + Qdrant analysis
+│   └── quick_analyzer_qdrant.py      # (removed 2026-07) — was TF-IDF + Qdrant analysis
 │
 ├── routes/                # FastAPI Routes (Simple)
 │   ├── messages.py        # Message endpoints
@@ -247,7 +247,7 @@ async def call_openai():
 
 **memory_prelude.py** - Session memory context building
 
-**quick_analyzer_qdrant.py** - TF-IDF + Qdrant analysis
+**quick_analyzer_qdrant.py** - (removed 2026-07) - was TF-IDF + Qdrant analysis
 
 ## Knowledge Graph / KB Edge System
 

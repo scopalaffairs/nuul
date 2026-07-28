@@ -1,3 +1,8 @@
+> **Historical (component removed 2026-07-28):** the Cluster View this
+> document describes was removed — see
+> `docs/superpowers/specs/2026-07-28-cluster-view-removal-design.md`.
+> Kept as a record.
+
 # Cluster Visualization - Performance Fix
 
 ## 🐛 Problem

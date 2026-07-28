@@ -15,7 +15,6 @@ export const AppConfig = {
         stats: '/api/analytics/stats',
         search: '/api/analytics/search',
         clusters: '/api/analytics/clusters',
-        clusterUpdate: '/api/analytics/cluster-update',
         sessionMetrics: '/api/analytics/stats',
         sessionTimeline: '/api/analytics/stats',
         sessionTopics: '/api/analytics/clusters',

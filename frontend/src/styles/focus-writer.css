@@ -70,6 +70,23 @@
   box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
 }
 
+.toolbar-btn.danger {
+  color: #f87171;
+}
+
+.toolbar-btn.danger:hover {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.4);
+  color: #f87171;
+}
+
+.toolbar-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
 .toolbar-divider {
   width: 1px;
   height: 20px;
