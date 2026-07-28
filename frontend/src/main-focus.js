@@ -6,7 +6,6 @@
 
 import { FocusWriter } from './components/focus-writer.js';
 import { ContextPanel } from './components/context-panel.js';
-import { ClusterVisualization } from './cluster-visualization.js';
 import wsService from './services/ws-service.js';
 import { CommandPalette } from './components/command-palette.js';
 import { GraphView } from './components/graph-view.js';
@@ -18,7 +17,6 @@ class FocusWriterApp {
   constructor() {
     this.editor = null;
     this.contextPanel = null;
-    this.clusterViz = null;
     this.searchInput = null;
     this.currentEditingNoteId = null; // Track which note we're editing
     this._history = new NoteHistory(null); // Back/forward stack for note navigation
@@ -48,15 +46,6 @@ class FocusWriterApp {
         this.handleContextItemClick(type, id);
       }
     });
-
-    // Initialize Cluster Visualization
-    const API_BASE = window.location.hostname === 'localhost'
-      ? 'http://localhost:8000'
-      : '';
-    this.clusterViz = new ClusterVisualization(API_BASE);
-
-    // Setup cluster visualization button
-    this.setupClusterVizButton();
 
     // Setup global search
     this.setupGlobalSearch();
@@ -104,7 +93,6 @@ class FocusWriterApp {
     // Expose to window for debugging
     window.focusWriter = this.editor;
     window.contextPanel = this.contextPanel;
-    window.clusterVisualization = this.clusterViz;
     window.app = this;
 
     console.log('✅ Focus Writer App ready!');
@@ -112,8 +100,6 @@ class FocusWriterApp {
     console.log('   Ctrl+S - Save note');
     console.log('   Ctrl+N - New note');
     console.log('   Ctrl+K - Focus search');
-    console.log('💡 Features:');
-    console.log('   🎨 Cluster Visualization - Click button in header');
   }
 
   async handleSave(content, plainText) {
@@ -331,21 +317,6 @@ class FocusWriterApp {
     });
   }
 
-  setupClusterVizButton() {
-    const clusterVizBtn = document.getElementById('openClusterViz');
-    if (!clusterVizBtn) {
-      console.warn('Cluster Viz button not found');
-      return;
-    }
-
-    clusterVizBtn.addEventListener('click', () => {
-      console.log('🎨 Opening Cluster Visualization...');
-      this.clusterViz.show();
-    });
-
-    console.log('✅ Cluster Visualization button initialized');
-  }
-
   async performSearch(query) {
     console.log('🔍 Searching:', query);
 
@@ -449,20 +420,13 @@ class FocusWriterApp {
   _setView(view) {
     const seg = document.getElementById('viewSeg');
     if (seg) seg.querySelectorAll('button').forEach((b) => b.classList.toggle('seg-on', b.dataset.view === view));
-    if (view === 'clusters') {
-      this.graphView?.hide();
-      this.timelineView?.hide();
-      this.clusterViz?.show();
-    } else if (view === 'graph') {
-      this.clusterViz?.hide?.();
+    if (view === 'graph') {
       this.timelineView?.hide();
       this.graphView?.show(this.currentEditingNoteId);
     } else if (view === 'timeline') {
-      this.clusterViz?.hide?.();
       this.graphView?.hide();
       this.timelineView?.show();
     } else {
-      this.clusterViz?.hide?.();
       this.graphView?.hide();
       this.timelineView?.hide();
       this.focusEditor();
@@ -508,7 +472,6 @@ class FocusWriterApp {
   _buildCommands() {
     return [
       { group: 'Navigation', icon: '✎', title: 'Editor fokussieren', hint: 'schreiben', run: () => this.focusEditor() },
-      { group: 'Navigation', icon: '◳', title: 'Knowledge Clusters öffnen', run: () => this.clusterViz?.show() },
       { group: 'Navigation', icon: '▤', title: 'Timeline — Notizen nach Datum browsen', run: () => this._setView('timeline') },
       { group: 'Navigation', icon: '🔎', title: 'Suche fokussieren', run: () => this.focusSearch() },
       { group: 'Navigation', icon: '⊟', title: 'Kontext-Leiste ein/aus', run: () => this.contextPanel?.toggleCollapse() },
@@ -520,7 +483,7 @@ class FocusWriterApp {
       { group: 'Aktionen', icon: '＋', title: 'Neue Notiz', hint: '⌘N', run: () => this.newNote() },
       { group: 'Aktionen', icon: '💾', title: 'Notiz speichern', hint: '⌘S', run: () => this.saveNote() },
       { group: 'Aktionen', icon: '🧩', title: 'KB-Edges für aktuelle Notiz bauen', run: () => this._buildEdgesForCurrent() },
-      { group: 'Aktionen', icon: '🔄', title: 'Clustering neu berechnen', run: () => { this.clusterViz?.show(); this.clusterViz?.refresh?.(); } },
+      { group: 'Aktionen', icon: '🔄', title: 'Clustering neu berechnen', run: () => this._refreshClustering() },
     ];
   }
 
@@ -605,6 +568,18 @@ class FocusWriterApp {
     } catch (e) {
       t.remove();
       toast.error(`Edge-Aufbau fehlgeschlagen: ${e.message}`);
+    }
+  }
+
+  // Rebuilds the cluster cache the graph's node colouring reads
+  // (POST /clusters/refresh -> scripts/cluster_and_cache.py).
+  async _refreshClustering() {
+    try {
+      const res = await fetch(`${this._apiBase()}/api/analytics/clusters/refresh`, { method: 'POST' });
+      const data = await res.json();
+      toast.info(data.message || 'Clustering im Hintergrund gestartet');
+    } catch (_) {
+      toast.error('Clustering konnte nicht gestartet werden');
     }
   }
 }
