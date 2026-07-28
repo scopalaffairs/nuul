@@ -50,14 +50,6 @@ class AnalyticsStatus(BaseModel):
     details: Optional[Dict[str, Any]] = None
 
 
-class ClusterInfo(BaseModel):
-    cluster_id: int
-    tags: List[str]
-    tag_count: int
-    total_usage: int
-    avg_usage: float
-
-
 class SearchResult(BaseModel):
     rank: int
     score: float
@@ -76,12 +68,4 @@ class SearchResponse(BaseModel):
     results: List[SearchResult]
     result_count: int
     search_type: str
-    timestamp: datetime
-
-
-class ClusterUpdateResponse(BaseModel):
-    updated: bool
-    reason: str
-    cluster_count: Optional[int] = None
-    new_clusters: Optional[List[ClusterInfo]] = None
     timestamp: datetime

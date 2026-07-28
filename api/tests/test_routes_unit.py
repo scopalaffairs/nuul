@@ -126,22 +126,6 @@ class TestAnalyticsRoutes:
         assert "query" in data
         assert data["query"] == "test"
         assert "results" in data
-    
-    @patch('routes.analytics.analytics.get_db')
-    def test_top_themes(self, mock_db, client):
-        """Test GET /api/analytics/top-themes."""
-        mock_session = Mock()
-        mock_db.return_value.__enter__.return_value = mock_session
-        mock_session.execute.return_value.fetchall.return_value = [
-            Mock(tag="python", count=10),
-            Mock(tag="testing", count=5)
-        ]
-        
-        response = client.get("/api/analytics/top-themes?limit=10")
-        
-        assert response.status_code == 200
-        data = response.json()
-        assert "themes" in data
 
 
 class TestConversationRoutes:

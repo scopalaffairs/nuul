@@ -88,14 +88,6 @@ class TestIntegrationAnalytics:
         data = response.json()
         assert "results" in data
         assert isinstance(data["results"], list)
-    
-    def test_top_themes(self, client):
-        """Test top themes aggregation."""
-        response = client.get("/api/analytics/top-themes?limit=10")
-        
-        assert response.status_code == 200
-        data = response.json()
-        assert "themes" in data
 
 
 class TestIntegrationBulkImport:
