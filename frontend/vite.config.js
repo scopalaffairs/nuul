@@ -4,6 +4,7 @@ export default defineConfig({
   server: {
     host: "0.0.0.0",
     port: 5173,
+    allowedHosts: ["scopallab", "scopallab.taild07e2d.ts.net"],
     watch: {
       usePolling: true, // Für Docker-Container wichtig
     },
