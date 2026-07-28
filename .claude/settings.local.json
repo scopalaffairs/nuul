@@ -51,7 +51,8 @@
       "Bash(rmdir -p \"/Users/mother/projects/apps/agentic/.claude/projects/-Users-mother-projects-apps-agentic/memory\")",
       "Bash(xargs -n1 basename)",
       "Bash(docker image *)",
-      "Bash(git *)"
+      "Bash(git *)",
+      "Bash(docker cp *)"
     ],
     "deny": [],
     "ask": []
