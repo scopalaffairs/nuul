@@ -484,14 +484,14 @@ python -m api.scripts.media_bulk_upload --dir test_media --dry-run
 
 # Frontend testing (manual)
 npm run dev                             # Start dev server
-# Test: Message sending, Dashboard, Cluster explorer
+# Test: Message sending, Graph view, Timeline lens
 ```
 
 ### Manual Testing Checklist
 
 - [ ] Send chat message and receive AI response
 - [ ] Upload and import ChatGPT conversation file
-- [ ] View analytics dashboard with clusters
+- [ ] View graph with cluster-colored nodes
 - [ ] Search messages with different queries
 - [ ] Test responsive design on mobile
 - [ ] Check error handling for invalid inputs

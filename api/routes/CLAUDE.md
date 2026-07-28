@@ -287,7 +287,7 @@ Message-level intelligence and insight extraction.
 ### Key Features
 
 - **Hybrid Search**: Combines database queries with vector similarity
-- **Smart Clustering**: Only updates when significant new content exists
+- **Batch Clustering**: cache rebuilt on demand via `POST /api/analytics/clusters/refresh`
 - **Fallback Strategies**: Graceful degradation when advanced features unavailable
 - **Real-time Status**: Live monitoring of analytics components
 
