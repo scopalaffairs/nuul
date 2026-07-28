@@ -142,57 +142,41 @@ class AgenticAPITester:
         print("\n🔄 Testing clustering...")
 
         async with httpx.AsyncClient(timeout=60.0) as client:
-            # Trigger clustering
+            # Trigger clustering (starts a background job; does not wait for completion)
             response = await client.post(
-                f"{self.base_url}/api/analytics/cluster-update?force=true"
+                f"{self.base_url}/api/analytics/clusters/refresh"
             )
 
             if response.status_code == 200:
-                print("✅ Clustering triggered")
+                data = response.json()
+                if data.get("status") == "started":
+                    print(f"✅ Clustering triggered: {data.get('message')}")
+                else:
+                    print(f"❌ Unexpected refresh response: {data}")
+                    return False
 
-                # Wait for clustering to complete
-                print("  ⏳ Waiting for clustering to complete...")
-                await asyncio.sleep(10)
-
-                # Check cluster status
-                status_response = await client.get(
-                    f"{self.base_url}/api/analytics/cluster-status"
+                # Check the cache reader responds; the cache may legitimately be
+                # empty/stale right after triggering, so we only assert it's a
+                # reachable, parseable endpoint (not that clustering finished).
+                clusters_response = await client.get(
+                    f"{self.base_url}/api/analytics/clusters"
                 )
 
-                if status_response.status_code == 200:
-                    status_data = status_response.json()
-                    if status_data.get("updated"):
-                        print(
-                            f"✅ Clustering completed: {status_data.get('cluster_count', 0)} clusters"
-                        )
+                if clusters_response.status_code == 200:
+                    # Just confirm the cache reader returns parseable JSON; the
+                    # cache's internal shape (list vs dict of clusters) varies
+                    # between the persistent-cache and /tmp-fallback producers
+                    # and isn't this test's concern.
+                    clusters_data = clusters_response.json()
+                    print(
+                        f"  📊 Cache status: {clusters_data.get('status', 'unknown')}, "
+                        f"total clusters: {clusters_data.get('cluster_count', 0)}"
+                    )
 
-                        # Get cluster details
-                        clusters_response = await client.get(
-                            f"{self.base_url}/api/analytics/clusters"
-                        )
-
-                        if clusters_response.status_code == 200:
-                            clusters_data = clusters_response.json()
-                            print(
-                                f"  📊 Total clusters: {clusters_data.get('cluster_count', 0)}"
-                            )
-
-                            for cluster in clusters_data.get("clusters", [])[:3]:
-                                print(
-                                    f"    🗂️  Cluster {cluster['cluster_id']}: "
-                                    f"{cluster['tag_count']} tags "
-                                    f"({', '.join(cluster['tags'][:3])})"
-                                )
-
-                        return True
-                    else:
-                        print(
-                            f"⚠️  Clustering not needed: {status_data.get('reason', 'Unknown')}"
-                        )
-                        return True
+                    return True
                 else:
                     print(
-                        f"❌ Cluster status check failed: {status_response.status_code}"
+                        f"❌ Cluster cache check failed: {clusters_response.status_code}"
                     )
                     return False
             else:

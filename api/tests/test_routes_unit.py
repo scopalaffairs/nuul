@@ -6,9 +6,7 @@ Uses mocks for database and external services.
 """
 
 import pytest
-from datetime import datetime
-from unittest.mock import Mock, patch, AsyncMock
-from fastapi import FastAPI
+from unittest.mock import Mock, patch
 from fastapi.testclient import TestClient
 
 

@@ -125,7 +125,8 @@ docker compose exec -T api python -m pytest tests/ -q
 
 # 3. No dangling references
 grep -rnE "cluster-visualization|clusterViz|openClusterViz|cluster-update|cluster-status|cluster-simple|cluster-health|cluster-info-simple|similar-messages|run-analysis|top-themes|auto-update-hook|quick_analyzer" \
-  frontend/src api --include="*.js" --include="*.py" --include="*.html" | grep -v __pycache__
+  frontend api --include="*.js" --include="*.py" --include="*.html" | grep -v __pycache__
+# (scope widened post-review: root-level frontend HTML was missed)
 # after QW2: hits may remain only in the dead app.js tree (M1 scope) and docs history
 ```
 

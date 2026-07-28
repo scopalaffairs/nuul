@@ -133,7 +133,6 @@ use-cases or go through a container.
 - Classification processing (calls `apps/classifier.py` / `apps/smart_classifier.py`)
 - GPT-powered insight extraction
 - Knowledge document generation (Markdown/JSON)
-- Background clustering triggers
 
 ### Analytics (`routes/analytics/analytics.py`)
 
