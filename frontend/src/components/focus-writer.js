@@ -35,6 +35,7 @@ import { createCodeBlockNodeView } from "./tiptap-codeblock-nodeview.js";
 import { FileUploadModal } from "./file-upload-modal.js";
 import toast from "../utils/toast.js";
 import { LookupCard } from "./lookup-card.js";
+import { hasSavableContent } from "../utils/has-savable-content.js";
 
 // Import common languages for syntax highlighting
 import javascript from "highlight.js/lib/languages/javascript";
@@ -1302,7 +1303,7 @@ export class FocusWriter {
     const markdown = this.editor.storage.markdown.getMarkdown();
     const plainText = this.editor.getText();
 
-    if (!plainText.trim()) {
+    if (!hasSavableContent(this.editor)) {
       console.log("Empty content, skipping save");
       return;
     }
