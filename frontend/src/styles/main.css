@@ -5,11 +5,16 @@
 
 /* Design System Variables */
 :root {
+  /* Tells the browser to render native form controls (date/color pickers,
+     checkboxes, scrollbars) in the light palette; overridden to `dark` below. */
+  color-scheme: light;
+
   /* Color Palette - Monochrome Theme (light default; see dark override below).
      Names (primary-dark/medium/light) denote role — base/surface/raised — not literal darkness. */
   --primary-dark: #fafafa;
   --primary-medium: #ffffff;
   --primary-light: #f4f4f5;
+  --panel-rgb: 255, 255, 255; /* rgb() of --primary-medium, for translucent panels over busy content (canvas/lists) */
   --accent-blue: #475569;
   --accent-blue-hover: #334155;
   --accent-blue-light: #94a3b8;
@@ -73,9 +78,11 @@
 /* System preference ("Auto"): applies unless the user has explicitly forced light via data-theme. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
+    color-scheme: dark;
     --primary-dark: #18181b;
     --primary-medium: #27272a;
     --primary-light: #3f3f46;
+    --panel-rgb: 39, 39, 42;
     --accent-blue: #64748b;
     --accent-blue-hover: #7c8ba0;
     --accent-blue-light: #94a3b8;
@@ -94,9 +101,11 @@
 
 /* Explicit override from the theme switch — wins over system preference either direction. */
 :root[data-theme="dark"] {
+  color-scheme: dark;
   --primary-dark: #18181b;
   --primary-medium: #27272a;
   --primary-light: #3f3f46;
+  --panel-rgb: 39, 39, 42;
   --accent-blue: #64748b;
   --accent-blue-hover: #7c8ba0;
   --accent-blue-light: #94a3b8;

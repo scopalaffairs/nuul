@@ -446,6 +446,8 @@ class FocusWriterApp {
   // Theme: 'light' | 'dark' | 'system' (system = follow OS via prefers-color-scheme).
   // Persisted in localStorage; the choice is also applied synchronously by an inline
   // <head> script in index.html so the correct theme paints on first load (no flash).
+  // Dispatches 'agentic:themechange' on window for surfaces that can't just react to
+  // CSS variables (e.g. the 3D graph's WebGL canvas background is a one-time JS call).
   _setupThemeSwitch() {
     const themeSeg = document.getElementById('themeSeg');
     if (!themeSeg) return;
@@ -460,12 +462,19 @@ class FocusWriterApp {
       themeSeg.querySelectorAll('button').forEach((b) =>
         b.classList.toggle('theme-on', b.dataset.themeChoice === mode)
       );
+      window.dispatchEvent(new CustomEvent('agentic:themechange', { detail: { mode } }));
     };
     const current = localStorage.getItem('agentic_theme') || 'system';
     applyTheme(current);
     themeSeg.querySelectorAll('button').forEach((b) =>
       b.addEventListener('click', () => applyTheme(b.dataset.themeChoice))
     );
+    // Live-follow the OS while in 'system' mode (data-theme attribute stays unset).
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+      if (!document.documentElement.hasAttribute('data-theme')) {
+        window.dispatchEvent(new CustomEvent('agentic:themechange', { detail: { mode: 'system' } }));
+      }
+    });
   }
 
   _setView(view) {

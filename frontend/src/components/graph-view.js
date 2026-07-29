@@ -41,35 +41,35 @@ export class GraphView {
     stylesInjected = true;
     const css = `
     .gv-overlay{position:fixed;inset:0;z-index:9000;display:none;flex-direction:column;
-      background:radial-gradient(1100px 700px at 70% -10%,rgba(100, 116, 139,.12),transparent 60%),
-                 radial-gradient(900px 600px at 8% 112%,rgba(100, 116, 139,.10),transparent 55%),#05060a}
+      background:radial-gradient(1100px 700px at 70% -10%,rgba(var(--accent-rgb),.12),transparent 60%),
+                 radial-gradient(900px 600px at 8% 112%,rgba(var(--accent-rgb),.10),transparent 55%),var(--primary-dark)}
     .gv-overlay.gv-on{display:flex}
     .gv-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;
-      border-bottom:1px solid rgba(255,255,255,.08);flex-shrink:0;gap:14px}
-    .gv-title{font-size:1.05rem;font-weight:700;color:#f8fafc;white-space:nowrap}
-    .gv-sub{font-size:12px;color:#8b95a5;margin-left:10px;font-weight:400}
-    .gv-close{width:34px;height:34px;border-radius:8px;background:rgba(255,255,255,.06);
-      border:1px solid rgba(255,255,255,.1);color:#cbd5e1;font-size:15px;cursor:pointer}
-    .gv-close:hover{background:rgba(255,255,255,.12);color:#fff}
+      border-bottom:1px solid var(--border-subtle);flex-shrink:0;gap:14px}
+    .gv-title{font-size:1.05rem;font-weight:700;color:var(--text-primary);white-space:nowrap}
+    .gv-sub{font-size:12px;color:var(--text-muted);margin-left:10px;font-weight:400}
+    .gv-close{width:34px;height:34px;border-radius:8px;background:var(--surface-glass-hover);
+      border:1px solid var(--border-subtle);color:var(--text-secondary);font-size:15px;cursor:pointer}
+    .gv-close:hover{background:rgba(var(--surface-rgb),.12);color:var(--text-primary)}
     .gv-canvas{flex:1;position:relative;min-height:0}
     .gv-hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
-      color:#8b95a5;font-size:14px;text-align:center;padding:24px;z-index:2;pointer-events:none}
-    .gv-panel{position:absolute;background:rgba(20,22,28,.82);border:1px solid rgba(255,255,255,.1);
+      color:var(--text-muted);font-size:14px;text-align:center;padding:24px;z-index:2;pointer-events:none}
+    .gv-panel{position:absolute;background:rgba(var(--panel-rgb),.82);border:1px solid var(--border-subtle);
       border-radius:10px;backdrop-filter:blur(8px);box-shadow:0 8px 32px rgba(0,0,0,.45);z-index:3}
     .gv-stats{left:16px;bottom:16px;display:flex;gap:18px;padding:12px 16px}
-    .gv-stat .n{font-size:20px;font-weight:800;color:#f8fafc;line-height:1}
-    .gv-stat .k{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:#8b95a5;margin-top:4px}
+    .gv-stat .n{font-size:20px;font-weight:800;color:var(--text-primary);line-height:1}
+    .gv-stat .k{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted);margin-top:4px}
     .gv-legend{right:16px;bottom:16px;max-width:280px;padding:10px 12px;max-height:46vh;overflow:auto}
-    .gv-legend h4{font-size:10px;text-transform:uppercase;letter-spacing:.07em;color:#8b95a5;margin:0 0 8px;font-weight:700}
+    .gv-legend h4{font-size:10px;text-transform:uppercase;letter-spacing:.07em;color:var(--text-muted);margin:0 0 8px;font-weight:700}
     .gv-legend-row{display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:6px;cursor:pointer;
-      font-size:12.5px;color:#cbd5e1;transition:background .12s}
-    .gv-legend-row:hover{background:rgba(255,255,255,.06)}
-    .gv-legend-row.on{background:rgba(255,255,255,.10)}
+      font-size:12.5px;color:var(--text-secondary);transition:background .12s}
+    .gv-legend-row:hover{background:rgba(var(--surface-rgb),.06)}
+    .gv-legend-row.on{background:rgba(var(--surface-rgb),.10)}
     .gv-legend-row i{width:9px;height:9px;border-radius:99px;flex-shrink:0}
     .gv-legend-row .lbl{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .gv-legend-row .cnt{color:#8b95a5;font-variant-numeric:tabular-nums}
+    .gv-legend-row .cnt{color:var(--text-muted);font-variant-numeric:tabular-nums}
     .gv-legend-row.sim i{background:${SIMILARITY_COLOR};opacity:.7}
-    .gv-legend-note{font-size:11px;color:#5b6573;margin-top:8px;line-height:1.4}`;
+    .gv-legend-note{font-size:11px;color:var(--text-muted);margin-top:8px;line-height:1.4}`;
     const el = document.createElement("style");
     el.textContent = css;
     document.head.appendChild(el);
@@ -103,6 +103,16 @@ export class GraphView {
       if (this.onClose) this.onClose();
     });
     window.addEventListener("resize", () => this._resize());
+    window.addEventListener("agentic:themechange", () => this._applyCanvasTheme());
+  }
+
+  // The 3D canvas background is a one-time WebGL call (not CSS), so the theme
+  // switch can't reach it via the stylesheet cascade — re-read the resolved
+  // --primary-dark token and re-apply it whenever the theme changes.
+  _applyCanvasTheme() {
+    if (!this.graph) return;
+    const bg = getComputedStyle(document.documentElement).getPropertyValue("--primary-dark").trim();
+    if (bg) this.graph.backgroundColor(bg);
   }
 
   _resize() {
@@ -133,8 +143,9 @@ export class GraphView {
 
   _ensureGraph() {
     if (this.graph) return;
+    const bg = getComputedStyle(document.documentElement).getPropertyValue("--primary-dark").trim() || "#05060a";
     this.graph = ForceGraph3D()(this.canvasEl)
-      .backgroundColor("#05060a")
+      .backgroundColor(bg)
       .showNavInfo(false)
       .nodeRelSize(4)
       .nodeOpacity(0.95)

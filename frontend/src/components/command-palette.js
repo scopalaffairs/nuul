@@ -80,40 +80,40 @@ export class CommandPalette {
     if (stylesInjected) return;
     stylesInjected = true;
     const css = `
-    .cmdp-scrim{position:fixed;inset:0;background:rgba(5,6,8,.62);backdrop-filter:blur(3px);
+    .cmdp-scrim{position:fixed;inset:0;background:rgba(0,0,0,.5);backdrop-filter:blur(3px);
       z-index:10050;display:none;align-items:flex-start;justify-content:center}
     .cmdp-scrim.cmdp-on{display:flex;animation:cmdpFade .15s ease}
-    .cmdp{margin-top:11vh;width:min(640px,92vw);background:rgba(20,22,28,.98);
-      border:1px solid rgba(255,255,255,.16);border-radius:16px;
-      box-shadow:0 24px 64px rgba(0,0,0,.55);overflow:hidden;animation:cmdpRise .18s cubic-bezier(.4,0,.2,1)}
-    .cmdp-input-row{display:flex;align-items:center;gap:12px;padding:15px 18px;border-bottom:1px solid rgba(255,255,255,.1)}
+    .cmdp{margin-top:11vh;width:min(640px,92vw);background:rgba(var(--panel-rgb),.98);
+      border:1px solid var(--border-subtle);border-radius:16px;
+      box-shadow:0 24px 64px rgba(0,0,0,.35);overflow:hidden;animation:cmdpRise .18s cubic-bezier(.4,0,.2,1)}
+    .cmdp-input-row{display:flex;align-items:center;gap:12px;padding:15px 18px;border-bottom:1px solid var(--border-subtle)}
     .cmdp-input-row .cmdp-mag{font-size:16px;opacity:.6}
-    .cmdp-input{flex:1;background:none;border:none;outline:none;color:var(--color-text-primary,#f8fafc);
+    .cmdp-input{flex:1;background:none;border:none;outline:none;color:var(--text-primary);
       font-size:16px;font-family:inherit}
-    .cmdp-input::placeholder{color:var(--color-text-muted,#64748b)}
+    .cmdp-input::placeholder{color:var(--text-muted)}
     .cmdp-list{max-height:54vh;overflow:auto;padding:8px}
     .cmdp-group{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;
-      color:var(--color-text-muted,#64748b);padding:10px 12px 5px}
+      color:var(--text-muted);padding:10px 12px 5px}
     .cmdp-item{display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:9px;cursor:pointer}
-    .cmdp-item.cmdp-sel{background:#64748b;color:#fff}
-    .cmdp-ico{width:30px;height:30px;border-radius:7px;background:rgba(255,255,255,.08);
+    .cmdp-item.cmdp-sel{background:var(--accent-blue);color:#fff}
+    .cmdp-ico{width:30px;height:30px;border-radius:7px;background:rgba(var(--surface-rgb),.08);
       display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0}
     .cmdp-item.cmdp-sel .cmdp-ico{background:rgba(255,255,255,.2)}
-    .cmdp-title{font-size:14px;font-weight:600;color:var(--color-text-primary,#f8fafc);flex:1;
+    .cmdp-title{font-size:14px;font-weight:600;color:var(--text-primary);flex:1;
       white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .cmdp-item.cmdp-sel .cmdp-title{color:#fff}
-    .cmdp-hint{font-size:11.5px;color:var(--color-text-muted,#64748b);margin-left:auto;flex-shrink:0}
+    .cmdp-hint{font-size:11.5px;color:var(--text-muted);margin-left:auto;flex-shrink:0}
     .cmdp-item.cmdp-sel .cmdp-hint{color:rgba(255,255,255,.85)}
-    .cmdp-empty{padding:24px 12px;text-align:center;color:var(--color-text-muted,#64748b);font-size:13px}
+    .cmdp-empty{padding:24px 12px;text-align:center;color:var(--text-muted);font-size:13px}
     .cmdp-spin{display:inline-block;width:14px;height:14px;vertical-align:-2px;
-      border:2px solid rgba(255,255,255,.2);border-top-color:#64748b;border-radius:50%;
+      border:2px solid rgba(var(--surface-rgb),.2);border-top-color:var(--accent-blue);border-radius:50%;
       animation:cmdpSpin .6s linear infinite}
     .cmdp-empty .cmdp-spin{margin-right:8px}
     @keyframes cmdpSpin{to{transform:rotate(360deg)}}
-    .cmdp-foot{display:flex;gap:16px;padding:9px 16px;border-top:1px solid rgba(255,255,255,.1);
-      font-size:11px;color:var(--color-text-muted,#64748b)}
-    .cmdp-foot kbd{font-family:"SF Mono",Monaco,monospace;font-size:10px;background:rgba(255,255,255,.08);
-      border:1px solid rgba(255,255,255,.12);border-radius:4px;padding:1px 5px}
+    .cmdp-foot{display:flex;gap:16px;padding:9px 16px;border-top:1px solid var(--border-subtle);
+      font-size:11px;color:var(--text-muted)}
+    .cmdp-foot kbd{font-family:"SF Mono",Monaco,monospace;font-size:10px;background:rgba(var(--surface-rgb),.08);
+      border:1px solid var(--border-subtle);border-radius:4px;padding:1px 5px}
     @keyframes cmdpFade{from{opacity:0}to{opacity:1}}
     @keyframes cmdpRise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}`;
     const el = document.createElement("style");

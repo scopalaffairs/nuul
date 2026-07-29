@@ -7,7 +7,7 @@
  *   - "dock":  mounted inside a host element as a fixed HUD panel (3D graph tab,
  *     top-right). Fills on hover, keeps the last node so the view stays calm.
  *
- * Look: frosted glass — rgba(17,19,26,0.7) + backdrop blur (Alacritty-style).
+ * Look: frosted glass — translucent panel surface + backdrop blur (Alacritty-style).
  * Content: derived title, classification summary, tags, date/cluster, and the
  * connection to the current note (weight, type, axis, deep explanation).
  */
@@ -47,7 +47,7 @@ export function formatCardDate(iso) {
   return d.toLocaleDateString("de-DE", { day: "numeric", month: "short", year: "numeric" });
 }
 
-const weightColor = (w) => (w >= 0.7 ? "#22c55e" : w >= 0.4 ? "#94a3b8" : "#64748b");
+const weightColor = (w) => (w >= 0.7 ? "#22c55e" : w >= 0.4 ? "var(--accent-blue-light)" : "var(--accent-blue)");
 
 let stylesInjected = false;
 /** Shared glass-card base styles (.nhc-card) — also used by LookupCard. */
@@ -58,42 +58,42 @@ function injectStyles() {
   stylesInjected = true;
   const css = `
   .nhc-card{width:340px;max-width:calc(100vw - 32px);border-radius:14px;padding:14px 16px;
-    background:rgba(17,19,26,0.7);-webkit-backdrop-filter:blur(14px) saturate(1.2);
-    backdrop-filter:blur(14px) saturate(1.2);border:1px solid rgba(255,255,255,0.14);
-    box-shadow:0 12px 40px rgba(0,0,0,0.5);color:#f8fafc;font-size:13px;line-height:1.5;
+    background:rgba(var(--panel-rgb),0.7);-webkit-backdrop-filter:blur(14px) saturate(1.2);
+    backdrop-filter:blur(14px) saturate(1.2);border:1px solid var(--border-subtle);
+    box-shadow:0 12px 40px rgba(0,0,0,0.35);color:var(--text-primary);font-size:13px;line-height:1.5;
     text-align:left}
   @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
-    .nhc-card{background:rgba(17,19,26,0.94)}}
+    .nhc-card{background:rgba(var(--panel-rgb),0.94)}}
   .nhc-float{position:fixed;z-index:10050;pointer-events:none;opacity:0;
     transform:translateY(4px);transition:opacity .14s ease,transform .14s ease}
   .nhc-float.nhc-on{opacity:1;transform:translateY(0)}
   .nhc-dock{position:absolute;top:16px;right:16px;z-index:5}
   .nhc-head{display:flex;align-items:center;gap:8px;margin-bottom:8px;min-height:20px}
   .nhc-dot{width:9px;height:9px;border-radius:99px;flex-shrink:0}
-  .nhc-intent{font-size:11px;color:#94a3b8;background:rgba(100, 116, 139,0.16);
-    border:1px solid rgba(100, 116, 139,0.35);padding:1px 8px;border-radius:99px;
+  .nhc-intent{font-size:11px;color:var(--accent-blue-light);background:rgba(var(--accent-rgb),0.16);
+    border:1px solid rgba(var(--accent-rgb),0.35);padding:1px 8px;border-radius:99px;
     white-space:nowrap;max-width:130px;overflow:hidden;text-overflow:ellipsis}
-  .nhc-meta{font-size:11px;color:#8b95a5;margin-left:auto;white-space:nowrap}
-  .nhc-title{margin:0 0 6px;font-size:14px;font-weight:600;color:#f8fafc;line-height:1.35}
-  .nhc-summary{margin:0 0 10px;font-size:12.5px;color:#cbd5e1;line-height:1.55;
+  .nhc-meta{font-size:11px;color:var(--text-muted);margin-left:auto;white-space:nowrap}
+  .nhc-title{margin:0 0 6px;font-size:14px;font-weight:600;color:var(--text-primary);line-height:1.35}
+  .nhc-summary{margin:0 0 10px;font-size:12.5px;color:var(--text-secondary);line-height:1.55;
     display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
-  .nhc-summary.nhc-fallback{font-style:italic;color:#94a3b8}
+  .nhc-summary.nhc-fallback{font-style:italic;color:var(--accent-blue-light)}
   .nhc-tags{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
-  .nhc-tag{font-size:11px;color:#94a3b8;background:rgba(100, 116, 139,0.14);
+  .nhc-tag{font-size:11px;color:var(--accent-blue-light);background:rgba(var(--accent-rgb),0.14);
     padding:1px 8px;border-radius:99px;white-space:nowrap}
-  .nhc-conn{border-top:1px solid rgba(255,255,255,0.10);padding-top:10px}
+  .nhc-conn{border-top:1px solid var(--border-subtle);padding-top:10px}
   .nhc-conn-row{display:flex;align-items:center;gap:8px;margin-bottom:6px}
-  .nhc-conn-k{font-size:11px;color:#8b95a5;white-space:nowrap}
-  .nhc-conn-type{font-size:11px;color:#94a3b8;white-space:nowrap}
-  .nhc-bar{flex:1;height:4px;border-radius:99px;background:rgba(255,255,255,0.10);overflow:hidden}
+  .nhc-conn-k{font-size:11px;color:var(--text-muted);white-space:nowrap}
+  .nhc-conn-type{font-size:11px;color:var(--accent-blue-light);white-space:nowrap}
+  .nhc-bar{flex:1;height:4px;border-radius:99px;background:rgba(var(--surface-rgb),0.10);overflow:hidden}
   .nhc-bar > i{display:block;height:100%;border-radius:99px}
   .nhc-pct{font-size:12px;font-variant-numeric:tabular-nums}
-  .nhc-axis{font-size:11px;color:#cbd5e1;margin:0 0 4px}
-  .nhc-axis .arrow{color:#94a3b8;font-weight:600}
-  .nhc-expl{margin:0;font-size:12px;color:#cbd5e1;font-style:italic;line-height:1.5;
+  .nhc-axis{font-size:11px;color:var(--text-secondary);margin:0 0 4px}
+  .nhc-axis .arrow{color:var(--accent-blue-light);font-weight:600}
+  .nhc-expl{margin:0;font-size:12px;color:var(--text-secondary);font-style:italic;line-height:1.5;
     display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
-  .nhc-hint{margin:10px 0 0;font-size:10.5px;color:#5b6573}
-  .nhc-empty{font-size:12px;color:#8b95a5;font-style:italic;margin:0}`;
+  .nhc-hint{margin:10px 0 0;font-size:10.5px;color:var(--text-muted)}
+  .nhc-empty{font-size:12px;color:var(--text-muted);font-style:italic;margin:0}`;
   const el = document.createElement("style");
   el.id = "nhc-styles";
   el.textContent = css;
@@ -207,7 +207,7 @@ export class NodeHoverCard {
   _html(data) {
     const {
       title, content, summary, tags = [], intent, createdAt,
-      accentColor = "#64748b", clusterId = null, connection = null,
+      accentColor = "var(--accent-blue)", clusterId = null, connection = null,
     } = data || {};
 
     const shownTitle = title || deriveTitle(content);
