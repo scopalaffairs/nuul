@@ -243,7 +243,9 @@ class KBEdgeBuilder:
                 updated_at=datetime.utcnow()
             )
 
-            # On conflict (duplicate source_id, target_id), update instead
+            # On conflict (duplicate source_id, target_id), update instead —
+            # unless the existing edge is a manual (wikilink) link, which must
+            # never be downgraded by a recompute.
             stmt = stmt.on_conflict_do_update(
                 index_elements=['source_id', 'target_id'],
                 set_={
@@ -253,7 +255,8 @@ class KBEdgeBuilder:
                     'conversation_weight': conversation_weight,
                     'reasons': reasons,
                     'updated_at': datetime.utcnow()
-                }
+                },
+                where=(KBEdge.origin != 'manual')
             )
 
             # Execute the UPSERT
