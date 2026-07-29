@@ -5,8 +5,8 @@
 **Scope owner files:** `api/models.py`, `api/apps/kb_edge_builder.py`,
 `api/apps/kb_suggestion_service.py`, `api/routes/knowledge_graph.py`,
 `frontend/src/components/context-panel.js`, `frontend/src/components/focus-writer.js`,
-`frontend/src/components/graph-view.js`, new
-`frontend/src/components/tiptap-note-link-extension.js`
+`frontend/src/main-focus.js`, `frontend/src/components/graph-view.js`, new
+`frontend/src/components/note-link-autocomplete.js`
 
 ## Problem
 
@@ -65,8 +65,10 @@ requiring a new `title` field and substring-scanning for unlinked mentions;
 content), so text-based linking would need to invent and maintain a title
 concept as a prerequisite, and would break on rename — the exact failure mode
 Obsidian users hit. Binding links to message IDs instead of title strings
-sidesteps this entirely: a chip keeps pointing at the right note no matter
-how much the source or target note's content changes later.
+sidesteps this entirely: a link keeps pointing at the right note no matter
+how much the source or target note's content changes later — and, as it
+turns out, this ID-bound approach already exists in the codebase in
+lightweight form (see "Editor" below), just without backend persistence.
 
 ## Design
 
@@ -111,28 +113,56 @@ unaffected — behavior-preserving for all other existing traffic.
 still semantically similar, the next `kb_edge_builder` pass recreates it as a
 plain `'auto'` edge — mirrors today's `dismiss_suggestion` behavior.
 
-### 2. Editor: TipTap note-link extension
+### 2. Editor: extend the existing backlink mechanism (revised — see below)
 
-New file `frontend/src/components/tiptap-note-link-extension.js`, registered
-alongside the existing `tiptap-pdf-extension.js` /
-`tiptap-codeblock-nodeview.js` in `focus-writer.js`.
+**Discovered while writing the implementation plan, not known during
+brainstorming:** `focus-writer.js` already has most of this built.
+`insertBacklink(title, id)` (line 917) inserts `🔗 {title}` as a **Tiptap
+`Link` mark** with `href: '#note/{id}'` at the cursor — not a custom node.
+`openLink()` (line 675) already intercepts `#note/` hrefs; Cmd/Ctrl-click
+navigates via `window.focusApp.loadNote(id)`, already fully wired into the
+history stack from the 2026-07-01 note-history design. Today it's reachable
+from exactly two flows — the "⊕ Backlink" button on related-note items in
+the Kontext panel, and `LookupCard`'s "In KB übernehmen" save flow — and it
+is **purely cosmetic**: inserting one creates no `kb_edge` row, so nothing
+about it is queryable as a backlink today.
 
-New dependency: `@tiptap/suggestion` (official first-party Tiptap util, same
-version family as the installed `@tiptap/*` v2.1.13 packages — the standard
-building block for `[[`-triggered autocomplete).
+This supersedes the original "new atomic chip node" plan. No new NodeView,
+no new markdown serialization concern (`Link` marks are natively handled by
+the already-configured `tiptap-markdown` extension — this is exactly why the
+existing mechanism survives save/reload today without any special-casing).
+What's actually new, then, is narrower than originally scoped:
 
-- Typing `[[` opens a floating dropdown (styled like the existing command
-  palette) that fuzzy-searches existing notes via `hybrid_search.py`,
-  showing `deriveTitle(content)` + a snippet per result.
-- Selecting a result (click or Enter) inserts an atomic inline node — a
-  chip — with attrs `{ targetId, cachedLabel }`. Rendered as a small pill
-  using the `--accent-blue` theme token, so it matches current styling
-  automatically in both light and dark mode.
-- Clicking a chip navigates via the existing `loadNote()` /
-  `_navigateTo()` history stack (from the 2026-07-01 note-history design),
-  so wikilink navigation is back/forward-capable like every other note jump.
-- Deleting a chip just removes the node from the doc. No network call
-  happens per keystroke — reconciliation is save-time only (below).
+- **`[[` autocomplete while writing** — the genuinely missing piece. Typing
+  `[[` opens a floating dropdown (styled like the existing command palette)
+  that fuzzy-searches existing notes via `hybrid_search.py`, showing
+  `deriveTitle(content)` + a snippet per result. Selecting a result (click or
+  Enter) calls the existing `insertBacklink(title, id)` — the same method
+  the "⊕ Backlink" button already calls — rather than any new insertion
+  path.
+- Because there's no new NodeView, **no new dependency is required**. `[[`
+  trigger detection is hand-rolled directly against `editor.view` (watching
+  keystrokes near the cursor, closing the dropdown on Escape/click-away) —
+  small and self-contained (roughly 80-120 lines) now that it only has to
+  detect a trigger and call an existing insertion method, not manage a
+  custom node's lifecycle.
+- **Backend sync at save time**: the markdown serialization of an inserted
+  backlink is plain `[🔗 {title}](#note/{id})` (standard Markdown link
+  syntax — `Link` marks serialize natively, no HTML-embedding fallback
+  needed, unlike the PDF/Video custom nodes). `main-focus.js`'s `handleSave`
+  extracts every `#note/{uuid}` href via a regex over the saved markdown
+  string (`/\]\(#note\/([0-9a-f-]{8}-[0-9a-f-]{4}-[0-9a-f-]{4}-[0-9a-f-]{4}-[0-9a-f-]{12})\)/g`)
+  and PUTs the resulting ID list to `/api/kb/{message_id}/manual-links` —
+  this is the part that turns a cosmetic link into a real, queryable
+  connection.
+- The existing "⊕ Backlink" button and `LookupCard` flow are **unaffected**
+  — they keep calling the same `insertBacklink`, so links created that way
+  become manual `kb_edge` rows too, automatically, the next time the note is
+  saved. This is a bonus, not a required migration step: any note with an
+  old `#note/{id}` link already in its content gains a proper `kb_edge`
+  row the next time it's opened and saved, with no backfill script needed.
+- Clicking a link still navigates via the existing `openLink()` /
+  `loadNote()` / history-stack path — nothing changes there.
 
 ### 3. Backend API
 
@@ -176,15 +206,16 @@ deliberate connections are visually distinguishable from inferred ones.
 
 ```
 Typing "[[" in editor
-  └─ @tiptap/suggestion trigger → query hybrid_search → dropdown
-       └─ select result → insert chip node {targetId, cachedLabel}
+  └─ hand-rolled trigger plugin → query hybrid_search → dropdown
+       └─ select result → insertBacklink(title, id)  [existing method]
+            └─ inserts "🔗 {title}" Link mark, href="#note/{id}"
 
 Save note
-  └─ focus-writer.js scans doc for chip nodes → PUT /api/kb/{id}/manual-links
-       {target_ids: [...]}
-       └─ diff vs. existing origin='manual' edges for source_id
-            ├─ new pairs: upsert (promote existing row, or create fresh)
-            └─ removed pairs: delete row
+  └─ handleSave(content) in main-focus.js: regex-scan content for #note/{uuid}
+       └─ PUT /api/kb/{id}/manual-links {target_ids: [...]}
+            └─ diff vs. existing origin='manual' edges for source_id
+                 ├─ new pairs: upsert (promote existing row, or create fresh)
+                 └─ removed pairs: delete row
 
 Open Kontext panel for a note
   └─ GET /api/kb/{id}/backlinks → "Backlinks" section
@@ -192,22 +223,24 @@ Open Kontext panel for a note
        └─ confirm → promotes suggested edge to origin='manual', full weight
        └─ dismiss → existing dismiss_suggestion flow
 
-Click chip / backlink / suggestion entry
-  └─ loadNote(id) → existing _navigateTo() history stack
+Click a "#note/{id}" link / backlink / suggestion entry
+  └─ openLink() / _openNeighbor() → window.focusApp.loadNote(id) → history stack
 ```
 
 ## Error handling & edge cases
 
 - **Target note deleted**: `kb_edge` already has `ON DELETE CASCADE` on both
   `source_id` and `target_id` (verified via `pg_constraint` on the live DB),
-  so backlink rows clean up automatically. The chip in the *source* note's
-  content still references the dead ID — it renders using its cached label,
-  grayed out and non-clickable ("Notiz gelöscht"), rather than erroring.
+  so backlink rows clean up automatically. The `#note/{id}` link text in the
+  *source* note still references the dead ID — clicking it hits the existing
+  `_applyNote`'s `if (!response.ok) return;` guard (silent no-op, same as any
+  other stale note reference today), not a new failure mode.
 - **Self-link**: rejected at `PUT /manual-links`.
-- **Duplicate chip to same target within one note**: deduplicated client-side
-  into a set before the PUT.
+- **Duplicate link to same target within one note**: deduplicated client-side
+  into a set before the PUT (multiple `#note/{id}` occurrences for the same
+  id collapse to one manual edge).
 - **Note heavily edited/rewritten after linking**: non-issue by design — the
-  link is ID-bound, not text-bound.
+  link's `href` carries the target's ID, not its title text.
 - **Autocomplete search fails or returns nothing**: dropdown shows "keine
   Treffer"; typing is otherwise unaffected.
 
@@ -225,23 +258,27 @@ Click chip / backlink / suggestion entry
 - **Frontend (manual, via claude-in-chrome — no existing component-test
   harness for the editor, same approach used for this session's graph
   rewrite):**
-  - Chip insertion via `[[` autocomplete, click-to-navigate, backspace
-    removal.
-  - Save-time diff produces the correct `PUT` payload (add + remove cases).
+  - Link insertion via `[[` autocomplete, click-to-navigate (existing
+    `openLink` path), backspace/delete removal of the inserted text.
+  - Save-time regex extraction + diff produces the correct `PUT` payload
+    (add + remove cases).
   - Backlinks panel renders and navigates correctly.
-  - Dead-target chip renders as grayed-out/non-clickable rather than
-    erroring.
+  - A note with a link to a deleted note saves/reloads without error (link
+    text remains, click is a silent no-op).
   - Suggestions button → confirm promotes to a visibly "manual"-styled edge
     in the graph view; dismiss removes it from the candidate list.
+  - Regression check: the existing "⊕ Backlink" button and LookupCard's "In
+    KB übernehmen" flow still insert and navigate exactly as before (this
+    design must not change `insertBacklink`'s existing behavior, only add a
+    new caller and a save-time side effect).
 
 ## Risks
 
-- **`@tiptap/suggestion` is a new dependency.** Same version family as
-  existing `@tiptap/*` packages and the standard tool for this exact job;
-  low risk, but flagged explicitly since prior frontend work in this app was
-  scoped "no new dependencies." Alternative if undesired: hand-roll `[[`
-  trigger detection directly in the extension (more code, zero new
-  packages).
+- **No new dependency required**, since the insertion mechanism turned out
+  to already exist (`insertBacklink`, a `Link` mark, not a custom node) —
+  this removes what was originally the main risk item here. The `[[`
+  trigger-detection plugin is new, small, self-contained code with no
+  external package.
 - **Two existing files get touched**, three call sites total
   (`kb_edge_builder._compute_edges_for_message`,
   `kb_suggestion_service.create_suggested_edges`,
