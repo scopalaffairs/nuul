@@ -129,6 +129,12 @@ class KBEdge(Base):
     # Suggestion metadata (for LLM-suggested edges)
     suggestion_metadata = Column(JSON, default={})
 
+    # Discriminates who created this edge: 'auto' | 'suggested' | 'manual'.
+    # Guards in kb_edge_builder.py and kb_suggestion_service.py prevent
+    # 'manual' edges from being downgraded when auto/suggestion pipelines
+    # recompute the same (source_id, target_id) pair.
+    origin = Column(String(20), nullable=False, default="auto")
+
     computed_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
