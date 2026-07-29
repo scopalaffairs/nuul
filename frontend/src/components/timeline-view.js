@@ -99,8 +99,8 @@ export class TimelineView {
     stylesInjected = true;
     const css = `
     .tl-overlay{position:fixed;inset:0;z-index:9000;display:none;flex-direction:column;color:#e5e9f0;
-      background:radial-gradient(1100px 700px at 70% -10%,rgba(139,92,246,.12),transparent 60%),
-                 radial-gradient(900px 600px at 8% 112%,rgba(59,130,246,.10),transparent 55%),#05060a}
+      background:radial-gradient(1100px 700px at 70% -10%,rgba(100, 116, 139,.12),transparent 60%),
+                 radial-gradient(900px 600px at 8% 112%,rgba(100, 116, 139,.10),transparent 55%),#05060a}
     .tl-overlay.tl-on{display:flex}
     .tl-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;
       border-bottom:1px solid rgba(255,255,255,.08);flex-shrink:0;gap:14px}
@@ -115,24 +115,24 @@ export class TimelineView {
     .tl-in,.tl-toolbar select,.tl-toolbar input{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);
       color:#e5e9f0;border-radius:8px;padding:6px 9px;font-size:12.5px;outline:none;font-family:inherit}
     .tl-toolbar input[type=date]{color-scheme:dark}
-    .tl-toolbar input:focus,.tl-toolbar select:focus{border-color:rgba(139,92,246,.55)}
+    .tl-toolbar input:focus,.tl-toolbar select:focus{border-color:rgba(100, 116, 139,.55)}
     .tl-toolbar input[type=search]{min-width:190px}
     .tl-seg{display:flex;border:1px solid rgba(255,255,255,.12);border-radius:8px;overflow:hidden}
     .tl-seg button{background:transparent;border:none;color:#8b95a5;padding:6px 11px;font-size:12px;cursor:pointer}
-    .tl-seg button.on{background:rgba(139,92,246,.22);color:#e9e2ff}
+    .tl-seg button.on{background:rgba(100, 116, 139,.22);color:#fafafa}
     .tl-seg button:not(.on):hover{background:rgba(255,255,255,.07);color:#cbd5e1}
     .tl-presets{display:flex;gap:4px}
     .tl-presets button{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#cbd5e1;
       border-radius:8px;padding:6px 10px;font-size:12px;cursor:pointer}
-    .tl-presets button:hover{background:rgba(139,92,246,.22);border-color:rgba(139,92,246,.45);color:#fff}
+    .tl-presets button:hover{background:rgba(100, 116, 139,.22);border-color:rgba(100, 116, 139,.45);color:#fff}
     .tl-spacer{flex:1}
     .tl-chart{position:relative;flex-shrink:0;padding:6px 18px 0}
     .tl-chart svg{display:block;width:100%;height:190px}
-    .tl-chart .tl-bar{fill:#8b5cf6;opacity:.85}
-    .tl-chart .tl-bar:hover{fill:#a78bfa;opacity:1}
+    .tl-chart .tl-bar{fill:#64748b;opacity:.85}
+    .tl-chart .tl-bar:hover{fill:#94a3b8;opacity:1}
     .tl-chart .tick text{fill:#8b95a5;font-size:10.5px}
     .tl-chart .domain,.tl-chart .tick line{stroke:rgba(255,255,255,.16)}
-    .tl-chart .selection{fill:rgba(139,92,246,.16);stroke:rgba(139,92,246,.65);stroke-width:1;rx:2}
+    .tl-chart .selection{fill:rgba(100, 116, 139,.16);stroke:rgba(100, 116, 139,.65);stroke-width:1;rx:2}
     .tl-gran{position:absolute;top:10px;right:26px;font-size:10.5px;color:#8b95a5;
       background:rgba(20,22,28,.82);border:1px solid rgba(255,255,255,.1);border-radius:6px;padding:3px 8px;pointer-events:none}
     .tl-tt{position:absolute;top:6px;display:none;padding:4px 9px;font-size:11px;color:#e5e9f0;white-space:nowrap;
@@ -141,7 +141,7 @@ export class TimelineView {
     .tl-list{flex:1;overflow-y:auto;padding:4px 18px 32px}
     .tl-list-inner{max-width:920px;margin:0 auto}
     .tl-day{position:sticky;top:0;z-index:2;font-size:11.5px;font-weight:700;text-transform:uppercase;
-      letter-spacing:.05em;color:#a78bfa;padding:12px 8px 6px;background:rgba(6,7,12,.92);backdrop-filter:blur(6px)}
+      letter-spacing:.05em;color:#94a3b8;padding:12px 8px 6px;background:rgba(6,7,12,.92);backdrop-filter:blur(6px)}
     .tl-item{display:flex;gap:12px;padding:9px 10px;border-radius:10px;cursor:pointer;align-items:baseline}
     .tl-item:hover{background:rgba(255,255,255,.06)}
     .tl-time{color:#8b95a5;font-size:12px;font-variant-numeric:tabular-nums;flex-shrink:0;width:40px}
@@ -156,11 +156,11 @@ export class TimelineView {
     .tl-item-meta{display:flex;gap:5px;margin-top:4px;flex-wrap:wrap}
     .tl-chip{font-size:10px;color:#cbd5e1;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);
       border-radius:99px;padding:1px 7px}
-    .tl-chip.intent{color:#c4b5fd;background:rgba(139,92,246,.14);border-color:rgba(139,92,246,.35)}
+    .tl-chip.intent{color:#94a3b8;background:rgba(100, 116, 139,.14);border-color:rgba(100, 116, 139,.35)}
     .tl-empty,.tl-loading{text-align:center;color:#8b95a5;font-size:13px;padding:40px 0}
     .tl-more{display:block;margin:14px auto 0;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);
       color:#cbd5e1;border-radius:8px;padding:8px 16px;font-size:12.5px;cursor:pointer}
-    .tl-more:hover{background:rgba(139,92,246,.22);border-color:rgba(139,92,246,.45);color:#fff}`;
+    .tl-more:hover{background:rgba(100, 116, 139,.22);border-color:rgba(100, 116, 139,.45);color:#fff}`;
     const el = document.createElement("style");
     el.textContent = css;
     document.head.appendChild(el);

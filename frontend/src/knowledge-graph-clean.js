@@ -4,7 +4,7 @@
  * Layout:
  * - Full-width graph canvas on the right
  * - Inspector panel on the left (when node selected)
- * - Clean Kn🦉EdgeGraph branding
+ * - Clean Nuul branding
  * - No clutter, only working features
  */
 
@@ -42,7 +42,7 @@ export class KnowledgeGraphClean {
           <div class="kg-brand">
             <button id="kgBackBtn" class="kg-back-btn">←</button>
             <h1 class="kg-title">
-              <span class="kg-title-text">Kn</span><span class="kg-owl">🦉</span><span class="kg-title-text">EdgeGraph</span>
+              <span class="kg-title-text">Nuul</span>
             </h1>
             <div class="kg-stats">
               <span id="kgNodeCount">0 nodes</span>

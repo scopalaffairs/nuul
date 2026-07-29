@@ -35,7 +35,7 @@
 .drawing-modal-content {
   position: relative;
   background: var(--primary-dark);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(var(--surface-rgb), 0.1);
   border-radius: 12px;
   max-width: 90vw;
   max-height: 90vh;
@@ -49,7 +49,7 @@
   justify-content: space-between;
   align-items: center;
   padding: 1rem 1.5rem;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: 1px solid rgba(var(--surface-rgb), 0.1);
 }
 
 .drawing-header h3 {
@@ -73,7 +73,7 @@
 }
 
 .close-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(var(--surface-rgb), 0.1);
   color: var(--text-primary);
 }
 
@@ -82,8 +82,8 @@
   display: flex;
   gap: 1.5rem;
   padding: 1rem 1.5rem;
-  background: rgba(255, 255, 255, 0.02);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(var(--surface-rgb), 0.02);
+  border-bottom: 1px solid rgba(var(--surface-rgb), 0.1);
   align-items: center;
   flex-wrap: wrap;
 }
@@ -101,8 +101,8 @@
 }
 
 .tool-btn {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(var(--surface-rgb), 0.05);
+  border: 1px solid rgba(var(--surface-rgb), 0.1);
   color: var(--text-secondary);
   padding: 0.6rem 0.8rem;
   border-radius: 6px;
@@ -112,7 +112,7 @@
 }
 
 .tool-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(var(--surface-rgb), 0.1);
   color: var(--text-primary);
 }
 
@@ -125,7 +125,7 @@
 #colorPicker {
   width: 50px;
   height: 35px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(var(--surface-rgb), 0.2);
   border-radius: 6px;
   cursor: pointer;
   background: transparent;
@@ -149,7 +149,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(var(--surface-rgb), 0.03);
   overflow: auto;
 }
 
@@ -170,7 +170,7 @@
   justify-content: flex-end;
   gap: 1rem;
   padding: 1rem 1.5rem;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  border-top: 1px solid rgba(var(--surface-rgb), 0.1);
 }
 
 .modal-btn {
@@ -191,18 +191,18 @@
 }
 
 .modal-btn.primary:hover {
-  background: #2563eb;
+  background: var(--accent-blue-hover);
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+  box-shadow: 0 4px 12px rgba(var(--accent-rgb), 0.3);
 }
 
 .modal-btn.secondary {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(var(--surface-rgb), 0.1);
   color: var(--text-primary);
 }
 
 .modal-btn.secondary:hover {
-  background: rgba(255, 255, 255, 0.15);
+  background: rgba(var(--surface-rgb), 0.15);
 }
 
 /* Responsive */

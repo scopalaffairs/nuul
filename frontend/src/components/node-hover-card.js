@@ -47,7 +47,7 @@ export function formatCardDate(iso) {
   return d.toLocaleDateString("de-DE", { day: "numeric", month: "short", year: "numeric" });
 }
 
-const weightColor = (w) => (w >= 0.7 ? "#22c55e" : w >= 0.4 ? "#60a5fa" : "#a78bfa");
+const weightColor = (w) => (w >= 0.7 ? "#22c55e" : w >= 0.4 ? "#94a3b8" : "#64748b");
 
 let stylesInjected = false;
 /** Shared glass-card base styles (.nhc-card) — also used by LookupCard. */
@@ -70,8 +70,8 @@ function injectStyles() {
   .nhc-dock{position:absolute;top:16px;right:16px;z-index:5}
   .nhc-head{display:flex;align-items:center;gap:8px;margin-bottom:8px;min-height:20px}
   .nhc-dot{width:9px;height:9px;border-radius:99px;flex-shrink:0}
-  .nhc-intent{font-size:11px;color:#a78bfa;background:rgba(139,92,246,0.16);
-    border:1px solid rgba(139,92,246,0.35);padding:1px 8px;border-radius:99px;
+  .nhc-intent{font-size:11px;color:#94a3b8;background:rgba(100, 116, 139,0.16);
+    border:1px solid rgba(100, 116, 139,0.35);padding:1px 8px;border-radius:99px;
     white-space:nowrap;max-width:130px;overflow:hidden;text-overflow:ellipsis}
   .nhc-meta{font-size:11px;color:#8b95a5;margin-left:auto;white-space:nowrap}
   .nhc-title{margin:0 0 6px;font-size:14px;font-weight:600;color:#f8fafc;line-height:1.35}
@@ -79,17 +79,17 @@ function injectStyles() {
     display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
   .nhc-summary.nhc-fallback{font-style:italic;color:#94a3b8}
   .nhc-tags{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
-  .nhc-tag{font-size:11px;color:#93c5fd;background:rgba(59,130,246,0.14);
+  .nhc-tag{font-size:11px;color:#94a3b8;background:rgba(100, 116, 139,0.14);
     padding:1px 8px;border-radius:99px;white-space:nowrap}
   .nhc-conn{border-top:1px solid rgba(255,255,255,0.10);padding-top:10px}
   .nhc-conn-row{display:flex;align-items:center;gap:8px;margin-bottom:6px}
   .nhc-conn-k{font-size:11px;color:#8b95a5;white-space:nowrap}
-  .nhc-conn-type{font-size:11px;color:#a78bfa;white-space:nowrap}
+  .nhc-conn-type{font-size:11px;color:#94a3b8;white-space:nowrap}
   .nhc-bar{flex:1;height:4px;border-radius:99px;background:rgba(255,255,255,0.10);overflow:hidden}
   .nhc-bar > i{display:block;height:100%;border-radius:99px}
   .nhc-pct{font-size:12px;font-variant-numeric:tabular-nums}
   .nhc-axis{font-size:11px;color:#cbd5e1;margin:0 0 4px}
-  .nhc-axis .arrow{color:#a78bfa;font-weight:600}
+  .nhc-axis .arrow{color:#94a3b8;font-weight:600}
   .nhc-expl{margin:0;font-size:12px;color:#cbd5e1;font-style:italic;line-height:1.5;
     display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
   .nhc-hint{margin:10px 0 0;font-size:10.5px;color:#5b6573}
@@ -207,7 +207,7 @@ export class NodeHoverCard {
   _html(data) {
     const {
       title, content, summary, tags = [], intent, createdAt,
-      accentColor = "#8b5cf6", clusterId = null, connection = null,
+      accentColor = "#64748b", clusterId = null, connection = null,
     } = data || {};
 
     const shownTitle = title || deriveTitle(content);

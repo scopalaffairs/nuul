@@ -405,10 +405,10 @@ class FocusWriterApp {
 
     if (this.currentEditingNoteId) {
       // Editing mode
-      title.innerHTML = `Kn🦉EdgeGraph <span style="font-size: 0.7em; opacity: 0.7;">✏️ Bearbeite Notiz</span>`;
+      title.innerHTML = `Nuul <span style="font-size: 0.7em; opacity: 0.7;">✏️ Bearbeite Notiz</span>`;
     } else {
       // New note mode
-      title.innerHTML = 'Kn🦉EdgeGraph';
+      title.innerHTML = 'Nuul';
     }
   }
 
@@ -440,6 +440,32 @@ class FocusWriterApp {
     );
     document.getElementById('navBack')?.addEventListener('click', () => this._goBack());
     document.getElementById('navForward')?.addEventListener('click', () => this._goForward());
+    this._setupThemeSwitch();
+  }
+
+  // Theme: 'light' | 'dark' | 'system' (system = follow OS via prefers-color-scheme).
+  // Persisted in localStorage; the choice is also applied synchronously by an inline
+  // <head> script in index.html so the correct theme paints on first load (no flash).
+  _setupThemeSwitch() {
+    const themeSeg = document.getElementById('themeSeg');
+    if (!themeSeg) return;
+    const applyTheme = (mode) => {
+      if (mode === 'light' || mode === 'dark') {
+        document.documentElement.setAttribute('data-theme', mode);
+        localStorage.setItem('agentic_theme', mode);
+      } else {
+        document.documentElement.removeAttribute('data-theme');
+        localStorage.removeItem('agentic_theme');
+      }
+      themeSeg.querySelectorAll('button').forEach((b) =>
+        b.classList.toggle('theme-on', b.dataset.themeChoice === mode)
+      );
+    };
+    const current = localStorage.getItem('agentic_theme') || 'system';
+    applyTheme(current);
+    themeSeg.querySelectorAll('button').forEach((b) =>
+      b.addEventListener('click', () => applyTheme(b.dataset.themeChoice))
+    );
   }
 
   _setView(view) {

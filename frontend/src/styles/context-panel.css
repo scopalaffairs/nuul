@@ -3,8 +3,8 @@
  */
 
 .context-panel {
-  background: rgba(255, 255, 255, 0.02);
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(var(--surface-rgb), 0.02);
+  border-top: 1px solid rgba(var(--surface-rgb), 0.06);
   padding: 1.5rem;
   max-height: 60vh;
   overflow-y: auto;
@@ -23,7 +23,7 @@
   align-items: center;
   margin-bottom: 1rem;
   padding-bottom: 0.75rem;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid rgba(var(--surface-rgb), 0.06);
   cursor: pointer;
   user-select: none;
 }
@@ -36,7 +36,7 @@
 
 .refresh-btn {
   background: transparent;
-  border: 0px solid rgba(255, 255, 255, 0.1);
+  border: 0px solid rgba(var(--surface-rgb), 0.1);
   color: var(--text-secondary);
   padding: 0.4rem 0.6rem;
   /* border-radius: 6px; */
@@ -46,7 +46,7 @@
 }
 
 .refresh-btn:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(var(--surface-rgb), 0.05);
 }
 
 /* Smooth rotation for chevron */
@@ -76,7 +76,7 @@
   width: 40px;
   height: 40px;
   margin: 0 auto 1rem;
-  border: 3px solid rgba(255, 255, 255, 0.1);
+  border: 3px solid rgba(var(--surface-rgb), 0.1);
   border-top-color: var(--accent-blue);
   border-radius: 50%;
   animation: spin 1s linear infinite;
@@ -123,8 +123,8 @@
 
 /* Note Items */
 .context-item {
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(var(--surface-rgb), 0.03);
+  border: 1px solid rgba(var(--surface-rgb), 0.06);
   border-radius: 8px;
   padding: 0.75rem;
   cursor: pointer;
@@ -132,8 +132,8 @@
 }
 
 .context-item:hover {
-  background: rgba(255, 255, 255, 0.05);
-  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(var(--surface-rgb), 0.05);
+  border-color: rgba(var(--surface-rgb), 0.12);
 }
 
 .note-item {
@@ -162,8 +162,8 @@
 
 .item-tags .tag,
 .message-tags .tag {
-  background: rgba(59, 130, 246, 0.1);
-  border: 1px solid rgba(59, 130, 246, 0.2);
+  background: rgba(var(--accent-rgb), 0.1);
+  border: 1px solid rgba(var(--accent-rgb), 0.2);
   color: var(--accent-blue);
   padding: 0.15rem 0.4rem;
   border-radius: 4px;
@@ -215,8 +215,8 @@
 }
 
 .context-tag {
-  background: rgba(59, 130, 246, 0.08);
-  border: 1px solid rgba(59, 130, 246, 0.2);
+  background: rgba(var(--accent-rgb), 0.08);
+  border: 1px solid rgba(var(--accent-rgb), 0.2);
   color: var(--accent-blue);
   padding: 0.4rem 0.75rem;
   border-radius: 4px;
@@ -226,8 +226,8 @@
 }
 
 .context-tag:hover {
-  background: rgba(59, 130, 246, 0.14);
-  border-color: rgba(59, 130, 246, 0.35);
+  background: rgba(var(--accent-rgb), 0.14);
+  border-color: rgba(var(--accent-rgb), 0.35);
 }
 
 /* Scrollbar */
@@ -236,16 +236,16 @@
 }
 
 .context-panel::-webkit-scrollbar-track {
-  background: rgba(255, 255, 255, 0.02);
+  background: rgba(var(--surface-rgb), 0.02);
 }
 
 .context-panel::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(var(--surface-rgb), 0.1);
   border-radius: 4px;
 }
 
 .context-panel::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(var(--surface-rgb), 0.2);
 }
 
 /* KB Note Items */
@@ -258,13 +258,13 @@
   justify-content: space-between;
   align-items: flex-start;
   gap: 0.75rem;
-  background: rgba(139, 92, 246, 0.03);
-  border-color: rgba(139, 92, 246, 0.15);
+  background: rgba(var(--accent-rgb), 0.03);
+  border-color: rgba(var(--accent-rgb), 0.15);
 }
 
 .kb-note-item:hover {
-  background: rgba(139, 92, 246, 0.06);
-  border-color: rgba(139, 92, 246, 0.25);
+  background: rgba(var(--accent-rgb), 0.06);
+  border-color: rgba(var(--accent-rgb), 0.25);
 }
 
 .item-reasons {
@@ -275,8 +275,8 @@
 }
 
 .reason-badge {
-  background: rgba(139, 92, 246, 0.15);
-  border: 1px solid rgba(139, 92, 246, 0.3);
+  background: rgba(var(--accent-rgb), 0.15);
+  border: 1px solid rgba(var(--accent-rgb), 0.3);
   color: var(--accent-purple);
   padding: 0.2rem 0.5rem;
   border-radius: 4px;
@@ -289,9 +289,9 @@
   font-weight: 600;
   font-size: 0.9rem;
   padding: 0.25rem 0.5rem;
-  background: rgba(139, 92, 246, 0.1);
+  background: rgba(var(--accent-rgb), 0.1);
   border-radius: 6px;
-  border: 1px solid rgba(139, 92, 246, 0.2);
+  border: 1px solid rgba(var(--accent-rgb), 0.2);
 }
 
 .item-actions {
@@ -301,8 +301,8 @@
 }
 
 .item-action-btn {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(var(--surface-rgb), 0.05);
+  border: 1px solid rgba(var(--surface-rgb), 0.1);
   color: var(--text-secondary);
   padding: 0.3rem 0.6rem;
   border-radius: 4px;
@@ -312,16 +312,16 @@
 }
 
 .item-action-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
-  border-color: rgba(255, 255, 255, 0.2);
+  background: rgba(var(--surface-rgb), 0.1);
+  border-color: rgba(var(--surface-rgb), 0.2);
   color: var(--text-primary);
 }
 
 /* Layer 2: Deep Connection Analysis Styles */
 .connection-type-badge {
   display: inline-block;
-  background: rgba(139, 92, 246, 0.12);
-  border: 1px solid rgba(139, 92, 246, 0.3);
+  background: rgba(var(--accent-rgb), 0.12);
+  border: 1px solid rgba(var(--accent-rgb), 0.3);
   color: var(--accent-purple);
   padding: 0.4rem 0.75rem;
   border-radius: 6px;
@@ -335,7 +335,7 @@
 .deep-explanation {
   margin: 0.75rem 0;
   padding: 0.75rem;
-  background: rgba(139, 92, 246, 0.08);
+  background: rgba(var(--accent-rgb), 0.08);
   border-left: 3px solid var(--accent-purple);
   border-radius: 4px;
   color: var(--text-secondary);
@@ -353,8 +353,8 @@
 }
 
 .axis-badge {
-  background: rgba(59, 130, 246, 0.15);
-  border: 1px solid rgba(59, 130, 246, 0.3);
+  background: rgba(var(--accent-rgb), 0.15);
+  border: 1px solid rgba(var(--accent-rgb), 0.3);
   color: var(--accent-blue);
   padding: 0.25rem 0.6rem;
   border-radius: 4px;
@@ -363,24 +363,24 @@
 }
 
 .kb-note-item.has-deep-analysis {
-  background: rgba(139, 92, 246, 0.05);
-  border-color: rgba(139, 92, 246, 0.25);
+  background: rgba(var(--accent-rgb), 0.05);
+  border-color: rgba(var(--accent-rgb), 0.25);
 }
 
 .kb-note-item.has-deep-analysis:hover {
-  background: rgba(139, 92, 246, 0.08);
-  border-color: rgba(139, 92, 246, 0.35);
+  background: rgba(var(--accent-rgb), 0.08);
+  border-color: rgba(var(--accent-rgb), 0.35);
 }
 
 /* Deep Connections section */
 .deep-connections-section .section-title {
-  color: var(--accent-purple, #8b5cf6);
+  color: var(--accent-blue);
 }
 
 .deep-count-badge {
   display: inline-block;
-  background: rgba(139, 92, 246, 0.2);
-  color: var(--accent-purple, #8b5cf6);
+  background: rgba(var(--accent-rgb), 0.2);
+  color: var(--accent-blue);
   font-size: 0.65rem;
   font-weight: 700;
   padding: 0.1rem 0.45rem;
@@ -391,7 +391,7 @@
 
 /* Deep analysis brain button */
 .deep-analyze-btn {
-  color: var(--accent-purple, #8b5cf6);
+  color: var(--accent-blue);
 }
 
 .deep-analyze-btn.analyzed {
@@ -445,7 +445,7 @@
   max-height: none;
   height: 100%;
   border-top: none;
-  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  border-left: 1px solid rgba(var(--surface-rgb), 0.08);
   border-radius: 0;
   box-sizing: border-box;
 }

@@ -28,8 +28,7 @@ export class DashboardModule {
       <div id="dashboardOverlay" class="dashboard-overlay hidden">
         <div class="dashboard-container glass-panel">
           <div class="dashboard-header">
-            <h1 class="">Kn🦉
-            Edge Dashboard</h1>
+            <h1 class="">Nuul Dashboard</h1>
             <div class="dashboard-controls">
               <span id="lastUpdated" class="last-updated">Loading...</span>
               <button id="openKnowledgeGraph" class="dashboard-btn graph-btn hover-glow">🕸️ Knowledge Graph</button>

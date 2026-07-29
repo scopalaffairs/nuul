@@ -34,7 +34,7 @@ function injectRunnerStyles() {
     .code-run-body{margin:0;padding:8px 10px;font-size:12px;line-height:1.5;color:#cbd5e1;
       white-space:pre-wrap;word-break:break-word;max-height:240px;overflow-y:auto;
       font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
-    .code-run-body .res{color:#a5b4fc}
+    .code-run-body .res{color:#94a3b8}
     .code-run-actions{display:flex;gap:8px;padding:6px 10px;border-top:1px solid rgba(255,255,255,.08)}
     .code-run-actions button{padding:2px 9px;border-radius:6px;font-size:11px;cursor:pointer;
       background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#cbd5e1}

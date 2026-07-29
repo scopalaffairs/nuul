@@ -467,10 +467,10 @@ export class ContextPanel {
     if (frac == null || isNaN(frac)) return "";
     const pct = Math.round(frac * 100);
     const color =
-      pct >= 70 ? "var(--color-accent-green,#22c55e)"
-      : pct >= 40 ? "var(--color-accent-blue-light,#60a5fa)"
-      : pct >= 20 ? "var(--color-accent-yellow,#f59e0b)"
-      : "var(--color-accent-red,#ef4444)";
+      pct >= 70 ? "#22c55e"
+      : pct >= 40 ? "var(--accent-blue-light)"
+      : pct >= 20 ? "#f59e0b"
+      : "#ef4444";
     return `<div class="item-score" style="color:${color}">${pct}%
       <span class="score-bar"><i style="width:${Math.max(pct, 4)}%;background:${color}"></i></span></div>`;
   }
@@ -480,23 +480,23 @@ export class ContextPanel {
     const el = document.createElement("style");
     el.id = "ctx-rail-styles";
     el.textContent = `
-      .context-controls{padding:8px 10px 10px;margin-bottom:6px;border-bottom:1px solid rgba(255,255,255,.08)}
+      .context-controls{padding:8px 10px 10px;margin-bottom:6px;border-bottom:1px solid var(--border-subtle)}
       .ctx-thresh-row{display:flex;align-items:center;gap:10px}
-      .ctx-thresh-label{font-size:12px;color:var(--color-text-secondary,#cbd5e1);white-space:nowrap}
-      .ctx-thresh-label b{color:var(--color-accent-purple-light,#a78bfa)}
-      #ctxThresh{flex:1;accent-color:#8b5cf6;cursor:pointer}
-      .ctx-hidden-note{font-size:11px;color:var(--color-text-muted,#64748b);margin-top:6px}
-      .score-bar{display:inline-block;width:46px;height:4px;border-radius:99px;background:rgba(255,255,255,.12);
+      .ctx-thresh-label{font-size:12px;color:var(--text-secondary);white-space:nowrap}
+      .ctx-thresh-label b{color:var(--accent-blue-light)}
+      #ctxThresh{flex:1;accent-color:var(--accent-blue);cursor:pointer}
+      .ctx-hidden-note{font-size:11px;color:var(--text-muted);margin-top:6px}
+      .score-bar{display:inline-block;width:46px;height:4px;border-radius:99px;background:var(--surface-glass-hover);
         overflow:hidden;vertical-align:middle;margin-left:6px}
       .score-bar > i{display:block;height:100%;border-radius:99px}
       .ctx-graph-section{margin-top:6px}
       .ctx-mini-graph{display:block;width:100%;height:auto;margin-top:6px;
-        background:radial-gradient(circle at 50% 50%,rgba(139,92,246,.07),transparent 70%);
-        border:1px solid rgba(255,255,255,.08);border-radius:12px}
+        background:radial-gradient(circle at 50% 50%,rgba(var(--accent-rgb),.07),transparent 70%);
+        border:1px solid var(--border-subtle);border-radius:12px}
       .ctx-graph-node{cursor:pointer;transition:opacity .15s}
-      .ctx-graph-node:hover{opacity:1;stroke:#fff;stroke-width:1.5}
-      .ctx-graph-label{font-size:9px;fill:var(--color-text-secondary,#94a3b8);pointer-events:none}
-      .ctx-graph-label-center{font-size:9.5px;fill:var(--color-text-muted,#8b95a5);font-style:italic}
+      .ctx-graph-node:hover{opacity:1;stroke:var(--text-primary);stroke-width:1.5}
+      .ctx-graph-label{font-size:9px;fill:var(--text-secondary);pointer-events:none}
+      .ctx-graph-label-center{font-size:9.5px;fill:var(--text-muted);font-style:italic}
     `;
     document.head.appendChild(el);
   }
@@ -1049,7 +1049,7 @@ export class ContextPanel {
     if (neighbors.length === 0) return "";
 
     const cx = 160, cy = 140, R = 92;
-    const color = (w) => (w >= 0.7 ? "#22c55e" : w >= 0.4 ? "#60a5fa" : "#a78bfa");
+    const color = (w) => (w >= 0.7 ? "#22c55e" : w >= 0.4 ? "var(--accent-blue-light)" : "var(--accent-blue)");
     let lines = "";
     let dots = "";
     let labels = "";
@@ -1063,7 +1063,7 @@ export class ContextPanel {
       const y = cy + sin * R;
       const r = 5 + (nb.w || 0) * 7;
       const op = (0.12 + (nb.w || 0) * 0.3).toFixed(2);
-      lines += `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="rgba(255,255,255,${op})" stroke-width="1"/>`;
+      lines += `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="rgba(var(--surface-rgb),${op})" stroke-width="1"/>`;
       dots += `<circle class="ctx-graph-node" data-graph-id="${nb.id}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="${color(nb.w)}" onclick="window.contextPanel && window.contextPanel._openNeighbor('${nb.id}')"></circle>`;
 
       // Radial label just outside the node
@@ -1082,8 +1082,8 @@ export class ContextPanel {
         <h4 class="section-title">⟢ Nachbarschaft dieser Notiz</h4>
         <svg class="ctx-mini-graph" viewBox="0 0 320 280" width="100%" preserveAspectRatio="xMidYMid meet">
           ${lines}
-          <circle cx="${cx}" cy="${cy}" r="17" fill="none" stroke="#a78bfa" stroke-width="1" opacity="0.4"/>
-          <circle cx="${cx}" cy="${cy}" r="11" fill="#8b5cf6" stroke="#fff" stroke-width="1.5"/>
+          <circle cx="${cx}" cy="${cy}" r="17" fill="none" stroke="var(--accent-blue-light)" stroke-width="1" opacity="0.4"/>
+          <circle cx="${cx}" cy="${cy}" r="11" fill="var(--accent-blue)" stroke="var(--primary-medium)" stroke-width="1.5"/>
           <text class="ctx-graph-label ctx-graph-label-center" x="${cx}" y="${cy + 30}" text-anchor="middle">${centerLabel}</text>
           ${dots}
           ${labels}

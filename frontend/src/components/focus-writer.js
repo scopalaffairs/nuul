@@ -618,7 +618,7 @@ export class FocusWriter {
           max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
           box-shadow:0 6px 20px rgba(0,0,0,.4);opacity:0;transition:opacity .12s}
         .fw-link-chip.on{opacity:1}
-        .fw-link-chip .hk{color:#a78bfa;margin-left:6px}`;
+        .fw-link-chip .hk{color:#94a3b8;margin-left:6px}`;
       document.head.appendChild(st);
     }
 

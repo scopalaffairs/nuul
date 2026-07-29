@@ -5,23 +5,28 @@
 
 /* Design System Variables */
 :root {
-  /* Color Palette - Midnight Theme */
-  --primary-dark: #0a0b0d;
-  --primary-medium: #1a1d21;
-  --primary-light: #2a2f35;
-  --accent-blue: #3b82f6;
-  --accent-purple: #8b5cf6;
-  --accent-cyan: #06b6d4;
-  --text-primary: #f8fafc;
-  --text-secondary: #cbd5e1;
-  --text-muted: #64748b;
-  --surface-glass: rgba(255, 255, 255, 0.05);
-  --surface-glass-hover: rgba(255, 255, 255, 0.1);
-  --border-subtle: rgba(255, 255, 255, 0.1);
+  /* Color Palette - Monochrome Theme (light default; see dark override below).
+     Names (primary-dark/medium/light) denote role — base/surface/raised — not literal darkness. */
+  --primary-dark: #fafafa;
+  --primary-medium: #ffffff;
+  --primary-light: #f4f4f5;
+  --accent-blue: #475569;
+  --accent-blue-hover: #334155;
+  --accent-blue-light: #94a3b8;
+  --accent-rgb: 71, 85, 105;
+  --accent-purple: var(--accent-blue);
+  --accent-cyan: var(--accent-blue);
+  --text-primary: #18181b;
+  --text-secondary: #52525b;
+  --text-muted: #71717a;
+  --surface-rgb: 0, 0, 0;
+  --surface-glass: rgba(var(--surface-rgb), 0.03);
+  --surface-glass-hover: rgba(var(--surface-rgb), 0.06);
+  --border-subtle: rgba(var(--surface-rgb), 0.08);
 
   /* Shadows */
-  --shadow-subtle: 0 4px 20px rgba(0, 0, 0, 0.3);
-  --shadow-medium: 0 8px 32px rgba(0, 0, 0, 0.4);
+  --shadow-subtle: 0 4px 20px rgba(0, 0, 0, 0.08);
+  --shadow-medium: 0 8px 32px rgba(0, 0, 0, 0.12);
 
   /* Unified Border Radius System */
   --radius-sm: 4px;
@@ -65,6 +70,48 @@
   --info-color: #06b6d4;
 }
 
+/* System preference ("Auto"): applies unless the user has explicitly forced light via data-theme. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --primary-dark: #18181b;
+    --primary-medium: #27272a;
+    --primary-light: #3f3f46;
+    --accent-blue: #64748b;
+    --accent-blue-hover: #7c8ba0;
+    --accent-blue-light: #94a3b8;
+    --accent-rgb: 100, 116, 139;
+    --text-primary: #fafafa;
+    --text-secondary: #d4d4d8;
+    --text-muted: #71717a;
+    --surface-rgb: 255, 255, 255;
+    --surface-glass: rgba(var(--surface-rgb), 0.05);
+    --surface-glass-hover: rgba(var(--surface-rgb), 0.1);
+    --border-subtle: rgba(var(--surface-rgb), 0.1);
+    --shadow-subtle: 0 4px 20px rgba(0, 0, 0, 0.3);
+    --shadow-medium: 0 8px 32px rgba(0, 0, 0, 0.4);
+  }
+}
+
+/* Explicit override from the theme switch — wins over system preference either direction. */
+:root[data-theme="dark"] {
+  --primary-dark: #18181b;
+  --primary-medium: #27272a;
+  --primary-light: #3f3f46;
+  --accent-blue: #64748b;
+  --accent-blue-hover: #7c8ba0;
+  --accent-blue-light: #94a3b8;
+  --accent-rgb: 100, 116, 139;
+  --text-primary: #fafafa;
+  --text-secondary: #d4d4d8;
+  --text-muted: #71717a;
+  --surface-rgb: 255, 255, 255;
+  --surface-glass: rgba(var(--surface-rgb), 0.05);
+  --surface-glass-hover: rgba(var(--surface-rgb), 0.1);
+  --border-subtle: rgba(var(--surface-rgb), 0.1);
+  --shadow-subtle: 0 4px 20px rgba(0, 0, 0, 0.3);
+  --shadow-medium: 0 8px 32px rgba(0, 0, 0, 0.4);
+}
+
 /* Reset & Base Styles */
 *,
 *::before,
@@ -75,7 +122,7 @@
 }
 
 html {
-  background: #0a0b0d;
+  background: var(--primary-dark);
 }
 
 body {
@@ -101,18 +148,18 @@ body::before {
   height: 100%;
   background-image: radial-gradient(
       circle at 25% 25%,
-      rgba(59, 130, 246, 0.05) 0%,
+      rgba(var(--accent-rgb), 0.05) 0%,
       transparent 50%
     ),
     radial-gradient(
       circle at 75% 75%,
-      rgba(139, 92, 246, 0.05) 0%,
+      rgba(var(--accent-rgb), 0.05) 0%,
       transparent 50%
     ),
     linear-gradient(
       45deg,
       transparent 30%,
-      rgba(6, 182, 212, 0.02) 50%,
+      rgba(var(--accent-rgb), 0.02) 50%,
       transparent 70%
     );
   pointer-events: none;
@@ -144,7 +191,7 @@ body::before {
 }
 
 .hover-glow:hover {
-  box-shadow: 0 8px 24px rgba(59, 130, 246, 0.3);
+  box-shadow: 0 8px 24px rgba(var(--accent-rgb), 0.3);
 }
 
 /* Text Gradients */
@@ -406,7 +453,7 @@ body::before {
 
 .message.system .message-content {
   border-left: 3px solid var(--accent-blue);
-  background: rgba(59, 130, 246, 0.05);
+  background: rgba(var(--accent-rgb), 0.05);
   font-family: var(--font-family-mono, "SF Mono", Monaco, monospace);
   font-size: var(--text-sm);
 }
@@ -432,7 +479,7 @@ body::before {
   background: linear-gradient(
     135deg,
     rgba(16, 185, 129, 0.1),
-    rgba(6, 182, 212, 0.1)
+    rgba(var(--accent-rgb), 0.1)
   );
   border: 1px solid rgba(16, 185, 129, 0.3);
   color: var(--text-secondary);
@@ -556,7 +603,7 @@ body::before {
 
 .message-input:focus {
   border-color: var(--accent-blue);
-  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.2);
 }
 
 .message-input::placeholder {
@@ -579,7 +626,7 @@ body::before {
 
 .send-button:hover:not(:disabled) {
   transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(59, 130, 246, 0.3);
+  box-shadow: 0 8px 24px rgba(var(--accent-rgb), 0.3);
 }
 
 .send-button:disabled {
@@ -625,7 +672,7 @@ body::before {
 
 .global-search-input:focus {
   border-color: var(--accent-cyan);
-  box-shadow: 0 0 0 2px rgba(6, 182, 212, 0.2);
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.2);
 }
 
 .global-search-input::placeholder {
@@ -648,7 +695,7 @@ body::before {
 
 .search-button:hover {
   transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(6, 182, 212, 0.3);
+  box-shadow: 0 4px 12px rgba(var(--accent-rgb), 0.3);
 }
 
 .search-button svg {
@@ -696,7 +743,7 @@ body::before {
 }
 
 .close-search:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(var(--surface-rgb), 0.1);
   color: var(--text-primary);
 }
 
@@ -761,7 +808,7 @@ body::before {
 
 .result-content mark,
 .message-body mark {
-  background: rgba(6, 182, 212, 0.25);
+  background: rgba(var(--accent-rgb), 0.25);
   color: var(--accent-cyan);
   padding: 0.125rem 0.25rem;
   border-radius: var(--radius-sm);
@@ -782,7 +829,7 @@ body::before {
 .result-session,
 .result-date,
 .result-tags {
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(var(--surface-rgb), 0.05);
   padding: 2px 6px;
   border-radius: var(--radius-sm);
   font-weight: 500;
@@ -954,10 +1001,10 @@ body::before {
 .context-awareness {
   background: linear-gradient(
     135deg,
-    rgba(139, 92, 246, 0.1),
-    rgba(6, 182, 212, 0.1)
+    rgba(var(--accent-rgb), 0.1),
+    rgba(var(--accent-rgb), 0.1)
   );
-  border: 1px solid rgba(139, 92, 246, 0.3);
+  border: 1px solid rgba(var(--accent-rgb), 0.3);
 }
 
 /* =============================================================================
@@ -982,7 +1029,7 @@ body::before {
   border-radius: var(--radius-sm);
   font-family: "SF Mono", Monaco, "Courier New", monospace;
   font-size: 0.9em;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(var(--surface-rgb), 0.1);
 }
 
 /* Code Blocks */
@@ -1052,7 +1099,7 @@ body::before {
 /* Blockquotes */
 .message-body blockquote {
   border-left: 2px solid var(--accent-blue);
-  background: rgba(59, 130, 246, 0.05);
+  background: rgba(var(--accent-rgb), 0.05);
   margin: var(--space-md) 0;
   padding: var(--space-md) var(--space-lg);
   color: var(--text-secondary);
@@ -1068,13 +1115,13 @@ body::before {
 
 /* Badges (Model, Role, Tags) */
 .badge-item {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(var(--surface-rgb), 0.1);
   color: var(--text-secondary);
   padding: 0.25rem 0.5rem;
   border-radius: var(--radius-full);
   font-size: var(--text-xs);
   font-weight: 600;
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(var(--surface-rgb), 0.15);
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
@@ -1190,7 +1237,7 @@ body::before {
 .global-search-input:focus-visible {
   outline: none;
   border-color: var(--accent-cyan);
-  box-shadow: 0 0 0 2px rgba(6, 182, 212, 0.3);
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.3);
 }
 
 /* Reduced Motion Support */
@@ -1217,9 +1264,9 @@ body::before {
 /* High Contrast Mode Support */
 @media (prefers-contrast: high) {
   :root {
-    --border-subtle: rgba(255, 255, 255, 0.3);
-    --surface-glass: rgba(255, 255, 255, 0.1);
-    --surface-glass-hover: rgba(255, 255, 255, 0.2);
+    --border-subtle: rgba(var(--surface-rgb), 0.3);
+    --surface-glass: rgba(var(--surface-rgb), 0.1);
+    --surface-glass-hover: rgba(var(--surface-rgb), 0.2);
   }
 
   .message-content {
@@ -1402,7 +1449,7 @@ body::before {
 }
 
 .btn-find-similar:hover {
-  background: rgba(6, 182, 212, 0.1);
+  background: rgba(var(--accent-rgb), 0.1);
   border-color: var(--info-color);
   color: var(--info-color);
 }
@@ -1410,7 +1457,7 @@ body::before {
 /* Message Highlighting */
 .message.highlighted {
   position: relative;
-  background: rgba(59, 130, 246, 0.1);
+  background: rgba(var(--accent-rgb), 0.1);
   border: 1px solid var(--accent-blue);
   border-radius: var(--radius-lg);
   margin: var(--space-md) 0;
@@ -1429,10 +1476,10 @@ body::before {
 @keyframes highlightPulse {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.4);
+    box-shadow: 0 0 0 0 rgba(var(--accent-rgb), 0.4);
   }
   50% {
-    box-shadow: 0 0 0 8px rgba(59, 130, 246, 0);
+    box-shadow: 0 0 0 8px rgba(var(--accent-rgb), 0);
   }
 }
 
@@ -1481,7 +1528,7 @@ body::before {
 
 .tool-submenu {
   border-top: 1px solid var(--border-subtle);
-  background: rgba(255, 255, 255, 0.02);
+  background: rgba(var(--surface-rgb), 0.02);
 }
 
 .subtool-button {
@@ -1496,7 +1543,7 @@ body::before {
   cursor: pointer;
   transition: all var(--transition-fast);
   font-size: var(--text-sm);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  border-bottom: 1px solid rgba(var(--surface-rgb), 0.05);
 }
 
 .subtool-button:last-child {
@@ -1521,7 +1568,7 @@ body::before {
 }
 
 .search-result-item.highlighted {
-  background: rgba(59, 130, 246, 0.1);
+  background: rgba(var(--accent-rgb), 0.1);
   border-left: 3px solid var(--accent-blue);
 }
 
@@ -1537,7 +1584,7 @@ body::before {
 }
 
 .message.system .message-content {
-  background: rgba(6, 182, 212, 0.1);
+  background: rgba(var(--accent-rgb), 0.1);
   border-left: 3px solid var(--info-color);
   font-style: italic;
 }

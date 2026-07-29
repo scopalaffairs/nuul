@@ -50,20 +50,20 @@ function injectLookupStyles() {
   .lkc-loading{display:flex;align-items:center;gap:10px;color:#8b95a5;font-size:12.5px;
     font-style:italic;padding:6px 0}
   .lkc-spin{width:14px;height:14px;border:2px solid rgba(255,255,255,.15);flex-shrink:0;
-    border-top-color:#a78bfa;border-radius:50%;animation:lkcspin .8s linear infinite}
+    border-top-color:#94a3b8;border-radius:50%;animation:lkcspin .8s linear infinite}
   @keyframes lkcspin{to{transform:rotate(360deg)}}
   .lkc-sources{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
-  .lkc-src{font-size:10.5px;color:#93c5fd;text-decoration:none;background:rgba(59,130,246,.12);
+  .lkc-src{font-size:10.5px;color:#94a3b8;text-decoration:none;background:rgba(100, 116, 139,.12);
     padding:1px 8px;border-radius:99px;white-space:nowrap}
-  .lkc-src:hover{background:rgba(59,130,246,.25)}
+  .lkc-src:hover{background:rgba(100, 116, 139,.25)}
   .lkc-actions{display:flex;gap:8px;margin-top:10px;padding-top:10px;
     border-top:1px solid rgba(255,255,255,.10)}
   .lkc-btn{flex:1;padding:6px 10px;border-radius:8px;font-size:12px;cursor:pointer;
     background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#e2e8f0;
     transition:all .15s}
   .lkc-btn:hover{background:rgba(255,255,255,.12)}
-  .lkc-btn.primary{background:rgba(139,92,246,.2);border-color:rgba(139,92,246,.45);color:#c4b5fd}
-  .lkc-btn.primary:hover{background:rgba(139,92,246,.35)}
+  .lkc-btn.primary{background:rgba(100, 116, 139,.2);border-color:rgba(100, 116, 139,.45);color:#94a3b8}
+  .lkc-btn.primary:hover{background:rgba(100, 116, 139,.35)}
   .lkc-btn:disabled{opacity:.5;cursor:default}
   .lkc-saved{font-size:11px;color:#22c55e;margin-top:8px}`;
   const el = document.createElement("style");

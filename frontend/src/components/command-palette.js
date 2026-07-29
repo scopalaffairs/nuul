@@ -95,7 +95,7 @@ export class CommandPalette {
     .cmdp-group{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;
       color:var(--color-text-muted,#64748b);padding:10px 12px 5px}
     .cmdp-item{display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:9px;cursor:pointer}
-    .cmdp-item.cmdp-sel{background:linear-gradient(135deg,#8b5cf6,#3b82f6);color:#fff}
+    .cmdp-item.cmdp-sel{background:#64748b;color:#fff}
     .cmdp-ico{width:30px;height:30px;border-radius:7px;background:rgba(255,255,255,.08);
       display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0}
     .cmdp-item.cmdp-sel .cmdp-ico{background:rgba(255,255,255,.2)}
@@ -106,7 +106,7 @@ export class CommandPalette {
     .cmdp-item.cmdp-sel .cmdp-hint{color:rgba(255,255,255,.85)}
     .cmdp-empty{padding:24px 12px;text-align:center;color:var(--color-text-muted,#64748b);font-size:13px}
     .cmdp-spin{display:inline-block;width:14px;height:14px;vertical-align:-2px;
-      border:2px solid rgba(255,255,255,.2);border-top-color:#8b5cf6;border-radius:50%;
+      border:2px solid rgba(255,255,255,.2);border-top-color:#64748b;border-radius:50%;
       animation:cmdpSpin .6s linear infinite}
     .cmdp-empty .cmdp-spin{margin-right:8px}
     @keyframes cmdpSpin{to{transform:rotate(360deg)}}
