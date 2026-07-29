@@ -175,6 +175,8 @@ class FocusWriterApp {
       this.editor.setNoteDates(this._noteDates);
       this._setSave('saved');
 
+      await this._syncManualLinks(noteId, content);
+
       // Wait for backend to finish embedding + edge building (WS event),
       // with a 10s fallback in case the WebSocket is unavailable.
       await new Promise((resolve) => {
@@ -196,6 +198,30 @@ class FocusWriterApp {
     } catch (error) {
       console.error('❌ Save failed:', error);
       throw error;
+    }
+  }
+
+  // Extracts every "#note/{uuid}" link from the saved markdown (inserted via
+  // insertBacklink — the "⊕ Backlink" button, LookupCard's save flow, or the
+  // new "[[" autocomplete) and syncs them as manual kb_edge rows, so they
+  // become real, queryable backlinks instead of just cosmetic links.
+  async _syncManualLinks(noteId, content) {
+    const idRe = /#note\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/gi;
+    const targetIds = [...new Set(
+      [...(content || "").matchAll(idRe)].map((m) => m[1].toLowerCase())
+    )].filter((id) => id !== noteId);
+
+    try {
+      const response = await fetch(`${this._apiBase()}/api/kb/${noteId}/manual-links`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target_ids: targetIds }),
+      });
+      if (!response.ok) {
+        console.warn('Manual link sync failed:', response.statusText);
+      }
+    } catch (error) {
+      console.warn('Manual link sync failed:', error);
     }
   }
 
