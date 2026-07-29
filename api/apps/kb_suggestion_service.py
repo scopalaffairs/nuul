@@ -206,6 +206,9 @@ class KBSuggestionService:
             ).first()
 
             if existing_edge:
+                if existing_edge.origin == "manual":
+                    continue  # never downgrade a manual link with a suggestion
+
                 # Update existing edge with suggestion metadata
                 existing_edge.suggestion_metadata = {
                     "llm": "suggested",
@@ -246,6 +249,11 @@ class KBSuggestionService:
         """
         Confirm a suggested edge (human-in-the-loop).
 
+        Confirming promotes the edge to origin='manual' at full weight (1.0) —
+        a confirmed suggestion is, from this point on, indistinguishable from
+        a wikilink the user typed directly: both represent the same thing,
+        the user saying "yes, this connection is real."
+
         Args:
             db: Database session
             edge_id: Edge to confirm
@@ -262,9 +270,8 @@ class KBSuggestionService:
         metadata['confirmed'] = True
         metadata['confirmed_at'] = datetime.utcnow().isoformat()
 
-        # Restore full weight (remove damping)
-        if 'confidence' in metadata:
-            edge.weight = metadata['confidence']
+        edge.origin = 'manual'
+        edge.weight = 1.0
 
         edge.suggestion_metadata = metadata  # Assign new dict
         db.flush()  # Ensure change is detected

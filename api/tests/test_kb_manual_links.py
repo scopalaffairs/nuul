@@ -189,3 +189,89 @@ class TestSyncManualLinks:
         finally:
             for mid in created_ids:
                 client.delete(f"/api/messages/{mid}")
+
+
+class TestSuggestionServiceGuards:
+    """kb_suggestion_service must never downgrade a manual edge, and
+    confirming a suggestion must promote it to a full-weight manual edge."""
+
+    def test_create_suggested_edges_does_not_downgrade_manual(self, client, test_session_id):
+        from models import SessionLocal, KBEdge
+        from apps.kb_suggestion_service import KBSuggestionService
+
+        session_id = f"{test_session_id}_sugmanual"
+        created_ids = []
+        try:
+            a_id = _create_message(client, session_id, "A")
+            created_ids.append(a_id)
+            b_id = _create_message(client, session_id, "B")
+            created_ids.append(b_id)
+
+            db = SessionLocal()
+            service = KBSuggestionService()
+            try:
+                db.add(KBEdge(
+                    source_id=a_id, target_id=b_id, origin="manual", weight=1.0,
+                    semantic_weight=0, shared_tag_weight=0, conversation_weight=0,
+                    reasons=[],
+                ))
+                db.commit()
+
+                asyncio.run(service.create_suggested_edges(db, a_id, [
+                    {"target_id": str(b_id), "reason": "test", "confidence": 0.9}
+                ]))
+
+                edge = db.query(KBEdge).filter(
+                    KBEdge.source_id == a_id, KBEdge.target_id == b_id
+                ).first()
+                assert edge.origin == "manual"
+                assert edge.weight == 1.0
+                assert edge.suggestion_metadata == {}
+            finally:
+                db.query(KBEdge).filter(KBEdge.source_id == a_id).delete(synchronize_session=False)
+                db.commit()
+                db.close()
+        finally:
+            for mid in created_ids:
+                client.delete(f"/api/messages/{mid}")
+
+    def test_confirm_suggestion_promotes_to_manual_full_weight(self, client, test_session_id):
+        from models import SessionLocal, KBEdge
+        from apps.kb_suggestion_service import KBSuggestionService
+
+        session_id = f"{test_session_id}_confirm"
+        created_ids = []
+        try:
+            a_id = _create_message(client, session_id, "A")
+            created_ids.append(a_id)
+            b_id = _create_message(client, session_id, "B")
+            created_ids.append(b_id)
+
+            db = SessionLocal()
+            service = KBSuggestionService()
+            try:
+                edge = KBEdge(
+                    source_id=a_id, target_id=b_id, origin="suggested", weight=0.595,
+                    semantic_weight=0, shared_tag_weight=0, conversation_weight=0,
+                    reasons=[],
+                    suggestion_metadata={"llm": "suggested", "confidence": 0.7, "reason": "test"},
+                )
+                db.add(edge)
+                db.commit()
+                db.refresh(edge)
+                edge_id = edge.id
+
+                confirmed = asyncio.run(service.confirm_suggestion(db, edge_id))
+                assert confirmed is True
+
+                edge = db.query(KBEdge).filter(KBEdge.id == edge_id).first()
+                assert edge.origin == "manual"
+                assert edge.weight == 1.0
+                assert edge.suggestion_metadata["confirmed"] is True
+            finally:
+                db.query(KBEdge).filter(KBEdge.source_id == a_id).delete(synchronize_session=False)
+                db.commit()
+                db.close()
+        finally:
+            for mid in created_ids:
+                client.delete(f"/api/messages/{mid}")
