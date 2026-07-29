@@ -1,17 +1,23 @@
 /**
- * GraphView — 3D knowledge graph (3d-force-graph + UnrealBloom).
+ * GraphView — 2D force-directed knowledge graph (d3-force + SVG).
  *
  * Ego mode: per-note neighbourhood from /api/kb/:id/ego-graph. Nodes coloured
  * by cluster, edges by semantic connection_type. Clicking a node recenters and
- * loads that note. Labels appear on hover only.
+ * loads that note. Every node carries a floating caption (short excerpt), same
+ * idea as the mini ego-graph under Kontext > "Nachbarschaft dieser Notiz" — this
+ * view is effectively that widget's full-screen, physics-driven big sibling.
+ *
+ * Replaced an earlier 3d-force-graph/Three.js/UnrealBloom version: the bloom
+ * pass made captions and mid-bright colors blow out into unreadable glowing
+ * blobs, and looked worse the more it was tuned. Plain SVG + d3-force reads
+ * crisp at any zoom and follows the app's light/dark theme like everything else.
  */
-import ForceGraph3D from "3d-force-graph";
-import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import * as d3 from "d3";
 import {
   classifyEdges, buildColorMap, summarize, humanizeType, SIMILARITY_COLOR,
 } from "./graph-semantics.js";
 import { clusterColor, CENTER_COLOR } from "./cluster-colors.js";
-import { NodeHoverCard, deriveTitle } from "./node-hover-card.js";
+import { NodeHoverCard, deriveTitle, shortLabel } from "./node-hover-card.js";
 
 let stylesInjected = false;
 
@@ -23,15 +29,17 @@ const hexToRgba = (hex, a) => {
   return `rgba(${parseInt(h.slice(0, 2), 16)},${parseInt(h.slice(2, 4), 16)},${parseInt(h.slice(4, 6), 16)},${a})`;
 };
 
+const idOf = (x) => (typeof x === "object" && x !== null ? x.id : x);
+
 export class GraphView {
   constructor({ apiBase = "", onOpenNote = null } = {}) {
     this.apiBase = apiBase;
     this.onOpenNote = onOpenNote;
     this.onClose = null;
-    this.graph = null;
     this.centerId = null;
     this._typeFilter = null;
     this._maxW = 1;
+    this._sim = null;
     this._injectStyles();
     this._build();
   }
@@ -41,8 +49,8 @@ export class GraphView {
     stylesInjected = true;
     const css = `
     .gv-overlay{position:fixed;inset:0;z-index:9000;display:none;flex-direction:column;
-      background:radial-gradient(1100px 700px at 70% -10%,rgba(var(--accent-rgb),.12),transparent 60%),
-                 radial-gradient(900px 600px at 8% 112%,rgba(var(--accent-rgb),.10),transparent 55%),var(--primary-dark)}
+      background:radial-gradient(1100px 700px at 70% -10%,rgba(var(--accent-rgb),.10),transparent 60%),
+                 radial-gradient(900px 600px at 8% 112%,rgba(var(--accent-rgb),.08),transparent 55%),var(--primary-dark)}
     .gv-overlay.gv-on{display:flex}
     .gv-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;
       border-bottom:1px solid var(--border-subtle);flex-shrink:0;gap:14px}
@@ -52,10 +60,15 @@ export class GraphView {
       border:1px solid var(--border-subtle);color:var(--text-secondary);font-size:15px;cursor:pointer}
     .gv-close:hover{background:rgba(var(--surface-rgb),.12);color:var(--text-primary)}
     .gv-canvas{flex:1;position:relative;min-height:0}
+    .gv-svg{width:100%;height:100%;display:block;cursor:grab}
+    .gv-svg:active{cursor:grabbing}
+    .gv-node{cursor:pointer}
+    .gv-node .gv-node-label{font-size:10.5px;fill:var(--text-secondary);pointer-events:none;user-select:none}
     .gv-hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
       color:var(--text-muted);font-size:14px;text-align:center;padding:24px;z-index:2;pointer-events:none}
     .gv-panel{position:absolute;background:rgba(var(--panel-rgb),.82);border:1px solid var(--border-subtle);
-      border-radius:10px;backdrop-filter:blur(8px);box-shadow:0 8px 32px rgba(0,0,0,.45);z-index:3}
+      border-radius:10px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+      box-shadow:0 8px 32px rgba(0,0,0,.25);z-index:3}
     .gv-stats{left:16px;bottom:16px;display:flex;gap:18px;padding:12px 16px}
     .gv-stat .n{font-size:20px;font-weight:800;color:var(--text-primary);line-height:1}
     .gv-stat .k{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted);margin-top:4px}
@@ -94,8 +107,18 @@ export class GraphView {
     this.subEl = this.overlay.querySelector("#gvSub");
     this.statsEl = this.overlay.querySelector("#gvStats");
     this.legendEl = this.overlay.querySelector("#gvLegend");
+
+    this.svg = d3.select(this.canvasEl).append("svg").attr("class", "gv-svg");
+    this.viewport = this.svg.append("g").attr("class", "gv-viewport");
+    this.linkLayer = this.viewport.append("g").attr("class", "gv-links");
+    this.nodeLayer = this.viewport.append("g").attr("class", "gv-nodes");
+    this.zoom = d3.zoom().scaleExtent([0.15, 4]).on("zoom", (ev) => {
+      this.viewport.attr("transform", ev.transform);
+    });
+    this.svg.call(this.zoom).on("dblclick.zoom", null);
+
     // Docked glass HUD (top right): fills on node/edge hover, keeps the last
-    // hovered item so the panel stays calm while the camera moves.
+    // hovered item so the panel stays calm while the layout settles.
     this.hud = new NodeHoverCard({ mode: "dock", host: this.canvasEl, hint: "Klick öffnet die Notiz" });
     this.hud.clear();
     this.overlay.querySelector("#gvClose").addEventListener("click", () => {
@@ -103,22 +126,11 @@ export class GraphView {
       if (this.onClose) this.onClose();
     });
     window.addEventListener("resize", () => this._resize());
-    window.addEventListener("agentic:themechange", () => this._applyCanvasTheme());
-  }
-
-  // The 3D canvas background is a one-time WebGL call (not CSS), so the theme
-  // switch can't reach it via the stylesheet cascade — re-read the resolved
-  // --primary-dark token and re-apply it whenever the theme changes.
-  _applyCanvasTheme() {
-    if (!this.graph) return;
-    const bg = getComputedStyle(document.documentElement).getPropertyValue("--primary-dark").trim();
-    if (bg) this.graph.backgroundColor(bg);
   }
 
   _resize() {
-    if (this.graph && this.overlay.classList.contains("gv-on")) {
-      this.graph.width(this.canvasEl.clientWidth).height(this.canvasEl.clientHeight);
-    }
+    // SVG scales via CSS (width/height:100%); the simulation's center force
+    // keeps using the size captured at load time, which is fine for a modal view.
   }
 
   async show(noteId) {
@@ -131,7 +143,10 @@ export class GraphView {
     await this._loadEgo(noteId);
   }
 
-  hide() { this.overlay.classList.remove("gv-on"); }
+  hide() {
+    this.overlay.classList.remove("gv-on");
+    if (this._sim) this._sim.stop();
+  }
 
   _showHint(msg) { if (this.hintEl) { this.hintEl.textContent = msg; this.hintEl.style.display = "flex"; } }
   _hideHint() { if (this.hintEl) this.hintEl.style.display = "none"; }
@@ -141,29 +156,8 @@ export class GraphView {
     if (this.hud) this.hud.clear();
   }
 
-  _ensureGraph() {
-    if (this.graph) return;
-    const bg = getComputedStyle(document.documentElement).getPropertyValue("--primary-dark").trim() || "#05060a";
-    this.graph = ForceGraph3D()(this.canvasEl)
-      .backgroundColor(bg)
-      .showNavInfo(false)
-      .nodeRelSize(4)
-      .nodeOpacity(0.95)
-      .nodeLabel(() => "") // default cursor tooltip replaced by the glass HUD
-      .onNodeHover((n) => this._onHoverNode(n))
-      .onLinkHover((l) => this._onHoverLink(l))
-      .onNodeClick((n) => this._onNode(n));
-    this._enableBloom();
-  }
-
-  _enableBloom() {
-    try {
-      const composer = this.graph.postProcessingComposer();
-      const bloom = new UnrealBloomPass(undefined, 1.6, 0.5, 0.2);
-      composer.addPass(bloom);
-    } catch (e) {
-      console.warn("GraphView: bloom unavailable, continuing without it:", e);
-    }
+  _nodeRadius(n) {
+    return n.isCenter ? 20 : 8 + Math.min(n.degree, 8) * 1.5;
   }
 
   async _loadEgo(noteId) {
@@ -180,6 +174,9 @@ export class GraphView {
     if (nodes.length < 2 || edges.length === 0) {
       this._showHint("Diese Notiz hat noch keine KB-Edges. Baue zuerst Layer 1 (⌘K → KB-Edges bauen).");
       this._hidePanels();
+      if (this._sim) this._sim.stop();
+      this.nodeLayer.selectAll("*").remove();
+      this.linkLayer.selectAll("*").remove();
       return;
     }
     this._hideHint();
@@ -218,7 +215,7 @@ export class GraphView {
     });
 
     // Per node: the most meaningful connection for the HUD — prefer the edge to
-    // the center note, then higher weight. Plain data only (graphData() mutates
+    // the center note, then higher weight. Plain data only (forceLink mutates
     // link source/target into object refs afterwards).
     this._nodeTitle = new Map(gnodes.map((g) => [g.id, g.label]));
     this._connOf = new Map();
@@ -241,34 +238,128 @@ export class GraphView {
     this._renderLegend(legend, similarity.length);
 
     try {
-      this._ensureGraph();
-      this.graph
-        .nodeColor((n) => (n.isCenter ? CENTER_COLOR : clusterColor(n.cluster)))
-        .nodeVal((n) => (n.isCenter ? 10 : 3 + Math.min(n.degree, 8)))
-        .linkColor((l) => this._linkColor(l))
-        .linkWidth((l) => this._linkWidth(l))
-        .linkOpacity(0.5)
-        .width(this.canvasEl.clientWidth)
-        .height(this.canvasEl.clientHeight)
-        .graphData({ nodes: gnodes, links });
+      this._render(gnodes, links);
       this.hud.setEmpty("Über Knoten oder Kanten hovern für Details");
-      setTimeout(() => { try { this.graph.zoomToFit(600, 80); } catch (_) {} }, 500);
     } catch (err) {
       console.error("GraphView render failed:", err);
       this._showHint("Graph konnte nicht gerendert werden.");
     }
   }
 
+  _render(nodes, links) {
+    if (this._sim) this._sim.stop();
+
+    const width = this.canvasEl.clientWidth || 800;
+    const height = this.canvasEl.clientHeight || 600;
+
+    const sim = d3.forceSimulation(nodes)
+      .force("link", d3.forceLink(links).id((d) => d.id)
+        .distance((l) => 70 + (1 - l.w) * 90)
+        .strength((l) => 0.05 + l.w * 0.25))
+      .force("charge", d3.forceManyBody().strength(-260))
+      .force("center", d3.forceCenter(width / 2, height / 2))
+      .force("collide", d3.forceCollide((d) => this._nodeRadius(d) + 30))
+      .stop();
+    this._sim = sim;
+
+    // Pre-warm synchronously so the graph appears already settled instead of
+    // visibly flying around chaotically on open.
+    for (let i = 0; i < 300; i++) sim.tick();
+
+    const linkSel = this.linkLayer.selectAll("line").data(links);
+    linkSel.exit().remove();
+    this._linkEls = linkSel.enter().append("line")
+      .attr("stroke-linecap", "round")
+      .merge(linkSel)
+      .attr("stroke", (l) => this._linkColor(l))
+      .attr("stroke-width", (l) => this._linkWidth(l))
+      .style("cursor", "pointer")
+      .on("mouseenter", (ev, l) => this._onHoverLink(l));
+
+    const nodeSel = this.nodeLayer.selectAll("g.gv-node").data(nodes, (d) => d.id);
+    nodeSel.exit().remove();
+    const nodeEnter = nodeSel.enter().append("g").attr("class", "gv-node");
+    nodeEnter.append("circle");
+    nodeEnter.append("text").attr("class", "gv-node-label").attr("text-anchor", "middle");
+    this._nodeEls = nodeEnter.merge(nodeSel);
+
+    this._nodeEls.select("circle")
+      .attr("r", (d) => this._nodeRadius(d))
+      .attr("fill", (d) => (d.isCenter ? CENTER_COLOR : clusterColor(d.cluster)))
+      .attr("stroke", (d) => (d.isCenter ? "var(--accent-blue-light)" : "none"))
+      .attr("stroke-width", (d) => (d.isCenter ? 2.5 : 0))
+      .attr("stroke-opacity", 0.6);
+
+    this._nodeEls.select("text")
+      .text((d) => shortLabel(d.content, 20))
+      .attr("y", (d) => this._nodeRadius(d) + 13);
+
+    this._nodeEls
+      .on("mouseenter", (ev, d) => this._onHoverNode(d))
+      .on("mouseleave", () => this._onHoverNode(null))
+      .on("click", (ev, d) => this._onNode(d))
+      .call(this._dragBehavior());
+
+    this._tick();
+    this._fitView(nodes, width, height);
+
+    // Let it settle a bit further with visible motion, then it cools on its own.
+    sim.alpha(0.25).on("tick", () => this._tick()).restart();
+  }
+
+  _tick() {
+    if (this._linkEls) {
+      this._linkEls
+        .attr("x1", (d) => d.source.x).attr("y1", (d) => d.source.y)
+        .attr("x2", (d) => d.target.x).attr("y2", (d) => d.target.y);
+    }
+    if (this._nodeEls) {
+      this._nodeEls.attr("transform", (d) => `translate(${d.x},${d.y})`);
+    }
+  }
+
+  _fitView(nodes, width, height, padding = 70) {
+    if (!nodes.length) return;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const n of nodes) {
+      const r = this._nodeRadius(n);
+      minX = Math.min(minX, n.x - r);
+      maxX = Math.max(maxX, n.x + r);
+      minY = Math.min(minY, n.y - r - 24); // room for the caption below
+      maxY = Math.max(maxY, n.y + r);
+    }
+    const w = Math.max(maxX - minX, 1);
+    const h = Math.max(maxY - minY, 1);
+    const scale = Math.min(2.5, Math.min((width - padding * 2) / w, (height - padding * 2) / h));
+    const tx = width / 2 - scale * (minX + maxX) / 2;
+    const ty = height / 2 - scale * (minY + maxY) / 2;
+    const t = d3.zoomIdentity.translate(tx, ty).scale(scale);
+    this.svg.transition().duration(450).call(this.zoom.transform, t);
+  }
+
+  _dragBehavior() {
+    return d3.drag()
+      .on("start", (ev, d) => {
+        if (!ev.active) this._sim.alphaTarget(0.15).restart();
+        d.fx = d.x; d.fy = d.y;
+      })
+      .on("drag", (ev, d) => { d.fx = ev.x; d.fy = ev.y; })
+      .on("end", (ev, d) => {
+        if (!ev.active) this._sim.alphaTarget(0);
+        d.fx = null; d.fy = null;
+      });
+  }
+
   _linkColor(l) {
-    if (this._typeFilter && l.type !== this._typeFilter) return "rgba(120,130,145,0.05)";
-    if (l.isSemantic) return hexToRgba(l.color, 0.85);
-    return "rgba(91,101,115,0.3)";
+    if (this._typeFilter && l.type !== this._typeFilter) return "rgba(var(--surface-rgb),0.08)";
+    if (l.isSemantic) return hexToRgba(l.color, 0.75);
+    return "rgba(var(--surface-rgb),0.25)";
   }
 
   _linkWidth(l) {
-    if (this._typeFilter && l.type !== this._typeFilter) return 0.2;
-    const base = l.isSemantic ? 0.8 : 0.3;
-    return base + (l.w / this._maxW) * (l.isSemantic ? 1.6 : 0.8);
+    if (this._typeFilter && l.type !== this._typeFilter) return 0.5;
+    const base = l.isSemantic ? 1 : 0.6;
+    return base + (l.w / this._maxW) * (l.isSemantic ? 2 : 1);
   }
 
   _onHoverNode(n) {
@@ -299,7 +390,6 @@ export class GraphView {
 
   _onHoverLink(l) {
     if (!l) return;
-    const idOf = (x) => (typeof x === "object" && x !== null ? x.id : x);
     const a = this._nodeTitle?.get(idOf(l.source)) || "Notiz";
     const b = this._nodeTitle?.get(idOf(l.target)) || "Notiz";
     this.hud.show({
@@ -361,9 +451,12 @@ export class GraphView {
     this._refresh();
   }
 
-  // Re-setting a styling accessor re-applies link materials (3d-force-graph
-  // renders continuously, so the change is picked up on the next frame).
-  _refresh() { if (this.graph) this.graph.linkColor(this.graph.linkColor()); }
+  _refresh() {
+    if (!this._linkEls) return;
+    this._linkEls
+      .attr("stroke", (l) => this._linkColor(l))
+      .attr("stroke-width", (l) => this._linkWidth(l));
+  }
 
   _onNode(n) {
     if (!n) return;
