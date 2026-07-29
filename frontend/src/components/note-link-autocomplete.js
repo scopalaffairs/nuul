@@ -1,0 +1,150 @@
+/**
+ * Hand-rolled "[[" autocomplete for internal note links.
+ *
+ * Watches the Tiptap editor for a trailing "[[query" immediately before the
+ * cursor, shows a small dropdown of matching notes (hybrid search, or recent
+ * notes for an empty query), and on selection calls back with (title, id) —
+ * the caller is responsible for actually inserting the link
+ * (FocusWriter.insertBacklink already does this; see focus-writer.js).
+ */
+const TRIGGER_RE = /\[\[([^[\]]{0,60})$/;
+
+export class NoteLinkAutocomplete {
+  constructor({ editor, apiBase, onSelect }) {
+    this.editor = editor;
+    this.apiBase = apiBase || "";
+    this.onSelect = onSelect || null;
+    this.range = null; // {from, to} of "[[query" to replace on selection
+    this.results = [];
+    this.activeIndex = 0;
+    this._debounceTimer = null;
+    this._onKeydown = this._onKeydown.bind(this);
+
+    this._injectStyles();
+
+    this.el = document.createElement("div");
+    this.el.className = "nla-dropdown";
+    document.body.appendChild(this.el);
+  }
+
+  _injectStyles() {
+    if (NoteLinkAutocomplete._stylesInjected) return;
+    NoteLinkAutocomplete._stylesInjected = true;
+    const style = document.createElement("style");
+    style.textContent = `
+      .nla-dropdown{position:fixed;z-index:10000;display:none;min-width:220px;max-width:340px;
+        max-height:240px;overflow-y:auto;background:var(--primary-medium);
+        border:1px solid var(--border-subtle);border-radius:8px;
+        box-shadow:0 8px 24px rgba(0,0,0,0.25);padding:4px;font-size:0.85rem}
+      .nla-dropdown.on{display:block}
+      .nla-item{padding:6px 10px;border-radius:6px;cursor:pointer;color:var(--text-secondary)}
+      .nla-item.active,.nla-item:hover{background:var(--accent-blue);color:#fff}
+      .nla-empty{padding:6px 10px;color:var(--text-muted)}
+    `;
+    document.head.appendChild(style);
+  }
+
+  /** Call from the editor's onUpdate — detects "[[" and drives the dropdown. */
+  checkTrigger() {
+    const { $from } = this.editor.state.selection;
+    const start = Math.max(0, $from.parentOffset - 60);
+    const textBefore = $from.parent.textBetween(start, $from.parentOffset, undefined, "￼");
+    const match = TRIGGER_RE.exec(textBefore);
+
+    if (!match) {
+      this.close();
+      return;
+    }
+
+    const query = match[1];
+    const matchStartOffset = start + match.index;
+    const matchStartPos = $from.pos - ($from.parentOffset - matchStartOffset);
+    this.range = { from: matchStartPos, to: $from.pos };
+    this._search(query);
+  }
+
+  async _search(query) {
+    clearTimeout(this._debounceTimer);
+    this._debounceTimer = setTimeout(async () => {
+      try {
+        const url = query
+          ? `${this.apiBase}/api/analytics/search?query=${encodeURIComponent(query)}&search_type=hybrid&limit=8`
+          : `${this.apiBase}/api/messages/recent?limit=8`;
+        const response = await fetch(url);
+        const data = response.ok ? await response.json() : {};
+        const rows = data.results || [];
+        this.results = rows.map((r) => ({
+          id: r.message_id || r.id,
+          title: (r.content || "").replace(/\s+/g, " ").trim().slice(0, 60),
+        }));
+      } catch (_) {
+        this.results = [];
+      }
+      this.activeIndex = 0;
+      this._render();
+    }, 150);
+  }
+
+  _render() {
+    if (!this.range) return;
+
+    if (this.results.length === 0) {
+      this.el.innerHTML = `<div class="nla-empty">keine Treffer</div>`;
+    } else {
+      this.el.innerHTML = this.results
+        .map((r, i) => `<div class="nla-item${i === this.activeIndex ? " active" : ""}" data-index="${i}">${this._esc(r.title || "Notiz")}</div>`)
+        .join("");
+      this.el.querySelectorAll(".nla-item").forEach((elm) => {
+        elm.addEventListener("mousedown", (e) => {
+          e.preventDefault(); // keep editor selection/focus intact
+          this.select(parseInt(elm.dataset.index, 10));
+        });
+      });
+    }
+
+    const coords = this.editor.view.coordsAtPos(this.range.to);
+    this.el.style.left = `${coords.left}px`;
+    this.el.style.top = `${coords.bottom + 4}px`;
+    this.el.classList.add("on");
+    document.addEventListener("keydown", this._onKeydown, true);
+  }
+
+  _onKeydown(e) {
+    if (!this.range) return;
+    if (e.key === "Escape") {
+      this.close();
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      this.activeIndex = Math.min(this.activeIndex + 1, Math.max(this.results.length - 1, 0));
+      this._render();
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      this.activeIndex = Math.max(this.activeIndex - 1, 0);
+      this._render();
+    } else if (e.key === "Enter" && this.results.length > 0) {
+      e.preventDefault();
+      this.select(this.activeIndex);
+    }
+  }
+
+  select(index) {
+    const item = this.results[index];
+    const range = this.range;
+    this.close();
+    if (!item || !range) return;
+
+    this.editor.chain().focus().deleteRange(range).run();
+    if (this.onSelect) this.onSelect(item.title, item.id);
+  }
+
+  close() {
+    this.range = null;
+    this.results = [];
+    this.el.classList.remove("on");
+    document.removeEventListener("keydown", this._onKeydown, true);
+  }
+
+  _esc(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+}
