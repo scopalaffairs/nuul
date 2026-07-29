@@ -61,6 +61,7 @@ class GraphEdge(BaseModel):
     deep_explanation: Optional[str] = None
     relationship_axis: Optional[List[str]] = None
     deep_analysis_weight: Optional[float] = None
+    origin: str = "auto"
 
 
 class EgoGraphResponse(BaseModel):
@@ -85,6 +86,28 @@ class BuildEdgesResponse(BaseModel):
     edges_updated: int
     total_time_ms: int
     avg_time_per_message_ms: int
+
+
+class ManualLinksRequest(BaseModel):
+    target_ids: List[str] = Field(default_factory=list, description="Notes this note should manually link to")
+
+
+class ManualLinksResponse(BaseModel):
+    message_id: str
+    added: int
+    removed: int
+
+
+class BacklinkItem(BaseModel):
+    id: str
+    content: str
+    created_at: Optional[str]
+
+
+class BacklinksResponse(BaseModel):
+    message_id: str
+    backlinks: List[BacklinkItem]
+    count: int
 
 
 # Endpoints
@@ -183,6 +206,71 @@ async def get_ego_graph(
         node_count=len(graph["nodes"]),
         edge_count=len(graph["edges"]),
         response_time_ms=response_time_ms
+    )
+
+
+@router.put("/{message_id}/manual-links", response_model=ManualLinksResponse)
+async def sync_manual_links(
+    message_id: str,
+    request: ManualLinksRequest,
+    db: Session = Depends(get_db)
+):
+    """
+    Reconcile this note's manual (wikilink) links to exactly the given set.
+
+    Called once per save with the full current set of "#note/{id}" targets
+    found in the note's content — additions are upserted, omissions deleted.
+    """
+    try:
+        msg_uuid = UUID(message_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid message_id format")
+
+    message = db.query(Message).filter(Message.id == msg_uuid).first()
+    if not message:
+        raise HTTPException(status_code=404, detail="Message not found")
+
+    try:
+        target_uuids = [UUID(tid) for tid in request.target_ids]
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid target_id in list")
+
+    builder = KBEdgeBuilder()
+    result = await builder.sync_manual_links(db, msg_uuid, target_uuids)
+
+    return ManualLinksResponse(
+        message_id=message_id,
+        added=result["added"],
+        removed=result["removed"]
+    )
+
+
+@router.get("/{message_id}/backlinks", response_model=BacklinksResponse)
+async def get_backlinks(
+    message_id: str,
+    db: Session = Depends(get_db)
+):
+    """
+    Notes that manually link TO this one — an unweighted "who references me"
+    list, distinct from /related (which is weight-ranked and blends all
+    edge origins).
+    """
+    try:
+        msg_uuid = UUID(message_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid message_id format")
+
+    message = db.query(Message).filter(Message.id == msg_uuid).first()
+    if not message:
+        raise HTTPException(status_code=404, detail="Message not found")
+
+    builder = KBEdgeBuilder()
+    backlinks = await builder.get_backlinks(db, msg_uuid)
+
+    return BacklinksResponse(
+        message_id=message_id,
+        backlinks=backlinks,
+        count=len(backlinks)
     )
 
 

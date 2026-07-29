@@ -275,3 +275,45 @@ class TestSuggestionServiceGuards:
         finally:
             for mid in created_ids:
                 client.delete(f"/api/messages/{mid}")
+
+
+class TestManualLinksRoutes:
+    """PUT /api/kb/{id}/manual-links and GET /api/kb/{id}/backlinks."""
+
+    def test_put_and_get_backlinks_roundtrip(self, client, test_session_id):
+        session_id = f"{test_session_id}_routes"
+        created_ids = []
+        try:
+            a_id = str(_create_message(client, session_id, "A"))
+            created_ids.append(a_id)
+            b_id = str(_create_message(client, session_id, "B"))
+            created_ids.append(b_id)
+
+            put_response = client.put(f"/api/kb/{a_id}/manual-links", json={"target_ids": [b_id]})
+            assert put_response.status_code == 200
+            assert put_response.json()["added"] == 1
+            assert put_response.json()["removed"] == 0
+
+            get_response = client.get(f"/api/kb/{b_id}/backlinks")
+            assert get_response.status_code == 200
+            data = get_response.json()
+            assert data["count"] == 1
+            assert data["backlinks"][0]["id"] == a_id
+
+            # Removing the link: empty target_ids
+            put_response = client.put(f"/api/kb/{a_id}/manual-links", json={"target_ids": []})
+            assert put_response.json()["removed"] == 1
+
+            get_response = client.get(f"/api/kb/{b_id}/backlinks")
+            assert get_response.json()["count"] == 0
+        finally:
+            for mid in created_ids:
+                client.delete(f"/api/messages/{mid}")
+
+    def test_invalid_message_id_returns_400(self, client):
+        response = client.put("/api/kb/not-a-uuid/manual-links", json={"target_ids": []})
+        assert response.status_code == 400
+
+    def test_missing_message_returns_404(self, client):
+        response = client.put(f"/api/kb/{uuid.uuid4()}/manual-links", json={"target_ids": []})
+        assert response.status_code == 404
