@@ -364,3 +364,6 @@ pyrightconfig.json
 .history
 .ionide
 .worktrees/
+
+# Superpowers subagent-driven-development scratch workspace (ledgers, briefs, review packages)
+.superpowers/
