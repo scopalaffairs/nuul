@@ -18,7 +18,9 @@ export class NoteLinkAutocomplete {
     this.results = [];
     this.activeIndex = 0;
     this._debounceTimer = null;
+    this._searchSeq = 0;
     this._onKeydown = this._onKeydown.bind(this);
+    this._onDocMousedown = this._onDocMousedown.bind(this);
 
     this._injectStyles();
 
@@ -65,7 +67,9 @@ export class NoteLinkAutocomplete {
 
   async _search(query) {
     clearTimeout(this._debounceTimer);
+    const seq = ++this._searchSeq;
     this._debounceTimer = setTimeout(async () => {
+      let results = [];
       try {
         const url = query
           ? `${this.apiBase}/api/analytics/search?query=${encodeURIComponent(query)}&search_type=hybrid&limit=8`
@@ -73,13 +77,15 @@ export class NoteLinkAutocomplete {
         const response = await fetch(url);
         const data = response.ok ? await response.json() : {};
         const rows = data.results || [];
-        this.results = rows.map((r) => ({
+        results = rows.map((r) => ({
           id: r.message_id || r.id,
           title: (r.content || "").replace(/\s+/g, " ").trim().slice(0, 60),
         }));
       } catch (_) {
-        this.results = [];
+        results = [];
       }
+      if (seq !== this._searchSeq) return; // a newer search superseded this one
+      this.results = results;
       this.activeIndex = 0;
       this._render();
     }, 150);
@@ -107,6 +113,7 @@ export class NoteLinkAutocomplete {
     this.el.style.top = `${coords.bottom + 4}px`;
     this.el.classList.add("on");
     document.addEventListener("keydown", this._onKeydown, true);
+    document.addEventListener("mousedown", this._onDocMousedown, true);
   }
 
   _onKeydown(e) {
@@ -127,6 +134,12 @@ export class NoteLinkAutocomplete {
     }
   }
 
+  _onDocMousedown(e) {
+    if (!this.range) return;
+    if (this.el.contains(e.target)) return; // click on a dropdown item — its own mousedown listener handles selection
+    this.close();
+  }
+
   select(index) {
     const item = this.results[index];
     const range = this.range;
@@ -142,6 +155,7 @@ export class NoteLinkAutocomplete {
     this.results = [];
     this.el.classList.remove("on");
     document.removeEventListener("keydown", this._onKeydown, true);
+    document.removeEventListener("mousedown", this._onDocMousedown, true);
   }
 
   _esc(s) {
