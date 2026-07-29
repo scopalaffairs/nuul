@@ -1142,6 +1142,30 @@ async def create_message(
         db.commit()
         db.refresh(conversation)
 
+    # Idempotency guard: importers/sync routines (e.g. browser-history sync)
+    # can resend overlapping data on re-runs. An exact content match within
+    # the same conversation is treated as the same entry rather than a new
+    # message, since real distinct messages are essentially never byte-identical.
+    existing_message = (
+        db.query(Message)
+        .filter(Message.conversation_id == conversation.id)
+        .filter(Message.content == message.content)
+        .first()
+    )
+    if existing_message:
+        return {
+            "success": True,
+            "message_id": str(existing_message.id),
+            "conversation_id": str(conversation.id),
+            "content": existing_message.content,
+            "created_at": existing_message.created_at,
+            "duplicate": True,
+            "classification_triggered": False,
+            "embedding_scheduled": False,
+            "edge_building_scheduled": False,
+            "embedding_delay_seconds": 0,
+        }
+
     # Create message
     db_message = Message(
         conversation_id=conversation.id,

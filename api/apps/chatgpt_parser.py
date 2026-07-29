@@ -505,17 +505,25 @@ class ProductionChatGPTParser:
             # Optimized title extraction
             title = self._extract_title_optimized(conv_data, index)
 
+            # Stable original ID from the export, used for dedup on re-import
+            # (same field names/precedence as scripts/import_chatgpt_folder.py)
+            chatgpt_id = conv_data.get("id") or conv_data.get("conversation_id") or ""
+
             # Single-shot database insertion
-            stored_count, conversation_id = await self._store_conversation_optimized(
+            stored_count, conversation_id, duplicate = await self._store_conversation_optimized(
                 title, messages, session_id, index, conn,
-                conv_create_time=conv_data.get("create_time", 0)
+                conv_create_time=conv_data.get("create_time", 0),
+                chatgpt_id=chatgpt_id,
             )
 
             return {
                 "success": True,
                 "message_count": stored_count,
                 "title": title,
-                "conversation_id": conversation_id,
+                # Duplicates report conversation_id=None so callers don't
+                # re-queue an already-imported conversation for classification.
+                "conversation_id": None if duplicate else conversation_id,
+                "duplicate": duplicate,
             }
 
         except Exception as e:
@@ -621,10 +629,26 @@ class ProductionChatGPTParser:
         index: int,
         conn: asyncpg.Connection,
         conv_create_time: float = 0,
-    ) -> Tuple[int, str]:
-        """Optimized database storage with prepared statements"""
+        chatgpt_id: str = "",
+    ) -> Tuple[int, str, bool]:
+        """Optimized database storage with prepared statements.
+
+        Returns (stored_message_count, conversation_id, duplicate)."""
 
         try:
+            # Idempotency guard: re-uploading the same export file would
+            # otherwise create a brand-new conversation (fresh UUID
+            # session_id) for every conversation in it, every time. Reuse
+            # the stable original chatgpt_id, same as
+            # scripts/import_chatgpt_folder.py's already_imported() check.
+            if chatgpt_id:
+                existing = await conn.fetchrow(
+                    "SELECT id FROM conversations WHERE meta->>'original_chatgpt_id' = $1 LIMIT 1",
+                    chatgpt_id,
+                )
+                if existing:
+                    return 0, str(existing["id"]), True
+
             # Generate IDs upfront
             conv_id = str(uuid.uuid4())
             unique_session_id = f"{session_id}_{index}"
@@ -655,6 +679,7 @@ class ProductionChatGPTParser:
                         "total_messages": len(messages),
                         "import_timestamp": now.isoformat(),
                         "original_create_time": conv_create_time,
+                        "original_chatgpt_id": chatgpt_id,
                         "classification_pending": True,
                     }
                 ),
@@ -701,11 +726,11 @@ class ProductionChatGPTParser:
                     message_records,
                 )
 
-            return len(messages), conv_id
+            return len(messages), conv_id, False
 
         except Exception as e:
             print(f"❌ Storage error: {e}")
-            return 0
+            return 0, "", False
 
     def _estimate_processing_time(self, conversation_count: int) -> float:
         """Estimate processing time based on conversation count"""

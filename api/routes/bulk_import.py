@@ -527,6 +527,30 @@ class BulkImportManager:
 
         for conv in conversations:
             try:
+                # Idempotency guard: re-importing the same LLM export file
+                # would otherwise create a brand-new conversation (fresh UUID
+                # session_id) for every exported conversation, every time.
+                # source_id is the exporter's stable original conversation ID
+                # (e.g. ChatGPT/Claude conversation UUID) — reuse it to detect
+                # a re-import, mirroring scripts/import_chatgpt_folder.py's
+                # already_imported() check.
+                source_id = conv.get("source_id")
+                if source_id:
+                    from sqlalchemy import text as sql_text
+
+                    already_imported = db.execute(
+                        sql_text(
+                            "SELECT id FROM conversations "
+                            "WHERE meta->>'source_conversation_id' = :sid LIMIT 1"
+                        ),
+                        {"sid": str(source_id)},
+                    ).first()
+                    if already_imported:
+                        job.results["duplicates_skipped"] = (
+                            job.results.get("duplicates_skipped", 0) + 1
+                        )
+                        continue
+
                 db_conversation = Conversation(
                     session_id=f"llm_import_{llm_format}_{uuid.uuid4()}",
                     title=conv["title"],
@@ -608,6 +632,22 @@ class BulkImportManager:
         stored_message_data = []
         for msg_data in messages:
             try:
+                # Idempotency guard: re-uploading the same file (markdown/txt,
+                # or a whole ChatGPT export flattened to one message) would
+                # otherwise create a brand-new conversation+message every time,
+                # since each gets a fresh UUID session_id. An exact content
+                # match means it's the same file, not new content.
+                existing_message = (
+                    db.query(Message)
+                    .filter(Message.content == msg_data["content"])
+                    .first()
+                )
+                if existing_message:
+                    job.results["duplicates_skipped"] = (
+                        job.results.get("duplicates_skipped", 0) + 1
+                    )
+                    continue
+
                 individual_conversation = Conversation(
                     session_id=f"bulk_import_individual_{uuid.uuid4()}",
                     title=f"Document: {msg_data['source_file']}",
