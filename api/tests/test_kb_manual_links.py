@@ -80,3 +80,112 @@ class TestAutoBuilderGuard:
         finally:
             for mid in created_ids:
                 client.delete(f"/api/messages/{mid}")
+
+
+class TestSyncManualLinks:
+    """KBEdgeBuilder.sync_manual_links / get_backlinks."""
+
+    def test_add_and_remove(self, client, test_session_id):
+        from models import SessionLocal, KBEdge
+        from apps.kb_edge_builder import KBEdgeBuilder
+
+        session_id = f"{test_session_id}_sync"
+        created_ids = []
+        try:
+            a_id = _create_message(client, session_id, "A")
+            created_ids.append(a_id)
+            b_id = _create_message(client, session_id, "B")
+            created_ids.append(b_id)
+            c_id = _create_message(client, session_id, "C")
+            created_ids.append(c_id)
+
+            db = SessionLocal()
+            builder = KBEdgeBuilder()
+            try:
+                result = asyncio.run(builder.sync_manual_links(db, a_id, [b_id, c_id]))
+                assert result == {"added": 2, "removed": 0}
+                edges = db.query(KBEdge).filter(
+                    KBEdge.source_id == a_id, KBEdge.origin == "manual"
+                ).all()
+                assert {e.target_id for e in edges} == {b_id, c_id}
+                assert all(e.weight == 1.0 for e in edges)
+
+                # Drop c, keep b -> exactly one removal, none added
+                result = asyncio.run(builder.sync_manual_links(db, a_id, [b_id]))
+                assert result == {"added": 0, "removed": 1}
+                edges = db.query(KBEdge).filter(
+                    KBEdge.source_id == a_id, KBEdge.origin == "manual"
+                ).all()
+                assert {e.target_id for e in edges} == {b_id}
+
+                backlinks = asyncio.run(builder.get_backlinks(db, b_id))
+                assert len(backlinks) == 1
+                assert backlinks[0]["id"] == str(a_id)
+            finally:
+                db.query(KBEdge).filter(KBEdge.source_id == a_id).delete(synchronize_session=False)
+                db.commit()
+                db.close()
+        finally:
+            for mid in created_ids:
+                client.delete(f"/api/messages/{mid}")
+
+    def test_rejects_self_reference(self, client, test_session_id):
+        from models import SessionLocal, KBEdge
+        from apps.kb_edge_builder import KBEdgeBuilder
+
+        session_id = f"{test_session_id}_self"
+        created_ids = []
+        try:
+            a_id = _create_message(client, session_id, "Self-link test")
+            created_ids.append(a_id)
+
+            db = SessionLocal()
+            builder = KBEdgeBuilder()
+            try:
+                result = asyncio.run(builder.sync_manual_links(db, a_id, [a_id]))
+                assert result == {"added": 0, "removed": 0}
+                assert db.query(KBEdge).filter(KBEdge.source_id == a_id).count() == 0
+            finally:
+                db.close()
+        finally:
+            for mid in created_ids:
+                client.delete(f"/api/messages/{mid}")
+
+    def test_promotes_existing_auto_edge_instead_of_duplicating(self, client, test_session_id):
+        from models import SessionLocal, KBEdge
+        from apps.kb_edge_builder import KBEdgeBuilder
+
+        session_id = f"{test_session_id}_promote"
+        created_ids = []
+        try:
+            a_id = _create_message(client, session_id, "A")
+            created_ids.append(a_id)
+            b_id = _create_message(client, session_id, "B")
+            created_ids.append(b_id)
+
+            db = SessionLocal()
+            builder = KBEdgeBuilder()
+            try:
+                db.add(KBEdge(
+                    source_id=a_id, target_id=b_id, origin="auto", weight=0.55,
+                    semantic_weight=0.55, shared_tag_weight=0, conversation_weight=0,
+                ))
+                db.commit()
+
+                result = asyncio.run(builder.sync_manual_links(db, a_id, [b_id]))
+                assert result == {"added": 1, "removed": 0}
+
+                edges = db.query(KBEdge).filter(
+                    KBEdge.source_id == a_id, KBEdge.target_id == b_id
+                ).all()
+                assert len(edges) == 1  # promoted in place, not duplicated
+                assert edges[0].origin == "manual"
+                assert edges[0].weight == 1.0
+                assert edges[0].semantic_weight == 0.55  # untouched
+            finally:
+                db.query(KBEdge).filter(KBEdge.source_id == a_id).delete(synchronize_session=False)
+                db.commit()
+                db.close()
+        finally:
+            for mid in created_ids:
+                client.delete(f"/api/messages/{mid}")
