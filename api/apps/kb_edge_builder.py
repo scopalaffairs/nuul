@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 from typing import List, Dict, Set, Tuple, Optional
 from uuid import UUID
 
-from sqlalchemy import text, select, and_, func
+from sqlalchemy import text, select, and_, or_, func
 from sqlalchemy.orm import Session
 
 from models import Message, KBEdge, KBEdgeUpdateLog, Classification, ClassificationTag, get_db
@@ -243,7 +243,9 @@ class KBEdgeBuilder:
                 updated_at=datetime.utcnow()
             )
 
-            # On conflict (duplicate source_id, target_id), update instead
+            # On conflict (duplicate source_id, target_id), update instead —
+            # unless the existing edge is a manual (wikilink) link, which must
+            # never be downgraded by a recompute.
             stmt = stmt.on_conflict_do_update(
                 index_elements=['source_id', 'target_id'],
                 set_={
@@ -253,7 +255,8 @@ class KBEdgeBuilder:
                     'conversation_weight': conversation_weight,
                     'reasons': reasons,
                     'updated_at': datetime.utcnow()
-                }
+                },
+                where=(KBEdge.origin != 'manual')
             )
 
             # Execute the UPSERT
@@ -423,6 +426,9 @@ class KBEdgeBuilder:
         nodes = {}
         edges = []
         visited = set()
+        seen_edge_ids = set()  # dedupe: at depth>=2 an edge's two endpoints can
+        # both get processed by the BFS (once via the source_id match, once via
+        # the target_id match), which would otherwise append it twice.
         to_process = [(message_id, 0)]  # (id, current_depth)
 
         while to_process:
@@ -448,17 +454,22 @@ class KBEdgeBuilder:
             if current_depth < depth:
                 msg_edges = db.query(KBEdge).filter(
                     and_(
-                        KBEdge.source_id == current_id,
+                        or_(KBEdge.source_id == current_id, KBEdge.target_id == current_id),
                         KBEdge.weight >= min_weight
                     )
                 ).all()
 
                 for edge in msg_edges:
+                    if edge.id in seen_edge_ids:
+                        continue
+                    seen_edge_ids.add(edge.id)
+
                     edges.append({
                         "source": str(edge.source_id),
                         "target": str(edge.target_id),
                         "weight": edge.weight,
                         "reasons": edge.reasons,
+                        "origin": edge.origin,
                         # Layer 2: Deep LLM analysis
                         "connection_type": edge.connection_type,
                         "deep_explanation": edge.deep_explanation,
@@ -466,9 +477,13 @@ class KBEdgeBuilder:
                         "deep_analysis_weight": edge.deep_analysis_weight
                     })
 
-                    # Add neighbors to process
-                    if edge.target_id not in visited:
-                        to_process.append((edge.target_id, current_depth + 1))
+                    # Add neighbors to process (traverse to whichever end of
+                    # the edge isn't the current node — a manual link is a
+                    # single directed row, so the current node may be either
+                    # the source or the target of the match above)
+                    neighbor_id = edge.target_id if edge.source_id == current_id else edge.source_id
+                    if neighbor_id not in visited:
+                        to_process.append((neighbor_id, current_depth + 1))
 
         from apps.cluster_lookup import attach_cluster_ids, get_cluster_map
 
@@ -479,6 +494,91 @@ class KBEdgeBuilder:
             "nodes": node_list,
             "edges": edges
         }
+
+    async def sync_manual_links(
+        self,
+        db: Session,
+        source_id: UUID,
+        target_ids: List[UUID]
+    ) -> Dict:
+        """
+        Reconcile manual (wikilink) edges from `source_id` to exactly `target_ids`.
+
+        Upserts a kb_edge row (origin='manual', weight=1.0) for every id in
+        target_ids not already a manual edge from this source — promoting an
+        existing auto/suggested row in place rather than duplicating it — and
+        deletes any existing manual edge from this source whose target has
+        fallen out of the set. Self-references are silently dropped.
+
+        Returns:
+            {"added": int, "removed": int}
+        """
+        target_id_set = {tid for tid in target_ids if tid != source_id}
+
+        existing_manual = db.query(KBEdge).filter(
+            KBEdge.source_id == source_id,
+            KBEdge.origin == "manual"
+        ).all()
+        existing_by_target = {e.target_id: e for e in existing_manual}
+
+        added = 0
+        for target_id in target_id_set:
+            if target_id in existing_by_target:
+                continue  # already a manual edge, nothing to do
+
+            edge = db.query(KBEdge).filter(
+                KBEdge.source_id == source_id,
+                KBEdge.target_id == target_id
+            ).first()
+            if edge:
+                edge.origin = "manual"
+                edge.weight = 1.0
+            else:
+                db.add(KBEdge(
+                    source_id=source_id,
+                    target_id=target_id,
+                    origin="manual",
+                    weight=1.0,
+                    semantic_weight=0,
+                    shared_tag_weight=0,
+                    conversation_weight=0,
+                    reasons=["Manual link"],
+                ))
+            added += 1
+
+        removed = 0
+        for target_id, edge in existing_by_target.items():
+            if target_id not in target_id_set:
+                db.delete(edge)
+                removed += 1
+
+        db.commit()
+        return {"added": added, "removed": removed}
+
+    async def get_backlinks(self, db: Session, message_id: UUID) -> List[Dict]:
+        """
+        Notes that manually link TO `message_id` (reverse of sync_manual_links).
+
+        Returns:
+            List of {id, content, created_at}, newest source note first.
+        """
+        edges = db.query(KBEdge).filter(
+            KBEdge.target_id == message_id,
+            KBEdge.origin == "manual"
+        ).all()
+
+        backlinks = []
+        for edge in edges:
+            source_msg = db.query(Message).filter(Message.id == edge.source_id).first()
+            if source_msg:
+                backlinks.append({
+                    "id": str(edge.source_id),
+                    "content": source_msg.content[:200],
+                    "created_at": source_msg.created_at.isoformat() if source_msg.created_at else None,
+                })
+
+        backlinks.sort(key=lambda b: b["created_at"] or "", reverse=True)
+        return backlinks
 
     def _attach_classifications(self, db: Session, node_list: List[Dict]) -> None:
         """

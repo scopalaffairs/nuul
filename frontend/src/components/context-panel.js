@@ -101,12 +101,13 @@ export class ContextPanel {
 
     try {
       // Parallel requests for better performance
-      const [relatedNotes, searchResults, kbRelated, deepConnections, deepStatus] = await Promise.all([
+      const [relatedNotes, searchResults, kbRelated, deepConnections, deepStatus, backlinksData] = await Promise.all([
         this.fetchRelatedNotes(noteId),
         Promise.resolve({ results: [] }), // RRF search dropped: related now uses KB cosine edges
         this.fetchKBRelated(noteId),
         this.fetchDeepConnections(noteId),
         this.fetchDeepAnalysisStatus(noteId),
+        this.fetchBacklinks(noteId),
       ]);
 
       this.contextData = {
@@ -115,6 +116,8 @@ export class ContextPanel {
         kbRelated,
         deepConnections,
         deepStatus,
+        backlinksData,
+        suggestions: null, // fetched on demand — see Task 10
       };
 
       // Show/hide deep analysis button based on status
@@ -151,6 +154,94 @@ export class ContextPanel {
       console.warn("Related notes fetch failed:", error);
       return { items: [] };
     }
+  }
+
+  async fetchBacklinks(noteId) {
+    try {
+      const API_BASE =
+        window.location.hostname === "localhost" ? "http://localhost:8000" : "";
+      const response = await fetch(`${API_BASE}/api/kb/${noteId}/backlinks`);
+      if (!response.ok) return { backlinks: [] };
+      return await response.json();
+    } catch (error) {
+      console.warn("Backlinks fetch failed:", error);
+      return { backlinks: [] };
+    }
+  }
+
+  async requestSuggestions() {
+    if (!this.currentNoteId) return;
+    const API_BASE = window.location.hostname === "localhost" ? "http://localhost:8000" : "";
+    const btn = document.getElementById("ctxSuggestBtn");
+    if (btn) { btn.disabled = true; btn.textContent = "Suche läuft…"; }
+
+    try {
+      await fetch(`${API_BASE}/api/kb/${this.currentNoteId}/suggest-links`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+
+      const response = await fetch(`${API_BASE}/api/kb/${this.currentNoteId}/pending-suggestions`);
+      const data = response.ok ? await response.json() : { pending_suggestions: [] };
+      this.contextData.suggestions = data.pending_suggestions || [];
+    } catch (error) {
+      console.warn("Suggestions request failed:", error);
+      this.contextData.suggestions = this.contextData.suggestions || [];
+      toast.error("Vorschläge konnten nicht geladen werden");
+    } finally {
+      this._rerenderSuggestions();
+    }
+  }
+
+  async _actOnSuggestion(edgeId, action) {
+    const API_BASE = window.location.hostname === "localhost" ? "http://localhost:8000" : "";
+    try {
+      await fetch(`${API_BASE}/api/kb/suggestions/${action}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ edge_ids: [edgeId] }),
+      });
+      if (action === "confirm") toast.success("Verknüpfung bestätigt");
+      this.contextData.suggestions = (this.contextData.suggestions || []).filter(
+        (s) => s.edge_id !== edgeId
+      );
+      this._rerenderSuggestions();
+    } catch (error) {
+      console.warn(`Suggestion ${action} failed:`, error);
+      toast.error("Aktion fehlgeschlagen");
+    }
+  }
+
+  _rerenderSuggestions() {
+    const el = document.getElementById("ctxSuggestionItems");
+    const btn = document.getElementById("ctxSuggestBtn");
+    if (btn) { btn.disabled = false; btn.textContent = "Verwandtes vorschlagen"; }
+    if (el) {
+      el.innerHTML = this._renderSuggestionItems();
+      this._attachSuggestionListeners();
+    }
+  }
+
+  _attachSuggestionListeners() {
+    // The button persists across _rerenderSuggestions() (only #ctxSuggestionItems'
+    // innerHTML is replaced there, not the button itself) — guard against binding
+    // a duplicate click handler on the same node each time this runs, which would
+    // otherwise stack and re-fire the LLM-backed suggest-links call N times per click.
+    const suggestBtn = document.getElementById("ctxSuggestBtn");
+    if (suggestBtn && !suggestBtn.dataset.listenerBound) {
+      suggestBtn.addEventListener("click", () => this.requestSuggestions());
+      suggestBtn.dataset.listenerBound = "1";
+    }
+    // Confirm/dismiss buttons live inside #ctxSuggestionItems, which IS fully
+    // replaced (innerHTML) on every render/rerender, so their old nodes+listeners
+    // are discarded and rebinding here is always correct (no stacking risk).
+    document.querySelectorAll(".ctx-confirm-btn").forEach((btn) => {
+      btn.addEventListener("click", () => this._actOnSuggestion(btn.dataset.edgeId, "confirm"));
+    });
+    document.querySelectorAll(".ctx-dismiss-btn").forEach((btn) => {
+      btn.addEventListener("click", () => this._actOnSuggestion(btn.dataset.edgeId, "dismiss"));
+    });
   }
 
   async fetchSemanticSearch(noteId) {
@@ -404,12 +495,15 @@ export class ContextPanel {
       ${this.renderDeepConnectionsSection(deepItems)}
       ${this.renderSection("Verwandte Notizen", notes, "notes")}
       ${this._renderNeighborhoodGraph(kbRelated)}
+      ${this._renderBacklinksSection()}
+      ${this._renderSuggestionsSection()}
       ${this.renderSection("Bilder & Medien", images, "images")}
       ${this.renderTags()}
     `;
 
     this.attachEventListeners();
     this._attachGraphHoverListeners();
+    this._attachSuggestionListeners();
     this._applyThreshold();
   }
 
@@ -1019,6 +1113,58 @@ export class ContextPanel {
     formatted = formatted.replace(/\n/g, "<br>");
 
     return formatted;
+  }
+
+  _renderBacklinksSection() {
+    const items = (this.contextData?.backlinksData?.backlinks) || [];
+    if (items.length === 0) return "";
+
+    const rows = items.map((b) => `
+      <div class="context-item note-item" data-id="${b.id}">
+        <div class="item-content">
+          <p class="item-preview">${this.escapeHtml(this.truncateText(b.content || "", 150))}</p>
+        </div>
+      </div>
+    `).join("");
+
+    return `
+      <div class="context-section">
+        <h4 class="section-title">⤺ Backlinks (${items.length})</h4>
+        <div class="context-items notes">${rows}</div>
+      </div>
+    `;
+  }
+
+  _renderSuggestionsSection() {
+    return `
+      <div class="context-section ctx-suggestions-section">
+        <h4 class="section-title">✨ Vorschläge</h4>
+        <button class="refresh-btn ctx-suggest-btn" id="ctxSuggestBtn">Verwandtes vorschlagen</button>
+        <div class="context-items suggestions" id="ctxSuggestionItems">
+          ${this._renderSuggestionItems()}
+        </div>
+      </div>
+    `;
+  }
+
+  _renderSuggestionItems() {
+    const suggestions = this.contextData?.suggestions;
+    if (suggestions === null || suggestions === undefined) return "";
+    if (suggestions.length === 0) {
+      return `<p class="context-hint">Keine offenen Vorschläge.</p>`;
+    }
+    return suggestions.map((s) => `
+      <div class="context-item suggestion-item">
+        <div class="item-content">
+          <p class="item-preview">${this.escapeHtml(this.truncateText(s.target_content || "", 150))}</p>
+          <p class="context-hint">${this.escapeHtml(s.reason || "")}</p>
+        </div>
+        <div class="item-actions">
+          <button class="item-action-btn ctx-confirm-btn" data-edge-id="${s.edge_id}" title="Verknüpfung bestätigen">✓ Bestätigen</button>
+          <button class="item-action-btn ctx-dismiss-btn" data-edge-id="${s.edge_id}" title="Vorschlag verwerfen">✕ Verwerfen</button>
+        </div>
+      </div>
+    `).join("");
   }
 
   // Helper methods

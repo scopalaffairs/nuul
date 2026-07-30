@@ -1,7 +1,7 @@
 # Wikilinks & Backlinks — Design
 
 **Date:** 2026-07-29
-**Status:** Proposed
+**Status:** Implemented
 **Scope owner files:** `api/models.py`, `api/apps/kb_edge_builder.py`,
 `api/apps/kb_suggestion_service.py`, `api/routes/knowledge_graph.py`,
 `frontend/src/components/context-panel.js`, `frontend/src/components/focus-writer.js`,

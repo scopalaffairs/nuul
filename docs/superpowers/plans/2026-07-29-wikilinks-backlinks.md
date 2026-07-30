@@ -147,39 +147,44 @@ class TestAutoBuilderGuard:
         from apps.kb_edge_builder import KBEdgeBuilder
 
         session_id = f"{test_session_id}_guard"
-        source_id = _create_message(client, session_id, "Guard test source")
-        target_id = _create_message(client, session_id, "Guard test target")
-
-        db = SessionLocal()
+        created_ids = []
         try:
-            # Identical embeddings -> pgvector cosine similarity 1.0, comfortably
-            # above the 0.4 min_weight threshold, with no OpenAI call needed.
-            fixed_vector = [0.1] * 1536
-            db.query(Message).filter(Message.id.in_([source_id, target_id])).update(
-                {"embedding": fixed_vector}, synchronize_session=False
-            )
-            db.add(KBEdge(
-                source_id=source_id, target_id=target_id,
-                origin="manual", weight=1.0,
-                semantic_weight=0, shared_tag_weight=0, conversation_weight=0,
-            ))
-            db.commit()
+            source_id = _create_message(client, session_id, "Guard test source")
+            created_ids.append(source_id)
+            target_id = _create_message(client, session_id, "Guard test target")
+            created_ids.append(target_id)
 
-            source_msg = db.query(Message).filter(Message.id == source_id).first()
-            builder = KBEdgeBuilder()
-            asyncio.run(builder._compute_edges_for_message(db, source_msg))
+            db = SessionLocal()
+            try:
+                # Identical embeddings -> pgvector cosine similarity 1.0, comfortably
+                # above the 0.4 min_weight threshold, with no OpenAI call needed.
+                fixed_vector = [0.1] * 1536
+                db.query(Message).filter(Message.id.in_([source_id, target_id])).update(
+                    {"embedding": fixed_vector}, synchronize_session=False
+                )
+                db.add(KBEdge(
+                    source_id=source_id, target_id=target_id,
+                    origin="manual", weight=1.0,
+                    semantic_weight=0, shared_tag_weight=0, conversation_weight=0,
+                ))
+                db.commit()
 
-            edge = db.query(KBEdge).filter(
-                KBEdge.source_id == source_id, KBEdge.target_id == target_id
-            ).first()
-            assert edge.origin == "manual"
-            assert edge.weight == 1.0
+                source_msg = db.query(Message).filter(Message.id == source_id).first()
+                builder = KBEdgeBuilder()
+                asyncio.run(builder._compute_edges_for_message(db, source_msg))
+
+                edge = db.query(KBEdge).filter(
+                    KBEdge.source_id == source_id, KBEdge.target_id == target_id
+                ).first()
+                assert edge.origin == "manual"
+                assert edge.weight == 1.0
+            finally:
+                db.query(KBEdge).filter(KBEdge.source_id == source_id).delete(synchronize_session=False)
+                db.commit()
+                db.close()
         finally:
-            db.query(KBEdge).filter(KBEdge.source_id == source_id).delete(synchronize_session=False)
-            db.commit()
-            db.close()
-            client.delete(f"/api/messages/{source_id}")
-            client.delete(f"/api/messages/{target_id}")
+            for mid in created_ids:
+                client.delete(f"/api/messages/{mid}")
 ```
 
 - [ ] **Step 2: Run it to verify it fails**
@@ -266,37 +271,43 @@ class TestSyncManualLinks:
         from apps.kb_edge_builder import KBEdgeBuilder
 
         session_id = f"{test_session_id}_sync"
-        a_id = _create_message(client, session_id, "A")
-        b_id = _create_message(client, session_id, "B")
-        c_id = _create_message(client, session_id, "C")
-
-        db = SessionLocal()
-        builder = KBEdgeBuilder()
+        created_ids = []
         try:
-            result = asyncio.run(builder.sync_manual_links(db, a_id, [b_id, c_id]))
-            assert result == {"added": 2, "removed": 0}
-            edges = db.query(KBEdge).filter(
-                KBEdge.source_id == a_id, KBEdge.origin == "manual"
-            ).all()
-            assert {e.target_id for e in edges} == {b_id, c_id}
-            assert all(e.weight == 1.0 for e in edges)
+            a_id = _create_message(client, session_id, "A")
+            created_ids.append(a_id)
+            b_id = _create_message(client, session_id, "B")
+            created_ids.append(b_id)
+            c_id = _create_message(client, session_id, "C")
+            created_ids.append(c_id)
 
-            # Drop c, keep b -> exactly one removal, none added
-            result = asyncio.run(builder.sync_manual_links(db, a_id, [b_id]))
-            assert result == {"added": 0, "removed": 1}
-            edges = db.query(KBEdge).filter(
-                KBEdge.source_id == a_id, KBEdge.origin == "manual"
-            ).all()
-            assert {e.target_id for e in edges} == {b_id}
+            db = SessionLocal()
+            builder = KBEdgeBuilder()
+            try:
+                result = asyncio.run(builder.sync_manual_links(db, a_id, [b_id, c_id]))
+                assert result == {"added": 2, "removed": 0}
+                edges = db.query(KBEdge).filter(
+                    KBEdge.source_id == a_id, KBEdge.origin == "manual"
+                ).all()
+                assert {e.target_id for e in edges} == {b_id, c_id}
+                assert all(e.weight == 1.0 for e in edges)
 
-            backlinks = asyncio.run(builder.get_backlinks(db, b_id))
-            assert len(backlinks) == 1
-            assert backlinks[0]["id"] == str(a_id)
+                # Drop c, keep b -> exactly one removal, none added
+                result = asyncio.run(builder.sync_manual_links(db, a_id, [b_id]))
+                assert result == {"added": 0, "removed": 1}
+                edges = db.query(KBEdge).filter(
+                    KBEdge.source_id == a_id, KBEdge.origin == "manual"
+                ).all()
+                assert {e.target_id for e in edges} == {b_id}
+
+                backlinks = asyncio.run(builder.get_backlinks(db, b_id))
+                assert len(backlinks) == 1
+                assert backlinks[0]["id"] == str(a_id)
+            finally:
+                db.query(KBEdge).filter(KBEdge.source_id == a_id).delete(synchronize_session=False)
+                db.commit()
+                db.close()
         finally:
-            db.query(KBEdge).filter(KBEdge.source_id == a_id).delete(synchronize_session=False)
-            db.commit()
-            db.close()
-            for mid in (a_id, b_id, c_id):
+            for mid in created_ids:
                 client.delete(f"/api/messages/{mid}")
 
     def test_rejects_self_reference(self, client, test_session_id):
@@ -304,51 +315,61 @@ class TestSyncManualLinks:
         from apps.kb_edge_builder import KBEdgeBuilder
 
         session_id = f"{test_session_id}_self"
-        a_id = _create_message(client, session_id, "Self-link test")
-
-        db = SessionLocal()
-        builder = KBEdgeBuilder()
+        created_ids = []
         try:
-            result = asyncio.run(builder.sync_manual_links(db, a_id, [a_id]))
-            assert result == {"added": 0, "removed": 0}
-            assert db.query(KBEdge).filter(KBEdge.source_id == a_id).count() == 0
+            a_id = _create_message(client, session_id, "Self-link test")
+            created_ids.append(a_id)
+
+            db = SessionLocal()
+            builder = KBEdgeBuilder()
+            try:
+                result = asyncio.run(builder.sync_manual_links(db, a_id, [a_id]))
+                assert result == {"added": 0, "removed": 0}
+                assert db.query(KBEdge).filter(KBEdge.source_id == a_id).count() == 0
+            finally:
+                db.close()
         finally:
-            db.close()
-            client.delete(f"/api/messages/{a_id}")
+            for mid in created_ids:
+                client.delete(f"/api/messages/{mid}")
 
     def test_promotes_existing_auto_edge_instead_of_duplicating(self, client, test_session_id):
         from models import SessionLocal, KBEdge
         from apps.kb_edge_builder import KBEdgeBuilder
 
         session_id = f"{test_session_id}_promote"
-        a_id = _create_message(client, session_id, "A")
-        b_id = _create_message(client, session_id, "B")
-
-        db = SessionLocal()
-        builder = KBEdgeBuilder()
+        created_ids = []
         try:
-            db.add(KBEdge(
-                source_id=a_id, target_id=b_id, origin="auto", weight=0.55,
-                semantic_weight=0.55, shared_tag_weight=0, conversation_weight=0,
-            ))
-            db.commit()
+            a_id = _create_message(client, session_id, "A")
+            created_ids.append(a_id)
+            b_id = _create_message(client, session_id, "B")
+            created_ids.append(b_id)
 
-            result = asyncio.run(builder.sync_manual_links(db, a_id, [b_id]))
-            assert result == {"added": 1, "removed": 0}
+            db = SessionLocal()
+            builder = KBEdgeBuilder()
+            try:
+                db.add(KBEdge(
+                    source_id=a_id, target_id=b_id, origin="auto", weight=0.55,
+                    semantic_weight=0.55, shared_tag_weight=0, conversation_weight=0,
+                ))
+                db.commit()
 
-            edges = db.query(KBEdge).filter(
-                KBEdge.source_id == a_id, KBEdge.target_id == b_id
-            ).all()
-            assert len(edges) == 1  # promoted in place, not duplicated
-            assert edges[0].origin == "manual"
-            assert edges[0].weight == 1.0
-            assert edges[0].semantic_weight == 0.55  # untouched
+                result = asyncio.run(builder.sync_manual_links(db, a_id, [b_id]))
+                assert result == {"added": 1, "removed": 0}
+
+                edges = db.query(KBEdge).filter(
+                    KBEdge.source_id == a_id, KBEdge.target_id == b_id
+                ).all()
+                assert len(edges) == 1  # promoted in place, not duplicated
+                assert edges[0].origin == "manual"
+                assert edges[0].weight == 1.0
+                assert edges[0].semantic_weight == 0.55  # untouched
+            finally:
+                db.query(KBEdge).filter(KBEdge.source_id == a_id).delete(synchronize_session=False)
+                db.commit()
+                db.close()
         finally:
-            db.query(KBEdge).filter(KBEdge.source_id == a_id).delete(synchronize_session=False)
-            db.commit()
-            db.close()
-            client.delete(f"/api/messages/{a_id}")
-            client.delete(f"/api/messages/{b_id}")
+            for mid in created_ids:
+                client.delete(f"/api/messages/{mid}")
 ```
 
 - [ ] **Step 2: Run tests to verify they fail**
@@ -522,71 +543,81 @@ class TestSuggestionServiceGuards:
         from apps.kb_suggestion_service import KBSuggestionService
 
         session_id = f"{test_session_id}_sugmanual"
-        a_id = _create_message(client, session_id, "A")
-        b_id = _create_message(client, session_id, "B")
-
-        db = SessionLocal()
-        service = KBSuggestionService()
+        created_ids = []
         try:
-            db.add(KBEdge(
-                source_id=a_id, target_id=b_id, origin="manual", weight=1.0,
-                semantic_weight=0, shared_tag_weight=0, conversation_weight=0,
-                reasons=[],
-            ))
-            db.commit()
+            a_id = _create_message(client, session_id, "A")
+            created_ids.append(a_id)
+            b_id = _create_message(client, session_id, "B")
+            created_ids.append(b_id)
 
-            asyncio.run(service.create_suggested_edges(db, a_id, [
-                {"target_id": str(b_id), "reason": "test", "confidence": 0.9}
-            ]))
+            db = SessionLocal()
+            service = KBSuggestionService()
+            try:
+                db.add(KBEdge(
+                    source_id=a_id, target_id=b_id, origin="manual", weight=1.0,
+                    semantic_weight=0, shared_tag_weight=0, conversation_weight=0,
+                    reasons=[],
+                ))
+                db.commit()
 
-            edge = db.query(KBEdge).filter(
-                KBEdge.source_id == a_id, KBEdge.target_id == b_id
-            ).first()
-            assert edge.origin == "manual"
-            assert edge.weight == 1.0
-            assert edge.suggestion_metadata == {}
+                asyncio.run(service.create_suggested_edges(db, a_id, [
+                    {"target_id": str(b_id), "reason": "test", "confidence": 0.9}
+                ]))
+
+                edge = db.query(KBEdge).filter(
+                    KBEdge.source_id == a_id, KBEdge.target_id == b_id
+                ).first()
+                assert edge.origin == "manual"
+                assert edge.weight == 1.0
+                assert edge.suggestion_metadata == {}
+            finally:
+                db.query(KBEdge).filter(KBEdge.source_id == a_id).delete(synchronize_session=False)
+                db.commit()
+                db.close()
         finally:
-            db.query(KBEdge).filter(KBEdge.source_id == a_id).delete(synchronize_session=False)
-            db.commit()
-            db.close()
-            client.delete(f"/api/messages/{a_id}")
-            client.delete(f"/api/messages/{b_id}")
+            for mid in created_ids:
+                client.delete(f"/api/messages/{mid}")
 
     def test_confirm_suggestion_promotes_to_manual_full_weight(self, client, test_session_id):
         from models import SessionLocal, KBEdge
         from apps.kb_suggestion_service import KBSuggestionService
 
         session_id = f"{test_session_id}_confirm"
-        a_id = _create_message(client, session_id, "A")
-        b_id = _create_message(client, session_id, "B")
-
-        db = SessionLocal()
-        service = KBSuggestionService()
+        created_ids = []
         try:
-            edge = KBEdge(
-                source_id=a_id, target_id=b_id, origin="suggested", weight=0.595,
-                semantic_weight=0, shared_tag_weight=0, conversation_weight=0,
-                reasons=[],
-                suggestion_metadata={"llm": "suggested", "confidence": 0.7, "reason": "test"},
-            )
-            db.add(edge)
-            db.commit()
-            db.refresh(edge)
-            edge_id = edge.id
+            a_id = _create_message(client, session_id, "A")
+            created_ids.append(a_id)
+            b_id = _create_message(client, session_id, "B")
+            created_ids.append(b_id)
 
-            confirmed = asyncio.run(service.confirm_suggestion(db, edge_id))
-            assert confirmed is True
+            db = SessionLocal()
+            service = KBSuggestionService()
+            try:
+                edge = KBEdge(
+                    source_id=a_id, target_id=b_id, origin="suggested", weight=0.595,
+                    semantic_weight=0, shared_tag_weight=0, conversation_weight=0,
+                    reasons=[],
+                    suggestion_metadata={"llm": "suggested", "confidence": 0.7, "reason": "test"},
+                )
+                db.add(edge)
+                db.commit()
+                db.refresh(edge)
+                edge_id = edge.id
 
-            edge = db.query(KBEdge).filter(KBEdge.id == edge_id).first()
-            assert edge.origin == "manual"
-            assert edge.weight == 1.0
-            assert edge.suggestion_metadata["confirmed"] is True
+                confirmed = asyncio.run(service.confirm_suggestion(db, edge_id))
+                assert confirmed is True
+
+                edge = db.query(KBEdge).filter(KBEdge.id == edge_id).first()
+                assert edge.origin == "manual"
+                assert edge.weight == 1.0
+                assert edge.suggestion_metadata["confirmed"] is True
+            finally:
+                db.query(KBEdge).filter(KBEdge.source_id == a_id).delete(synchronize_session=False)
+                db.commit()
+                db.close()
         finally:
-            db.query(KBEdge).filter(KBEdge.source_id == a_id).delete(synchronize_session=False)
-            db.commit()
-            db.close()
-            client.delete(f"/api/messages/{a_id}")
-            client.delete(f"/api/messages/{b_id}")
+            for mid in created_ids:
+                client.delete(f"/api/messages/{mid}")
 ```
 
 - [ ] **Step 2: Run tests to verify they fail**
@@ -760,10 +791,13 @@ class TestManualLinksRoutes:
 
     def test_put_and_get_backlinks_roundtrip(self, client, test_session_id):
         session_id = f"{test_session_id}_routes"
-        a_id = str(_create_message(client, session_id, "A"))
-        b_id = str(_create_message(client, session_id, "B"))
-
+        created_ids = []
         try:
+            a_id = str(_create_message(client, session_id, "A"))
+            created_ids.append(a_id)
+            b_id = str(_create_message(client, session_id, "B"))
+            created_ids.append(b_id)
+
             put_response = client.put(f"/api/kb/{a_id}/manual-links", json={"target_ids": [b_id]})
             assert put_response.status_code == 200
             assert put_response.json()["added"] == 1
@@ -782,8 +816,8 @@ class TestManualLinksRoutes:
             get_response = client.get(f"/api/kb/{b_id}/backlinks")
             assert get_response.json()["count"] == 0
         finally:
-            client.delete(f"/api/messages/{a_id}")
-            client.delete(f"/api/messages/{b_id}")
+            for mid in created_ids:
+                client.delete(f"/api/messages/{mid}")
 
     def test_invalid_message_id_returns_400(self, client):
         response = client.put("/api/kb/not-a-uuid/manual-links", json={"target_ids": []})
@@ -1555,7 +1589,20 @@ Add next to `fetchBacklinks`:
   }
 
   _attachSuggestionListeners() {
-    document.getElementById("ctxSuggestBtn")?.addEventListener("click", () => this.requestSuggestions());
+    // #ctxSuggestBtn is a PERSISTENT node across _rerenderSuggestions() calls
+    // (only #ctxSuggestionItems gets replaced) — a plain addEventListener here
+    // stacks a new listener on every rerender, so N rerenders means one click
+    // fires N times against the real, LLM-backed /suggest-links endpoint.
+    // Found live during Task 10's implementation (48 duplicate calls from ~4
+    // clicks) — guard so the button is bound exactly once per DOM lifetime.
+    const suggestBtn = document.getElementById("ctxSuggestBtn");
+    if (suggestBtn && !suggestBtn.dataset.listenerBound) {
+      suggestBtn.addEventListener("click", () => this.requestSuggestions());
+      suggestBtn.dataset.listenerBound = "1";
+    }
+    // .ctx-confirm-btn / .ctx-dismiss-btn are safe without a guard: they live
+    // inside #ctxSuggestionItems, whose innerHTML is fully replaced on every
+    // render, so old nodes (and their listeners) are always discarded first.
     document.querySelectorAll(".ctx-confirm-btn").forEach((btn) => {
       btn.addEventListener("click", () => this._actOnSuggestion(btn.dataset.edgeId, "confirm"));
     });

@@ -35,6 +35,7 @@ import { createCodeBlockNodeView } from "./tiptap-codeblock-nodeview.js";
 import { FileUploadModal } from "./file-upload-modal.js";
 import toast from "../utils/toast.js";
 import { LookupCard } from "./lookup-card.js";
+import { NoteLinkAutocomplete } from "./note-link-autocomplete.js";
 import { hasSavableContent } from "../utils/has-savable-content.js";
 
 // Import common languages for syntax highlighting
@@ -379,12 +380,25 @@ export class FocusWriter {
         this.isDirty = true;
         this.updateSaveIndicator("unsaved");
         this.scheduleAutosave();
+        this._noteLinkAutocomplete?.checkTrigger();
 
         if (this.onContentChange) {
           const markdown = editor.storage.markdown.getMarkdown();
           this.onContentChange(markdown, editor.getText());
         }
       },
+    });
+
+    // "[[" autocomplete for internal note links — inserts via the existing
+    // insertBacklink(), same as the "⊕ Backlink" button and LookupCard's
+    // "In KB übernehmen" flow.
+    const API_BASE = window.location.hostname === "localhost"
+      ? "http://localhost:8000"
+      : "";
+    this._noteLinkAutocomplete = new NoteLinkAutocomplete({
+      editor: this.editor,
+      apiBase: API_BASE,
+      onSelect: (title, id) => this.insertBacklink(title, id),
     });
 
     // Setup toolbar actions
