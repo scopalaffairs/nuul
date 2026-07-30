@@ -82,4 +82,29 @@ describe("openSheet", () => {
     await result;
     expect(document.activeElement).toBe(opener);
   });
+
+  it("renders a title containing markup as text, not as an element", () => {
+    openSheet({ title: '<img src=x onerror="alert(1)">', items: [{ id: "a", label: "A" }] });
+    expect(sheetEl().querySelector("img")).toBeNull();
+    expect(sheetEl().querySelector(".sheet-title").textContent).toContain(
+      '<img src=x onerror="alert(1)">'
+    );
+  });
+
+  it("renders an item label containing markup as text, not as an element", () => {
+    openSheet({ items: [{ id: "a", label: '<img src=x onerror="alert(1)">' }] });
+    expect(sheetEl().querySelector("img")).toBeNull();
+    expect(document.querySelector('[data-sheet-item="a"]').textContent).toContain(
+      '<img src=x onerror="alert(1)">'
+    );
+  });
+
+  it("escapes a quote character in an item id and still resolves with the exact id", async () => {
+    const result = openSheet({ items: [{ id: 'a"b', label: "A" }] });
+    const items = sheetEl().querySelectorAll("[data-sheet-item]");
+    expect(items.length).toBe(1);
+    expect(items[0].dataset.sheetItem).toBe('a"b');
+    items[0].click();
+    await expect(result).resolves.toBe('a"b');
+  });
 });

@@ -8,6 +8,9 @@
  * Styles live in styles/shell.css (.sheet, .sheet-backdrop, .sheet-item).
  */
 
+const esc = (s) => String(s == null ? "" : s)
+  .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
 const openSheets = new Set();
 
 function trapFocus(root, event) {
@@ -39,15 +42,15 @@ export function openSheet({ title = "", items = [], content = null, dismissible 
   if (title) sheet.setAttribute("aria-label", title);
 
   const head = title
-    ? `<div class="sheet-head"><span class="sheet-grip" aria-hidden="true"></span><h2 class="sheet-title">${title}</h2></div>`
+    ? `<div class="sheet-head"><span class="sheet-grip" aria-hidden="true"></span><h2 class="sheet-title">${esc(title)}</h2></div>`
     : `<div class="sheet-head"><span class="sheet-grip" aria-hidden="true"></span></div>`;
 
   const list = items
     .map(
       (item) => `
-      <button class="sheet-item${item.danger ? " danger" : ""}" data-sheet-item="${item.id}"${item.disabled ? " disabled" : ""}>
-        ${item.icon ? `<span class="sheet-item-icon" aria-hidden="true">${item.icon}</span>` : ""}
-        <span class="sheet-item-label">${item.label}</span>
+      <button class="sheet-item${item.danger ? " danger" : ""}" data-sheet-item="${esc(item.id)}"${item.disabled ? " disabled" : ""}>
+        ${item.icon ? `<span class="sheet-item-icon" aria-hidden="true">${esc(item.icon)}</span>` : ""}
+        <span class="sheet-item-label">${esc(item.label)}</span>
       </button>`
     )
     .join("");
