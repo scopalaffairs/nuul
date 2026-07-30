@@ -1,0 +1,148 @@
+/* =============================================================================
+   APP SHELL — top bar, bottom nav, view containers, sheets.
+   Mobile-first: base = phone, min-width queries add tablet/desktop.
+   Replaces the inline <style> block that used to live in index.html.
+   ============================================================================= */
+
+body { margin: 0; padding: 0; background: var(--primary-dark); color: var(--text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif; }
+
+html, body { overflow-x: hidden; }
+
+.app-container { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
+
+/* ---------- Top bar ---------- */
+.app-header {
+  display: flex; align-items: center; gap: 0.5rem; flex-shrink: 0;
+  padding: calc(0.5rem + var(--safe-t)) calc(0.75rem + var(--safe-r)) 0.5rem calc(0.75rem + var(--safe-l));
+  background: rgba(var(--surface-rgb), 0.02);
+  border-bottom: 1px solid rgba(var(--surface-rgb), 0.06);
+}
+.shell-title { font-weight: 800; font-size: 1.05rem; letter-spacing: -0.02em; color: var(--text-primary);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40vw; }
+.cmd-pill { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px;
+  height: var(--touch-min); padding: 0 12px; border-radius: 9px;
+  background: rgba(var(--surface-rgb), 0.05); border: 1px solid rgba(var(--surface-rgb), 0.1);
+  color: var(--text-muted); font-size: var(--text-input-min); cursor: text; }
+.cmd-pill-text { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmd-pill kbd { display: none; }
+
+/* Phone: the segmented control, rail toggle and save status live in the bottom
+   nav or the ⋯ sheet instead. */
+.view-seg, .app-header-right .save-status, #toggleRail { display: none; }
+.header-btn { min-width: var(--touch-min); min-height: var(--touch-min);
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 0 0.75rem; border-radius: 8px; background: rgba(var(--accent-rgb), 0.1);
+  border: 1px solid rgba(var(--accent-rgb), 0.3); color: var(--accent-blue);
+  font-size: var(--text-ui); font-weight: 600; cursor: pointer; white-space: nowrap;
+  touch-action: manipulation; }
+.header-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+/* ---------- View area ---------- */
+.editor-area { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+#focus-writer-container { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+
+/* Phone: Kontext is a view, shown only when its tab is active. */
+#context-panel-container { display: none; flex: 1; min-height: 0; overflow: hidden; }
+[data-view-active="context"] #context-panel-container { display: block; }
+[data-view-active="context"] #focus-writer-container { display: none; }
+
+/* ---------- Bottom nav ---------- */
+.bottom-nav {
+  display: flex; flex-shrink: 0; z-index: var(--z-nav);
+  height: calc(var(--bottom-nav-h) + var(--safe-b));
+  padding-bottom: var(--safe-b);
+  background: rgba(var(--panel-rgb), 0.98);
+  border-top: 1px solid var(--border-subtle);
+  transition: transform 0.18s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.bottom-nav.nav-hidden { transform: translateY(100%); height: 0; padding: 0; border: 0; overflow: hidden; }
+.nav-item { position: relative; flex: 1; min-height: var(--touch-nav);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  background: none; border: 0; color: var(--text-muted); cursor: pointer;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.nav-item[aria-current="page"] { color: var(--accent-blue); }
+.nav-icon { font-size: 20px; line-height: 1; }
+.nav-label { font-size: 11px; font-weight: 600; }
+.nav-badge { position: absolute; top: 4px; right: calc(50% - 22px);
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px;
+  background: var(--accent-blue); color: #fff; font-size: 10px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center; }
+.nav-badge[hidden] { display: none; }
+
+/* ---------- Sheets ---------- */
+.sheet-backdrop { position: fixed; inset: 0; z-index: var(--z-sheet);
+  background: rgba(0, 0, 0, 0.45); }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: calc(var(--z-sheet) + 1);
+  display: flex; flex-direction: column;
+  max-height: 85dvh; overflow-y: auto; overscroll-behavior: contain;
+  padding: 0 calc(0.75rem + var(--safe-r)) calc(0.75rem + var(--safe-b)) calc(0.75rem + var(--safe-l));
+  background: var(--primary-medium);
+  border-top-left-radius: 16px; border-top-right-radius: 16px;
+  box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.3);
+  transform: translateY(100%); transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1); }
+.sheet.sheet-on { transform: translateY(0); }
+.sheet-head { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 0 4px; }
+.sheet-grip { width: 36px; height: 4px; border-radius: 99px; background: rgba(var(--surface-rgb), 0.2); }
+.sheet-title { margin: 0; font-size: var(--text-ui); font-weight: 700; color: var(--text-primary); }
+.sheet-body { display: flex; flex-direction: column; gap: 4px; padding: 8px 0; }
+.sheet-message { order: -1; margin: 0 0 8px; color: var(--text-secondary); font-size: var(--text-ui); text-align: center; }
+.sheet-item { display: flex; align-items: center; gap: 12px;
+  min-height: var(--touch-min); padding: 0 12px; border-radius: 10px;
+  background: rgba(var(--surface-rgb), 0.04); border: 0;
+  color: var(--text-primary); font-size: var(--text-input-min); text-align: left;
+  cursor: pointer; touch-action: manipulation; }
+.sheet-item.danger { color: #f87171; }
+.sheet-item:disabled { opacity: 0.35; cursor: not-allowed; }
+.sheet-item-icon { width: 22px; text-align: center; }
+body.sheet-open { overflow: hidden; }
+
+/* ---------- Tablet ---------- */
+@media (min-width: 640px) {
+  .bottom-nav { display: none; }
+  .view-seg { display: flex; background: rgba(var(--surface-rgb), 0.05);
+    border: 1px solid rgba(var(--surface-rgb), 0.1); border-radius: 9px; padding: 3px; gap: 2px; }
+  .view-seg button { min-height: var(--touch-min); padding: 0 12px; border-radius: 7px;
+    font-size: var(--text-ui); font-weight: 600; color: var(--text-muted);
+    background: transparent; border: none; cursor: pointer; }
+  .view-seg button.seg-on { background: var(--accent-blue); color: #fff; }
+  #toggleRail { display: inline-flex; }
+  .cmd-pill kbd { display: inline-block; font-family: "SF Mono", Monaco, monospace; font-size: 11px;
+    background: rgba(var(--surface-rgb), 0.08); border: 1px solid rgba(var(--surface-rgb), 0.12);
+    border-radius: 5px; padding: 1px 6px; color: var(--text-secondary); }
+
+  .editor-area { flex-direction: row; }
+  #context-panel-container { display: block; position: absolute; right: 0; top: 0; bottom: 0;
+    width: 320px; z-index: var(--z-rail); transform: translateX(100%);
+    transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1); background: var(--primary-dark); }
+  #context-panel-container:not(.collapsed) { transform: translateX(0); }
+  [data-view-active="context"] #focus-writer-container { display: flex; }
+}
+
+/* ---------- Desktop: today's layout ---------- */
+@media (min-width: 1024px) {
+  .app-header { padding: 1rem 1.5rem; gap: 1rem; }
+  .shell-title { font-size: 1.15rem; max-width: none; }
+  .cmd-pill { max-width: 520px; height: 40px; }
+  .app-header-right { display: flex; align-items: center; gap: 12px; }
+  .app-header-right .save-status { display: flex; align-items: center; gap: 7px;
+    font-size: 0.8rem; color: var(--text-muted); white-space: nowrap; }
+  .save-status .save-dot { width: 7px; height: 7px; border-radius: 99px;
+    background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.18); }
+  .save-status.saving .save-dot { background: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.18); }
+  .save-status.dirty .save-dot { background: var(--text-muted); box-shadow: none; }
+
+  #context-panel-container { position: static; width: 380px; transform: none;
+    flex-shrink: 0; height: 100%; transition: none; }
+  #context-panel-container.collapsed { width: 0; overflow: hidden; }
+}
+
+/* Hover styling only where a real pointer exists — otherwise taps leave
+   sticky hover states on touch devices. */
+@media (hover: hover) {
+  .cmd-pill:hover { background: rgba(var(--surface-rgb), 0.08); border-color: rgba(var(--surface-rgb), 0.18); }
+  .header-btn:hover { background: rgba(var(--accent-rgb), 0.2); border-color: rgba(var(--accent-rgb), 0.5); }
+  .nav-item:hover { color: var(--text-primary); }
+  .sheet-item:hover { background: rgba(var(--surface-rgb), 0.08); }
+  .view-seg button:not(.seg-on):hover { color: var(--text-primary); background: rgba(var(--surface-rgb), 0.06); }
+}
