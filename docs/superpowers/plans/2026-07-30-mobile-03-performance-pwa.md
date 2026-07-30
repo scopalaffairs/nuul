@@ -1,0 +1,912 @@
+# Mobile-First KB — Plan 3: Performance, PWA & QA Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Bring the initial JavaScript payload from 1.4 MB under 700 KB, remove the app's dependency on an internet-reachable CDN, make it installable with an offline shell, and run the QA pass that closes the mobile-first work.
+
+**Architecture:** Rarely-opened surfaces (graph, timeline, drawing, import, lookup) move behind dynamic `import()`. Font Awesome's CDN stylesheet is replaced by a locally built SVG sprite — required because the app is reached over Tailscale, where there may be no route to the public internet, and because a precached shell cannot fetch a remote stylesheet. A workbox service worker precaches the built shell and treats the API as network-first.
+
+**Tech Stack:** Vite 5 (`manualChunks`, dynamic import), `vite-plugin-pwa` + workbox, vitest 2 + jsdom.
+
+**Prerequisites:** Plans 1 and 2 complete and merged. This plan consumes `viewport`, `openSheet` and the token layer.
+
+**Spec:** `docs/superpowers/specs/2026-07-30-mobile-first-kb-upgrade-design.md` (§2.5 performance audit, §2.6 PWA state, §7, §8, §9, §12).
+
+## Global Constraints
+
+- All work happens in `frontend/`. **No API changes.**
+- **Desktop must not change** at `≥ 1024px`. Lazy loading may add a skeleton frame; it may not change what any surface looks like once loaded.
+- UI copy is **German**; repo artifacts are **English**.
+- **Budget: initial JS chunk < 700 KB uncompressed.** Measured as the entry chunk in `dist/assets/`, excluding lazily-loaded chunks.
+- The service worker must **never** cache `POST`, `PUT` or `DELETE`, and must never serve a stale note as if it were fresh.
+- Offline note editing is out of scope. Offline means: the shell loads and says so honestly.
+- The guard tests from Plans 1 and 2 stay green.
+- Commit after every task. Run `npm test` before every commit.
+
+---
+
+## File Structure
+
+| File | Status | Responsibility |
+|---|---|---|
+| `frontend/src/main-focus.js` | Modify | Lazy-load GraphView and TimelineView |
+| `frontend/src/components/focus-writer.js` | Modify | Lazy-load DrawingModal, FileUploadModal, LookupCard; drop katex on phones |
+| `frontend/vite.config.js` | Modify | `manualChunks`, `vite-plugin-pwa` |
+| `frontend/package.json` | Modify | Remove `force-graph`; add `vite-plugin-pwa` |
+| `frontend/src/assets/icons.js` | Create | SVG sprite definition + `icon(name)` helper |
+| `frontend/src/assets/icons.test.js` | Create | Guard: every icon used in source exists in the sprite |
+| `frontend/index.html` | Modify | Remove the Font Awesome CDN link; inject the sprite; PWA meta |
+| `frontend/src/styles/bundle-budget.test.js` | Create | Guard: entry chunk stays under budget |
+| `frontend/site.webmanifest` | Modify | Real manifest values |
+| `frontend/src/utils/sw-register.js` | Create | Service worker registration + update toast |
+| `frontend/public/offline.html` | Create | German offline fallback |
+| `docs/superpowers/qa/2026-07-30-mobile-qa-report.md` | Create | Final QA report (deliverable) |
+
+---
+
+## Task 1: Drop `force-graph` and split the heavy surfaces
+
+**Files:**
+- Modify: `frontend/package.json`
+- Modify: `frontend/src/main-focus.js:11-12`
+- Modify: `frontend/src/components/focus-writer.js:33,35,37`
+- Create: `frontend/src/styles/bundle-budget.test.js`
+
+**Interfaces:**
+- Consumes: `AppShell` (Plan 1) for the loading state.
+- Produces: `app._loadGraphView(): Promise<GraphView>` and `app._loadTimelineView(): Promise<TimelineView>` — memoized loaders.
+
+- [ ] **Step 1: Measure the baseline**
+
+Run: `cd frontend && npm run build && ls -l dist/assets/*.js`
+Record the entry chunk size. Before this task it is ~1.4 MB.
+
+- [ ] **Step 2: Write the failing budget test**
+
+Create `src/styles/bundle-budget.test.js`:
+
+```js
+import { describe, it, expect } from "vitest";
+import { readdirSync, statSync, existsSync } from "node:fs";
+import { resolve } from "node:path";
+
+const BUDGET_BYTES = 700 * 1024;
+const distAssets = resolve(process.cwd(), "dist/assets");
+
+describe("bundle budget", () => {
+  it("keeps the entry chunk under 700 KB", () => {
+    if (!existsSync(distAssets)) {
+      throw new Error("dist/assets missing — run `npm run build` before this test");
+    }
+    const entries = readdirSync(distAssets).filter((f) => /^main-.*\.js$/.test(f));
+    expect(entries.length, "expected exactly one entry chunk").toBe(1);
+    const bytes = statSync(resolve(distAssets, entries[0])).size;
+    expect(bytes, `entry chunk is ${Math.round(bytes / 1024)} KB`).toBeLessThan(BUDGET_BYTES);
+  });
+});
+```
+
+- [ ] **Step 3: Run it to verify it fails**
+
+Run: `npm run build && npm test src/styles/bundle-budget.test.js`
+Expected: FAIL — the entry chunk is around 1400 KB.
+
+- [ ] **Step 4: Remove the unused `force-graph` dependency**
+
+The graph was rewritten to plain d3 SVG; `force-graph` survives only in comments (`main-focus.js:75`, `graph-view.js:10`, `graph-semantics.js:3`).
+
+Run: `grep -rn "from ['\"]force-graph" frontend/src/`
+Expected: no output — confirming it is import-free before removal.
+
+Run: `npm uninstall force-graph`
+
+- [ ] **Step 5: Lazy-load GraphView and TimelineView**
+
+In `main-focus.js`, delete the static imports on lines 11-12 and replace eager construction in `init()` with memoized loaders. Both views are only reachable through `_setView`, so nothing else needs to change.
+
+```js
+  async _loadGraphView() {
+    if (!this._graphViewPromise) {
+      this._graphViewPromise = import('./components/graph-view.js').then(({ GraphView }) => {
+        const view = new GraphView({
+          apiBase: this._apiBase(),
+          onOpenNote: (id) => this.loadNote(id),
+        });
+        view.onClose = () => this._setView('editor');
+        this.graphView = view;
+        window.graphView = view;
+        return view;
+      });
+    }
+    return this._graphViewPromise;
+  }
+
+  async _loadTimelineView() {
+    if (!this._timelineViewPromise) {
+      this._timelineViewPromise = import('./components/timeline-view.js').then(({ TimelineView }) => {
+        const view = new TimelineView({
+          apiBase: this._apiBase(),
+          onOpenNote: (id) => { this.loadNote(id); this._setView('editor'); },
+        });
+        view.onClose = () => this._setView('editor');
+        this.timelineView = view;
+        window.timelineView = view;
+        return view;
+      });
+    }
+    return this._timelineViewPromise;
+  }
+```
+
+`_setView` becomes async and awaits the loader:
+
+```js
+  async _setView(view) {
+    this.shell.setView(view);
+    document.querySelector('.app-container')?.setAttribute('data-view-active', view);
+
+    if (view === 'graph') {
+      this.timelineView?.hide();
+      const graph = await this._loadGraphView();
+      graph.show(this.currentEditingNoteId);
+    } else if (view === 'timeline') {
+      this.graphView?.hide();
+      const timeline = await this._loadTimelineView();
+      timeline.show();
+    } else if (view === 'context') {
+      this.graphView?.hide();
+      this.timelineView?.hide();
+      this.contextPanel?.expand();
+    } else {
+      this.graphView?.hide();
+      this.timelineView?.hide();
+      this.focusEditor();
+    }
+  }
+```
+
+The `?.` on `this.graphView` and `this.timelineView` matters — before first use they are `undefined`, which is exactly the point.
+
+- [ ] **Step 6: Lazy-load the editor's modals**
+
+In `focus-writer.js`, delete the static imports of `DrawingModal` (line 33), `FileUploadModal` (35) and `LookupCard` (37). Keep `NoteLinkAutocomplete` (38) static — it is wired into every keystroke.
+
+Find each construction site and make it a memoized async getter, following this shape:
+
+```js
+  async _getFileUploadModal() {
+    if (!this._fileUploadModal) {
+      const { FileUploadModal } = await import("./file-upload-modal.js");
+      this._fileUploadModal = new FileUploadModal(/* keep the existing constructor arguments */);
+    }
+    return this._fileUploadModal;
+  }
+```
+
+Then make the callers await it — `openFileUpload()` (extracted in Plan 1 Task 8), the `drawing` action and the `lookup` bubble action. Read each construction site first and preserve its arguments exactly; the goal is a deferred import, not a behaviour change.
+
+- [ ] **Step 7: Add `manualChunks`**
+
+In `vite.config.js`, inside `build.rollupOptions`:
+
+```js
+      output: {
+        manualChunks: {
+          "vendor-tiptap": ["@tiptap/core", "@tiptap/starter-kit"],
+          "vendor-d3": ["d3"],
+          "vendor-katex": ["katex"],
+          "vendor-highlight": ["highlight.js", "lowlight"],
+        },
+      },
+```
+
+- [ ] **Step 8: Build and check the budget**
+
+Run: `npm run build && npm test src/styles/bundle-budget.test.js`
+Expected: PASS. If it still fails, run `npx vite build --mode production` and inspect which module dominates — the likely remaining offender is katex, handled in Task 2.
+
+- [ ] **Step 9: Verify the lazy paths in the browser**
+
+Run `npm run dev`. Open DevTools → Network, filter JS. Switching to Graph must fetch a new chunk on first use and nothing on the second. Same for Timeline, the drawing tool, the import modal and lookup. Everything must behave identically once loaded.
+
+- [ ] **Step 10: Run the suite and commit**
+
+Run: `npm test`
+
+```bash
+git add frontend/package.json frontend/package-lock.json frontend/vite.config.js \
+        frontend/src/main-focus.js frontend/src/components/focus-writer.js \
+        frontend/src/styles/bundle-budget.test.js
+git commit -m "perf(frontend): lazy-load graph, timeline and modals; drop unused force-graph"
+```
+
+---
+
+## Task 2: Drop katex on phones
+
+`Mathematics` must be registered when the Tiptap editor is constructed, so it cannot be loaded per math node. Formula entry is not realistic on a phone keyboard, so the phone editor is built without the extension and never pulls katex.
+
+**Files:**
+- Modify: `frontend/src/components/focus-writer.js` (imports; the `Mathematics.configure` entry ~line 347)
+
+**Interfaces:**
+- Consumes: `viewport.isPhone()` (Plan 1).
+- Produces: nothing consumed later.
+
+- [ ] **Step 1: Make the extension conditional**
+
+Convert the static `Mathematics` import to a dynamic one and register it only off-phone. Because `new Editor({...})` needs the extension list synchronously, load it before constructing:
+
+```js
+  async _buildExtensions() {
+    const base = [ /* the existing extension list, minus Mathematics */ ];
+
+    if (!viewport.isPhone()) {
+      const { default: Mathematics } = await import("@tiptap/extension-mathematics");
+      base.push(Mathematics.configure({ katexOptions: { /* keep the existing options */ } }));
+    }
+    return base;
+  }
+```
+
+`init()` becomes async and awaits it before `new Editor(...)`. Its only caller is the constructor (`focus-writer.js:83`), which ignores the return value — change it to `this.init();` and let the promise run, but make every method that touches `this.editor` tolerate it being null for one frame. Simplest safe form: keep a `this.ready = this.init();` promise and have `main-focus.js` await `this.editor.ready` before its first `setContent` call.
+
+- [ ] **Step 2: Verify the split**
+
+Run: `npm run build && ls -l dist/assets/*.js`
+Expected: a separate `vendor-katex-*.js` chunk that is **not** referenced by the entry chunk's static imports.
+
+- [ ] **Step 3: Verify behaviour on both**
+
+Desktop: typing `$E = mc^2$` still renders a formula. Phone emulation: the same text stays plain, the editor still saves, and no katex chunk is requested in the Network panel.
+
+Record this in the QA report's limitations section (Task 6): **notes containing math render as plain text on phones.**
+
+- [ ] **Step 4: Run the suite and commit**
+
+Run: `npm test`
+
+```bash
+git add frontend/src/components/focus-writer.js
+git commit -m "perf(frontend): omit katex from the phone editor bundle"
+```
+
+---
+
+## Task 3: Replace the Font Awesome CDN with a local SVG sprite
+
+`index.html:21` loads Font Awesome from `cdnjs.cloudflare.com`. It is render-blocking, it fails on a Tailscale network with no internet route, and a precached shell cannot fetch it — so the offline shell would render without any icons.
+
+**Files:**
+- Create: `frontend/src/assets/icons.js`
+- Create: `frontend/src/assets/icons.test.js`
+- Modify: `frontend/index.html:21`
+- Modify: every live component using `<i class="fa-solid fa-*">`
+
+**Interfaces:**
+- Consumes: nothing.
+- Produces:
+  - `ICONS: Record<string, string>` — icon name → SVG path data.
+  - `icon(name: string, { size?: number, label?: string }): string` — returns an `<svg>` string, `aria-hidden` unless `label` is given.
+  - `spriteMarkup(): string` — the `<svg><symbol>…</svg>` block injected once into `<body>`.
+
+- [ ] **Step 1: Inventory the icons actually used**
+
+Run:
+```bash
+cd frontend && grep -oh 'fa-[a-z0-9-]*' \
+  src/main-focus.js src/components/*.js src/utils/toast.js index.html \
+  | sort -u | grep -v '^fa-solid$\|^fa-regular$\|^fa-fw$\|^fa-spin$'
+```
+Expected: 54 names. This is the authoritative list — the sprite must cover every one.
+
+- [ ] **Step 2: Write the failing coverage test**
+
+Create `src/assets/icons.test.js`:
+
+```js
+import { describe, it, expect } from "vitest";
+import { readFileSync, readdirSync } from "node:fs";
+import { resolve } from "node:path";
+import { ICONS, icon } from "./icons.js";
+
+const SOURCES = [
+  "src/main-focus.js",
+  "index.html",
+  ...readdirSync(resolve(process.cwd(), "src/components"))
+    .filter((f) => f.endsWith(".js") && !f.endsWith(".test.js"))
+    .map((f) => `src/components/${f}`),
+  "src/utils/toast.js",
+];
+
+function usedIconNames() {
+  const names = new Set();
+  for (const file of SOURCES) {
+    let src = "";
+    try { src = readFileSync(resolve(process.cwd(), file), "utf8"); } catch { continue; }
+    for (const m of src.matchAll(/\bfa-([a-z0-9-]+)/g)) {
+      if (["solid", "regular", "fw", "spin"].includes(m[1])) continue;
+      names.add(m[1]);
+    }
+  }
+  return [...names];
+}
+
+describe("icon sprite", () => {
+  it("covers every icon still referenced in source", () => {
+    const missing = usedIconNames().filter((n) => !ICONS[n]);
+    expect(missing, `icons missing from the sprite: ${missing.join(", ")}`).toEqual([]);
+  });
+
+  it("renders an accessible svg when given a label", () => {
+    const html = icon("trash", { label: "Notiz löschen" });
+    expect(html).toContain("<svg");
+    expect(html).toContain('aria-label="Notiz löschen"');
+    expect(html).not.toContain('aria-hidden="true"');
+  });
+
+  it("hides decorative icons from assistive tech", () => {
+    expect(icon("trash")).toContain('aria-hidden="true"');
+  });
+
+  it("returns an empty string for an unknown icon rather than broken markup", () => {
+    expect(icon("does-not-exist")).toBe("");
+  });
+});
+```
+
+- [ ] **Step 3: Run to verify failure**
+
+Run: `npm test src/assets/icons.test.js`
+Expected: FAIL — cannot resolve `./icons.js`.
+
+- [ ] **Step 4: Build the sprite module**
+
+Create `src/assets/icons.js`. Take the path data from Font Awesome Free 6.5.1 (`node_modules` is not available for it — copy from the CDN CSS's SVG equivalents, or use the equivalent paths from any MIT/CC-BY 4.0 icon set and record the attribution in a header comment, which Font Awesome Free's licence requires).
+
+```js
+/**
+ * Local icon sprite.
+ *
+ * Replaces the Font Awesome CDN stylesheet: it was render-blocking, it fails on
+ * a Tailscale network with no internet route, and a precached PWA shell cannot
+ * fetch it. Only the icons the app actually uses are included.
+ *
+ * Icons: Font Awesome Free 6.5.1 — CC BY 4.0 (https://fontawesome.com/license/free)
+ */
+
+export const ICONS = {
+  // viewBox is 0 0 512 512 for every entry below.
+  trash: "M135.2 17.7L128 32 32 32C14.3 32 0 46.3 0 64S14.3 96 32 96l384 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-96 0-7.2-14.3C315.7 6.8 304.7 0 292.6 0L155.4 0c-12.1 0-23.1 6.8-28.6 17.7zM416 128L32 128 53.2 467c1.6 25.3 22.6 45 47.9 45l245.8 0c25.3 0 46.3-19.7 47.9-45L416 128z",
+};
+
+const VIEW_BOX = "0 0 512 512";
+
+export function icon(name, { size = 20, label = "" } = {}) {
+  const path = ICONS[name];
+  if (!path) return "";
+  const a11y = label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"';
+  return `<svg class="icon icon-${name}" width="${size}" height="${size}" viewBox="${VIEW_BOX}" fill="currentColor" ${a11y}><path d="${path}"/></svg>`;
+}
+
+export function spriteMarkup() {
+  const symbols = Object.entries(ICONS)
+    .map(([name, path]) => `<symbol id="i-${name}" viewBox="${VIEW_BOX}"><path d="${path}"/></symbol>`)
+    .join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" style="display:none">${symbols}</svg>`;
+}
+```
+
+**Sourcing the remaining 53 path strings.** Do not write path data by hand or from memory — a wrong `d` attribute renders as a silent blob. Fetch each one from the Font Awesome Free 6.5.1 SVG files, which is the same version the CDN link served:
+
+```bash
+cd frontend
+npm install --no-save @fortawesome/fontawesome-free@6.5.1
+
+# Print `name: "path",` for every icon the app uses, ready to paste into ICONS.
+grep -oh 'fa-[a-z0-9-]*' src/main-focus.js src/components/*.js src/utils/toast.js index.html \
+  | sort -u | sed 's/^fa-//' | grep -vE '^(solid|regular|fw|spin)$' \
+  | while read -r name; do
+      for style in solid regular; do
+        f="node_modules/@fortawesome/fontawesome-free/svgs/$style/$name.svg"
+        [ -f "$f" ] || continue
+        d=$(grep -o 'd="[^"]*"' "$f" | head -1 | sed 's/^d="//; s/"$//')
+        printf '  "%s": "%s",\n' "$name" "$d"
+        break
+      done
+    done > /tmp/icons-generated.txt
+
+npm uninstall @fortawesome/fontawesome-free
+```
+
+Paste the generated lines into `ICONS`. Any name the loop printed nothing for does not exist under that exact name in Free 6.5.1 — check whether the source uses an alias (`fa-times` is an alias of `xmark`, `fa-sync` of `arrows-rotate`, `fa-file-alt` of `file-lines`) and add an `ICONS` entry under **the name the source actually uses**, since that is what the coverage test checks.
+
+Run the test after each batch; it names exactly which icons are still missing.
+
+- [ ] **Step 5: Run until the coverage test passes**
+
+Run: `npm test src/assets/icons.test.js`
+Expected: PASS, 4 tests.
+
+- [ ] **Step 6: Replace the markup**
+
+Remove the CDN link at `index.html:21`. Then replace every `<i class="fa-solid fa-NAME"></i>` with `${icon("NAME")}` in the template literals that produce it, importing `icon` in each component. Where the `<i>` sits inside a button that has a `title`, pass the same string as `label` so the icon carries the accessible name.
+
+Verify none remain: `grep -rn 'fa-solid\|fa-regular' frontend/src/ frontend/index.html` → no output in live files. `fa-spin` was used for loading states; replace it with a CSS class `.icon-spin { animation: spin 1s linear infinite; }` in `shell.css`, guarded by `@media (prefers-reduced-motion: no-preference)`.
+
+- [ ] **Step 7: Add the sprite CSS**
+
+In `shell.css`:
+
+```css
+.icon { display: inline-block; vertical-align: -0.15em; flex-shrink: 0; }
+@media (min-width: 1024px) { .icon { width: 16px; height: 16px; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: no-preference) { .icon-spin { animation: spin 1s linear infinite; } }
+```
+
+Icons are 20px on phone (the `icon()` default) and 16px on desktop, matching the spec's icon-sizing rule.
+
+- [ ] **Step 8: Verify**
+
+Every previously iconed control still shows its icon, with no network request to `cdnjs.cloudflare.com` in the Network panel. Check the editor toolbar, timeline rows, context panel buttons, drawing tools and toasts.
+
+- [ ] **Step 9: Build, check the budget, commit**
+
+Run: `npm run build && npm test`
+
+```bash
+git add frontend/src/assets/ frontend/index.html frontend/src/components/ frontend/src/styles/shell.css
+git commit -m "perf(frontend): replace the Font Awesome CDN with a local SVG sprite"
+```
+
+---
+
+## Task 4: Runtime performance fixes
+
+**Files:**
+- Modify: `frontend/src/main-focus.js` (`_tickSave` ~line 540)
+- Modify: `frontend/src/styles/shell.css`, `frontend/src/styles/context-panel.css`
+
+**Interfaces:**
+- Consumes: `viewport` (Plan 1).
+- Produces: nothing consumed later.
+
+- [ ] **Step 1: Pause the save-status ticker when hidden**
+
+`_tickSave` starts a 5-second `setInterval` that never stops, including while the tab is backgrounded — on a phone that is a wakeup every 5 seconds forever. Gate it:
+
+```js
+  _tickSave() {
+    clearInterval(this._saveTick);
+    const tick = () => {
+      const el = document.getElementById('saveStatus');
+      if (!el || el.classList.contains('saving') || el.classList.contains('dirty') || !this._savedAt) return;
+      const txt = el.querySelector('.save-text');
+      if (!txt) return;
+      const s = Math.floor((Date.now() - this._savedAt) / 1000);
+      txt.textContent =
+        s < 5 ? 'Gespeichert · gerade eben' : s < 60 ? `Gespeichert · vor ${s}s` : `Gespeichert · vor ${Math.floor(s / 60)}m`;
+    };
+    this._saveTick = setInterval(tick, 5000);
+
+    if (!this._visibilityBound) {
+      this._visibilityBound = true;
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          clearInterval(this._saveTick);
+        } else if (this._savedAt) {
+          tick();
+          this._saveTick = setInterval(tick, 5000);
+        }
+      });
+    }
+  }
+```
+
+- [ ] **Step 2: Drop backdrop-filter on phones**
+
+`backdrop-filter: blur()` is expensive on mid-range Android GPUs. Keep the effect where a desktop GPU handles it easily. In `shell.css`:
+
+```css
+/* Phones get a solid panel; the blur is a desktop-only affordance. */
+@media (min-width: 1024px) {
+  @supports (backdrop-filter: blur(10px)) {
+    .sheet { backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  }
+}
+```
+
+Apply the same treatment to the `.gv-panel` rule in `graph-view.js`'s injected CSS, which sets `backdrop-filter: blur(10px)` unconditionally.
+
+- [ ] **Step 3: Soften shadows on phones**
+
+The `0 8px 32px` glass shadows read as muddy on a small screen and cost paint time. In `tokens.css`:
+
+```css
+:root {
+  --shadow-subtle: 0 2px 8px rgba(0, 0, 0, 0.10);
+  --shadow-medium: 0 4px 16px rgba(0, 0, 0, 0.14);
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --shadow-subtle: 0 4px 20px rgba(0, 0, 0, 0.08);
+    --shadow-medium: 0 8px 32px rgba(0, 0, 0, 0.12);
+  }
+}
+```
+
+The desktop values must match today's exactly — copy them from the current `tokens.css` (moved there in Plan 1 Task 2) including the dark-theme overrides, so desktop is bit-identical.
+
+- [ ] **Step 4: Standardise transitions**
+
+Replace any transition on `width`, `height`, `max-height`, `top` or `left` in `shell.css` and `context-panel.css` with a `transform` equivalent at 150–200ms. The context rail's collapse already uses `transform` after Plan 1 Task 7; check the panels touched in Plan 2 for stragglers.
+
+- [ ] **Step 5: Density and hierarchy check (spec §8)**
+
+The mobile work spread `--touch-min` across many controls, each paired with a `@media (min-width: 1024px)` rule restoring the compact value. Confirm the two densities are both coherent rather than each being a pile of local overrides:
+
+- Phone at 390px: vertical rhythm is even — no control sits tighter than 8px from its neighbour, and no two adjacent controls have visibly different heights.
+- Desktop at 1440px: side-by-side against `git stash`-ed `main`, control heights, paddings and gaps are identical.
+- Icons are 20px on phone and 16px on desktop everywhere (Task 3, Step 7).
+
+Any control that looks wrong at one width is a missing or over-broad breakpoint rule, not a reason to change the token.
+
+- [ ] **Step 6: Verify performance**
+
+DevTools → Performance, phone emulation with 4× CPU throttling: scrolling a 200-row timeline stays above 50 fps; opening a sheet does not drop frames; the background tab produces no periodic activity after 30 seconds.
+
+- [ ] **Step 7: Run the suite and commit**
+
+Run: `npm test`
+
+```bash
+git add frontend/src/main-focus.js frontend/src/styles/ frontend/src/components/graph-view.js
+git commit -m "perf(frontend): pause background timers and lighten phone compositing"
+```
+
+---
+
+## Task 5: PWA — manifest, iOS meta, service worker
+
+**Files:**
+- Modify: `frontend/site.webmanifest`
+- Modify: `frontend/index.html` (head)
+- Modify: `frontend/vite.config.js`, `frontend/package.json`
+- Create: `frontend/src/utils/sw-register.js`
+- Create: `frontend/public/offline.html`
+- Create: `frontend/src/utils/pwa-manifest.test.js`
+
+**Interfaces:**
+- Consumes: `toast` (`src/utils/toast.js`).
+- Produces: `registerServiceWorker(): void` — called once from `main-focus.js`.
+
+- [ ] **Step 1: Write the failing manifest test**
+
+Create `src/utils/pwa-manifest.test.js`:
+
+```js
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+const manifest = JSON.parse(readFileSync(resolve(process.cwd(), "site.webmanifest"), "utf8"));
+const html = readFileSync(resolve(process.cwd(), "index.html"), "utf8");
+
+describe("web app manifest", () => {
+  it("declares a scope and start_url so the installed app opens at the root", () => {
+    expect(manifest.start_url).toBe("/");
+    expect(manifest.scope).toBe("/");
+  });
+
+  it("uses the app's dark chrome, not white", () => {
+    expect(manifest.theme_color).toBe("#18181b");
+    expect(manifest.background_color).toBe("#18181b");
+  });
+
+  it("declares standalone display", () => {
+    expect(manifest.display).toBe("standalone");
+  });
+
+  it("declares German as the app language", () => {
+    expect(manifest.lang).toBe("de");
+  });
+
+  it("ships a maskable icon so Android does not letterbox it", () => {
+    const maskable = manifest.icons.filter((i) => (i.purpose || "").includes("maskable"));
+    expect(maskable.length).toBeGreaterThan(0);
+    expect(maskable.some((i) => i.sizes === "512x512")).toBe(true);
+  });
+});
+
+describe("iOS installability meta", () => {
+  it("declares the standalone capability and title", () => {
+    expect(html).toMatch(/name="apple-mobile-web-app-capable"\s+content="yes"/);
+    expect(html).toMatch(/name="apple-mobile-web-app-title"/);
+  });
+
+  it("uses a translucent status bar so the app paints under it", () => {
+    expect(html).toMatch(/name="apple-mobile-web-app-status-bar-style"\s+content="black-translucent"/);
+  });
+
+  it("declares theme-color for both schemes", () => {
+    expect(html).toMatch(/name="theme-color"[^>]*prefers-color-scheme:\s*light/);
+    expect(html).toMatch(/name="theme-color"[^>]*prefers-color-scheme:\s*dark/);
+  });
+});
+```
+
+- [ ] **Step 2: Run to verify failure**
+
+Run: `npm test src/utils/pwa-manifest.test.js`
+Expected: FAIL on every assertion — the current manifest is a stub with white colours and no `start_url`.
+
+- [ ] **Step 3: Write the real manifest**
+
+Replace `site.webmanifest`:
+
+```json
+{
+  "name": "Nuul — Knowledge Base",
+  "short_name": "Nuul",
+  "description": "Schreibzentrierte Wissensdatenbank mit Graph und Timeline",
+  "lang": "de",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone"],
+  "orientation": "any",
+  "theme_color": "#18181b",
+  "background_color": "#18181b",
+  "categories": ["productivity", "utilities"],
+  "icons": [
+    { "src": "/android-chrome-192x192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/android-chrome-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/maskable-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
+```
+
+Create `maskable-512x512.png`: the existing 512 icon re-exported with the artwork scaled to ~80% inside a `#18181b` field, so Android's circular mask never crops it. Any image editor works; place it next to the other icons at `frontend/`.
+
+- [ ] **Step 4: Add the iOS and theme-color meta**
+
+In `index.html`, after the manifest link:
+
+```html
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Nuul">
+  <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#18181b" media="(prefers-color-scheme: dark)">
+```
+
+`black-translucent` is what lets the app paint under the status bar — which only looks right because the safe-area insets from Plan 1 Task 2 are already in place.
+
+- [ ] **Step 5: Run the manifest test**
+
+Run: `npm test src/utils/pwa-manifest.test.js`
+Expected: PASS, 8 tests.
+
+- [ ] **Step 6: Add the offline fallback**
+
+Create `frontend/public/offline.html` — a self-contained page with no external references, since by definition nothing else can load:
+
+```html
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Nuul — offline</title>
+  <style>
+    body { margin: 0; min-height: 100dvh; display: flex; align-items: center; justify-content: center;
+      background: #18181b; color: #fafafa; font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      padding: 2rem; text-align: center; }
+    h1 { font-size: 1.25rem; margin: 0 0 0.5rem; }
+    p { color: #a1a1aa; margin: 0 0 1.5rem; max-width: 32ch; line-height: 1.5; }
+    button { min-height: 44px; padding: 0 1.25rem; border-radius: 8px; border: 1px solid #3f3f46;
+      background: #27272a; color: #fafafa; font-size: 1rem; }
+  </style>
+</head>
+<body>
+  <div>
+    <h1>Keine Verbindung</h1>
+    <p>Nuul braucht eine Verbindung zum Server, um Notizen zu laden und zu speichern.</p>
+    <button onclick="location.reload()">Erneut versuchen</button>
+  </div>
+</body>
+</html>
+```
+
+- [ ] **Step 7: Configure the service worker**
+
+Run: `npm install --save-dev vite-plugin-pwa@^0.20.0`
+
+In `vite.config.js`:
+
+```js
+import { VitePWA } from "vite-plugin-pwa";
+```
+
+```js
+  plugins: [
+    VitePWA({
+      registerType: "prompt",
+      injectRegister: null, // we register manually, to control the update toast
+      manifest: false,      // site.webmanifest is maintained by hand and linked from index.html
+      workbox: {
+        globPatterns: ["**/*.{js,css,html,svg,png,ico,webmanifest}"],
+        navigateFallback: "/offline.html",
+        navigateFallbackDenylist: [/^\/api\//],
+        runtimeCaching: [
+          {
+            // Notes and search results: always try the network first, fall back
+            // to the last response only if the network is unreachable.
+            urlPattern: ({ url, request }) => url.pathname.startsWith("/api/") && request.method === "GET",
+            handler: "NetworkFirst",
+            options: {
+              cacheName: "api-get",
+              networkTimeoutSeconds: 3,
+              expiration: { maxEntries: 100, maxAgeSeconds: 60 * 60 * 24 },
+            },
+          },
+        ],
+      },
+    }),
+  ],
+```
+
+Workbox does not cache non-GET requests, and the `request.method === "GET"` predicate makes that explicit — writes always go to the network or fail loudly.
+
+- [ ] **Step 8: Register with an update prompt**
+
+Create `src/utils/sw-register.js`:
+
+```js
+/**
+ * Service worker registration.
+ *
+ * registerType is "prompt", not "autoUpdate": a knowledge base silently
+ * swapping its shell under an open editor is worse than asking. The toast is
+ * the only path to activating a new version.
+ */
+import toast from "./toast.js";
+
+export function registerServiceWorker() {
+  if (!import.meta.env.PROD) return;
+
+  import("virtual:pwa-register").then(({ registerSW }) => {
+    const updateSW = registerSW({
+      onNeedRefresh() {
+        toast.info("Neue Version verfügbar — tippen zum Neuladen", {
+          duration: 0,
+          onClick: () => updateSW(true),
+        });
+      },
+      onOfflineReady() {
+        toast.success("Nuul ist offline startbereit");
+      },
+    });
+  });
+}
+```
+
+Check `toast.js`'s real API for the options it accepts — if it has no `onClick` or `duration: 0`, extend it minimally or fall back to a persistent toast whose body contains a button. Do not invent an API that is not there.
+
+Call it once at the end of `main-focus.js`'s `init()`:
+
+```js
+    registerServiceWorker();
+```
+
+- [ ] **Step 9: Verify installability**
+
+Run: `npm run build && npm run preview`. In Chrome DevTools → Application: Manifest shows no errors, the maskable icon previews correctly in the circle mask, and Service Workers shows one activated worker. Run a Lighthouse PWA audit — installability must pass.
+
+Then: go offline in DevTools and reload. The shell must load and the offline page must appear for a cold navigation. Come back online, deploy a change, reload — the update toast must appear rather than a silent swap.
+
+- [ ] **Step 10: Verify on the iPhone**
+
+Over Tailscale: Safari → Share → "Zum Home-Bildschirm". Launch from the home screen and confirm there is no browser chrome, the status bar is translucent over the app's own header, and the icon and title are correct.
+
+- [ ] **Step 11: Run the suite and commit**
+
+Run: `npm test`
+
+```bash
+git add frontend/site.webmanifest frontend/maskable-512x512.png frontend/index.html \
+        frontend/vite.config.js frontend/package.json frontend/package-lock.json \
+        frontend/public/offline.html frontend/src/utils/sw-register.js \
+        frontend/src/utils/pwa-manifest.test.js frontend/src/main-focus.js
+git commit -m "feat(frontend): installable PWA with network-first API and prompted updates"
+```
+
+---
+
+## Task 6: QA pass and report
+
+**Files:**
+- Create: `docs/superpowers/qa/2026-07-30-mobile-qa-report.md`
+- Modify: whatever the pass turns up
+
+**Interfaces:**
+- Consumes: everything.
+- Produces: the QA report deliverable and the final limitations list.
+
+- [ ] **Step 1: Run the automated suite and the build**
+
+Run: `npm test && npm run build && npm test src/styles/bundle-budget.test.js`
+Record the exact output — the report quotes it rather than summarising it.
+
+- [ ] **Step 2: Walk the workflow matrix on a real iPhone**
+
+Serve over Tailscale. For each row, record pass/fail plus a note:
+
+| Workflow | Steps |
+|---|---|
+| Create note | Type, wait for autosave, confirm "Gespeichert", reload, confirm it persisted |
+| Edit note | Open from Kontext, change text, save, confirm the update |
+| Delete note | `⋯` → Notiz löschen → confirm sheet → gone from the timeline |
+| Wikilinks | Type `[[`, pick a note from the autocomplete with the keyboard up, save, confirm the backlink appears |
+| Search | ⌘K equivalent (search pill) → type → results visible above the keyboard → open a result |
+| Kontext | After save: badge count, all five sections, collapse/expand, long-press a card |
+| Graph | Tab → pinch, pan, tap a node, open a note, legend chip |
+| Timeline | Tab → brush a range, filter, long-press a row, delete, load more |
+| Import | `⋯` → Dateien importieren → picker → upload → note contains the file |
+| Drawing | Toolbar → draw with a finger → insert into the note |
+| Theme | `⋯` → each of the three modes, reload between each |
+| PWA | Install to home screen, launch, go offline, reload |
+| Rotation | Rotate in each of the four views |
+| Keyboard | Focus editor, confirm the format bar tracks and the nav hides |
+
+- [ ] **Step 3: Check the acceptance criteria**
+
+From the spec §12:
+1. No horizontal page scroll at 320, 360, 390, 414, 768, 1024, 1440px.
+2. Every interactive target ≥ 44px on phone, ≥ 48px in the bottom nav.
+3. No information reachable only by hover.
+4. Nothing clipped by notch, home indicator or keyboard.
+5. Initial JS chunk < 700 KB.
+6. Desktop layout, shortcuts and density unchanged.
+
+For (1), measure rather than eyeball, in the console at each width:
+```js
+document.documentElement.scrollWidth <= document.documentElement.clientWidth
+```
+
+For (6), compare against `git stash`-ed `main` side by side at 1440px.
+
+- [ ] **Step 4: Fix what the pass finds**
+
+Each fix is its own commit, referencing the workflow it repairs. Re-run the affected workflow after each.
+
+- [ ] **Step 5: Write the report**
+
+Create `docs/superpowers/qa/2026-07-30-mobile-qa-report.md` with: the device matrix actually tested (model, OS, browser versions), the workflow table with results, before/after bundle sizes, the acceptance-criteria checklist, every issue found with its fix commit, and a **Remaining limitations** section. Seed it with the limitations already known:
+
+- Math (`$…$`) renders as plain text on phones — katex is excluded from the phone bundle (Plan 3 Task 2).
+- Offline means the shell loads and reports no connection; notes cannot be read or written offline (spec §10.5).
+- Virtualized timeline pages (>150 rows) lose the day separators (Plan 2 Task 5).
+- HTML5 drag & drop is desktop-only; phones use the native file picker (Plan 2 Task 6).
+- Settings, memory browsing and authentication have no live surface and were not built (spec §10).
+- Table column resizing is disabled on phones (Plan 1 Task 10).
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add docs/superpowers/qa/2026-07-30-mobile-qa-report.md
+git commit -m "docs(qa): mobile-first upgrade QA report and remaining limitations"
+```
+
+---
+
+## Plan 3 completion criteria
+
+- [ ] `npm test` green, including the bundle budget, icon coverage and manifest tests.
+- [ ] Entry chunk < 700 KB; graph, timeline, drawing, import and lookup each load on demand.
+- [ ] No request to `cdnjs.cloudflare.com` anywhere in the app.
+- [ ] Installable on iOS and Android; offline navigation reaches the German fallback; updates are prompted, never silent.
+- [ ] QA report written, with every found issue either fixed or listed as a limitation.
+- [ ] Desktop verified unchanged at 1440px.
