@@ -101,12 +101,13 @@ export class ContextPanel {
 
     try {
       // Parallel requests for better performance
-      const [relatedNotes, searchResults, kbRelated, deepConnections, deepStatus] = await Promise.all([
+      const [relatedNotes, searchResults, kbRelated, deepConnections, deepStatus, backlinksData] = await Promise.all([
         this.fetchRelatedNotes(noteId),
         Promise.resolve({ results: [] }), // RRF search dropped: related now uses KB cosine edges
         this.fetchKBRelated(noteId),
         this.fetchDeepConnections(noteId),
         this.fetchDeepAnalysisStatus(noteId),
+        this.fetchBacklinks(noteId),
       ]);
 
       this.contextData = {
@@ -115,6 +116,8 @@ export class ContextPanel {
         kbRelated,
         deepConnections,
         deepStatus,
+        backlinksData,
+        suggestions: null, // fetched on demand — see Task 10
       };
 
       // Show/hide deep analysis button based on status
@@ -150,6 +153,19 @@ export class ContextPanel {
     } catch (error) {
       console.warn("Related notes fetch failed:", error);
       return { items: [] };
+    }
+  }
+
+  async fetchBacklinks(noteId) {
+    try {
+      const API_BASE =
+        window.location.hostname === "localhost" ? "http://localhost:8000" : "";
+      const response = await fetch(`${API_BASE}/api/kb/${noteId}/backlinks`);
+      if (!response.ok) return { backlinks: [] };
+      return await response.json();
+    } catch (error) {
+      console.warn("Backlinks fetch failed:", error);
+      return { backlinks: [] };
     }
   }
 
@@ -404,6 +420,7 @@ export class ContextPanel {
       ${this.renderDeepConnectionsSection(deepItems)}
       ${this.renderSection("Verwandte Notizen", notes, "notes")}
       ${this._renderNeighborhoodGraph(kbRelated)}
+      ${this._renderBacklinksSection()}
       ${this.renderSection("Bilder & Medien", images, "images")}
       ${this.renderTags()}
     `;
@@ -1019,6 +1036,26 @@ export class ContextPanel {
     formatted = formatted.replace(/\n/g, "<br>");
 
     return formatted;
+  }
+
+  _renderBacklinksSection() {
+    const items = (this.contextData?.backlinksData?.backlinks) || [];
+    if (items.length === 0) return "";
+
+    const rows = items.map((b) => `
+      <div class="context-item note-item" data-id="${b.id}">
+        <div class="item-content">
+          <p class="item-preview">${this.escapeHtml(this.truncateText(b.content || "", 150))}</p>
+        </div>
+      </div>
+    `).join("");
+
+    return `
+      <div class="context-section">
+        <h4 class="section-title">⤺ Backlinks (${items.length})</h4>
+        <div class="context-items notes">${rows}</div>
+      </div>
+    `;
   }
 
   // Helper methods
