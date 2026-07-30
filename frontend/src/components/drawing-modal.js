@@ -4,6 +4,7 @@
  */
 
 import paper from "paper";
+import { confirmAction } from "../utils/confirm.js";
 
 export class DrawingModal {
   constructor(options = {}) {
@@ -160,11 +161,15 @@ export class DrawingModal {
   setupEventListeners() {
     // Tool buttons
     document.querySelectorAll("[data-tool]").forEach((btn) => {
-      btn.addEventListener("click", (e) => {
+      btn.addEventListener("click", async (e) => {
         const tool = e.currentTarget.dataset.tool;
 
         if (tool === "clear") {
-          if (confirm("Alle Zeichnungen löschen?")) {
+          if (await confirmAction({
+            title: "Zeichnung löschen?",
+            message: "Alle Zeichnungen werden entfernt.",
+            confirmLabel: "Löschen",
+          })) {
             // Keep white background, remove everything else
             const items = paper.project.activeLayer.children;
             for (let i = items.length - 1; i >= 0; i--) {

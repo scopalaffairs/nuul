@@ -18,6 +18,7 @@
  */
 import * as d3 from "d3";
 import toast from "../utils/toast.js";
+import { confirmAction } from "../utils/confirm.js";
 
 let stylesInjected = false;
 
@@ -667,7 +668,10 @@ export class TimelineView {
   }
 
   async _deleteItem(id) {
-    if (!confirm("Notiz endgültig löschen? Das kann nicht rückgängig gemacht werden.")) return;
+    if (!(await confirmAction({
+      title: "Notiz löschen?",
+      message: "Notiz endgültig löschen? Das kann nicht rückgängig gemacht werden.",
+    }))) return;
     try {
       const res = await fetch(`${this.apiBase}/api/messages/${id}`, { method: "DELETE" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);

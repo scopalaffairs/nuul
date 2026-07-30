@@ -13,6 +13,7 @@ import { TimelineView } from './components/timeline-view.js';
 import toast from './utils/toast.js';
 import { NoteHistory } from './services/note-history.js';
 import viewport from './services/viewport.js';
+import { confirmAction } from './utils/confirm.js';
 
 class FocusWriterApp {
   constructor() {
@@ -232,7 +233,10 @@ class FocusWriterApp {
       toast.warning('Keine Notiz geöffnet — nichts zu löschen.');
       return;
     }
-    if (!confirm('Notiz endgültig löschen? Das kann nicht rückgängig gemacht werden.')) return;
+    if (!(await confirmAction({
+      title: 'Notiz löschen?',
+      message: 'Notiz endgültig löschen? Das kann nicht rückgängig gemacht werden.',
+    }))) return;
 
     const id = this.currentEditingNoteId;
     try {

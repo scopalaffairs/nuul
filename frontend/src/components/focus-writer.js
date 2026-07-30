@@ -37,6 +37,7 @@ import toast from "../utils/toast.js";
 import { LookupCard } from "./lookup-card.js";
 import { NoteLinkAutocomplete } from "./note-link-autocomplete.js";
 import { hasSavableContent } from "../utils/has-savable-content.js";
+import { confirmAction } from "../utils/confirm.js";
 
 // Import common languages for syntax highlighting
 import javascript from "highlight.js/lib/languages/javascript";
@@ -1382,11 +1383,14 @@ export class FocusWriter {
     }
   }
 
-  newSession() {
+  async newSession() {
     if (this.isDirty) {
-      const proceed = confirm(
-        "Du hast ungespeicherte Änderungen.\nTrotzdem neue Session öffnen? (Änderungen gehen verloren)"
-      );
+      const proceed = await confirmAction({
+        title: "Ungespeicherte Änderungen",
+        message: "Du hast ungespeicherte Änderungen. Trotzdem neue Session öffnen? Die Änderungen gehen verloren.",
+        confirmLabel: "Neue Session",
+        danger: false,
+      });
       if (!proceed) return;
     }
 
