@@ -1589,7 +1589,20 @@ Add next to `fetchBacklinks`:
   }
 
   _attachSuggestionListeners() {
-    document.getElementById("ctxSuggestBtn")?.addEventListener("click", () => this.requestSuggestions());
+    // #ctxSuggestBtn is a PERSISTENT node across _rerenderSuggestions() calls
+    // (only #ctxSuggestionItems gets replaced) — a plain addEventListener here
+    // stacks a new listener on every rerender, so N rerenders means one click
+    // fires N times against the real, LLM-backed /suggest-links endpoint.
+    // Found live during Task 10's implementation (48 duplicate calls from ~4
+    // clicks) — guard so the button is bound exactly once per DOM lifetime.
+    const suggestBtn = document.getElementById("ctxSuggestBtn");
+    if (suggestBtn && !suggestBtn.dataset.listenerBound) {
+      suggestBtn.addEventListener("click", () => this.requestSuggestions());
+      suggestBtn.dataset.listenerBound = "1";
+    }
+    // .ctx-confirm-btn / .ctx-dismiss-btn are safe without a guard: they live
+    // inside #ctxSuggestionItems, whose innerHTML is fully replaced on every
+    // render, so old nodes (and their listeners) are always discarded first.
     document.querySelectorAll(".ctx-confirm-btn").forEach((btn) => {
       btn.addEventListener("click", () => this._actOnSuggestion(btn.dataset.edgeId, "confirm"));
     });
