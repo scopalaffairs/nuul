@@ -17,7 +17,7 @@ describe("clusterColor", () => {
     expect(clusterColor(NaN)).toBe(UNCLUSTERED_COLOR);
   });
   it("exports the constants", () => {
-    expect(CENTER_COLOR).toBe("#f5f3ff");
+    expect(CENTER_COLOR).toBe("#e4e4e7");
     expect(UNCLUSTERED_COLOR).toBe("#5b6573");
   });
 });
