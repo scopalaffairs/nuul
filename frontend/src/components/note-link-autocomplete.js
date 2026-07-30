@@ -7,7 +7,20 @@
  * the caller is responsible for actually inserting the link
  * (FocusWriter.insertBacklink already does this; see focus-writer.js).
  */
+import { deriveTitle } from "./node-hover-card.js";
+
 const TRIGGER_RE = /\[\[([^[\]]{0,60})$/;
+
+// /api/analytics/search prepends "🤖 "/"👤 " to `content` for its own display
+// purposes (see api/routes/analytics/analytics.py) — that prefix is never
+// part of the raw note content deriveTitle() expects, so strip it here
+// before deriving a title (deriveTitle itself must stay untouched: its other
+// caller, graph-view.js, feeds it raw ego-graph content that never has this
+// prefix).
+// Note: the `u` flag is required — 🤖/👤 are surrogate-pair code points, and
+// without it a plain character class matches only half the pair, leaving a
+// dangling stray surrogate (rendered as a tofu glyph) instead of stripping it.
+const stripRolePrefix = (s) => String(s || "").replace(/^[🤖👤]\s*/u, "");
 
 export class NoteLinkAutocomplete {
   constructor({ editor, apiBase, onSelect }) {
@@ -79,7 +92,7 @@ export class NoteLinkAutocomplete {
         const rows = data.results || [];
         results = rows.map((r) => ({
           id: r.message_id || r.id,
-          title: (r.content || "").replace(/\s+/g, " ").trim().slice(0, 60),
+          title: deriveTitle(stripRolePrefix(r.content), 60),
         }));
       } catch (_) {
         results = [];
