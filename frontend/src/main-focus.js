@@ -12,6 +12,7 @@ import { GraphView } from './components/graph-view.js';
 import { TimelineView } from './components/timeline-view.js';
 import toast from './utils/toast.js';
 import { NoteHistory } from './services/note-history.js';
+import viewport from './services/viewport.js';
 
 class FocusWriterApp {
   constructor() {
@@ -25,6 +26,7 @@ class FocusWriterApp {
   }
 
   async init() {
+    viewport.start();
     console.log('🚀 Initializing Focus Writer App...');
 
     // Initialize Focus Writer
