@@ -190,6 +190,48 @@ class TestSyncManualLinks:
             for mid in created_ids:
                 client.delete(f"/api/messages/{mid}")
 
+    def test_manual_edge_visible_from_both_ego_graphs(self, client, test_session_id):
+        """A manual link is a single directed row (source=A, target=B), but it
+        must show up in *both* notes' ego-graphs, not just the source's.
+        get_ego_graph() must match on target_id as well as source_id."""
+        from models import SessionLocal, KBEdge
+        from apps.kb_edge_builder import KBEdgeBuilder
+
+        session_id = f"{test_session_id}_egograph"
+        created_ids = []
+        try:
+            a_id = _create_message(client, session_id, "A")
+            created_ids.append(a_id)
+            b_id = _create_message(client, session_id, "B")
+            created_ids.append(b_id)
+
+            db = SessionLocal()
+            builder = KBEdgeBuilder()
+            try:
+                result = asyncio.run(builder.sync_manual_links(db, a_id, [b_id]))
+                assert result == {"added": 1, "removed": 0}
+
+                # From A's ego-graph (A is the edge's source) — always worked.
+                ego_a = asyncio.run(builder.get_ego_graph(db, a_id, depth=1))
+                assert str(b_id) in {n["id"] for n in ego_a["nodes"]}
+                assert (str(a_id), str(b_id)) in {(e["source"], e["target"]) for e in ego_a["edges"]}
+
+                # From B's ego-graph (B is the edge's target) — this was the bug:
+                # the old query only matched KBEdge.source_id == current_id, so
+                # the manual edge (and the A node) never appeared here.
+                ego_b = asyncio.run(builder.get_ego_graph(db, b_id, depth=1))
+                assert str(a_id) in {n["id"] for n in ego_b["nodes"]}
+                b_edges = {(e["source"], e["target"]): e for e in ego_b["edges"]}
+                assert (str(a_id), str(b_id)) in b_edges
+                assert b_edges[(str(a_id), str(b_id))]["origin"] == "manual"
+            finally:
+                db.query(KBEdge).filter(KBEdge.source_id == a_id).delete(synchronize_session=False)
+                db.commit()
+                db.close()
+        finally:
+            for mid in created_ids:
+                client.delete(f"/api/messages/{mid}")
+
 
 class TestSuggestionServiceGuards:
     """kb_suggestion_service must never downgrade a manual edge, and

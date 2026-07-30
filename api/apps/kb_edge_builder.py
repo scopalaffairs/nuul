@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 from typing import List, Dict, Set, Tuple, Optional
 from uuid import UUID
 
-from sqlalchemy import text, select, and_, func
+from sqlalchemy import text, select, and_, or_, func
 from sqlalchemy.orm import Session
 
 from models import Message, KBEdge, KBEdgeUpdateLog, Classification, ClassificationTag, get_db
@@ -451,7 +451,7 @@ class KBEdgeBuilder:
             if current_depth < depth:
                 msg_edges = db.query(KBEdge).filter(
                     and_(
-                        KBEdge.source_id == current_id,
+                        or_(KBEdge.source_id == current_id, KBEdge.target_id == current_id),
                         KBEdge.weight >= min_weight
                     )
                 ).all()
@@ -470,9 +470,13 @@ class KBEdgeBuilder:
                         "deep_analysis_weight": edge.deep_analysis_weight
                     })
 
-                    # Add neighbors to process
-                    if edge.target_id not in visited:
-                        to_process.append((edge.target_id, current_depth + 1))
+                    # Add neighbors to process (traverse to whichever end of
+                    # the edge isn't the current node — a manual link is a
+                    # single directed row, so the current node may be either
+                    # the source or the target of the match above)
+                    neighbor_id = edge.target_id if edge.source_id == current_id else edge.source_id
+                    if neighbor_id not in visited:
+                        to_process.append((neighbor_id, current_depth + 1))
 
         from apps.cluster_lookup import attach_cluster_ids, get_cluster_map
 
