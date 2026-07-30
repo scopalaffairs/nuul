@@ -426,6 +426,9 @@ class KBEdgeBuilder:
         nodes = {}
         edges = []
         visited = set()
+        seen_edge_ids = set()  # dedupe: at depth>=2 an edge's two endpoints can
+        # both get processed by the BFS (once via the source_id match, once via
+        # the target_id match), which would otherwise append it twice.
         to_process = [(message_id, 0)]  # (id, current_depth)
 
         while to_process:
@@ -457,6 +460,10 @@ class KBEdgeBuilder:
                 ).all()
 
                 for edge in msg_edges:
+                    if edge.id in seen_edge_ids:
+                        continue
+                    seen_edge_ids.add(edge.id)
+
                     edges.append({
                         "source": str(edge.source_id),
                         "target": str(edge.target_id),

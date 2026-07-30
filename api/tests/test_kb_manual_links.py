@@ -232,6 +232,47 @@ class TestSyncManualLinks:
             for mid in created_ids:
                 client.delete(f"/api/messages/{mid}")
 
+    def test_ego_graph_depth_2_does_not_duplicate_shared_edge(self, client, test_session_id):
+        """At depth=2, a chain A->B->C means B is processed by the BFS both as
+        A's neighbor (matched via KBEdge.target_id == B) and as the node whose
+        own edges get expanded (matched via KBEdge.source_id == B). The A-B
+        edge must only be returned once, not once per matching branch."""
+        from models import SessionLocal, KBEdge
+        from apps.kb_edge_builder import KBEdgeBuilder
+
+        session_id = f"{test_session_id}_depth2"
+        created_ids = []
+        try:
+            a_id = _create_message(client, session_id, "A")
+            created_ids.append(a_id)
+            b_id = _create_message(client, session_id, "B")
+            created_ids.append(b_id)
+            c_id = _create_message(client, session_id, "C")
+            created_ids.append(c_id)
+
+            db = SessionLocal()
+            builder = KBEdgeBuilder()
+            try:
+                assert asyncio.run(builder.sync_manual_links(db, a_id, [b_id])) == {"added": 1, "removed": 0}
+                assert asyncio.run(builder.sync_manual_links(db, b_id, [c_id])) == {"added": 1, "removed": 0}
+
+                ego = asyncio.run(builder.get_ego_graph(db, a_id, depth=2))
+
+                assert {str(a_id), str(b_id), str(c_id)} <= {n["id"] for n in ego["nodes"]}
+
+                pairs = [(e["source"], e["target"]) for e in ego["edges"]]
+                assert len(pairs) == len(set(pairs)), f"duplicate edge(s) in ego-graph: {pairs}"
+                assert (str(a_id), str(b_id)) in pairs
+                assert (str(b_id), str(c_id)) in pairs
+                assert pairs.count((str(a_id), str(b_id))) == 1
+            finally:
+                db.query(KBEdge).filter(KBEdge.source_id.in_([a_id, b_id])).delete(synchronize_session=False)
+                db.commit()
+                db.close()
+        finally:
+            for mid in created_ids:
+                client.delete(f"/api/messages/{mid}")
+
 
 class TestSuggestionServiceGuards:
     """kb_suggestion_service must never downgrade a manual edge, and
