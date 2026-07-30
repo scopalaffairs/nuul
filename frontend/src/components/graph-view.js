@@ -211,6 +211,7 @@ export class GraphView {
         color: isSemantic ? (colorOf.get(e.connection_type) || SIMILARITY_COLOR) : SIMILARITY_COLOR,
         isSemantic, axis: e.relationship_axis || null, explanation: e.deep_explanation || "",
         reasons: Array.isArray(e.reasons) ? e.reasons : [],
+        origin: e.origin || "auto",
       };
     });
 
@@ -351,12 +352,14 @@ export class GraphView {
   }
 
   _linkColor(l) {
+    if (l.origin === "manual") return "var(--accent-blue-light)";
     if (this._typeFilter && l.type !== this._typeFilter) return "rgba(var(--surface-rgb),0.08)";
     if (l.isSemantic) return hexToRgba(l.color, 0.75);
     return "rgba(var(--surface-rgb),0.25)";
   }
 
   _linkWidth(l) {
+    if (l.origin === "manual") return 2.4;
     if (this._typeFilter && l.type !== this._typeFilter) return 0.5;
     const base = l.isSemantic ? 1 : 0.6;
     return base + (l.w / this._maxW) * (l.isSemantic ? 2 : 1);
