@@ -3,18 +3,37 @@
  */
 
 /* Toast Container */
+/* Phone: bottom-anchored, clear of the bottom nav and the home-indicator
+   safe area — top-right would land under the notch. Tablet/desktop keep the
+   familiar top-right placement. Shorthand reminder: padding/margin go
+   top/RIGHT/bottom/LEFT — these are explicit longhands instead, so that
+   footgun doesn't apply here, but keep it in mind for anything shorthand. */
 .toast-container {
   position: fixed;
-  top: 1rem;
-  right: 1rem;
-  z-index: 10000;
+  z-index: var(--z-toast);
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
   pointer-events: none;
+  left: calc(0.75rem + var(--safe-l));
+  right: calc(0.75rem + var(--safe-r));
+  bottom: calc(var(--bottom-nav-h) + var(--safe-b) + 0.75rem);
+  top: auto;
+}
+
+@media (min-width: 640px) {
+  .toast-container {
+    left: auto;
+    bottom: auto;
+    top: calc(1rem + var(--safe-t));
+    right: calc(1rem + var(--safe-r));
+  }
 }
 
 /* Toast Base */
+/* Mobile-first: phone gets a fluid width (a fixed 300px min-width would
+   overflow a 320px viewport once the container's side insets are
+   subtracted); tablet/desktop restore the fixed bubble width below. */
 .toast {
   display: flex;
   align-items: center;
@@ -25,8 +44,8 @@
   border-radius: 8px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
   backdrop-filter: blur(20px);
-  min-width: 300px;
-  max-width: 400px;
+  min-width: auto;
+  max-width: 100%;
   pointer-events: auto;
   opacity: 0;
   transform: translateX(120%);
@@ -118,13 +137,16 @@
 }
 
 /* Toast Prompt Modal */
+/* Mobile-first: phone keeps clear of the viewport edges with a fluid width;
+   tablet/desktop restore the fixed dialog width below. */
 .toast-prompt {
   background: rgba(26, 29, 33, 0.98);
   border: 1px solid rgba(var(--surface-rgb), 0.1);
   border-radius: 12px;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
-  min-width: 400px;
-  max-width: 500px;
+  min-width: auto;
+  max-width: calc(100vw - 2rem);
+  margin: 0 1rem;
   transform: scale(0.9);
   transition: transform 0.2s ease;
 }
@@ -158,9 +180,7 @@
   transition: color 0.2s ease;
 }
 
-.toast-prompt-close:hover {
-  color: var(--text-primary);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 /* Prompt Body */
 .toast-prompt-body {
@@ -213,10 +233,7 @@
   color: var(--text-secondary);
 }
 
-.toast-prompt-cancel:hover {
-  background: rgba(var(--surface-rgb), 0.05);
-  color: var(--text-primary);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 .toast-prompt-confirm {
   background: var(--accent-blue);
@@ -224,10 +241,7 @@
   border-color: transparent;
 }
 
-.toast-prompt-confirm:hover {
-  background: var(--accent-blue-hover);
-  box-shadow: 0 4px 12px rgba(var(--accent-rgb), 0.3);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 /* Rich toast (title + actions) */
 .toast-rich {
@@ -266,10 +280,7 @@
   transition: all 0.15s ease;
 }
 
-.toast-action-btn:hover {
-  background: rgba(var(--surface-rgb), 0.12);
-  color: #fff;
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 .toast-action-btn.primary {
   background: var(--accent-blue);
@@ -277,9 +288,7 @@
   border-color: transparent;
 }
 
-.toast-action-btn.primary:hover {
-  filter: brightness(1.08);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 .toast-close {
   background: transparent;
@@ -292,26 +301,77 @@
   line-height: 1;
 }
 
-.toast-close:hover {
-  color: var(--text-primary);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
-/* Mobile Responsive */
-@media (max-width: 768px) {
-  .toast-container {
-    top: 0.5rem;
-    right: 0.5rem;
-    left: 0.5rem;
-  }
-
+/* Tablet and up: restore the fixed bubble/dialog widths phone relaxed above. */
+@media (min-width: 640px) {
   .toast {
-    min-width: auto;
-    max-width: 100%;
+    min-width: 300px;
+    max-width: 400px;
   }
 
   .toast-prompt {
-    min-width: auto;
-    max-width: calc(100vw - 2rem);
-    margin: 0 1rem;
+    min-width: 400px;
+    max-width: 500px;
+    margin: 0;
   }
+}
+
+/* Hover styling only where a real pointer exists — otherwise a tap leaves a
+   sticky hover state on touch devices. */
+@media (hover: hover) {
+  .toast-prompt-close:hover {
+    color: var(--text-primary);
+  }
+
+  .toast-prompt-cancel:hover {
+    background: rgba(var(--surface-rgb), 0.05);
+    color: var(--text-primary);
+  }
+
+  .toast-prompt-confirm:hover {
+    background: var(--accent-blue-hover);
+    box-shadow: 0 4px 12px rgba(var(--accent-rgb), 0.3);
+  }
+
+  .toast-action-btn:hover {
+    background: rgba(var(--surface-rgb), 0.12);
+    color: #fff;
+  }
+
+  .toast-action-btn.primary:hover {
+    filter: brightness(1.08);
+  }
+
+  .toast-close:hover {
+    color: var(--text-primary);
+  }
+}
+
+/* Touch feedback — :hover above is unreachable on touch, so :active is the
+   only press feedback a tap gets; it never gets "stuck" the way :hover does. */
+.toast-prompt-close:active {
+  color: var(--text-primary);
+}
+
+.toast-prompt-cancel:active {
+  background: rgba(var(--surface-rgb), 0.08);
+  color: var(--text-primary);
+}
+
+.toast-prompt-confirm:active {
+  background: var(--accent-blue-hover);
+}
+
+.toast-action-btn:active {
+  background: rgba(var(--surface-rgb), 0.16);
+  color: #fff;
+}
+
+.toast-action-btn.primary:active {
+  filter: brightness(1.14);
+}
+
+.toast-close:active {
+  color: var(--text-primary);
 }

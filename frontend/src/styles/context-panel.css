@@ -45,9 +45,7 @@
   font-size: 1.1rem;
 }
 
-.refresh-btn:hover {
-  background: rgba(var(--surface-rgb), 0.05);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 /* Smooth rotation for chevron */
 .rotate {
@@ -131,10 +129,7 @@
   transition: all 0.2s ease;
 }
 
-.context-item:hover {
-  background: rgba(var(--surface-rgb), 0.05);
-  border-color: rgba(var(--surface-rgb), 0.12);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 .note-item {
   display: flex;
@@ -225,10 +220,7 @@
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 
-.context-tag:hover {
-  background: rgba(var(--accent-rgb), 0.14);
-  border-color: rgba(var(--accent-rgb), 0.35);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 /* Scrollbar */
 .context-panel::-webkit-scrollbar {
@@ -244,9 +236,7 @@
   border-radius: 4px;
 }
 
-.context-panel::-webkit-scrollbar-thumb:hover {
-  background: rgba(var(--surface-rgb), 0.2);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 /* KB Note Items */
 .context-items.kb-notes {
@@ -262,10 +252,7 @@
   border-color: rgba(var(--accent-rgb), 0.15);
 }
 
-.kb-note-item:hover {
-  background: rgba(var(--accent-rgb), 0.06);
-  border-color: rgba(var(--accent-rgb), 0.25);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 .item-reasons {
   display: flex;
@@ -311,11 +298,7 @@
   transition: all 0.2s ease;
 }
 
-.item-action-btn:hover {
-  background: rgba(var(--surface-rgb), 0.1);
-  border-color: rgba(var(--surface-rgb), 0.2);
-  color: var(--text-primary);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 /* Layer 2: Deep Connection Analysis Styles */
 .connection-type-badge {
@@ -367,10 +350,7 @@
   border-color: rgba(var(--accent-rgb), 0.25);
 }
 
-.kb-note-item.has-deep-analysis:hover {
-  background: rgba(var(--accent-rgb), 0.08);
-  border-color: rgba(var(--accent-rgb), 0.35);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 /* Deep Connections section */
 .deep-connections-section .section-title {
@@ -454,4 +434,79 @@
 #context-panel-container .context-panel.collapsed {
   max-height: none;
   overflow-y: auto;
+}
+
+/* Hover styling only where a real pointer exists — otherwise a tap leaves a
+   sticky hover state on touch devices. Rules gathered here from elsewhere in
+   this file — each left a "moved to the trailing @media (hover: hover)
+   block" marker behind. */
+@media (hover: hover) {
+  .refresh-btn:hover {
+    background: rgba(var(--surface-rgb), 0.05);
+  }
+
+  .context-item:hover {
+    background: rgba(var(--surface-rgb), 0.05);
+    border-color: rgba(var(--surface-rgb), 0.12);
+  }
+
+  .context-tag:hover {
+    background: rgba(var(--accent-rgb), 0.14);
+    border-color: rgba(var(--accent-rgb), 0.35);
+  }
+
+  .context-panel::-webkit-scrollbar-thumb:hover {
+    background: rgba(var(--surface-rgb), 0.2);
+  }
+
+  .kb-note-item:hover {
+    background: rgba(var(--accent-rgb), 0.06);
+    border-color: rgba(var(--accent-rgb), 0.25);
+  }
+
+  .item-action-btn:hover {
+    background: rgba(var(--surface-rgb), 0.1);
+    border-color: rgba(var(--surface-rgb), 0.2);
+    color: var(--text-primary);
+  }
+
+  .kb-note-item.has-deep-analysis:hover {
+    background: rgba(var(--accent-rgb), 0.08);
+    border-color: rgba(var(--accent-rgb), 0.35);
+  }
+}
+
+/* Touch feedback — :hover above is unreachable on touch, so :active is the
+   only press feedback a tap gets; it never gets "stuck" the way :hover does.
+   Skipped for the scrollbar thumb: it's a drag handle for pointer-driven
+   scrolling, not a discrete tap target, and most touch browsers don't even
+   render ::-webkit-scrollbar customization. */
+.refresh-btn:active {
+  background: rgba(var(--surface-rgb), 0.08);
+}
+
+.context-item:active {
+  background: rgba(var(--surface-rgb), 0.08);
+  border-color: rgba(var(--surface-rgb), 0.16);
+}
+
+.context-tag:active {
+  background: rgba(var(--accent-rgb), 0.2);
+  border-color: rgba(var(--accent-rgb), 0.4);
+}
+
+.kb-note-item:active {
+  background: rgba(var(--accent-rgb), 0.1);
+  border-color: rgba(var(--accent-rgb), 0.3);
+}
+
+.item-action-btn:active {
+  background: rgba(var(--surface-rgb), 0.14);
+  border-color: rgba(var(--surface-rgb), 0.24);
+  color: var(--text-primary);
+}
+
+.kb-note-item.has-deep-analysis:active {
+  background: rgba(var(--accent-rgb), 0.12);
+  border-color: rgba(var(--accent-rgb), 0.4);
 }

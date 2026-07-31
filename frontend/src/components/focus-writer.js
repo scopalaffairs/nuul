@@ -99,32 +99,32 @@ export class FocusWriter {
         <div class="editor-toolbar">
           <div class="toolbar-left">
             <!-- History Controls -->
-            <button class="toolbar-btn" data-action="undo" title="Rückgängig (Ctrl+Z)">
+            <button class="toolbar-btn" data-action="undo" aria-label="Rückgängig (Ctrl+Z)" title="Rückgängig (Ctrl+Z)">
               <i class="fa-solid fa-rotate-left"></i>
             </button>
-            <button class="toolbar-btn" data-action="redo" title="Wiederholen (Ctrl+Y)">
+            <button class="toolbar-btn" data-action="redo" aria-label="Wiederholen (Ctrl+Y)" title="Wiederholen (Ctrl+Y)">
               <i class="fa-solid fa-rotate-right"></i>
             </button>
 
             <span class="toolbar-divider"></span>
 
             <!-- Text Formatting -->
-            <button class="toolbar-btn" data-action="bold" title="Fett (Ctrl+B)">
+            <button class="toolbar-btn" data-action="bold" aria-label="Fett (Ctrl+B)" title="Fett (Ctrl+B)">
               <i class="fa-solid fa-bold"></i>
             </button>
-            <button class="toolbar-btn" data-action="italic" title="Kursiv (Ctrl+I)">
+            <button class="toolbar-btn" data-action="italic" aria-label="Kursiv (Ctrl+I)" title="Kursiv (Ctrl+I)">
               <i class="fa-solid fa-italic"></i>
             </button>
-            <button class="toolbar-btn" data-action="underline" title="Unterstrichen (Ctrl+U)">
+            <button class="toolbar-btn" data-action="underline" aria-label="Unterstrichen (Ctrl+U)" title="Unterstrichen (Ctrl+U)">
               <i class="fa-solid fa-underline"></i>
             </button>
-            <button class="toolbar-btn" data-action="strike" title="Durchgestrichen">
+            <button class="toolbar-btn" data-action="strike" aria-label="Durchgestrichen" title="Durchgestrichen">
               <i class="fa-solid fa-strikethrough"></i>
             </button>
 
             <!-- Heading Dropdown -->
             <div class="toolbar-dropdown" data-dropdown="heading">
-              <button class="toolbar-btn dropdown-toggle" title="Überschrift">
+              <button class="toolbar-btn dropdown-toggle" aria-label="Überschrift" title="Überschrift">
                 <i class="fa-solid fa-heading"></i>
                 <i class="fa-solid fa-caret-down dropdown-icon"></i>
               </button>
@@ -139,26 +139,26 @@ export class FocusWriter {
             <span class="toolbar-divider"></span>
 
             <!-- Lists -->
-            <button class="toolbar-btn" data-action="bullet-list" title="Aufzählung">
+            <button class="toolbar-btn" data-action="bullet-list" aria-label="Aufzählung" title="Aufzählung">
               <i class="fa-solid fa-list-ul"></i>
             </button>
-            <button class="toolbar-btn" data-action="ordered-list" title="Nummerierte Liste">
+            <button class="toolbar-btn" data-action="ordered-list" aria-label="Nummerierte Liste" title="Nummerierte Liste">
               <i class="fa-solid fa-list-ol"></i>
             </button>
-            <button class="toolbar-btn" data-action="task-list" title="Aufgabenliste">
+            <button class="toolbar-btn" data-action="task-list" aria-label="Aufgabenliste" title="Aufgabenliste">
               <i class="fa-solid fa-list-check"></i>
             </button>
 
             <span class="toolbar-divider"></span>
 
             <!-- Text Alignment -->
-            <button class="toolbar-btn" data-action="align-left" title="Linksbündig">
+            <button class="toolbar-btn" data-action="align-left" aria-label="Linksbündig" title="Linksbündig">
               <i class="fa-solid fa-align-left"></i>
             </button>
-            <button class="toolbar-btn" data-action="align-center" title="Zentriert">
+            <button class="toolbar-btn" data-action="align-center" aria-label="Zentriert" title="Zentriert">
               <i class="fa-solid fa-align-center"></i>
             </button>
-            <button class="toolbar-btn" data-action="align-right" title="Rechtsbündig">
+            <button class="toolbar-btn" data-action="align-right" aria-label="Rechtsbündig" title="Rechtsbündig">
               <i class="fa-solid fa-align-right"></i>
             </button>
 
@@ -166,13 +166,13 @@ export class FocusWriter {
 
             <!-- Color & Highlight -->
             <div class="toolbar-dropdown" data-dropdown="color">
-              <button class="toolbar-btn dropdown-toggle" title="Textfarbe">
+              <button class="toolbar-btn dropdown-toggle" aria-label="Textfarbe" title="Textfarbe">
                 <i class="fa-solid fa-palette"></i>
                 <i class="fa-solid fa-caret-down dropdown-icon"></i>
               </button>
               <div class="dropdown-menu color-picker">
                 <div class="color-grid">
-                  <button class="color-btn" data-color="" title="Standard" style="background: transparent; border: 2px solid #64748b;">
+                  <button class="color-btn" data-color="" aria-label="Standard" title="Standard" style="background: transparent; border: 2px solid #64748b;">
                     <i class="fa-solid fa-xmark"></i>
                   </button>
                   <button class="color-btn" data-color="#ef4444" style="background: #ef4444;"></button>
@@ -191,7 +191,7 @@ export class FocusWriter {
 
             <!-- Insert Dropdown -->
             <div class="toolbar-dropdown" data-dropdown="insert">
-              <button class="toolbar-btn dropdown-toggle" title="Einfügen">
+              <button class="toolbar-btn dropdown-toggle" aria-label="Einfügen" title="Einfügen">
                 <i class="fa-solid fa-plus"></i>
                 <i class="fa-solid fa-caret-down dropdown-icon"></i>
               </button>
@@ -229,20 +229,20 @@ export class FocusWriter {
           </div>
 
           <div class="toolbar-right">
-            <button class="toolbar-btn" data-action="upload-files" title="Dateien importieren (MD, TXT, JSON)">
+            <button class="toolbar-btn" data-action="upload-files" aria-label="Dateien importieren (MD, TXT, JSON)" title="Dateien importieren (MD, TXT, JSON)">
               <i class="fa-solid fa-file-arrow-up"></i>
             </button>
-            <button class="toolbar-btn" data-action="new-session" title="Neue Session">
+            <button class="toolbar-btn" data-action="new-session" aria-label="Neue Session" title="Neue Session">
               <i class="fa-solid fa-file-circle-plus"></i>
             </button>
             <span class="toolbar-divider"></span>
-            <button class="toolbar-btn" data-action="fullscreen" title="Vollbild (F11)">
+            <button class="toolbar-btn" data-action="fullscreen" aria-label="Vollbild (F11)" title="Vollbild (F11)">
               <i class="fa-solid fa-expand"></i>
             </button>
-            <button class="toolbar-btn danger" data-action="delete" title="Notiz löschen" disabled>
+            <button class="toolbar-btn danger" data-action="delete" aria-label="Notiz löschen" title="Notiz löschen" disabled>
               <i class="fa-solid fa-trash"></i>
             </button>
-            <button class="toolbar-btn primary" data-action="save" title="Speichern (Ctrl+S)">
+            <button class="toolbar-btn primary" data-action="save" aria-label="Speichern (Ctrl+S)" title="Speichern (Ctrl+S)">
               <i class="fa-solid fa-floppy-disk"></i>
             </button>
             <button class="toolbar-btn toolbar-overflow" data-action="overflow" aria-label="Weitere Werkzeuge" title="Weitere Werkzeuge">
@@ -253,27 +253,27 @@ export class FocusWriter {
 
         <!-- Bubble Menu for text selection -->
         <div class="bubble-menu" id="bubbleMenu">
-          <button class="bubble-btn" data-action="bold" title="Fett">
+          <button class="bubble-btn" data-action="bold" aria-label="Fett" title="Fett">
             <i class="fa-solid fa-bold"></i>
           </button>
-          <button class="bubble-btn" data-action="italic" title="Kursiv">
+          <button class="bubble-btn" data-action="italic" aria-label="Kursiv" title="Kursiv">
             <i class="fa-solid fa-italic"></i>
           </button>
-          <button class="bubble-btn" data-action="underline" title="Unterstrichen">
+          <button class="bubble-btn" data-action="underline" aria-label="Unterstrichen" title="Unterstrichen">
             <i class="fa-solid fa-underline"></i>
           </button>
-          <button class="bubble-btn" data-action="strike" title="Durchgestrichen">
+          <button class="bubble-btn" data-action="strike" aria-label="Durchgestrichen" title="Durchgestrichen">
             <i class="fa-solid fa-strikethrough"></i>
           </button>
           <span class="bubble-divider"></span>
-          <button class="bubble-btn" data-action="link" title="Link">
+          <button class="bubble-btn" data-action="link" aria-label="Link" title="Link">
             <i class="fa-solid fa-link"></i>
           </button>
-          <button class="bubble-btn" data-action="highlight" title="Markieren">
+          <button class="bubble-btn" data-action="highlight" aria-label="Markieren" title="Markieren">
             <i class="fa-solid fa-highlighter"></i>
           </button>
           <span class="bubble-divider"></span>
-          <button class="bubble-btn" data-action="lookup" title="Nachschlagen (Wörterbuch/Web)">
+          <button class="bubble-btn" data-action="lookup" aria-label="Nachschlagen (Wörterbuch/Web)" title="Nachschlagen (Wörterbuch/Web)">
             <i class="fa-solid fa-book-open"></i>
           </button>
         </div>

@@ -41,7 +41,9 @@
   display: flex;
   align-items: center;
   gap: 0.25rem;
-  min-width: 36px;
+  /* min-width is set responsively below (touch-min on phone, 36px from
+     640px up) — no unguarded base value here, it would just be dead
+     weight under the phone/tablet overrides further down the file. */
   justify-content: center;
 }
 
@@ -212,10 +214,7 @@
   transition: all 0.2s ease;
 }
 
-.focus-writer-editor a:hover {
-  text-decoration-color: rgba(var(--accent-rgb), 0.8);
-  color: var(--accent-cyan);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 /* Lists */
 .focus-writer-editor ul,
@@ -305,9 +304,7 @@
   border-radius: 4px;
 }
 
-.editor-content::-webkit-scrollbar-thumb:hover {
-  background: rgba(var(--surface-rgb), 0.2);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 /* Toolbar Dropdowns */
 .toolbar-dropdown {
@@ -366,10 +363,7 @@
   gap: 0.5rem;
 }
 
-.dropdown-menu button:hover {
-  background: rgba(var(--surface-rgb), 0.05);
-  color: var(--text-primary);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 .dropdown-menu button.is-active {
   background: rgba(var(--accent-rgb), 0.2);
@@ -405,10 +399,7 @@
   outline: none;
 }
 
-.code-block-language-selector:hover {
-  background: rgba(var(--surface-rgb), 0.15);
-  border-color: rgba(var(--accent-rgb), 0.5);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 .code-block-language-selector:focus {
   background: rgba(var(--surface-rgb), 0.2);
@@ -458,10 +449,7 @@
   justify-content: center;
 }
 
-.color-btn:hover {
-  transform: scale(1.1);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 .color-btn i {
   color: var(--text-muted);
@@ -484,10 +472,7 @@
   gap: 0.5rem;
 }
 
-.dropdown-item:hover {
-  background: rgba(var(--surface-rgb), 0.05);
-  color: var(--text-primary);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 /* Bubble Menu */
 .bubble-menu {
@@ -511,7 +496,8 @@
   cursor: pointer;
   font-size: 0.85rem;
   transition: all 0.2s ease;
-  min-width: 32px;
+  /* min-width is set responsively below (touch-min on phone, 32px from
+     640px up) — see .toolbar-btn above for why no unguarded value lives here. */
   display: flex;
   align-items: center;
   justify-content: center;
@@ -778,4 +764,79 @@
     border-color: rgba(var(--surface-rgb), 0.2);
     transform: translateY(-1px);
   }
+
+  /* Rules gathered here from elsewhere in this file — each left a
+     "moved to the trailing @media (hover: hover) block" marker behind. */
+  .focus-writer-editor a:hover {
+    text-decoration-color: rgba(var(--accent-rgb), 0.8);
+    color: var(--accent-cyan);
+  }
+
+  .editor-content::-webkit-scrollbar-thumb:hover {
+    background: rgba(var(--surface-rgb), 0.2);
+  }
+
+  .dropdown-menu button:hover {
+    background: rgba(var(--surface-rgb), 0.05);
+    color: var(--text-primary);
+  }
+
+  .code-block-language-selector:hover {
+    background: rgba(var(--surface-rgb), 0.15);
+    border-color: rgba(var(--accent-rgb), 0.5);
+  }
+
+  .color-btn:hover {
+    transform: scale(1.1);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  }
+
+  .dropdown-item:hover {
+    background: rgba(var(--surface-rgb), 0.05);
+    color: var(--text-primary);
+  }
+}
+
+/* Touch feedback — :hover above is unreachable on touch, so :active is the
+   only press feedback a tap gets. No media guard needed: :active never gets
+   "stuck" the way :hover does after a tap. */
+.toolbar-btn:active {
+  background: rgba(var(--surface-rgb), 0.12);
+}
+
+.toolbar-btn.primary:active {
+  background: var(--accent-blue-hover);
+}
+
+.toolbar-btn.danger:active {
+  background: rgba(239, 68, 68, 0.22);
+  color: #f87171;
+}
+
+.bubble-btn:active {
+  background: rgba(var(--surface-rgb), 0.12);
+}
+
+.focus-writer-editor a:active {
+  text-decoration-color: rgba(var(--accent-rgb), 0.8);
+  color: var(--accent-cyan);
+}
+
+.dropdown-menu button:active {
+  background: rgba(var(--surface-rgb), 0.1);
+  color: var(--text-primary);
+}
+
+.code-block-language-selector:active {
+  background: rgba(var(--surface-rgb), 0.2);
+  border-color: rgba(var(--accent-rgb), 0.5);
+}
+
+.color-btn:active {
+  transform: scale(0.95);
+}
+
+.dropdown-item:active {
+  background: rgba(var(--surface-rgb), 0.1);
+  color: var(--text-primary);
 }

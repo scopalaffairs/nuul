@@ -155,3 +155,12 @@ body.sheet-open { overflow: hidden; }
   .sheet-item:hover { background: rgba(var(--surface-rgb), 0.08); }
   .view-seg button:not(.seg-on):hover { color: var(--text-primary); background: rgba(var(--surface-rgb), 0.06); }
 }
+
+/* Touch feedback for the same controls — hover above is unreachable on
+   touch, so :active is the only press feedback a tap ever gets. Unlike
+   :hover this never gets "stuck" after a tap, so it needs no media guard. */
+.cmd-pill:active { background: rgba(var(--surface-rgb), 0.1); }
+.header-btn:active { background: rgba(var(--accent-rgb), 0.25); border-color: rgba(var(--accent-rgb), 0.5); }
+.nav-item:active { opacity: 0.7; }
+.sheet-item:active { background: rgba(var(--surface-rgb), 0.12); }
+.view-seg button:not(.seg-on):active { color: var(--text-primary); background: rgba(var(--surface-rgb), 0.08); }
