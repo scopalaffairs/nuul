@@ -654,6 +654,32 @@
   font-size: 0.8rem;
 }
 
+/* Phone: the bubble menu becomes a bar docked above the software keyboard.
+   --kb-height is published by services/viewport.js; it is 0 when the keyboard
+   is closed, which parks the bar just above the bottom nav. */
+.bubble-menu.format-bar {
+  position: fixed;
+  left: 0; right: 0;
+  bottom: calc(var(--kb-height) + var(--safe-b));
+  z-index: var(--z-nav);
+  display: flex;
+  gap: 4px;
+  padding: 6px calc(8px + var(--safe-r)) 6px calc(8px + var(--safe-l));
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  background: rgba(var(--panel-rgb), 0.98);
+  border-top: 1px solid var(--border-subtle);
+  transform: none;
+}
+.bubble-menu.format-bar .bubble-btn {
+  min-width: var(--touch-min);
+  min-height: var(--touch-min);
+  flex-shrink: 0;
+  touch-action: manipulation;
+}
+/* Only while the editor has focus — otherwise it covers the bottom nav. */
+.bubble-menu.format-bar:not(.format-bar-on) { display: none; }
+
 /* Fullscreen adjustments */
 .focus-writer.fullscreen .editor-content {
   padding: 1.5rem 1rem;

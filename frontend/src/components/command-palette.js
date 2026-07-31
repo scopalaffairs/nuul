@@ -89,7 +89,7 @@ export class CommandPalette {
     .cmdp-input-row{display:flex;align-items:center;gap:12px;padding:15px 18px;border-bottom:1px solid var(--border-subtle)}
     .cmdp-input-row .cmdp-mag{font-size:16px;opacity:.6}
     .cmdp-input{flex:1;background:none;border:none;outline:none;color:var(--text-primary);
-      font-size:16px;font-family:inherit}
+      font-size:var(--text-input-min,16px);font-family:inherit}
     .cmdp-input::placeholder{color:var(--text-muted)}
     .cmdp-list{max-height:54vh;overflow:auto;padding:8px}
     .cmdp-group{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;
@@ -128,7 +128,8 @@ export class CommandPalette {
       <div class="cmdp" role="dialog" aria-label="Befehlspalette">
         <div class="cmdp-input-row">
           <span class="cmdp-mag">🔎</span>
-          <input class="cmdp-input" type="text" placeholder="Springe zu Notiz oder führe einen Befehl aus…" />
+          <input class="cmdp-input" type="text" placeholder="Springe zu Notiz oder führe einen Befehl aus…"
+            inputmode="search" enterkeyhint="go" autocapitalize="off" autocorrect="off" spellcheck="false" />
         </div>
         <div class="cmdp-list"></div>
         <div class="cmdp-foot">

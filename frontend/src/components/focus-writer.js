@@ -40,6 +40,7 @@ import { hasSavableContent } from "../utils/has-savable-content.js";
 import { confirmAction } from "../utils/confirm.js";
 import { openSheet } from "./sheet.js";
 import { OVERFLOW_ACTIONS } from "./toolbar-actions.js";
+import viewport from "../services/viewport.js";
 
 // Import common languages for syntax highlighting
 import javascript from "highlight.js/lib/languages/javascript";
@@ -285,6 +286,13 @@ export class FocusWriter {
     // Initialize Tiptap
     this.bubbleMenuElement = document.getElementById("bubbleMenu");
 
+    // On phone the bubble menu is not registered as a Tiptap extension (see
+    // the BubbleMenu.configure() conditional below) — the same #bubbleMenu
+    // element is reused as a bar docked above the software keyboard instead.
+    if (viewport.isPhone()) {
+      this.bubbleMenuElement?.classList.add("format-bar");
+    }
+
     this.editor = new Editor({
       element: document.getElementById("tiptapEditor"),
       extensions: [
@@ -320,17 +328,26 @@ export class FocusWriter {
           openOnClick: false,
           linkOnPaste: true,
         }),
-        // Bubble menu extension
-        BubbleMenu.configure({
-          element: this.bubbleMenuElement,
-          tippyOptions: {
-            duration: 100,
-            placement: "top",
-          },
-        }),
-        // Table support
+        // Bubble menu extension — floating popover, desktop/tablet only. On
+        // phone it fights the native selection handles and system callout
+        // menu (Copy/Look Up/Share), so it is not registered at all; the
+        // #bubbleMenu element is reused as a docked bar instead (see
+        // setupBubbleMenu() and the format-bar toggling below).
+        ...(viewport.isPhone()
+          ? []
+          : [
+              BubbleMenu.configure({
+                element: this.bubbleMenuElement,
+                tippyOptions: {
+                  duration: 100,
+                  placement: "top",
+                },
+              }),
+            ]),
+        // Table support — column-resize drag handles are a few px wide and
+        // unusable (easy to trigger by accident while scrolling) by touch.
         Table.configure({
-          resizable: true,
+          resizable: !viewport.isPhone(),
         }),
         TableRow,
         TableHeader,
@@ -394,6 +411,40 @@ export class FocusWriter {
         }
       },
     });
+
+    // Phone: the docked format bar only makes sense while the editor has
+    // focus — otherwise it sits on top of the bottom nav. The 150ms delay on
+    // blur lets a tap on the bar's own buttons land (they run inside that
+    // window and move focus right back to the editor) before the bar would
+    // otherwise be hidden out from under the tap.
+    if (viewport.isPhone()) {
+      const bar = this.bubbleMenuElement;
+      this.editor.on("focus", () => bar?.classList.add("format-bar-on"));
+      this.editor.on("blur", () => {
+        setTimeout(() => {
+          if (!bar?.contains(document.activeElement)) bar?.classList.remove("format-bar-on");
+        }, 150);
+      });
+    }
+
+    // Phone: long notes can scroll the caret under the software keyboard.
+    // Nudge the editor content into view when the selection lands too close
+    // to the bottom of the visible (keyboard-occluded) viewport.
+    if (viewport.isPhone()) {
+      this.editor.on("selectionUpdate", () => {
+        clearTimeout(this._caretScrollTimer);
+        this._caretScrollTimer = setTimeout(() => {
+          const sel = window.getSelection();
+          if (!sel || !sel.rangeCount) return;
+          const rect = sel.getRangeAt(0).getBoundingClientRect();
+          if (!rect || (!rect.top && !rect.height)) return;
+          const safeBottom = window.innerHeight - viewport.keyboardHeight - 96;
+          if (rect.bottom > safeBottom) {
+            document.querySelector(".editor-content")?.scrollBy({ top: rect.bottom - safeBottom, behavior: "smooth" });
+          }
+        }, 80);
+      });
+    }
 
     // "[[" autocomplete for internal note links — inserts via the existing
     // insertBacklink(), same as the "⊕ Backlink" button and LookupCard's
