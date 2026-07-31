@@ -26,6 +26,22 @@ export class AppShell {
     this.header = document.getElementById("appHeader");
     this.nav = document.getElementById("bottomNav");
 
+    // Bottom nav and the phone format bar both dock at the same spot with
+    // the same z-index (see focus-writer.css .bubble-menu.format-bar). They
+    // used to be driven by two independent signals — the keyboard-open
+    // event here, and editor focus/blur in focus-writer.js — so there was a
+    // ~100-300ms window where a keystroke opened the keyboard (hiding the
+    // nav) before the format bar had appeared, or the editor blurred (bar
+    // gone) before the keyboard finished closing (nav still hidden), and the
+    // two could each think they "won" the last write to nav-hidden.
+    //
+    // Fix: nav visibility is a pure function of BOTH signals, tracked here
+    // as two booleans and OR-ed together on every change to either one, so
+    // there is no "last call wins" race — whichever signal changes last
+    // recomputes the same combined result.
+    this._keyboardOpen = false;
+    this._editorFocused = false;
+
     this._renderHeader();
     this._renderNav();
     this._attach();
@@ -133,6 +149,23 @@ export class AppShell {
 
   /** Public so the keyboard behaviour is testable without a real visualViewport. */
   handleKeyboard({ open }) {
-    this.nav.classList.toggle("nav-hidden", !!open);
+    this._keyboardOpen = !!open;
+    this._updateNavVisibility();
+  }
+
+  /**
+   * Called from focus-writer.js on the editor's focus/blur. The nav must
+   * never be visible while the editor is focused (the phone format bar
+   * occupies the same spot) — see the constructor comment for why this is
+   * combined with handleKeyboard's signal instead of setting nav-hidden
+   * directly.
+   */
+  setEditorFocused(focused) {
+    this._editorFocused = !!focused;
+    this._updateNavVisibility();
+  }
+
+  _updateNavVisibility() {
+    this.nav.classList.toggle("nav-hidden", this._keyboardOpen || this._editorFocused);
   }
 }

@@ -41,6 +41,7 @@ import { confirmAction } from "../utils/confirm.js";
 import { openSheet } from "./sheet.js";
 import { OVERFLOW_ACTIONS } from "./toolbar-actions.js";
 import viewport from "../services/viewport.js";
+import { buildEditorPhoneConfig } from "./editor-phone-config.js";
 
 // Import common languages for syntax highlighting
 import javascript from "highlight.js/lib/languages/javascript";
@@ -286,11 +287,16 @@ export class FocusWriter {
     // Initialize Tiptap
     this.bubbleMenuElement = document.getElementById("bubbleMenu");
 
+    // Every viewport.isPhone()-dependent decision for the Tiptap setup below
+    // is centralized in this pure function (see editor-phone-config.js) so
+    // it can be unit-tested without constructing a live Editor.
+    this._phoneConfig = buildEditorPhoneConfig(viewport.isPhone());
+
     // On phone the bubble menu is not registered as a Tiptap extension (see
     // the BubbleMenu.configure() conditional below) — the same #bubbleMenu
     // element is reused as a bar docked above the software keyboard instead.
-    if (viewport.isPhone()) {
-      this.bubbleMenuElement?.classList.add("format-bar");
+    if (this._phoneConfig.bubbleMenuElementClass) {
+      this.bubbleMenuElement?.classList.add(this._phoneConfig.bubbleMenuElementClass);
     }
 
     this.editor = new Editor({
@@ -333,9 +339,8 @@ export class FocusWriter {
         // menu (Copy/Look Up/Share), so it is not registered at all; the
         // #bubbleMenu element is reused as a docked bar instead (see
         // setupBubbleMenu() and the format-bar toggling below).
-        ...(viewport.isPhone()
-          ? []
-          : [
+        ...(this._phoneConfig.registerBubbleMenu
+          ? [
               BubbleMenu.configure({
                 element: this.bubbleMenuElement,
                 tippyOptions: {
@@ -343,11 +348,12 @@ export class FocusWriter {
                   placement: "top",
                 },
               }),
-            ]),
+            ]
+          : []),
         // Table support — column-resize drag handles are a few px wide and
         // unusable (easy to trigger by accident while scrolling) by touch.
         Table.configure({
-          resizable: !viewport.isPhone(),
+          resizable: this._phoneConfig.tableResizable,
         }),
         TableRow,
         TableHeader,
@@ -413,17 +419,39 @@ export class FocusWriter {
     });
 
     // Phone: the docked format bar only makes sense while the editor has
-    // focus — otherwise it sits on top of the bottom nav. The 150ms delay on
-    // blur lets a tap on the bar's own buttons land (they run inside that
-    // window and move focus right back to the editor) before the bar would
-    // otherwise be hidden out from under the tap.
+    // focus — otherwise it sits on top of the bottom nav (see the
+    // AppShell#setEditorFocused wiring below, which keeps the two from ever
+    // showing at the same time).
+    //
+    // Tapping a bar button would normally BLUR the editor first (the browser
+    // shifts focus to the button on pointerdown, before our click handler
+    // even runs), which used to force a "did focus really leave, or is this
+    // just a tap on our own button?" guess via a 150ms timer + activeElement
+    // check. That guess was Chrome/CDP-specific and untrustworthy — e.g. iOS
+    // Safari does not focus <button> on tap at all, so the same check
+    // resolves differently there.
+    //
+    // preventDefault() on pointerdown removes the guess instead of refining
+    // it: it suppresses the browser's default "move focus to this element"
+    // action for the gesture, so the editor's contenteditable NEVER loses
+    // focus when a bar button is pressed, on any browser. The click event
+    // (and therefore setupBubbleMenu()'s delegated handler) still fires
+    // normally — preventDefault on pointerdown does not cancel the
+    // subsequent click. This line is load-bearing: removing it brings back
+    // the blur-on-every-tap problem this whole mechanism exists to avoid.
     if (viewport.isPhone()) {
       const bar = this.bubbleMenuElement;
-      this.editor.on("focus", () => bar?.classList.add("format-bar-on"));
+      bar?.addEventListener("pointerdown", (e) => e.preventDefault());
+      this.editor.on("focus", () => {
+        bar?.classList.add("format-bar-on");
+        window.appShell?.setEditorFocused(true);
+      });
       this.editor.on("blur", () => {
-        setTimeout(() => {
-          if (!bar?.contains(document.activeElement)) bar?.classList.remove("format-bar-on");
-        }, 150);
+        // No guessing needed anymore: since bar taps can no longer blur the
+        // editor (see the pointerdown listener above), any blur reaching
+        // here is a genuine focus loss (tapped elsewhere in the page).
+        bar?.classList.remove("format-bar-on");
+        window.appShell?.setEditorFocused(false);
       });
     }
 
@@ -438,7 +466,7 @@ export class FocusWriter {
           if (!sel || !sel.rangeCount) return;
           const rect = sel.getRangeAt(0).getBoundingClientRect();
           if (!rect || (!rect.top && !rect.height)) return;
-          const safeBottom = window.innerHeight - viewport.keyboardHeight - 96;
+          const safeBottom = window.innerHeight - viewport.keyboardHeight - this._formatBarClearance();
           if (rect.bottom > safeBottom) {
             document.querySelector(".editor-content")?.scrollBy({ top: rect.bottom - safeBottom, behavior: "smooth" });
           }
@@ -1640,6 +1668,46 @@ export class FocusWriter {
       this.editor.destroy();
     }
     clearTimeout(this.autosaveTimer);
+    // Without this, a pending 80ms caret-scroll timer (scheduled from
+    // selectionUpdate, see the constructor) can fire after destroy() and
+    // scroll a REPLACEMENT FocusWriter/editor instance via its global
+    // `.editor-content` query, which has no relation to this instance.
+    clearTimeout(this._caretScrollTimer);
+  }
+
+  /**
+   * Vertical space to keep clear above the docked phone format bar so the
+   * caret is never scrolled to a spot the bar then covers. Derived from the
+   * bar's actual rendered height (it IS this.bubbleMenuElement once
+   * setupBubbleMenu() has run and the "format-bar" class is applied) plus
+   * the safe-area bottom inset it sits in (--safe-b, e.g. the iOS home
+   * indicator), so this tracks the real layout instead of guessing a fixed
+   * pixel count. Falls back to a conservative estimate if the bar isn't
+   * currently in the DOM/rendered (e.g. called before setupBubbleMenu()).
+   */
+  _formatBarClearance() {
+    const FALLBACK_BAR_HEIGHT = 48; // ~one row of touch-sized buttons
+    const bar = this.bubbleMenuElement;
+    const barHeight = bar?.offsetHeight || FALLBACK_BAR_HEIGHT;
+    return barHeight + this._resolveSafeBottomInset();
+  }
+
+  /**
+   * Resolves `--safe-b` (defined as `env(safe-area-inset-bottom, 0px)`, see
+   * tokens.css) to an actual pixel number. `getComputedStyle(el)
+   * .getPropertyValue("--safe-b")` would return the raw, unresolved token
+   * text ("env(...)") rather than a length — unregistered custom properties
+   * are not parsed until they're used as the value of a real CSS property.
+   * So a throwaway probe element applies it to `paddingBottom`, which the
+   * browser does resolve, and we read that back.
+   */
+  _resolveSafeBottomInset() {
+    const probe = document.createElement("div");
+    probe.style.cssText = "position:fixed; visibility:hidden; height:0; padding-bottom:var(--safe-b);";
+    document.body.appendChild(probe);
+    const value = parseFloat(getComputedStyle(probe).paddingBottom) || 0;
+    probe.remove();
+    return value;
   }
 }
 

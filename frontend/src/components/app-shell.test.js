@@ -85,4 +85,63 @@ describe("AppShell", () => {
     expect(status.classList.contains("saving")).toBe(true);
     expect(status.querySelector(".save-text").textContent).toBe("Speichert…");
   });
+
+  describe("setEditorFocused", () => {
+    it("hides the nav while the editor is focused", () => {
+      const shell = new AppShell({ onViewChange: () => {} });
+      expect(document.getElementById("bottomNav").classList.contains("nav-hidden")).toBe(false);
+      shell.setEditorFocused(true);
+      expect(document.getElementById("bottomNav").classList.contains("nav-hidden")).toBe(true);
+    });
+
+    it("restores the nav once the editor blurs and the keyboard is closed", () => {
+      const shell = new AppShell({ onViewChange: () => {} });
+      shell.setEditorFocused(true);
+      shell.setEditorFocused(false);
+      expect(document.getElementById("bottomNav").classList.contains("nav-hidden")).toBe(false);
+    });
+
+    // This is the actual bug being fixed: the format bar (editor focus) and
+    // the bottom nav (keyboard-open) used to be driven by two independent
+    // events that each set nav-hidden directly, so whichever fired LAST won
+    // — e.g. the keyboard finishing its close animation after the editor
+    // blurred could stomp the "hidden" state back to "visible" even though
+    // the editor was still mid-transition. Nav visibility must instead be a
+    // function of BOTH signals: hidden if either is true, visible only when
+    // both are false — no ordering of the two calls may leave the nav
+    // visible while the editor is focused, or hidden forever after both
+    // clear.
+    it("never shows the nav while focused, regardless of call order with handleKeyboard", () => {
+      const shell = new AppShell({ onViewChange: () => {} });
+      const nav = document.getElementById("bottomNav");
+
+      // Keyboard opens (typing starts), then editor focus event arrives.
+      shell.handleKeyboard({ open: true });
+      shell.setEditorFocused(true);
+      expect(nav.classList.contains("nav-hidden")).toBe(true);
+
+      // Keyboard-close animation finishes AFTER the editor already blurred —
+      // a naive "last write wins" implementation would leave nav-hidden
+      // alone (already false) or, in the reverse order below, would let the
+      // keyboard's stale "closed" event re-show the nav while still focused.
+      shell.setEditorFocused(false);
+      shell.handleKeyboard({ open: false });
+      expect(nav.classList.contains("nav-hidden")).toBe(false);
+
+      // Reverse order: editor focused first, keyboard-open arrives after.
+      shell.setEditorFocused(true);
+      shell.handleKeyboard({ open: true });
+      expect(nav.classList.contains("nav-hidden")).toBe(true);
+
+      // Keyboard reports closed while focus is still held (e.g. external
+      // keyboard, or a transient visualViewport blip) — nav must stay
+      // hidden because the editor signal alone still demands it.
+      shell.handleKeyboard({ open: false });
+      expect(nav.classList.contains("nav-hidden")).toBe(true);
+
+      // Only once BOTH signals clear does the nav come back.
+      shell.setEditorFocused(false);
+      expect(nav.classList.contains("nav-hidden")).toBe(false);
+    });
+  });
 });
