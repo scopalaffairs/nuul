@@ -1409,6 +1409,12 @@ export class ContextPanel {
     this.applyRailState();
   }
 
+  expand() {
+    this.isCollapsed = false;
+    try { localStorage.setItem("ctx_rail_collapsed", "0"); } catch (_) {}
+    this.applyRailState();
+  }
+
   // Drives the rail at container level (width), plus chevron + header button state.
   applyRailState() {
     const container = document.getElementById("context-panel-container");

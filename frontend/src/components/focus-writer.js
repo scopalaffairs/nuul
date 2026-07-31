@@ -535,7 +535,7 @@ export class FocusWriter {
 
         // File upload
         case "upload-files":
-          new FileUploadModal().open();
+          this.openFileUpload();
           break;
 
         // New session
@@ -1405,6 +1405,10 @@ export class FocusWriter {
     this.updateSaveIndicator("ready");
 
     toast.success("Neue Session gestartet");
+  }
+
+  openFileUpload() {
+    new FileUploadModal().open();
   }
 
   updateSaveIndicator(status) {

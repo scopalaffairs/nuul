@@ -14,12 +14,12 @@ import toast from './utils/toast.js';
 import { NoteHistory } from './services/note-history.js';
 import viewport from './services/viewport.js';
 import { confirmAction } from './utils/confirm.js';
+import { AppShell } from './components/app-shell.js';
 
 class FocusWriterApp {
   constructor() {
     this.editor = null;
     this.contextPanel = null;
-    this.searchInput = null;
     this.currentEditingNoteId = null; // Track which note we're editing
     this._history = new NoteHistory(null); // Back/forward stack for note navigation
 
@@ -53,9 +53,6 @@ class FocusWriterApp {
       }
     });
 
-    // Setup global search
-    this.setupGlobalSearch();
-
     // Setup new note button
     this.setupNewNoteButton();
 
@@ -69,11 +66,6 @@ class FocusWriterApp {
       recentProvider: () => this._recentNotes(),
     });
     window.commandPalette = this.commandPalette;
-
-    // Header toggle for the context side-rail (collapse to free editor focus)
-    document.getElementById('toggleRail')?.addEventListener('click', () => {
-      this.contextPanel?.toggleCollapse();
-    });
 
     // Big graph view (force-graph) + top-bar view switcher
     this.graphView = new GraphView({
@@ -94,7 +86,15 @@ class FocusWriterApp {
     this.timelineView.onClose = () => this._setView('editor');
     window.timelineView = this.timelineView;
 
-    this._setupTopbar();
+    this.shell = new AppShell({
+      onViewChange: (view) => this._setView(view),
+      onCommand: (id) => this._runShellCommand(id),
+    });
+    window.appShell = this.shell;
+
+    document.getElementById('cmdPill')?.addEventListener('click', () => this.commandPalette?.open());
+    document.getElementById('toggleRail')?.addEventListener('click', () => this.contextPanel?.toggleCollapse());
+    this._setupThemeSwitch();
 
     // Expose to window for debugging
     window.focusWriter = this.editor;
@@ -278,7 +278,6 @@ class FocusWriterApp {
       this._noteDates = null;
       this.currentEditingNoteId = null;
       this.updateEditIndicator();
-      this._updateNavButtons();
       return;
     }
 
@@ -306,8 +305,6 @@ class FocusWriterApp {
       // Load context
       this.contextPanel.loadContext(noteId);
 
-      this._updateNavButtons();
-
       console.log(`📝 Loaded note ${noteId} for editing`);
 
     } catch (error) {
@@ -327,39 +324,8 @@ class FocusWriterApp {
     await this._applyNote(noteId);
   }
 
-  _updateNavButtons() {
-    const back = document.getElementById('navBack');
-    const forward = document.getElementById('navForward');
-    if (back) back.disabled = !this._history.canGoBack();
-    if (forward) forward.disabled = !this._history.canGoForward();
-  }
-
   async searchByTag(tag) {
-    this.searchInput.value = `#${tag}`;
     this.performSearch(`#${tag}`);
-  }
-
-  setupGlobalSearch() {
-    this.searchInput = document.getElementById('globalSearch');
-    if (!this.searchInput) return;
-
-    // Search on Enter
-    this.searchInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        const query = this.searchInput.value.trim();
-        if (query) {
-          this.performSearch(query);
-        }
-      }
-    });
-
-    // Clear on Escape
-    this.searchInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        this.searchInput.value = '';
-        this.searchInput.blur();
-      }
-    });
   }
 
   setupNewNoteButton() {
@@ -431,17 +397,7 @@ class FocusWriterApp {
   updateEditIndicator() {
     const deleteBtn = document.querySelector('[data-action="delete"]');
     if (deleteBtn) deleteBtn.disabled = !this.currentEditingNoteId;
-
-    const title = document.querySelector('.app-title');
-    if (!title) return;
-
-    if (this.currentEditingNoteId) {
-      // Editing mode
-      title.innerHTML = `Nuul <span style="font-size: 0.7em; opacity: 0.7;">✏️ Bearbeite Notiz</span>`;
-    } else {
-      // New note mode
-      title.innerHTML = 'Nuul';
-    }
+    this.shell.setTitle(this.currentEditingNoteId ? '✏️ Notiz' : '');
   }
 
   // Public API
@@ -461,18 +417,20 @@ class FocusWriterApp {
   }
 
   focusSearch() {
-    this.searchInput?.focus();
+    this.commandPalette?.open();
   }
 
-  _setupTopbar() {
-    document.getElementById('cmdPill')?.addEventListener('click', () => this.commandPalette?.open());
-    const seg = document.getElementById('viewSeg');
-    seg?.querySelectorAll('button').forEach((b) =>
-      b.addEventListener('click', () => this._setView(b.dataset.view))
-    );
-    document.getElementById('navBack')?.addEventListener('click', () => this._goBack());
-    document.getElementById('navForward')?.addEventListener('click', () => this._goForward());
-    this._setupThemeSwitch();
+  _runShellCommand(id) {
+    switch (id) {
+      case 'theme-light': return this._applyTheme('light');
+      case 'theme-system': return this._applyTheme('system');
+      case 'theme-dark': return this._applyTheme('dark');
+      case 'back': return this._goBack();
+      case 'forward': return this._goForward();
+      case 'new-session': return this.editor.newSession();
+      case 'import': return this.editor.openFileUpload();
+      case 'delete': return this.deleteCurrentNote();
+    }
   }
 
   // Theme: 'light' | 'dark' | 'system' (system = follow OS via prefers-color-scheme).
@@ -480,27 +438,19 @@ class FocusWriterApp {
   // <head> script in index.html so the correct theme paints on first load (no flash).
   // Dispatches 'agentic:themechange' on window for surfaces that can't just react to
   // CSS variables (e.g. the 3D graph's WebGL canvas background is a one-time JS call).
+  _applyTheme(mode) {
+    if (mode === 'light' || mode === 'dark') {
+      document.documentElement.setAttribute('data-theme', mode);
+      localStorage.setItem('agentic_theme', mode);
+    } else {
+      document.documentElement.removeAttribute('data-theme');
+      localStorage.removeItem('agentic_theme');
+    }
+    window.dispatchEvent(new CustomEvent('agentic:themechange', { detail: { mode } }));
+  }
+
   _setupThemeSwitch() {
-    const themeSeg = document.getElementById('themeSeg');
-    if (!themeSeg) return;
-    const applyTheme = (mode) => {
-      if (mode === 'light' || mode === 'dark') {
-        document.documentElement.setAttribute('data-theme', mode);
-        localStorage.setItem('agentic_theme', mode);
-      } else {
-        document.documentElement.removeAttribute('data-theme');
-        localStorage.removeItem('agentic_theme');
-      }
-      themeSeg.querySelectorAll('button').forEach((b) =>
-        b.classList.toggle('theme-on', b.dataset.themeChoice === mode)
-      );
-      window.dispatchEvent(new CustomEvent('agentic:themechange', { detail: { mode } }));
-    };
-    const current = localStorage.getItem('agentic_theme') || 'system';
-    applyTheme(current);
-    themeSeg.querySelectorAll('button').forEach((b) =>
-      b.addEventListener('click', () => applyTheme(b.dataset.themeChoice))
-    );
+    this._applyTheme(localStorage.getItem('agentic_theme') || 'system');
     // Live-follow the OS while in 'system' mode (data-theme attribute stays unset).
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
       if (!document.documentElement.hasAttribute('data-theme')) {
@@ -510,14 +460,19 @@ class FocusWriterApp {
   }
 
   _setView(view) {
-    const seg = document.getElementById('viewSeg');
-    if (seg) seg.querySelectorAll('button').forEach((b) => b.classList.toggle('seg-on', b.dataset.view === view));
+    this.shell.setView(view);
+    document.querySelector('.app-container')?.setAttribute('data-view-active', view);
+
     if (view === 'graph') {
       this.timelineView?.hide();
       this.graphView?.show(this.currentEditingNoteId);
     } else if (view === 'timeline') {
       this.graphView?.hide();
       this.timelineView?.show();
+    } else if (view === 'context') {
+      this.graphView?.hide();
+      this.timelineView?.hide();
+      this.contextPanel?.expand();
     } else {
       this.graphView?.hide();
       this.timelineView?.hide();
@@ -526,19 +481,13 @@ class FocusWriterApp {
   }
 
   _setSave(state) {
-    const el = document.getElementById('saveStatus');
-    if (!el) return;
-    el.classList.remove('saving', 'dirty');
-    const txt = el.querySelector('.save-text');
     if (state === 'saving') {
-      el.classList.add('saving');
-      if (txt) txt.textContent = 'Speichert…';
+      this.shell.setSaveState('saving', 'Speichert…');
     } else if (state === 'dirty') {
-      el.classList.add('dirty');
-      if (txt) txt.textContent = 'Ungespeichert';
+      this.shell.setSaveState('dirty', 'Ungespeichert');
     } else {
       this._savedAt = Date.now();
-      if (txt) txt.textContent = 'Gespeichert · gerade eben';
+      this.shell.setSaveState('saved', 'Gespeichert · gerade eben');
       this._tickSave();
     }
   }
