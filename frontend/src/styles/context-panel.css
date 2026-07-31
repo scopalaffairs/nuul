@@ -91,13 +91,41 @@
   margin-bottom: 1.5rem;
 }
 
+/* Section headers are buttons (tap + keyboard operable, see context-panel.js
+   _sectionHead()), so this carries both the original heading look
+   (uppercase, letter-spaced) and a button reset. min-height: var(--touch-min)
+   is a phone/tablet touch-target floor; the min-width: 1024px block below
+   restores the tighter desktop metric. */
 .section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--touch-min);
+  margin: 0 0 0.75rem 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--text-secondary);
   font-size: 0.9rem;
   font-weight: 600;
-  color: var(--text-secondary);
-  margin: 0 0 0.75rem 0;
   text-transform: uppercase;
   letter-spacing: 0.05em;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.section-caret {
+  width: 12px;
+  flex-shrink: 0;
+}
+
+/* Collapsed body: hidden on phone/tablet. The min-width: 1024px override
+   further down wins on the desktop cascade (later source order, same
+   specificity) so the rail's sections never actually collapse there. */
+.section-title[aria-expanded="false"] + * {
+  display: none;
 }
 
 /* Items */
@@ -378,54 +406,129 @@
   opacity: 0.7;
 }
 
-/* Responsive */
-@media (max-width: 768px) {
-  .context-panel {
-    padding: 1rem;
-  }
+/* ============================================================
+   Mobile-first responsive rules. Base (below) = phone: Kontext is a
+   full-screen view, not a side rail, and sections are collapsible via
+   the section-title buttons (see context-panel.js _sectionHead()).
+   ============================================================ */
+.context-panel {
+  padding: 1rem calc(1rem + var(--safe-r)) calc(1rem + var(--safe-b)) calc(1rem + var(--safe-l));
+  height: 100%;
+  max-height: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-left: none;
+  border-radius: 0;
+  box-sizing: border-box;
+}
 
-  .context-items.images {
-    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
-  }
+.context-items.images {
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+}
 
+.context-items.connections {
+  grid-template-columns: 1fr;
+}
+
+.item-action-btn {
+  min-width: var(--touch-min);
+  min-height: var(--touch-min);
+  touch-action: manipulation;
+}
+
+.refresh-btn {
+  min-width: var(--touch-min);
+  min-height: var(--touch-min);
+}
+
+.item-reasons {
+  gap: 0.25rem;
+}
+
+.reason-badge {
+  font-size: 0.65rem;
+  padding: 0.15rem 0.4rem;
+}
+
+.connection-type-badge {
+  font-size: 0.7rem;
+  padding: 0.3rem 0.6rem;
+}
+
+.deep-explanation {
+  font-size: 0.8rem;
+  padding: 0.6rem;
+}
+
+.axis-badge {
+  font-size: 0.65rem;
+  padding: 0.2rem 0.5rem;
+}
+
+@media (min-width: 640px) {
   .context-items.connections {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  /* Desktop density: restore the compact controls and force every section
+     open — collapsibility is a phone/tablet affordance only, the desktop
+     rail always shows full information density. This selector has the same
+     specificity as the base ".section-title[aria-expanded=\"false\"] + *"
+     rule above; being declared later in the cascade (inside this later
+     min-width block) is what makes it win, same-specificity CSS resolves by
+     source order. */
+  .item-action-btn {
+    min-width: 28px;
+    min-height: 28px;
   }
 
-  .item-reasons {
-    gap: 0.25rem;
+  .refresh-btn {
+    min-width: 28px;
+    min-height: 28px;
   }
 
-  .reason-badge {
-    font-size: 0.65rem;
-    padding: 0.15rem 0.4rem;
+  .section-title {
+    min-height: auto;
   }
 
-  .connection-type-badge {
-    font-size: 0.7rem;
-    padding: 0.3rem 0.6rem;
+  .section-title[aria-expanded="false"] + * {
+    display: block;
   }
 
-  .deep-explanation {
-    font-size: 0.8rem;
-    padding: 0.6rem;
-  }
-
-  .axis-badge {
-    font-size: 0.65rem;
-    padding: 0.2rem 0.5rem;
+  /* Rail hairline — only at desktop width, where the panel is genuinely a
+     side rail next to the editor rather than a full-screen phone view.
+     Same ID+class selector as the unguarded rule above so it overrides that
+     rule's absence of border-left cleanly (equal specificity, later source
+     wins), instead of fighting a lower-specificity plain-class override. */
+  #context-panel-container .context-panel {
+    border-left: 1px solid rgba(var(--surface-rgb), 0.08);
   }
 }
 
 /* ============================================================
-   Side-rail mode: the panel fills the right rail column
-   (driven by #context-panel-container in index.html)
+   #context-panel-container always wraps .context-panel — the DOM is
+   identical at every breakpoint, CSS decides the layout (see the
+   mobile-first block above). This rule is therefore unguarded and wins at
+   EVERY width, not just desktop: an ID selector beats the plain-class
+   ".context-panel { border-left: none; ... }" mobile-first rule above
+   regardless of source order (specificity, not cascade order, decides
+   between an ID-containing and a class-only selector). border-left is
+   deliberately NOT set here — it lives in the min-width: 1024px block
+   below instead — because a "1px solid" edge here would always beat the
+   mobile-first rule's "border-left: none" and leave a stray rail hairline
+   on the phone full-screen view, which is not a rail. Verified by grepping
+   for every OTHER unguarded #context-panel-container .context-panel
+   declaration below and confirming none of them conflicts with the phone
+   full-screen requirements (max-height: none / height: 100% reinforce it;
+   border-top: none / border-radius: 0 / box-sizing: border-box are neutral
+   or wanted on phone too).
    ============================================================ */
 #context-panel-container .context-panel {
   max-height: none;
   height: 100%;
   border-top: none;
-  border-left: 1px solid rgba(var(--surface-rgb), 0.08);
   border-radius: 0;
   box-sizing: border-box;
 }

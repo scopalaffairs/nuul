@@ -64,7 +64,7 @@ function injectStyles() {
     text-align:left}
   @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
     .nhc-card{background:rgba(var(--panel-rgb),0.94)}}
-  .nhc-float{position:fixed;z-index:10050;pointer-events:none;opacity:0;
+  .nhc-float{position:fixed;z-index:var(--z-overlay);pointer-events:none;opacity:0;
     transform:translateY(4px);transition:opacity .14s ease,transform .14s ease}
   .nhc-float.nhc-on{opacity:1;transform:translateY(0)}
   .nhc-dock{position:absolute;top:16px;right:16px;z-index:5}

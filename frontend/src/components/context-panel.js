@@ -9,6 +9,9 @@ import { previewText, formatTocTimestamp } from "./conversation-toc.js";
 import { NodeHoverCard, shortLabel } from "./node-hover-card.js";
 import { humanizeType } from "./graph-semantics.js";
 import { clusterColor } from "./cluster-colors.js";
+import { onLongPress } from "../utils/long-press.js";
+import viewport from "../services/viewport.js";
+import { openSheet } from "./sheet.js";
 
 export class ContextPanel {
   constructor(options = {}) {
@@ -23,6 +26,11 @@ export class ContextPanel {
       try { return localStorage.getItem("ctx_rail_collapsed") === "1"; } catch (_) { return false; }
     })();
     this.relevanceThreshold = 0.4; // hide weak (<40%) associations by default
+
+    // Collapsible sections (phone affordance only — desktop forces all open via CSS,
+    // see the min-width: 1024px override in context-panel.css). Only "related" starts
+    // open; everything else starts collapsed on first render.
+    this._openSections = new Set(["related"]);
 
     // Glass hover card for the neighborhood mini-graph (shared component with GraphView)
     this._hoverCard = new NodeHoverCard({ mode: "float", hint: "Klick öffnet die Notiz" });
@@ -45,10 +53,10 @@ export class ContextPanel {
         <div class="context-header">
           <h3>Context & Assoziationen</h3>
           <div style="display: flex; gap: 0.5rem; align-items: center;">
-            <button class="refresh-btn deep-analyze-btn" id="triggerDeepAnalysis" title="Layer-2 Tiefenanalyse starten" style="display:none;">
+            <button class="refresh-btn deep-analyze-btn" id="triggerDeepAnalysis" title="Layer-2 Tiefenanalyse starten" aria-label="Layer-2 Tiefenanalyse starten" style="display:none;">
               <i class="fa-solid fa-brain"></i>
             </button>
-            <button class="refresh-btn" id="refreshContext" title="Context aktualisieren">
+            <button class="refresh-btn" id="refreshContext" title="Context aktualisieren" aria-label="Context aktualisieren">
               <i class="fa-solid fa-sync"></i>
             </button>
           </div>
@@ -79,6 +87,35 @@ export class ContextPanel {
     // document.getElementById("toggleCollapse")?.addEventListener("click", () => {
     //   this.toggleCollapse();
     // });
+
+    // Section headers are re-rendered wholesale on every render(), so this listener
+    // is delegated on `container` (which persists) instead of bound per-header —
+    // one listener, never re-attached, never leaked.
+    container.addEventListener("click", (e) => {
+      const head = e.target.closest("[data-section]");
+      if (!head) return;
+      const key = head.dataset.section;
+      if (this._openSections.has(key)) this._openSections.delete(key);
+      else this._openSections.add(key);
+      this.render();
+    });
+
+    // Long-press path for the neighborhood-graph nodes on touch — mirrors the
+    // mouseenter/mouseleave hover-card path attached per-node in
+    // _attachGraphHoverListeners() for pointer devices. Delegated on `container`
+    // (persists across renders) rather than the individual .ctx-graph-node
+    // elements (recreated on every render() call), so this is registered exactly
+    // once instead of leaking a new listener per re-render.
+    onLongPress(
+      container,
+      (e) => {
+        if (!viewport.isPhone()) return;
+        const id = e.longPressTarget?.dataset?.graphId;
+        if (!id) return;
+        this._openItemSheet(id);
+      },
+      { selector: ".ctx-graph-node" }
+    );
 
     // Make entire header clickable to toggle (except refresh button)
     // container.querySelector(".context-header")?.addEventListener("click", (e) => {
@@ -130,6 +167,34 @@ export class ContextPanel {
     } finally {
       this.isLoading = false;
     }
+  }
+
+  /**
+   * Total renderable items across all sections — drives the bottom-nav badge
+   * (shell.setContextBadge()). Reads the already-populated this.contextData,
+   * which is null until the first loadContext() resolves (see the constructor).
+   *
+   * Verified property paths against loadContext()'s assignment (above) and each
+   * fetch method's return shape:
+   *   - relatedNotes: fetchRelatedNotes() returns { items }
+   *   - searchResults: loadContext() assigns Promise.resolve({ results: [] })
+   *   - kbRelated: fetchKBRelated() returns { nodes, edges }
+   *   - backlinksData: fetchBacklinks() returns { backlinks } (note: the field
+   *     on contextData is "backlinksData", not "backlinks" — "backlinks" is the
+   *     property *inside* that object)
+   *   - suggestions: a flat array (or null before the user requests them via
+   *     requestSuggestions() — see _renderSuggestionsSection()), NOT an object
+   *     with an .items property
+   */
+  itemCount() {
+    const d = this.contextData || {};
+    return (
+      (d.relatedNotes?.items?.length || 0) +
+      (d.searchResults?.results?.length || 0) +
+      (d.kbRelated?.nodes?.length || 0) +
+      (d.backlinksData?.backlinks?.length || 0) +
+      (d.suggestions?.length || 0)
+    );
   }
 
   async fetchRelatedNotes(noteId) {
@@ -493,11 +558,11 @@ export class ContextPanel {
     content.innerHTML = `
       ${this._relevanceControl()}
       ${this.renderDeepConnectionsSection(deepItems)}
-      ${this.renderSection("Verwandte Notizen", notes, "notes")}
+      ${this.renderSection("Verwandte Notizen", notes, "notes", "related")}
       ${this._renderNeighborhoodGraph(kbRelated)}
       ${this._renderBacklinksSection()}
       ${this._renderSuggestionsSection()}
-      ${this.renderSection("Bilder & Medien", images, "images")}
+      ${this.renderSection("Bilder & Medien", images, "images", "images")}
       ${this.renderTags()}
     `;
 
@@ -595,6 +660,21 @@ export class ContextPanel {
     document.head.appendChild(el);
   }
 
+  /**
+   * A section header rendered as a button (tap + keyboard operable), carrying
+   * the collapsed/expanded state in aria-expanded and a caret glyph. Collapsing
+   * is a phone affordance only — context-panel.css forces the body visible at
+   * >=1024px regardless of aria-expanded, so desktop density is unaffected.
+   * `title` may contain markup (the deep-connections header embeds an icon and
+   * a count badge) — callers control it, it is never raw user content.
+   */
+  _sectionHead(title, key, openByDefault = false) {
+    const open = this._openSections?.has(key) ?? openByDefault;
+    return `<button class="section-title" data-section="${key}" aria-expanded="${open}">
+      <span class="section-caret" aria-hidden="true">${open ? "▾" : "▸"}</span>${title}
+    </button>`;
+  }
+
   renderDeepConnectionsSection(deepConnections) {
     if (!deepConnections || deepConnections.length === 0) return "";
 
@@ -630,11 +710,12 @@ export class ContextPanel {
 
     return `
       <div class="context-section deep-connections-section">
-        <h4 class="section-title">
-          <i class="fa-solid fa-brain" style="margin-right:0.4rem;color:var(--accent-purple)"></i>
+        ${this._sectionHead(
+          `<i class="fa-solid fa-brain" style="margin-right:0.4rem;color:var(--accent-purple)"></i>
           Tiefe Verbindungen
-          <span class="deep-count-badge">${deepConnections.length}</span>
-        </h4>
+          <span class="deep-count-badge">${deepConnections.length}</span>`,
+          "deep"
+        )}
         <div class="context-items kb-notes">
           ${items}
         </div>
@@ -642,12 +723,12 @@ export class ContextPanel {
     `;
   }
 
-  renderSection(title, items, type) {
+  renderSection(title, items, type, key) {
     if (!items || items.length === 0) return "";
 
     return `
       <div class="context-section">
-        <h4 class="section-title">${title}</h4>
+        ${this._sectionHead(title, key)}
         <div class="context-items ${type}">
           ${items.map((item) => this.renderItem(item, type)).join("")}
         </div>
@@ -697,8 +778,8 @@ export class ContextPanel {
               : ""
           }
           <div class="item-actions">
-            <button class="item-action-btn ctx-backlink-btn" onclick="window.contextPanel && window.contextPanel._insertBacklink('${messageId}')" title="Als Backlink in die Notiz einfügen">⊕ Backlink</button>
-            <button class="item-action-btn view-conversation-btn" data-message-id="${messageId}" title="View Full Conversation">
+            <button class="item-action-btn ctx-backlink-btn" onclick="window.contextPanel && window.contextPanel._insertBacklink('${messageId}')" title="Als Backlink in die Notiz einfügen" aria-label="Als Backlink in die Notiz einfügen">⊕ Backlink</button>
+            <button class="item-action-btn view-conversation-btn" data-message-id="${messageId}" title="Vollständige Unterhaltung ansehen" aria-label="Vollständige Unterhaltung ansehen">
               Conversation
             </button>
           </div>
@@ -766,7 +847,7 @@ export class ContextPanel {
               : ""
           }
           <div class="item-actions">
-            <button class="item-action-btn view-note-btn" data-message-id="${messageId}" title="View Note">
+            <button class="item-action-btn view-note-btn" data-message-id="${messageId}" title="Notiz ansehen" aria-label="Notiz ansehen">
               View
             </button>
           </div>
@@ -825,7 +906,7 @@ export class ContextPanel {
 
     return `
       <div class="context-section">
-        <h4 class="section-title">Tags</h4>
+        ${this._sectionHead("Tags", "tags")}
         <div class="context-tags">
           ${Array.from(allTags)
             .map(
@@ -1129,19 +1210,25 @@ export class ContextPanel {
 
     return `
       <div class="context-section">
-        <h4 class="section-title">⤺ Backlinks (${items.length})</h4>
+        ${this._sectionHead(`⤺ Backlinks (${items.length})`, "backlinks")}
         <div class="context-items notes">${rows}</div>
       </div>
     `;
   }
 
   _renderSuggestionsSection() {
+    // Button + items share one wrapper so the CSS collapse rule
+    // (.section-title[aria-expanded="false"] + *), which only reaches the
+    // single immediate next sibling, hides both together instead of only
+    // whichever element happened to land right after the header button.
     return `
       <div class="context-section ctx-suggestions-section">
-        <h4 class="section-title">✨ Vorschläge</h4>
-        <button class="refresh-btn ctx-suggest-btn" id="ctxSuggestBtn">Verwandtes vorschlagen</button>
-        <div class="context-items suggestions" id="ctxSuggestionItems">
-          ${this._renderSuggestionItems()}
+        ${this._sectionHead("✨ Vorschläge", "suggestions")}
+        <div class="section-body">
+          <button class="refresh-btn ctx-suggest-btn" id="ctxSuggestBtn">Verwandtes vorschlagen</button>
+          <div class="context-items suggestions" id="ctxSuggestionItems">
+            ${this._renderSuggestionItems()}
+          </div>
         </div>
       </div>
     `;
@@ -1160,8 +1247,8 @@ export class ContextPanel {
           <p class="context-hint">${this.escapeHtml(s.reason || "")}</p>
         </div>
         <div class="item-actions">
-          <button class="item-action-btn ctx-confirm-btn" data-edge-id="${s.edge_id}" title="Verknüpfung bestätigen">✓ Bestätigen</button>
-          <button class="item-action-btn ctx-dismiss-btn" data-edge-id="${s.edge_id}" title="Vorschlag verwerfen">✕ Verwerfen</button>
+          <button class="item-action-btn ctx-confirm-btn" data-edge-id="${s.edge_id}" title="Verknüpfung bestätigen" aria-label="Verknüpfung bestätigen">✓ Bestätigen</button>
+          <button class="item-action-btn ctx-dismiss-btn" data-edge-id="${s.edge_id}" title="Vorschlag verwerfen" aria-label="Vorschlag verwerfen">✕ Verwerfen</button>
         </div>
       </div>
     `).join("");
@@ -1238,7 +1325,14 @@ export class ContextPanel {
   }
 
   // Hover wiring for the mini-graph nodes → glass card next to the node.
+  // Pointer devices only: on phone there is no hover, so the equivalent
+  // affordance is the long-press → sheet path registered once in init()
+  // (delegated on the persistent container, not these per-render nodes).
+  // Without this guard, mouseenter would still fire from a tap's synthetic
+  // pointer events on some touch browsers, leaving a hover card stuck open
+  // with no hover-driven way to dismiss it on a device with no mouse.
   _attachGraphHoverListeners() {
+    if (viewport.isPhone()) return;
     const content = document.getElementById("contextContent");
     if (!content) return;
     content.querySelectorAll(".ctx-graph-node").forEach((el) => {
@@ -1276,6 +1370,25 @@ export class ContextPanel {
   _openNeighbor(id) {
     if (this.onItemClick) this.onItemClick("note", id);
     else if (window.app && typeof window.app.loadNote === "function") window.app.loadNote(id);
+  }
+
+  // Touch equivalent of the neighborhood graph's hover card + click-to-open:
+  // long-pressing a .ctx-graph-node (see the delegated onLongPress in init())
+  // opens a sheet offering the same two actions the desktop path exposes
+  // (click the node to open it; the ⊕ Backlink button on note cards elsewhere
+  // in the panel to link it) so neither is reachable only via hover or a
+  // node-only click.
+  async _openItemSheet(id) {
+    if (!id) return;
+    const choice = await openSheet({
+      title: "Notiz",
+      items: [
+        { id: "open", icon: "↗", label: "Notiz öffnen" },
+        { id: "backlink", icon: "⊕", label: "Als Backlink einfügen" },
+      ],
+    });
+    if (choice === "open") this._openNeighbor(id);
+    else if (choice === "backlink") this._insertBacklink(id);
   }
 
   _titleForId(id) {

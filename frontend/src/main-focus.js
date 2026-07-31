@@ -192,6 +192,7 @@ class FocusWriterApp {
 
       // Load context
       await this.contextPanel.loadContext(noteId);
+      this.shell.setContextBadge(this.contextPanel.itemCount());
 
       return noteId;
 
@@ -275,6 +276,7 @@ class FocusWriterApp {
       this._noteDates = null;
       this.currentEditingNoteId = null;
       this.updateEditIndicator();
+      this.shell.setContextBadge(0);
       return;
     }
 
@@ -299,8 +301,15 @@ class FocusWriterApp {
       this.currentEditingNoteId = noteId;
       this.updateEditIndicator();
 
-      // Load context
-      this.contextPanel.loadContext(noteId);
+      // Load context. Deliberately not awaited (matches the pre-existing
+      // fire-and-forget behavior — note content should render without
+      // waiting on the slower related-content fetch); the badge update is
+      // chained onto the same promise instead of placed synchronously after
+      // this call so it reads this note's contextData once loadContext
+      // actually resolves, not the previous note's stale data.
+      this.contextPanel.loadContext(noteId).then(() => {
+        this.shell.setContextBadge(this.contextPanel.itemCount());
+      });
 
       console.log(`📝 Loaded note ${noteId} for editing`);
 
