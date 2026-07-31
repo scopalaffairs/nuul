@@ -141,9 +141,9 @@ body.sheet-open { overflow: hidden; }
   .save-status.saving .save-dot { background: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.18); }
   .save-status.dirty .save-dot { background: var(--text-muted); box-shadow: none; }
 
-  #context-panel-container { position: static; width: 380px; transform: none;
-    flex-shrink: 0; height: 100%; transition: none; }
-  #context-panel-container.collapsed { width: 0; overflow: hidden; }
+  #context-panel-container { position: static; flex: 0 0 380px; width: 380px; transform: none;
+    height: 100%; transition: none; }
+  #context-panel-container.collapsed { flex-basis: 0; width: 0; overflow: hidden; }
 }
 
 /* Hover styling only where a real pointer exists — otherwise taps leave
