@@ -38,6 +38,8 @@ import { LookupCard } from "./lookup-card.js";
 import { NoteLinkAutocomplete } from "./note-link-autocomplete.js";
 import { hasSavableContent } from "../utils/has-savable-content.js";
 import { confirmAction } from "../utils/confirm.js";
+import { openSheet } from "./sheet.js";
+import { OVERFLOW_ACTIONS } from "./toolbar-actions.js";
 
 // Import common languages for syntax highlighting
 import javascript from "highlight.js/lib/languages/javascript";
@@ -241,6 +243,9 @@ export class FocusWriter {
             <button class="toolbar-btn primary" data-action="save" title="Speichern (Ctrl+S)">
               <i class="fa-solid fa-floppy-disk"></i>
             </button>
+            <button class="toolbar-btn toolbar-overflow" data-action="overflow" aria-label="Weitere Werkzeuge" title="Weitere Werkzeuge">
+              <i class="fa-solid fa-ellipsis"></i>
+            </button>
           </div>
         </div>
 
@@ -433,127 +438,156 @@ export class FocusWriter {
       const btn = e.target.closest("[data-action]");
       if (!btn) return;
 
-      const action = btn.dataset.action;
-
-      switch (action) {
-        // History
-        case "undo":
-          this.editor.chain().focus().undo().run();
-          break;
-        case "redo":
-          this.editor.chain().focus().redo().run();
-          break;
-
-        // Text formatting
-        case "bold":
-          this.editor.chain().focus().toggleBold().run();
-          break;
-        case "italic":
-          this.editor.chain().focus().toggleItalic().run();
-          break;
-        case "underline":
-          this.editor.chain().focus().toggleUnderline().run();
-          break;
-        case "strike":
-          this.editor.chain().focus().toggleStrike().run();
-          break;
-
-        // Headings
-        case "paragraph":
-          this.editor.chain().focus().setParagraph().run();
-          break;
-        case "heading-1":
-          this.editor.chain().focus().toggleHeading({ level: 1 }).run();
-          break;
-        case "heading-2":
-          this.editor.chain().focus().toggleHeading({ level: 2 }).run();
-          break;
-        case "heading-3":
-          this.editor.chain().focus().toggleHeading({ level: 3 }).run();
-          break;
-
-        // Lists
-        case "bullet-list":
-          this.editor.chain().focus().toggleBulletList().run();
-          break;
-        case "ordered-list":
-          this.editor.chain().focus().toggleOrderedList().run();
-          break;
-        case "task-list":
-          this.editor.chain().focus().toggleTaskList().run();
-          break;
-
-        // Alignment
-        case "align-left":
-          this.editor.chain().focus().setTextAlign("left").run();
-          break;
-        case "align-center":
-          this.editor.chain().focus().setTextAlign("center").run();
-          break;
-        case "align-right":
-          this.editor.chain().focus().setTextAlign("right").run();
-          break;
-
-        // Highlight
-        case "highlight":
-          this.editor.chain().focus().toggleHighlight().run();
-          break;
-
-        // Insert actions
-        case "code-block":
-          this.insertCodeBlock();
-          break;
-        case "table":
-          this.insertTable();
-          break;
-        case "math":
-          this.insertMath();
-          break;
-        case "link":
-          this.addLink();
-          break;
-        case "image":
-          this.addImage();
-          break;
-        case "video":
-          this.addVideo();
-          break;
-        case "audio":
-          this.addAudio();
-          break;
-        case "pdf":
-          this.addPDF();
-          break;
-        case "drawing":
-          this.openDrawing();
-          break;
-
-        // Fullscreen
-        case "fullscreen":
-          this.toggleFullscreen();
-          break;
-
-        // File upload
-        case "upload-files":
-          this.openFileUpload();
-          break;
-
-        // New session
-        case "new-session":
-          this.newSession();
-          break;
-
-        // Save
-        case "save":
-          this.save();
-          break;
-
-        // Delete
-        case "delete":
-          this.deleteNote();
-          break;
-      }
+      this.handleToolbarAction(btn.dataset.action);
     });
+  }
+
+  /**
+   * Shared implementation for every action the toolbar's [data-action]
+   * delegation can dispatch. Called both from the real toolbar buttons
+   * (setupToolbar's click listener) and from the phone overflow sheet
+   * (_openToolbarOverflow) so the two entry points can never drift apart
+   * in behaviour.
+   */
+  handleToolbarAction(action) {
+    switch (action) {
+      // History
+      case "undo":
+        this.editor.chain().focus().undo().run();
+        break;
+      case "redo":
+        this.editor.chain().focus().redo().run();
+        break;
+
+      // Text formatting
+      case "bold":
+        this.editor.chain().focus().toggleBold().run();
+        break;
+      case "italic":
+        this.editor.chain().focus().toggleItalic().run();
+        break;
+      case "underline":
+        this.editor.chain().focus().toggleUnderline().run();
+        break;
+      case "strike":
+        this.editor.chain().focus().toggleStrike().run();
+        break;
+
+      // Headings
+      case "paragraph":
+        this.editor.chain().focus().setParagraph().run();
+        break;
+      case "heading-1":
+        this.editor.chain().focus().toggleHeading({ level: 1 }).run();
+        break;
+      case "heading-2":
+        this.editor.chain().focus().toggleHeading({ level: 2 }).run();
+        break;
+      case "heading-3":
+        this.editor.chain().focus().toggleHeading({ level: 3 }).run();
+        break;
+
+      // Lists
+      case "bullet-list":
+        this.editor.chain().focus().toggleBulletList().run();
+        break;
+      case "ordered-list":
+        this.editor.chain().focus().toggleOrderedList().run();
+        break;
+      case "task-list":
+        this.editor.chain().focus().toggleTaskList().run();
+        break;
+
+      // Alignment
+      case "align-left":
+        this.editor.chain().focus().setTextAlign("left").run();
+        break;
+      case "align-center":
+        this.editor.chain().focus().setTextAlign("center").run();
+        break;
+      case "align-right":
+        this.editor.chain().focus().setTextAlign("right").run();
+        break;
+
+      // Highlight
+      case "highlight":
+        this.editor.chain().focus().toggleHighlight().run();
+        break;
+
+      // Insert actions
+      case "code-block":
+        this.insertCodeBlock();
+        break;
+      case "table":
+        this.insertTable();
+        break;
+      case "math":
+        this.insertMath();
+        break;
+      case "link":
+        this.addLink();
+        break;
+      case "image":
+        this.addImage();
+        break;
+      case "video":
+        this.addVideo();
+        break;
+      case "audio":
+        this.addAudio();
+        break;
+      case "pdf":
+        this.addPDF();
+        break;
+      case "drawing":
+        this.openDrawing();
+        break;
+
+      // Fullscreen
+      case "fullscreen":
+        this.toggleFullscreen();
+        break;
+
+      // File upload
+      case "upload-files":
+        this.openFileUpload();
+        break;
+
+      // New session
+      case "new-session":
+        this.newSession();
+        break;
+
+      // Save
+      case "save":
+        this.save();
+        break;
+
+      // Delete
+      case "delete":
+        this.deleteNote();
+        break;
+
+      // Overflow sheet (phone only — chrome, not an editing action)
+      case "overflow":
+        this._openToolbarOverflow();
+        break;
+    }
+  }
+
+  /** Phone-only overflow sheet: reuses handleToolbarAction so the sheet and
+   *  the desktop toolbar buttons can never perform different actions. */
+  async _openToolbarOverflow() {
+    const items = OVERFLOW_ACTIONS.map((a) => ({
+      id: a.id,
+      icon: a.icon,
+      label: a.label,
+      danger: a.id === "delete",
+      disabled: a.id === "delete" && !this.currentNoteId,
+    }));
+    const choice = await openSheet({ title: "Werkzeuge", items });
+    if (!choice) return;
+    this.handleToolbarAction(choice);
   }
 
   setupBubbleMenu() {
