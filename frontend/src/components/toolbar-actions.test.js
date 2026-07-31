@@ -77,6 +77,29 @@ function bubbleMenuHandledActions() {
   return caseIdsIn(body);
 }
 
+/**
+ * The hand-written phone un-hide list in focus-writer.css (`.toolbar-left >
+ * [data-action="undo"], ... { display: inline-flex; }`). It exists because
+ * `.toolbar-left > [data-action]` / `.toolbar-right > [data-action]` hide
+ * every toolbar button by default on phone (see the comment above that rule
+ * in focus-writer.css), and this second selector list un-hides only the
+ * PRIMARY_ACTIONS buttons (plus the "overflow" chrome button). Nothing ties
+ * the two lists together — PRIMARY_ACTIONS is data, the un-hide list is CSS
+ * someone has to remember to update by hand.
+ */
+function phoneUnhiddenActionIds() {
+  const cssPath = resolve(process.cwd(), "src/styles/focus-writer.css");
+  const css = readFileSync(cssPath, "utf8");
+  const headRe = /\.toolbar-left > \[data-action="undo"\][\s\S]*?\{/;
+  const match = headRe.exec(css);
+  if (!match) {
+    throw new Error(
+      'phoneUnhiddenActionIds: could not find the phone un-hide selector list in focus-writer.css (expected to start with `.toolbar-left > [data-action="undo"]`)'
+    );
+  }
+  return [...match[0].matchAll(/data-action="([a-z0-9-]+)"/g)].map((m) => m[1]);
+}
+
 describe("toolbar action inventory", () => {
   it("keeps exactly six primary actions", () => {
     expect(PRIMARY_ACTIONS).toHaveLength(6);
@@ -123,5 +146,14 @@ describe("toolbar action inventory", () => {
     for (const id of [...CHROME_ACTIONS, ...bubbleOnly]) {
       expect(covered, `"${id}" is chrome or bubble-menu-exclusive and must not be in PRIMARY_ACTIONS/OVERFLOW_ACTIONS`).not.toContain(id);
     }
+  });
+
+  it("un-hides every PRIMARY_ACTIONS button on phone (focus-writer.css)", () => {
+    const unhidden = phoneUnhiddenActionIds();
+    const missing = PRIMARY_ACTIONS.filter((id) => !unhidden.includes(id));
+    expect(
+      missing,
+      `PRIMARY_ACTIONS id(s) with no un-hide selector in focus-writer.css, so they'd ship display:none on phone: ${missing.join(", ")}`
+    ).toEqual([]);
   });
 });

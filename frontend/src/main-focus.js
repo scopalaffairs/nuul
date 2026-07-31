@@ -53,9 +53,6 @@ class FocusWriterApp {
       }
     });
 
-    // Setup new note button
-    this.setupNewNoteButton();
-
     // Setup keyboard shortcuts
     this.setupKeyboardShortcuts();
 
@@ -326,15 +323,6 @@ class FocusWriterApp {
 
   async searchByTag(tag) {
     this.performSearch(`#${tag}`);
-  }
-
-  setupNewNoteButton() {
-    const newNoteBtn = document.getElementById('newNoteBtn');
-    if (!newNoteBtn) return;
-
-    newNoteBtn.addEventListener('click', () => {
-      this.newNote();
-    });
   }
 
   async performSearch(query) {

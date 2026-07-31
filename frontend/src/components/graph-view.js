@@ -48,7 +48,7 @@ export class GraphView {
     if (stylesInjected) return;
     stylesInjected = true;
     const css = `
-    .gv-overlay{position:fixed;inset:0;z-index:9000;display:none;flex-direction:column;
+    .gv-overlay{position:fixed;inset:0;z-index:var(--z-overlay);display:none;flex-direction:column;
       background:radial-gradient(1100px 700px at 70% -10%,rgba(var(--accent-rgb),.10),transparent 60%),
                  radial-gradient(900px 600px at 8% 112%,rgba(var(--accent-rgb),.08),transparent 55%),var(--primary-dark)}
     .gv-overlay.gv-on{display:flex}

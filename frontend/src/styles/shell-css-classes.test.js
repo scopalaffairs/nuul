@@ -30,6 +30,13 @@ const REQUIRED_SELECTORS = [
   // AppShell.setView() / main-focus.js _setView(): active-tab class on the segmented control.
   { label: ".view-seg button.seg-on", re: /\.view-seg\s+button\.seg-on\b/ },
 
+  // AppShell._updateNavVisibility() (app-shell.js:169): hides the bottom nav
+  // while the software keyboard is open or the editor is focused, so the
+  // docked format bar isn't covered by it. Without a rule here the nav never
+  // actually hides — it stays under the format bar, the exact bug this class
+  // was added to fix.
+  { label: ".bottom-nav.nav-hidden", re: /\.bottom-nav\.nav-hidden\b/ },
+
   // sheet.js: every class it creates or toggles (openSheet/closeAllSheets).
   { label: ".sheet-backdrop", re: /\.sheet-backdrop\b/ },
   { label: ".sheet (bare)", re: /\.sheet(?![-\w])/ },

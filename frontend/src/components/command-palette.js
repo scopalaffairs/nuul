@@ -81,7 +81,7 @@ export class CommandPalette {
     stylesInjected = true;
     const css = `
     .cmdp-scrim{position:fixed;inset:0;background:rgba(0,0,0,.5);backdrop-filter:blur(3px);
-      z-index:10050;display:none;align-items:flex-start;justify-content:center}
+      z-index:var(--z-overlay);display:none;align-items:flex-start;justify-content:center}
     .cmdp-scrim.cmdp-on{display:flex;animation:cmdpFade .15s ease}
     .cmdp{margin-top:11vh;width:min(640px,92vw);background:rgba(var(--panel-rgb),.98);
       border:1px solid var(--border-subtle);border-radius:16px;

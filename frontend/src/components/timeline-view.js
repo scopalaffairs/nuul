@@ -99,7 +99,7 @@ export class TimelineView {
     if (stylesInjected) return;
     stylesInjected = true;
     const css = `
-    .tl-overlay{position:fixed;inset:0;z-index:9000;display:none;flex-direction:column;color:var(--text-primary);
+    .tl-overlay{position:fixed;inset:0;z-index:var(--z-overlay);display:none;flex-direction:column;color:var(--text-primary);
       background:radial-gradient(1100px 700px at 70% -10%,rgba(var(--accent-rgb),.12),transparent 60%),
                  radial-gradient(900px 600px at 8% 112%,rgba(var(--accent-rgb),.10),transparent 55%),var(--primary-dark)}
     .tl-overlay.tl-on{display:flex}
