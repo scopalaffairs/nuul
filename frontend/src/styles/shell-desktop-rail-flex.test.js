@@ -58,10 +58,41 @@ function extractRule(text, selectorRe) {
   return text.slice(openIdx + 1, closeIdx);
 }
 
-// Parses `flex: <shorthand>` into {grow, shrink, basis}, and folds any
-// declaration body's flex-affecting longhands/shorthand into an accumulator,
-// the same way later same-specificity CSS declarations override earlier ones
-// property-by-property.
+// A bare unitless number is a <number> token (flex-grow/flex-shrink); anything
+// else (has a unit, is a percentage, or is the keyword "auto") is a <'flex-basis'>
+// token. This is what the two-value form of the `flex` shorthand needs to
+// disambiguate per spec: `flex: <grow> <shrink>` vs `flex: <grow> <basis>`.
+function isBareNumber(token) {
+  return /^-?\d*\.?\d+$/.test(token);
+}
+
+// Parses the `flex` shorthand into {grow, shrink, basis} per the CSS spec's
+// resolution rules (https://www.w3.org/TR/css-flexbox-1/#flex-property):
+//   - "none"            -> 0 0 auto
+//   - one token          -> <grow> 1 0%              (bare number only)
+//   - two tokens         -> <grow> <shrink> 0%        if 2nd token is a number
+//                           <grow> 1 <basis>          if 2nd token is a basis
+//   - three tokens       -> <grow> <shrink> <basis>
+export function parseFlexShorthand(value) {
+  const tokens = value.trim().split(/\s+/);
+  if (tokens.length === 1 && tokens[0] === "none") {
+    return { grow: "0", shrink: "0", basis: "auto" };
+  }
+  if (tokens.length === 1) {
+    return { grow: tokens[0], shrink: "1", basis: "0%" };
+  }
+  if (tokens.length === 2) {
+    if (isBareNumber(tokens[1])) {
+      return { grow: tokens[0], shrink: tokens[1], basis: "0%" };
+    }
+    return { grow: tokens[0], shrink: "1", basis: tokens[1] };
+  }
+  return { grow: tokens[0], shrink: tokens[1], basis: tokens[2] };
+}
+
+// Folds any declaration body's flex-affecting longhands/shorthand into an
+// accumulator, the same way later same-specificity CSS declarations override
+// earlier ones property-by-property.
 function applyDeclarations(body, acc) {
   if (!body) return acc;
   const decls = body
@@ -74,16 +105,8 @@ function applyDeclarations(body, acc) {
     const prop = decl.slice(0, idx).trim();
     const value = decl.slice(idx + 1).trim();
     if (prop === "flex") {
-      const tokens = value.split(/\s+/);
-      if (tokens.length === 1 && tokens[0] === "none") {
-        acc.grow = "0"; acc.shrink = "0"; acc.basis = "auto";
-      } else if (tokens.length === 1) {
-        acc.grow = tokens[0]; acc.shrink = "1"; acc.basis = "0%";
-      } else if (tokens.length === 2) {
-        acc.grow = tokens[0]; acc.shrink = tokens[1]; acc.basis = "0%";
-      } else {
-        acc.grow = tokens[0]; acc.shrink = tokens[1]; acc.basis = tokens[2];
-      }
+      const { grow, shrink, basis } = parseFlexShorthand(value);
+      acc.grow = grow; acc.shrink = shrink; acc.basis = basis;
     } else if (prop === "flex-grow") {
       acc.grow = value;
     } else if (prop === "flex-shrink") {
@@ -138,6 +161,21 @@ describe("shell.css: #context-panel-container is width-governed at desktop, not 
 
   it("collapses to an effective zero width, not just width: 0 alongside a stale non-zero basis", () => {
     const eff = effectiveFlexAtDesktop({ collapsed: true });
+
+    // flex-grow must also be 0 in the collapsed state: a rail with
+    // flex-grow: 1 would grow straight back to filling the row regardless of
+    // a zero basis, which defeats the whole point of collapsing it. This is
+    // the exact case the pre-fix CSS slipped through on: its unconditional
+    // "flex: 1" gave basis "0%" (satisfying the check below) while grow
+    // stayed "1" the entire time — a false pass for the very regression this
+    // test exists to catch.
+    expect(
+      eff.grow,
+      `expected effective flex-grow to be "0" while collapsed too; got "${eff.grow}". ` +
+        `A collapsed rail that still has flex-grow: 1 will grow back to fill the ` +
+        `row regardless of basis/width.`
+    ).toBe("0");
+
     const basisIsZero = eff.basis === "0" || eff.basis === "0%" || eff.basis === "0px";
     const basisIsAutoAndWidthZero = eff.basis === "auto" && (eff.width === "0" || eff.width === "0px");
     expect(
@@ -147,5 +185,31 @@ describe("shell.css: #context-panel-container is width-governed at desktop, not 
         `"flex: 0 0 380px"), ".collapsed" must reset flex-basis itself — "width: 0" ` +
         `alone will not win against a definite flex-basis.`
     ).toBe(true);
+  });
+});
+
+describe("parseFlexShorthand", () => {
+  it('parses "1" as grow 1 / shrink 1 (default) / basis 0%', () => {
+    expect(parseFlexShorthand("1")).toEqual({ grow: "1", shrink: "1", basis: "0%" });
+  });
+
+  it('parses "1 2" (two bare numbers) as grow 1 / shrink 2 / basis 0%', () => {
+    expect(parseFlexShorthand("1 2")).toEqual({ grow: "1", shrink: "2", basis: "0%" });
+  });
+
+  it('parses "1 380px" (grow + basis, per spec) as grow 1 / shrink 1 (default) / basis 380px', () => {
+    // This is the branch that was spec-wrong before: it used to always treat
+    // the 2nd token as flex-shrink and hardcode basis to "0%", which is wrong
+    // per https://www.w3.org/TR/css-flexbox-1/#flex-property — a non-number
+    // second token is a <'flex-basis'>, not a shrink factor.
+    expect(parseFlexShorthand("1 380px")).toEqual({ grow: "1", shrink: "1", basis: "380px" });
+  });
+
+  it('parses "0 0 380px" (three tokens) as grow 0 / shrink 0 / basis 380px', () => {
+    expect(parseFlexShorthand("0 0 380px")).toEqual({ grow: "0", shrink: "0", basis: "380px" });
+  });
+
+  it('parses "none" as grow 0 / shrink 0 / basis auto', () => {
+    expect(parseFlexShorthand("none")).toEqual({ grow: "0", shrink: "0", basis: "auto" });
   });
 });
