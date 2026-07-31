@@ -126,6 +126,14 @@ export class ContextPanel {
 
     this.applyRailState();
 
+    // Section-header caret/aria-expanded reflects viewport.isDesktop() at
+    // render time (see _sectionHead()) — re-render on every device-class
+    // change so that stays true across a live resize past the 1024px
+    // breakpoint, not just at the render that happened to run before it.
+    viewport.onChange(() => {
+      if (this.contextData) this.render();
+    });
+
     console.log("ContextPanel initialized");
   }
 
@@ -667,9 +675,20 @@ export class ContextPanel {
    * >=1024px regardless of aria-expanded, so desktop density is unaffected.
    * `title` may contain markup (the deep-connections header embeds an icon and
    * a count badge) — callers control it, it is never raw user content.
+   *
+   * `open` reflects the EFFECTIVE state, not just the phone-only
+   * `_openSections` set: at desktop width the CSS forces every section body
+   * visible regardless of `_openSections`, so aria-expanded="false" there
+   * would be a real accessibility defect (a screen reader announcing
+   * "collapsed" for content that is actually in view), not just a cosmetic
+   * caret mismatch. viewport.isDesktop() is re-checked on every render(), and
+   * init() subscribes to viewport.onChange() to re-render whenever the
+   * device class changes — including a live resize across the 1024px
+   * boundary after the initial render, not only at first load — so this
+   * stays truthful rather than only being correct at mount time.
    */
-  _sectionHead(title, key, openByDefault = false) {
-    const open = this._openSections?.has(key) ?? openByDefault;
+  _sectionHead(title, key) {
+    const open = viewport.isDesktop() || this._openSections.has(key);
     return `<button class="section-title" data-section="${key}" aria-expanded="${open}">
       <span class="section-caret" aria-hidden="true">${open ? "▾" : "▸"}</span>${title}
     </button>`;
@@ -1312,7 +1331,7 @@ export class ContextPanel {
 
     return `
       <div class="context-section ctx-graph-section">
-        <h4 class="section-title">⟢ Nachbarschaft dieser Notiz</h4>
+        ${this._sectionHead("⟢ Nachbarschaft dieser Notiz", "neighborhood")}
         <svg class="ctx-mini-graph" viewBox="0 0 320 280" width="100%" preserveAspectRatio="xMidYMid meet">
           ${lines}
           <circle cx="${cx}" cy="${cy}" r="17" fill="none" stroke="var(--accent-blue-light)" stroke-width="1" opacity="0.4"/>
