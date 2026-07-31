@@ -36,6 +36,14 @@ html, body { overflow-x: hidden; }
   border: 1px solid rgba(var(--accent-rgb), 0.3); color: var(--accent-blue);
   font-size: var(--text-ui); font-weight: 600; cursor: pointer; white-space: nowrap;
   touch-action: manipulation; }
+/* #toggleRail (context-panel.js) toggles "active" to reflect the rail's collapsed
+   state. #toggleRail is display:none on phone and shown from 640px up, so this
+   rule must stay unnested (not inside the 1024px desktop-only block) to apply on
+   tablet too. Values recovered verbatim from the deleted inline <style> block. */
+.header-btn.active {
+  background: rgba(var(--accent-rgb), 0.2);
+  border-color: rgba(var(--accent-rgb), 0.5);
+}
 .header-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 
 /* ---------- View area ---------- */
@@ -95,6 +103,7 @@ html, body { overflow-x: hidden; }
 .sheet-item.danger { color: #f87171; }
 .sheet-item:disabled { opacity: 0.35; cursor: not-allowed; }
 .sheet-item-icon { width: 22px; text-align: center; }
+.sheet-item-label { flex: 1; }
 body.sheet-open { overflow: hidden; }
 
 /* ---------- Tablet ---------- */
