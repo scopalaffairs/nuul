@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Bring the initial JavaScript payload from 1.4 MB under 700 KB, remove the app's dependency on an internet-reachable CDN, make it installable with an offline shell, and run the QA pass that closes the mobile-first work.
+**Goal:** Bring the initial JavaScript payload from 1.4 MB under 700 KB, remove the app's dependency on an internet-reachable CDN, make it installable with an offline shell, run the QA pass that closes the mobile-first work, and restore documentation truth so the three plans' changes are discoverable.
 
 **Architecture:** Rarely-opened surfaces (graph, timeline, drawing, import, lookup) move behind dynamic `import()`. Font Awesome's CDN stylesheet is replaced by a locally built SVG sprite — required because the app is reached over Tailscale, where there may be no route to the public internet, and because a precached shell cannot fetch a remote stylesheet. A workbox service worker precaches the built shell and treats the API as network-first.
 
@@ -41,6 +41,9 @@
 | `frontend/src/utils/sw-register.js` | Create | Service worker registration + update toast |
 | `frontend/public/offline.html` | Create | German offline fallback |
 | `docs/superpowers/qa/2026-07-30-mobile-qa-report.md` | Create | Final QA report (deliverable) |
+| `frontend/CLAUDE.md` | Modify | Documentation truth pass — entry point, live modules, breakpoints, tokens, deps |
+| `docs/CLAUDE.md` | Modify | Two stale blocks: the frontend stack list and the mobile roadmap line |
+| `frontend/src/styles/doc-truth.test.js` | Create | Guard: documented module table matches import reachability |
 
 ---
 
@@ -941,11 +944,163 @@ git commit -m "docs(qa): mobile-first upgrade QA report and remaining limitation
 
 ---
 
+## Task 7: Documentation truth pass
+
+`frontend/CLAUDE.md` describes an application that no longer exists. It was
+raised during Plan 1 (2026-07-31) and deferred; Plans 1–3 have each made it
+worse, and Task 1 and Task 3 of this plan invalidate two more of its sections.
+This task runs **last** so it documents the post-QA final state.
+
+Measured against `walkLiveSources()` at the time of writing: **18 modules
+documented as live are dead**, and **31 live modules are undocumented** —
+including `src/main-focus.js`, the actual entry point, which the file never
+mentions. Every module it lists under `src/` root (`app.js`, `main.js`,
+`dashboard.js`, `cluster-explorer.js`, `knowledge-graph-explorer.js`,
+`ai-connection-service.js`) is unreachable, as are both documented services
+(`api-service.js`, `session-context.js`) and `utils/markdownRenderer.js`.
+
+**Scope discipline:** this is a documentation task. Do **not** delete the dead
+modules — that is a separate refactor-track concern (`refactor/dead-end-removal`)
+with its own risk profile. Document what is true, including that the dead code
+exists and is unreachable.
+
+**Files:**
+- Modify: `frontend/CLAUDE.md`
+- Modify: `docs/CLAUDE.md` (two narrowly scoped blocks only)
+- Create: `frontend/src/styles/doc-truth.test.js`
+
+**Interfaces:**
+- Consumes: `walkLiveSources()` from `src/styles/live-sources.js` (Plan 2).
+- Produces: nothing consumed later.
+
+- [ ] **Step 1: Regenerate the live-module list**
+
+Do not hand-copy the list above — it was measured before Tasks 1–6 and Task 1
+converts several static imports to dynamic ones. Regenerate:
+
+```bash
+cd frontend && node --input-type=module -e "
+import { walkLiveSources } from './src/styles/live-sources.js';
+[...walkLiveSources()].filter(f => f.endsWith('.js')).sort().forEach(f => console.log(f));
+"
+```
+
+`walkLiveSources()` already follows dynamic `import()` (`live-sources.js:55`), so
+the surfaces Task 1 made lazy stay correctly classified as live. Confirm
+`graph-view.js` and `timeline-view.js` are still in the output — if lazy-loading
+dropped them, the walk regressed and that is a Task 1 bug, not a doc problem.
+
+- [ ] **Step 2: Write the failing doc-truth guard**
+
+Create `src/styles/doc-truth.test.js`. It pins the one thing that actually rots:
+the correspondence between the documented module table and reachability. Follow
+the falsifiability policy — prove it fails before moving on.
+
+```js
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { walkLiveSources } from "./live-sources.js";
+
+/** Modules listed between the BEGIN/END markers in frontend/CLAUDE.md. */
+function documentedModules() {
+  const md = readFileSync(resolve(process.cwd(), "CLAUDE.md"), "utf8");
+  const block = md.match(
+    /<!-- BEGIN LIVE MODULES -->([\s\S]*?)<!-- END LIVE MODULES -->/
+  );
+  if (!block) throw new Error("CLAUDE.md is missing the LIVE MODULES markers");
+  return [...block[1].matchAll(/`(src\/[^`]+\.js)`/g)].map((m) => m[1]);
+}
+
+describe("frontend/CLAUDE.md documents the live module set", () => {
+  const live = [...walkLiveSources()].filter((f) => f.endsWith(".js")).sort();
+
+  it("documents every live module", () => {
+    const documented = new Set(documentedModules());
+    const missing = live.filter((f) => !documented.has(f));
+    expect(missing, `live but undocumented: ${missing.join(", ")}`).toEqual([]);
+  });
+
+  it("documents no module that is actually dead", () => {
+    const liveSet = new Set(live);
+    const phantom = documentedModules().filter((f) => !liveSet.has(f));
+    expect(phantom, `documented but unreachable: ${phantom.join(", ")}`).toEqual([]);
+  });
+});
+```
+
+- [ ] **Step 3: Run to verify failure**
+
+Run: `npm test src/styles/doc-truth.test.js`
+Expected: FAIL — CLAUDE.md has no markers yet, so `documentedModules()` throws
+with the named error. Add the markers around an empty table and re-run: now both
+assertions fail, naming ~31 undocumented modules.
+
+- [ ] **Step 4: Rewrite `frontend/CLAUDE.md`**
+
+Correct at minimum:
+
+- **Entry point.** `index.html` boots `src/main-focus.js`. The "Main Application
+  (`src/main.js`)" section is wrong — `main.js` is dead. So is `app.js`.
+- **Directory structure.** Replace the tree with the regenerated live set inside
+  the `<!-- BEGIN LIVE MODULES -->` / `<!-- END LIVE MODULES -->` markers, each
+  path in backticks so the guard can parse it. Add a short "Unreachable legacy
+  modules" section naming the dead files as dead, so nobody rediscovers them and
+  assumes they are live.
+- **Responsive strategy.** The "Desktop First Approach" block with
+  `max-width: 1024px / 768px / 480px` is now backwards. Plans 1–3 are mobile-first
+  on `min-width: 1024px`; document the token layer (`--touch-min`, `--touch-nav`,
+  `--safe-*`, the `--z-*` scale including `--z-prompt`) and the phone/tablet/
+  desktop classes from `services/viewport.js`.
+- **Colour palette.** The `--primary-dark` / `--accent-blue` block does not match
+  `tokens.css`. Either reproduce the real tokens or point at `tokens.css` as the
+  source of truth — the latter is preferable, since a duplicated palette is what
+  rotted in the first place.
+- **Dependencies.** `force-graph` is gone (Task 1); the graph is plain d3 SVG.
+  Font Awesome's CDN is gone (Task 3) — icons come from `src/assets/icons.js`.
+  `vite-plugin-pwa` is new (Task 5).
+- **Services.** `api-service.js` and `session-context.js` are dead. The live ones
+  are `viewport.js`, `note-history.js` and `ws-service.js`.
+- **Testing strategy.** The file claims frontend testing is manual. There are now
+  ~25 vitest files including the guard suite; document `npm test` and explain the
+  guard tests' purpose, since a future reader deleting a "pointless" CSS
+  assertion is exactly the failure they exist to prevent.
+
+- [ ] **Step 5: Fix the two stale blocks in `docs/CLAUDE.md`**
+
+Narrow scope — do not restructure the backend document:
+
+- The "Frontend (Modern JavaScript + D3)" stack block lists `Force-Graph 1.43.5`.
+  Remove it; add the PWA toolchain.
+- "Mobile Interface: PWA or React Native implementation" sits under **Advanced
+  Features ⏳ (Planned, unscheduled)**. It is now built — move it to implemented
+  and point at the spec and QA report.
+
+- [ ] **Step 6: Falsify the guard**
+
+Delete one path from the documented table, run the test, observe it named in the
+`live but undocumented` failure. Then add a `` `src/main.js` `` line, run again,
+observe it named in `documented but unreachable`. Revert both. Record the
+transcripts — a guard that cannot fail is worse than no guard, and this branch
+has shipped four of them.
+
+- [ ] **Step 7: Run the suite and commit**
+
+Run: `npm test`
+
+```bash
+git add frontend/CLAUDE.md docs/CLAUDE.md frontend/src/styles/doc-truth.test.js
+git commit -m "docs(frontend): restore documentation truth and guard it against drift"
+```
+
+---
+
 ## Plan 3 completion criteria
 
-- [ ] `npm test` green, including the bundle budget, icon coverage and manifest tests.
+- [ ] `npm test` green, including the bundle budget, icon coverage, manifest and doc-truth tests.
 - [ ] Entry chunk < 700 KB; graph, timeline, drawing, import and lookup each load on demand.
 - [ ] No request to `cdnjs.cloudflare.com` anywhere in the app.
 - [ ] Installable on iOS and Android; offline navigation reaches the German fallback; updates are prompted, never silent.
 - [ ] QA report written, with every found issue either fixed or listed as a limitation.
 - [ ] Desktop verified unchanged at 1440px.
+- [ ] `frontend/CLAUDE.md` describes the app that exists: correct entry point, a live-module table the doc-truth guard verifies, mobile-first breakpoints, and no reference to `force-graph` or the Font Awesome CDN.
