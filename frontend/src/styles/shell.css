@@ -56,6 +56,23 @@ html, body { overflow-x: hidden; }
 [data-view-active="context"] #focus-writer-container { display: none; }
 
 /* ---------- Bottom nav ---------- */
+/* The z-index below is load-bearing despite there being no `position` here,
+   and must not be "cleaned up" as inert. .bottom-nav is a direct child of
+   .app-container, which is display: flex — and per CSS Flexbox §4.3 a flex
+   item's z-index applies, and creates a stacking context, even at
+   position: static. Dropping the declaration would silently re-order it:
+   .bubble-menu.format-bar (focus-writer.css) is position: fixed at this same
+   --z-nav token and lives inside .editor-area, an earlier sibling that
+   creates no stacking context of its own. Today the two tie at --z-nav and
+   document order puts .bottom-nav on top; at z-index: auto the format bar
+   would win instead. That matters because the two are shown and hidden by
+   independent events (nav-hidden on editor focus, format-bar-on on
+   selection), leaving a short window where both are on screen and overlapping
+   at the bottom edge.
+   Adding `position: relative` here would change nothing — the z-index already
+   applies — so it is deliberately left off.
+   Guarded by z-order-guard.test.js, which fails if .app-container stops being
+   a flex container or .bottom-nav stops being its direct child. */
 .bottom-nav {
   display: flex; flex-shrink: 0; z-index: var(--z-nav);
   height: calc(var(--bottom-nav-h) + var(--safe-b));

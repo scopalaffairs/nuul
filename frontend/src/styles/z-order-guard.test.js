@@ -210,3 +210,89 @@ describe("z-order guard — live code stays inside the scale", () => {
     expect(offenders, `bare z-index inside the token scale: ${offenders.join(" | ")}`).toEqual([]);
   });
 });
+
+/**
+ * .bottom-nav declares `z-index: var(--z-nav)` with no `position`, which
+ * reads like a dead declaration and was reported as one. It is not: per CSS
+ * Flexbox §4.3 a flex item's z-index applies, and creates a stacking
+ * context, even at position: static — and .bottom-nav is a direct child of
+ * .app-container, which is display: flex.
+ *
+ * That distinction is load-bearing. .bubble-menu.format-bar is position:
+ * fixed at the same --z-nav token, inside .editor-area — an earlier sibling
+ * that creates no stacking context, so the format bar competes in the root
+ * stacking context. The two tie at --z-nav and document order puts
+ * .bottom-nav on top. Remove .bottom-nav's z-index and it falls to auto,
+ * handing the win to the format bar. They are shown and hidden by
+ * independent events, so there is a window where both are on screen and
+ * overlapping at the bottom edge.
+ *
+ * The whole argument rests on .bottom-nav being a flex item. Nothing
+ * asserted that, so a refactor of .app-container away from flex would
+ * silently turn a real declaration into a dead one with no test objecting.
+ */
+describe("z-order guard — .bottom-nav's z-index depends on it being a flex item", () => {
+  /** The declaration body of `selector { ... }` in a stylesheet. */
+  function ruleBody(css, selector) {
+    const re = new RegExp(`(^|[},])\\s*${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{([^{}]*)\\}`, "m");
+    const m = css.match(re);
+    if (!m) throw new Error(`z-order-guard: shell.css has no "${selector} { ... }" rule to inspect`);
+    return m[2];
+  }
+
+  it("keeps .app-container a flex container and .bottom-nav its direct child", () => {
+    const css = read("src/styles/shell.css");
+
+    expect(
+      ruleBody(css, ".app-container"),
+      ".app-container is no longer display: flex — .bottom-nav's z-index only applies because " +
+        ".bottom-nav is a FLEX ITEM (CSS Flexbox §4.3). Either restore the flex container or give " +
+        ".bottom-nav an explicit position, otherwise its z-index goes inert and .bubble-menu.format-bar " +
+        "starts painting over the nav during the window where both are visible."
+    ).toMatch(/display:\s*flex/);
+
+    expect(
+      ruleBody(css, ".bottom-nav"),
+      ".bottom-nav no longer declares z-index: var(--z-nav) — see the comment above this rule in " +
+        "shell.css before removing it; it is not the dead declaration it looks like."
+    ).toMatch(/z-index:\s*var\(--z-nav\)/);
+
+    // Being a flex ITEM requires being a DIRECT child of the flex container.
+    // Wrapping .bottom-nav in any new element would break the chain without
+    // touching either CSS rule above, so walk index.html's tag nesting and
+    // require .bottom-nav to appear at depth 0 inside .app-container.
+    expect(
+      bottomNavDepthInAppContainer(read("index.html")),
+      ".bottom-nav is no longer a DIRECT child of .app-container — a wrapper element in between makes " +
+        "it a flex item of the wrapper instead, so its z-index no longer orders it against .editor-area. " +
+        "(-1 means it was not found inside .app-container at all.)"
+    ).toBe(0);
+  });
+});
+
+/** Nesting depth of `<nav class="bottom-nav">` relative to the inside of
+ *  `<div class="app-container">`; 0 means direct child, -1 means absent. */
+function bottomNavDepthInAppContainer(html) {
+  const open = html.match(/<div class="app-container"[^>]*>/);
+  if (!open) throw new Error('z-order-guard: index.html has no <div class="app-container"> to inspect');
+
+  const VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
+  const inner = html.slice(open.index + open[0].length);
+
+  let depth = 0;
+  for (const m of inner.matchAll(/<(\/?)([a-zA-Z][\w-]*)([^>]*)>/g)) {
+    const closing = m[1] === "/";
+    const tag = m[2].toLowerCase();
+    const attrs = m[3];
+
+    if (!closing && /\bclass\s*=\s*"[^"]*\bbottom-nav\b/.test(attrs)) return depth;
+    if (VOID.has(tag) || /\/\s*$/.test(attrs)) continue;
+    if (closing) {
+      if (depth === 0) break; // this one closes .app-container itself
+      depth--;
+    } else {
+      depth++;
+    }
+  }
+  return -1;
+}
