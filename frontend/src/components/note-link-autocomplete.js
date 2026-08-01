@@ -47,7 +47,7 @@ export class NoteLinkAutocomplete {
     NoteLinkAutocomplete._stylesInjected = true;
     const style = document.createElement("style");
     style.textContent = `
-      .nla-dropdown{position:fixed;z-index:10000;display:none;min-width:220px;max-width:340px;
+      .nla-dropdown{position:fixed;z-index:var(--z-overlay);display:none;min-width:220px;max-width:340px;
         max-height:240px;overflow-y:auto;background:var(--primary-medium);
         border:1px solid var(--border-subtle);border-radius:8px;
         box-shadow:0 8px 24px rgba(0,0,0,0.25);padding:4px;font-size:0.85rem}

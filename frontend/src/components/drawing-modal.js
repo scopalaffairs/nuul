@@ -27,20 +27,20 @@ export class DrawingModal {
       <div class="drawing-modal-content">
         <div class="drawing-header">
           <h3><i class="fa-solid fa-pencil"></i> Zeichnen</h3>
-          <button class="close-btn" id="closeDrawing">
+          <button class="close-btn" id="closeDrawing" aria-label="Schließen">
             <i class="fa-solid fa-times"></i>
           </button>
         </div>
 
         <div class="drawing-toolbar">
           <div class="tool-group">
-            <button class="tool-btn active" data-tool="pen" title="Stift">
+            <button class="tool-btn active" data-tool="pen" title="Stift" aria-label="Stift">
               <i class="fa-solid fa-pen"></i>
             </button>
-            <button class="tool-btn" data-tool="eraser" title="Radierer">
+            <button class="tool-btn" data-tool="eraser" title="Radierer" aria-label="Radierer">
               <i class="fa-solid fa-eraser"></i>
             </button>
-            <button class="tool-btn" data-tool="clear" title="Alles löschen">
+            <button class="tool-btn" data-tool="clear" title="Alles löschen" aria-label="Alles löschen">
               <i class="fa-solid fa-trash"></i>
             </button>
           </div>

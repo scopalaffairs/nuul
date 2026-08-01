@@ -175,12 +175,12 @@ export class FocusWriter {
                   <button class="color-btn" data-color="" aria-label="Standard" title="Standard" style="background: transparent; border: 2px solid #64748b;">
                     <i class="fa-solid fa-xmark"></i>
                   </button>
-                  <button class="color-btn" data-color="#ef4444" style="background: #ef4444;"></button>
-                  <button class="color-btn" data-color="#f59e0b" style="background: #f59e0b;"></button>
-                  <button class="color-btn" data-color="#10b981" style="background: #10b981;"></button>
-                  <button class="color-btn" data-color="#3b82f6" style="background: #3b82f6;"></button>
-                  <button class="color-btn" data-color="#8b5cf6" style="background: #8b5cf6;"></button>
-                  <button class="color-btn" data-color="#ec4899" style="background: #ec4899;"></button>
+                  <button class="color-btn" data-color="#ef4444" aria-label="Rot" title="Rot" style="background: #ef4444;"></button>
+                  <button class="color-btn" data-color="#f59e0b" aria-label="Orange" title="Orange" style="background: #f59e0b;"></button>
+                  <button class="color-btn" data-color="#10b981" aria-label="Grün" title="Grün" style="background: #10b981;"></button>
+                  <button class="color-btn" data-color="#3b82f6" aria-label="Blau" title="Blau" style="background: #3b82f6;"></button>
+                  <button class="color-btn" data-color="#8b5cf6" aria-label="Violett" title="Violett" style="background: #8b5cf6;"></button>
+                  <button class="color-btn" data-color="#ec4899" aria-label="Pink" title="Pink" style="background: #ec4899;"></button>
                 </div>
                 <div class="dropdown-divider"></div>
                 <button class="dropdown-item" data-action="highlight">
@@ -740,7 +740,7 @@ export class FocusWriter {
       st.id = "fw-link-styles";
       st.textContent = `
         .fw-mod-held a { cursor: pointer !important; }
-        .fw-link-chip{position:fixed;z-index:10070;pointer-events:none;
+        .fw-link-chip{position:fixed;z-index:var(--z-overlay);pointer-events:none;
           background:rgba(17,19,26,0.7);-webkit-backdrop-filter:blur(10px);
           backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.14);
           border-radius:8px;padding:4px 10px;font-size:11px;color:#cbd5e1;

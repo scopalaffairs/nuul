@@ -181,7 +181,7 @@ export class TimelineView {
     .tl-sub{font-size:12px;color:var(--text-muted);margin-left:10px;font-weight:400}
     .tl-close{width:var(--touch-min);height:var(--touch-min);border-radius:8px;background:var(--surface-glass-hover);
       border:1px solid var(--border-subtle);color:var(--text-secondary);font-size:15px;cursor:pointer;flex-shrink:0}
-    .tl-close:hover{background:rgba(var(--surface-rgb),.12);color:var(--text-primary)}
+    .tl-close:active{background:rgba(var(--surface-rgb),.12);color:var(--text-primary)}
     .tl-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:10px 18px;
       border-bottom:1px solid rgba(var(--surface-rgb),.06);flex-shrink:0}
     .tl-toolbar label{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--text-muted)}
@@ -192,19 +192,18 @@ export class TimelineView {
     .tl-seg{display:flex;border:1px solid var(--border-subtle);border-radius:8px;overflow:hidden}
     .tl-seg button{background:transparent;border:none;color:var(--text-muted);padding:6px 11px;font-size:12px;cursor:pointer;min-height:var(--touch-min)}
     .tl-seg button.on{background:rgba(var(--accent-rgb),.22);color:var(--text-primary)}
-    .tl-seg button:not(.on):hover{background:rgba(var(--surface-rgb),.07);color:var(--text-secondary)}
+    .tl-seg button:not(.on):active{background:rgba(var(--surface-rgb),.07);color:var(--text-secondary)}
     .tl-presets{display:flex;gap:4px;flex-wrap:wrap}
     .tl-presets button{background:rgba(var(--surface-rgb),.06);border:1px solid var(--border-subtle);color:var(--text-secondary);
       border-radius:8px;padding:6px 10px;font-size:12px;cursor:pointer;min-height:var(--touch-min)}
-    .tl-presets button:hover{background:rgba(var(--accent-rgb),.22);border-color:rgba(var(--accent-rgb),.45);color:var(--text-primary)}
+    .tl-presets button:active{background:rgba(var(--accent-rgb),.22);border-color:rgba(var(--accent-rgb),.45);color:var(--text-primary)}
     .tl-reset{background:rgba(var(--surface-rgb),.06);border:1px solid var(--border-subtle);color:var(--text-secondary);
       border-radius:8px;padding:6px 10px;font-size:12px;cursor:pointer;min-height:var(--touch-min);white-space:nowrap}
-    .tl-reset:hover{background:rgba(var(--accent-rgb),.22);border-color:rgba(var(--accent-rgb),.45);color:var(--text-primary)}
+    .tl-reset:active{background:rgba(var(--accent-rgb),.22);border-color:rgba(var(--accent-rgb),.45);color:var(--text-primary)}
     .tl-spacer{flex:1}
     .tl-chart{position:relative;flex-shrink:0;padding:6px 18px 0}
     .tl-chart svg{display:block;width:100%;height:120px;touch-action:none}
     .tl-chart .tl-bar{fill:var(--accent-blue);opacity:.85}
-    .tl-chart .tl-bar:hover{fill:var(--accent-blue-light);opacity:1}
     .tl-chart .tick text{fill:var(--text-muted);font-size:10.5px}
     .tl-chart .domain,.tl-chart .tick line{stroke:rgba(var(--surface-rgb),.16)}
     .tl-chart .selection{fill:rgba(var(--accent-rgb),.16);stroke:rgba(var(--accent-rgb),.65);stroke-width:1;rx:2}
@@ -219,14 +218,12 @@ export class TimelineView {
       letter-spacing:.05em;color:var(--accent-blue-light);padding:12px 8px 6px;background:rgba(var(--panel-rgb),.92);backdrop-filter:blur(6px)}
     .tl-item{display:flex;gap:12px;padding:9px 10px;border-radius:10px;cursor:pointer;align-items:baseline;
       min-height:var(--touch-min);touch-action:manipulation}
-    .tl-item:hover{background:rgba(var(--surface-rgb),.06)}
+    .tl-item:active{background:rgba(var(--surface-rgb),.06)}
     .tl-time{color:var(--text-muted);font-size:12px;font-variant-numeric:tabular-nums;flex-shrink:0;width:40px}
     .tl-item-main{min-width:0;flex:1}
     .tl-item-del{flex-shrink:0;align-self:center;width:var(--touch-min);height:var(--touch-min);border-radius:7px;cursor:pointer;
       background:transparent;border:1px solid transparent;color:var(--text-muted);opacity:0;transition:all .15s ease;
       display:flex;align-items:center;justify-content:center;font-size:12px}
-    .tl-item:hover .tl-item-del{opacity:1}
-    .tl-item-del:hover{background:rgba(239,68,68,.16);border-color:rgba(239,68,68,.4);color:#f87171}
     .tl-item-title{font-size:13.5px;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .tl-item-sub{font-size:12px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
     .tl-item-meta{display:flex;gap:5px;margin-top:4px;flex-wrap:wrap}
@@ -236,7 +233,21 @@ export class TimelineView {
     .tl-empty,.tl-loading{text-align:center;color:var(--text-muted);font-size:13px;padding:40px 0}
     .tl-more{display:block;margin:14px auto 0;background:rgba(var(--surface-rgb),.06);border:1px solid var(--border-subtle);
       color:var(--text-secondary);border-radius:8px;padding:8px 16px;font-size:12.5px;cursor:pointer;min-height:var(--touch-min);width:100%}
-    .tl-more:hover{background:rgba(var(--accent-rgb),.22);border-color:rgba(var(--accent-rgb),.45);color:var(--text-primary)}
+    .tl-more:active{background:rgba(var(--accent-rgb),.22);border-color:rgba(var(--accent-rgb),.45);color:var(--text-primary)}
+    /* Hover styling only where a real pointer exists — a tap has no hover to
+       leave "stuck" on a touch device, so these are pointer-only enhancements
+       layered on top of the :active feedback above (which touch does get). */
+    @media (hover:hover){
+      .tl-close:hover{background:rgba(var(--surface-rgb),.12);color:var(--text-primary)}
+      .tl-seg button:not(.on):hover{background:rgba(var(--surface-rgb),.07);color:var(--text-secondary)}
+      .tl-presets button:hover{background:rgba(var(--accent-rgb),.22);border-color:rgba(var(--accent-rgb),.45);color:var(--text-primary)}
+      .tl-reset:hover{background:rgba(var(--accent-rgb),.22);border-color:rgba(var(--accent-rgb),.45);color:var(--text-primary)}
+      .tl-chart .tl-bar:hover{fill:var(--accent-blue-light);opacity:1}
+      .tl-item:hover{background:rgba(var(--surface-rgb),.06)}
+      .tl-item:hover .tl-item-del{opacity:1}
+      .tl-item-del:hover{background:rgba(239,68,68,.16);border-color:rgba(239,68,68,.4);color:#f87171}
+      .tl-more:hover{background:rgba(var(--accent-rgb),.22);border-color:rgba(var(--accent-rgb),.45);color:var(--text-primary)}
+    }
     @media (min-width:640px){
       .tl-toolbar input[type=search]{flex:0 1 auto;min-width:190px}
       .tl-chart svg{height:190px}
@@ -258,7 +269,7 @@ export class TimelineView {
     this.overlay.innerHTML = `
       <div class="tl-head">
         <div class="tl-title">▤ Timeline <span class="tl-sub" id="tlCount"></span></div>
-        <button class="tl-close" id="tlClose" title="Schließen (Esc)">✕</button>
+        <button class="tl-close" id="tlClose" title="Schließen (Esc)" aria-label="Schließen">✕</button>
       </div>
       <div class="tl-toolbar">
         <div class="tl-presets" id="tlPresets">

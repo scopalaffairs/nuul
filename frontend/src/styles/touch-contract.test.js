@@ -230,3 +230,183 @@ describe("touch contract", () => {
     }
   });
 });
+
+/**
+ * Several panels don't have a static stylesheet at all — they inject their
+ * own `<style>` from a `const css = \`...\`;` template literal at runtime
+ * (command-palette.js, lookup-card.js, node-hover-card.js, graph-view.js,
+ * timeline-view.js). The "touch contract" describe block above only reads
+ * `src/styles/*.css`, so none of that CSS was ever inspected — a component
+ * could inject an unguarded `:hover` rule today and every existing test
+ * would stay green.
+ *
+ * `injectedCss()` pulls the CSS out of that template literal by regex. All
+ * five injectors share the exact same `const css = \`...\`;` shape (verified
+ * by hand against each file) — if a future refactor changes that shape, the
+ * extraction silently returns "" instead of throwing, which would make the
+ * hover-guard check below pass vacuously (no :hover found → skipped) even
+ * though the file may be full of unguarded hover rules the test never saw.
+ * The first `it` below exists specifically to turn that silent failure loud:
+ * per the task-11 ruling this guard must be unable to pass by finding
+ * nothing.
+ */
+const INJECTORS = [
+  "src/components/graph-view.js",
+  "src/components/timeline-view.js",
+  "src/components/command-palette.js",
+  "src/components/lookup-card.js",
+  "src/components/node-hover-card.js",
+];
+
+const MIN_EXTRACTED_CSS_LENGTH = 300;
+
+function injectedCss(file) {
+  const src = readFileSync(resolve(process.cwd(), file), "utf8");
+  const match = /const css = `([\s\S]*?)`;/.exec(src);
+  return match ? match[1] : "";
+}
+
+/** Same purpose as DECORATIVE_ALLOWLIST above, for the CSS these JS files
+ *  inject rather than a static stylesheet — see that constant's docstring
+ *  for the rules (never a whole file, never a bare pixel value, only a
+ *  selector+property pair with a reason a reviewer can verify). */
+const INJECTED_DECORATIVE_ALLOWLIST = [
+  {
+    file: "src/components/timeline-view.js",
+    selector: ".tl-time",
+    property: "width",
+    reason:
+      "the timestamp label inside a .tl-item row — decorative text, not itself a tap target (the row, which already carries min-height: var(--touch-min), is).",
+  },
+  {
+    file: "src/components/command-palette.js",
+    selector: ".cmdp-ico",
+    property: "width",
+    reason:
+      "the icon box inside a .cmdp-item row — decorative, not itself a tap target (the item, which carries min-height: var(--touch-min) on phone, is).",
+  },
+  {
+    file: "src/components/command-palette.js",
+    selector: ".cmdp-ico",
+    property: "height",
+    reason: "see .cmdp-ico width above — same element, same reasoning.",
+  },
+  {
+    file: "src/components/node-hover-card.js",
+    selector: ".nhc-head",
+    property: "min-height",
+    reason: "a flex header row reserving vertical space for its contents — not interactive, no click handler.",
+  },
+];
+
+describe("touch contract — runtime-injected CSS", () => {
+  it("extracted a non-trivial amount of CSS from every injector (parser sanity check)", () => {
+    for (const file of INJECTORS) {
+      const css = injectedCss(file);
+      expect(
+        css.length,
+        `expected to extract a substantial 'const css = \`...\`;' template literal from ${file}; ` +
+          `got ${css.length} chars. If this dropped near zero, the extraction regex in this test ` +
+          `likely broke (e.g. the injector stopped naming its template literal "css") rather than ` +
+          `the component actually shrinking its injected styles — and every check below would then ` +
+          `pass vacuously by finding nothing to complain about.`
+      ).toBeGreaterThanOrEqual(MIN_EXTRACTED_CSS_LENGTH);
+    }
+  });
+
+  it("declares no interactive element in injected CSS smaller than the touch minimum", () => {
+    const offenders = [];
+    let totalSizeDeclarations = 0;
+    const allowlistHits = new Map(
+      INJECTED_DECORATIVE_ALLOWLIST.map((e) => [`${e.file}|${e.selector}|${e.property}`, 0])
+    );
+
+    for (const file of INJECTORS) {
+      const flat = unwrapMediaBlocks(stripCompactRestoreBlocks(injectedCss(file)));
+      for (const { selector, body } of ruleBlocks(flat)) {
+        for (const match of body.matchAll(SIZE_PROP_RE)) {
+          totalSizeDeclarations++;
+          const px = Number(match[2]);
+          const property = match[1];
+          if (px >= 20 && px < 44) {
+            const key = `${file}|${selector}|${property}`;
+            if (allowlistHits.has(key)) {
+              allowlistHits.set(key, allowlistHits.get(key) + 1);
+            } else {
+              offenders.push(`${file}: ${selector} { ${match[0]} }`);
+            }
+          }
+        }
+      }
+    }
+
+    // Same anti-vacuous-pass safeguard as the static-CSS size sweep above.
+    expect(
+      totalSizeDeclarations,
+      `expected to find a substantial number of min-width/min-height/width/height declarations ` +
+        `across the injected CSS of ${INJECTORS.join(", ")}; got ${totalSizeDeclarations}. If this ` +
+        `dropped near zero, the extraction/parsing in this test likely broke rather than the ` +
+        `injected styles actually shrinking.`
+    ).toBeGreaterThanOrEqual(15);
+
+    for (const [key, hits] of allowlistHits) {
+      expect(hits, `INJECTED_DECORATIVE_ALLOWLIST entry "${key}" matched nothing — remove it or fix the selector/property`).toBeGreaterThan(0);
+    }
+
+    expect(offenders, `sub-44px control sizes in injected CSS: ${offenders.join(" | ")}`).toEqual([]);
+  });
+
+  it("guards every injected hover rule behind a hover media query", () => {
+    const headRe = /@media\s*\([^)]*hover:\s*hover[^)]*\)/g;
+
+    for (const file of INJECTORS) {
+      const css = injectedCss(file);
+
+      // These injectors write the guard header as `hover:hover` (no space),
+      // unlike the static CSS files above which write `hover: hover` — and
+      // "hover:hover" itself contains the substring ":hover", which would
+      // otherwise inflate the total count by one per guard header (double-
+      // counting the guard as if it were a guarded rule). Strip headers out
+      // before counting the total so a file with only ever-guarded hovers
+      // reports total === guarded, not total === guarded + header-count.
+      let headerless = css;
+      headRe.lastIndex = 0;
+      let headerMatch;
+      while ((headerMatch = headRe.exec(css))) headerless = headerless.replace(headerMatch[0], "");
+      const totalHovers = (headerless.match(/:hover/g) || []).length;
+      if (totalHovers === 0) continue;
+
+      // Same counting technique as the static-CSS check above: sum :hover
+      // occurrences strictly INSIDE an @media (hover: hover) block's body,
+      // not just check that such a block exists somewhere in the file.
+      let guardedHovers = 0;
+      headRe.lastIndex = 0;
+      let match;
+      while ((match = headRe.exec(css))) {
+        const span = bracedSpan(css, match.index);
+        if (!span) break;
+        const body = css.slice(span.bodyStart, span.bodyEnd);
+        guardedHovers += (body.match(/:hover/g) || []).length;
+      }
+
+      const unguarded = totalHovers - guardedHovers;
+      expect(
+        unguarded,
+        `${file} injects ${unguarded} :hover rule(s) with no @media (hover: hover) guard ` +
+          `(${totalHovers} total, ${guardedHovers} guarded)`
+      ).toBe(0);
+    }
+  });
+
+  it("labels every icon-only button (a title without an aria-label)", () => {
+    const offenders = [];
+    for (const file of [...INJECTORS, "src/components/file-upload-modal.js", "src/components/drawing-modal.js"]) {
+      const src = readFileSync(resolve(process.cwd(), file), "utf8");
+      for (const match of src.matchAll(/<button[^>]*>/g)) {
+        const tag = match[0];
+        if (tag.includes("title=") && !tag.includes("aria-label")) offenders.push(`${file}: ${tag.slice(0, 80)}`);
+      }
+    }
+    expect(offenders, `buttons with title but no aria-label: ${offenders.join(" | ")}`).toEqual([]);
+  });
+});
