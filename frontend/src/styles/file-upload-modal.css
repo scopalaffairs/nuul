@@ -1,9 +1,14 @@
 /* File Upload Modal (fum-*) */
 
+/* --z-overlay, not --z-sheet: this is a full-screen dismissible modal
+   backdrop, the same thing .drawing-modal is (drawing-modal.css:11, migrated
+   onto the token in the same fix wave that missed this file). --z-sheet
+   belongs to the bottom-sheet layer in shell.css, which must be able to open
+   on top of a modal and stay reachable. */
 .fum-overlay {
   position: fixed;
   inset: 0;
-  z-index: 1000;
+  z-index: var(--z-overlay);
   background: rgba(0, 0, 0, 0.6);
   backdrop-filter: blur(4px);
   display: flex;

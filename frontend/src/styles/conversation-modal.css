@@ -3,13 +3,18 @@
    Everything is scoped under .conversation-modal so it can never collide
    with same-named classes in other (currently unlinked) stylesheets. */
 
+/* --z-overlay, not --z-sheet: a full-screen dismissible modal, the same
+   layer as .drawing-modal and .fum-overlay. --z-sheet is the bottom-sheet
+   layer in shell.css, which must be able to open over this and stay
+   reachable; --z-prompt is reserved for blocking dialogs that demand an
+   answer (see the rationale on that token in tokens.css). */
 .conversation-modal {
   position: fixed;
   top: 0;
   left: 0;
   width: 100%;
   height: 100%;
-  z-index: 1000;
+  z-index: var(--z-overlay);
   display: none;
 }
 

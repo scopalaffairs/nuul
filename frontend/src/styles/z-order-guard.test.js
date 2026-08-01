@@ -138,4 +138,75 @@ describe("z-order guard — live code stays inside the scale", () => {
 
     expect(offenders, `z-index above --z-toast in live code: ${offenders.join(" | ")}`).toEqual([]);
   });
+
+  /**
+   * The check above only flags values ABOVE --z-toast, which left the entire
+   * --z-rail..--z-toast interior unguarded — and that interior is where every
+   * one of this branch's z-order defects has actually lived. Three raw
+   * `z-index: 1000` declarations sat inside it undetected: .fum-overlay
+   * (file-upload-modal.css), .conversation-modal and .dropdown-menu
+   * (focus-writer.css). All three happened to equal --z-sheet exactly, so
+   * nothing was visibly broken — but a raw number cannot move when the scale
+   * moves, so the next time a token is renumbered they would silently land in
+   * the wrong layer. .fum-overlay's own sibling, .drawing-modal, was migrated
+   * onto a token in an earlier fix wave; this one was simply missed.
+   *
+   * Values BELOW --z-rail stay legal as bare numbers. Those are local
+   * orderings inside one component's own stacking context (graph-view's
+   * controls over its canvas, node-hover-card's dock, timeline-view's sticky
+   * day header). They express "above my own sibling", not a position in the
+   * app-wide layer stack, and giving them tokens would imply a cross-component
+   * relationship that does not exist.
+   */
+  const RAW_Z_INDEX_ALLOWLIST = [
+    // Intentionally empty. Every raw z-index in live code today is below
+    // --z-rail and needs no exemption. If a genuinely app-wide value ever
+    // cannot be expressed as a token, add it here as
+    // { file, value, reason } with a reason a reviewer can check against the
+    // source — and prefer adding or reusing a token first. Do not raise the
+    // --z-rail threshold to make a failure go away; that re-opens exactly the
+    // blind spot this test was added to close.
+  ];
+
+  it("uses tokens, not bare numbers, for any z-index at or above --z-rail", () => {
+    const scale = readScaleFromTokens();
+    const zRail = scale["--z-rail"];
+
+    const liveFiles = [
+      ...stylesheetsFromIndexHtml(),
+      ...[...walkLiveSources()].filter((f) => f.endsWith(".js")),
+    ];
+
+    const offenders = [];
+    let bareNumbersSeen = 0;
+
+    for (const file of liveFiles) {
+      for (const raw of zIndexDeclarationsIn(read(file))) {
+        if (!/^-?\d+(?:\.\d+)?$/.test(raw)) continue; // token or calc() — fine
+        bareNumbersSeen++;
+        const value = Number(raw);
+        if (value < zRail) continue;
+        if (RAW_Z_INDEX_ALLOWLIST.some((e) => e.file === file && e.value === value)) continue;
+        offenders.push(
+          `${file}: bare "z-index: ${raw}" is at or above --z-rail (${zRail}) — use a --z-* token ` +
+            `so it moves with the scale`
+        );
+      }
+    }
+
+    // Anti-vacuous-pass safeguard: if the live-source walk or the z-index
+    // parsing breaks, bareNumbersSeen drops to 0 and the offenders check
+    // below passes having inspected nothing. Live code legitimately contains
+    // several sub---z-rail bare numbers, so this floor stays meaningful even
+    // once every app-wide value is tokenized.
+    expect(
+      bareNumbersSeen,
+      `expected to find several bare numeric z-index declarations (the legal sub---z-rail ones) ` +
+        `across ${liveFiles.length} live files; got ${bareNumbersSeen}. If this dropped to zero, the ` +
+        `live-source walk or the z-index parsing in this test broke rather than live code actually ` +
+        `having none.`
+    ).toBeGreaterThanOrEqual(5);
+
+    expect(offenders, `bare z-index inside the token scale: ${offenders.join(" | ")}`).toEqual([]);
+  });
 });
