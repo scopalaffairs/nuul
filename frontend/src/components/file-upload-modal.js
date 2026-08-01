@@ -7,6 +7,7 @@
 
 import toast from "../utils/toast.js";
 import { AppConfig } from "../config/app-config.js";
+import viewport from "../services/viewport.js";
 
 const API_BASE = AppConfig.api.baseUrl;
 const ACCEPTED_EXTENSIONS = [".md", ".txt", ".json"];
@@ -65,7 +66,7 @@ export class FileUploadModal {
 
         <div class="fum-dropzone" id="fumDropzone">
           <i class="fa-solid fa-cloud-arrow-up fum-drop-icon"></i>
-          <p class="fum-drop-text">Dateien hier ablegen</p>
+          <p class="fum-drop-text">${viewport.isPhone() ? "Tippen, um Dateien auszuwählen" : "Dateien hier ablegen"}</p>
           <p class="fum-drop-hint">.md · .txt · .json — ChatGPT- &amp; Claude-Exporte (conversations.json) werden automatisch erkannt</p>
           <button class="fum-pick-btn" id="fumPickBtn">
             <i class="fa-solid fa-folder-open"></i> Dateien wählen
@@ -116,9 +117,19 @@ export class FileUploadModal {
       e.target.value = ""; // reset so same file can be re-added
     });
 
-    this.dropzone.addEventListener("dragover", this._onDragOver);
-    this.dropzone.addEventListener("dragleave", this._onDragLeave);
-    this.dropzone.addEventListener("drop", this._onDrop);
+    // HTML5 drag & drop does not exist on iOS Safari (and is awkward on touch
+    // generally) — wire it up for pointer devices only. The dropzone is a
+    // native-picker tap target on every device (see the click listener below).
+    if (!viewport.isPhone()) {
+      this.dropzone.addEventListener("dragover", this._onDragOver);
+      this.dropzone.addEventListener("dragleave", this._onDragLeave);
+      this.dropzone.addEventListener("drop", this._onDrop);
+    }
+
+    this.dropzone.addEventListener("click", (e) => {
+      if (e.target.closest("#fumPickBtn")) return; // its own handler already opens the picker
+      this.fileInput?.click();
+    });
 
     this.modal.querySelector("#fumUpload").addEventListener("click", () => {
       this._upload();
