@@ -31,9 +31,7 @@
   transition: background 0.2s ease;
 }
 
-.mathematics:hover {
-  background: rgba(var(--accent-rgb), 0.2);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 /* ============================================
    Code Blocks with Syntax Highlighting
@@ -117,9 +115,7 @@ td {
   color: var(--text-secondary);
 }
 
-tr:hover {
-  background: rgba(var(--surface-rgb), 0.03);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 /* Table cell resize handles */
 .column-resize-handle {
@@ -134,9 +130,7 @@ tr:hover {
   transition: opacity 0.2s ease;
 }
 
-th:hover .column-resize-handle {
-  opacity: 1;
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 /* Table controls (add/delete rows/columns) */
 .tableWrapper {
@@ -234,4 +228,36 @@ ul[data-type="taskList"] ul[data-type="taskList"] {
   .ProseMirror {
     padding: 1rem;
   }
+}
+
+/* Hover styling only where a real pointer exists — otherwise a tap leaves a
+   sticky hover state on touch devices. Rules gathered here from elsewhere in
+   this file — each left a "moved to the trailing @media (hover: hover)
+   block" marker behind. */
+@media (hover: hover) {
+  .mathematics:hover {
+    background: rgba(var(--accent-rgb), 0.2);
+  }
+
+  tr:hover {
+    background: rgba(var(--surface-rgb), 0.03);
+  }
+
+  /* Reveals the column-resize grip. Deliberately pointer-only rather than
+     given an :active twin below: resizing is a press-and-drag on the handle,
+     which is pointer-events: none and 4px wide, so on touch the grip would
+     appear without ever being usable. */
+  th:hover .column-resize-handle {
+    opacity: 1;
+  }
+}
+
+/* Touch feedback — :hover above is unreachable on touch, so :active is the
+   only press feedback a tap gets; it never gets "stuck" the way :hover does.
+   Only .mathematics gets one: it carries cursor: pointer and opens the
+   formula editor when tapped. A table row is not a control — tr:hover is a
+   pointer-tracking reading aid, and giving it an :active state would flash
+   every row the user scrolls past with a finger. */
+.mathematics:active {
+  background: rgba(var(--accent-rgb), 0.28);
 }

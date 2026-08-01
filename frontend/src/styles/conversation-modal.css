@@ -68,9 +68,7 @@
   transition: color 0.2s;
 }
 
-.conversation-modal .modal-close:hover {
-  color: var(--text-primary);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 .conversation-modal .conversation-toc-toggle {
   display: none;
@@ -117,9 +115,7 @@
   width: 100%;
 }
 
-.conversation-modal .toc-entry:hover {
-  background: var(--surface-glass);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 .conversation-modal .toc-entry.toc-entry-active {
   border-color: var(--accent-blue);
@@ -176,9 +172,7 @@
   color: var(--text-primary);
 }
 
-.conversation-modal .modal-btn.secondary:hover {
-  background: var(--surface-glass);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 .conversation-modal .conversation-message {
   background: var(--primary-medium);
@@ -294,4 +288,37 @@
     margin-left: 0;
     width: 100%;
   }
+}
+
+/* Hover styling only where a real pointer exists — otherwise a tap leaves a
+   sticky hover state on touch devices. Rules gathered here from elsewhere in
+   this file — each left a "moved to the trailing @media (hover: hover)
+   block" marker behind. This modal is a full-screen touch surface on phone,
+   so its close button, TOC entries and footer buttons all get tapped. */
+@media (hover: hover) {
+  .conversation-modal .modal-close:hover {
+    color: var(--text-primary);
+  }
+
+  .conversation-modal .toc-entry:hover {
+    background: var(--surface-glass);
+  }
+
+  .conversation-modal .modal-btn.secondary:hover {
+    background: var(--surface-glass);
+  }
+}
+
+/* Touch feedback — :hover above is unreachable on touch, so :active is the
+   only press feedback a tap gets; it never gets "stuck" the way :hover does. */
+.conversation-modal .modal-close:active {
+  color: var(--text-primary);
+}
+
+.conversation-modal .toc-entry:active {
+  background: var(--surface-glass);
+}
+
+.conversation-modal .modal-btn.secondary:active {
+  background: var(--surface-glass);
 }

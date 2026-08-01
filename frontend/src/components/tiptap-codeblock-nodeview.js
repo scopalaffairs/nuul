@@ -21,7 +21,8 @@ function injectRunnerStyles() {
       background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.35);color:#4ade80;
       font-size:11.5px;cursor:pointer;transition:all .15s;line-height:1.6}
     .code-run-btn.on{display:inline-flex}
-    .code-run-btn:hover{background:rgba(34,197,94,.22)}
+    @media (hover:hover){.code-run-btn:hover{background:rgba(34,197,94,.22)}}
+    .code-run-btn:active{background:rgba(34,197,94,.3)}
     .code-run-btn:disabled{opacity:.5;cursor:default}
     .code-run-output{display:none;margin-top:2px;border:1px solid rgba(255,255,255,.10);
       border-radius:8px;background:rgba(17,19,26,.55);overflow:hidden}
@@ -38,7 +39,10 @@ function injectRunnerStyles() {
     .code-run-actions{display:flex;gap:8px;padding:6px 10px;border-top:1px solid rgba(255,255,255,.08)}
     .code-run-actions button{padding:2px 9px;border-radius:6px;font-size:11px;cursor:pointer;
       background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#cbd5e1}
-    .code-run-actions button:hover{background:rgba(255,255,255,.12)}`;
+    /* Hover only where a real pointer exists — these are run/insert buttons a
+       phone user taps, and an unguarded :hover sticks after the tap. */
+    @media (hover:hover){.code-run-actions button:hover{background:rgba(255,255,255,.12)}}
+    .code-run-actions button:active{background:rgba(255,255,255,.18)}`;
   document.head.appendChild(st);
 }
 

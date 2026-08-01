@@ -661,7 +661,13 @@ export class ContextPanel {
         background:radial-gradient(circle at 50% 50%,rgba(var(--accent-rgb),.07),transparent 70%);
         border:1px solid var(--border-subtle);border-radius:12px}
       .ctx-graph-node{cursor:pointer;transition:opacity .15s}
-      .ctx-graph-node:hover{opacity:1;stroke:var(--text-primary);stroke-width:1.5}
+      /* Hover only where a real pointer exists. This node is the mini-graph's
+         tap target — it carries the long-press sheet, inside a panel that is a
+         full-screen view on phone — so without the guard a tap leaves it stuck
+         highlighted until the user taps elsewhere. :active gives the tap its
+         own press feedback, and never sticks. */
+      @media (hover:hover){.ctx-graph-node:hover{opacity:1;stroke:var(--text-primary);stroke-width:1.5}}
+      .ctx-graph-node:active{opacity:1;stroke:var(--text-primary);stroke-width:2}
       .ctx-graph-label{font-size:9px;fill:var(--text-secondary);pointer-events:none}
       .ctx-graph-label-center{font-size:9.5px;fill:var(--text-muted);font-style:italic}
     `;

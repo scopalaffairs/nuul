@@ -1,16 +1,41 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { walkLiveSources, stylesheetsFromIndexHtml } from "./live-sources.js";
 
-const SHEETS = [
-  "shell.css",
-  "focus-writer.css",
-  "toast.css",
-  "context-panel.css",
-  "file-upload-modal.css",
-  "drawing-modal.css",
-];
-const read = (f) => readFileSync(resolve(process.cwd(), "src/styles", f), "utf8");
+const ROOT = process.cwd();
+const read = (repoPath) => readFileSync(resolve(ROOT, repoPath), "utf8");
+
+/**
+ * DERIVED, never hardcoded. Both lists below used to be hand-written arrays,
+ * and both drifted: a hand-written SHEETS list missed conversation-modal.css
+ * and tiptap-extensions.css (both <link>ed in index.html), and a hand-written
+ * INJECTORS list missed context-panel.js, focus-writer.js,
+ * note-link-autocomplete.js and tiptap-codeblock-nodeview.js. That was the
+ * THIRD occurrence of "the guard covers a stale subset of the live set" on
+ * this branch — a reviewer proved it by injecting unguarded :hover rules and
+ * sub-44px controls into the uncovered files and watching every test stay
+ * green.
+ *
+ * live-sources.js already exports the reachability walk that z-order-guard
+ * and main-css-liveness use; deriving from it here means a newly <link>ed
+ * stylesheet or a newly written style-injecting component is covered the
+ * moment it goes live, with nothing to remember to update.
+ *
+ * SHEETS entries are repo-relative paths ("src/styles/shell.css"), because
+ * that is what stylesheetsFromIndexHtml() returns — DECORATIVE_ALLOWLIST
+ * `file` fields must use the same form.
+ */
+const SHEETS = stylesheetsFromIndexHtml();
+
+/** A module is a CSS injector if it builds a `<style>` element at runtime.
+ *  Its CSS never reaches src/styles/*.css, so the sweeps below would never
+ *  see it unless the module is enumerated here. */
+const CREATES_STYLE_ELEMENT_RE = /document\.createElement\(\s*["']style["']\s*\)/;
+
+const INJECTORS = [...walkLiveSources()]
+  .filter((f) => f.endsWith(".js") && CREATES_STYLE_ELEMENT_RE.test(read(f)))
+  .sort();
 
 /**
  * Selector + property pairs that the 20-44px sweep below would otherwise
@@ -23,52 +48,52 @@ const read = (f) => readFileSync(resolve(process.cwd(), "src/styles", f), "utf8"
  */
 const DECORATIVE_ALLOWLIST = [
   {
-    file: "shell.css",
+    file: "src/styles/shell.css",
     selector: ".sheet-grip",
     property: "width",
     reason:
       "drag-handle pill at the top of a sheet — a visual affordance, not itself a tap target (the sheet's drag/dismiss gesture is bound to the sheet, not this element).",
   },
   {
-    file: "shell.css",
+    file: "src/styles/shell.css",
     selector: ".sheet-item-icon",
     property: "width",
     reason:
       "the icon column inside a .sheet-item row; the tappable target is .sheet-item itself, which already carries min-height: var(--touch-min).",
   },
   {
-    file: "focus-writer.css",
+    file: "src/styles/focus-writer.css",
     selector: ".toolbar-divider",
     property: "height",
     reason: "a vertical rule separating toolbar groups — no cursor:pointer, no click handler, purely visual.",
   },
   {
-    file: "focus-writer.css",
+    file: "src/styles/focus-writer.css",
     selector: ".bubble-divider",
     property: "height",
     reason: "a vertical rule separating bubble-menu groups — same as .toolbar-divider above.",
   },
   {
-    file: "focus-writer.css",
+    file: "src/styles/focus-writer.css",
     selector: ".color-btn",
     property: "width",
     reason:
       "a colour swatch identifying a text-colour choice, sized for a dense 4-column grid. Its container (.toolbar-dropdown) is display:none below 640px, so this size is never phone-reachable.",
   },
   {
-    file: "focus-writer.css",
+    file: "src/styles/focus-writer.css",
     selector: ".color-btn",
     property: "height",
     reason: "see .color-btn width above — same element, same reasoning.",
   },
   {
-    file: "context-panel.css",
+    file: "src/styles/context-panel.css",
     selector: ".loading-spinner",
     property: "width",
     reason: "an animated loading indicator — no cursor:pointer, no click handler, not interactive.",
   },
   {
-    file: "context-panel.css",
+    file: "src/styles/context-panel.css",
     selector: ".loading-spinner",
     property: "height",
     reason: "see .loading-spinner width above — same element, same reasoning.",
@@ -153,6 +178,70 @@ function ruleBlocks(flatCss) {
 
 const SIZE_PROP_RE = /(min-width|min-height|width|height):\s*(\d+)px/g;
 
+/** The `@media (hover: hover)` guard header, in either spacing. The static
+ *  stylesheets write it `hover: hover`; the runtime injectors minify it to
+ *  `hover:hover`. */
+const HOVER_MEDIA_HEAD_RE = /@media\s*\([^)]*hover:\s*hover[^)]*\)/g;
+
+/** Counts `:hover` occurrences, NOT counting the guard headers themselves.
+ *  A header written without a space — `@media (hover:hover)` — contains the
+ *  literal substring ":hover", so counting naively inflates the total by one
+ *  per guard block and makes an entirely-guarded file look like it has an
+ *  unguarded rule. Strip the headers first; their bodies are untouched, so
+ *  the rules inside a guard still count toward the total. */
+function totalHoverCount(css) {
+  return (css.replace(HOVER_MEDIA_HEAD_RE, "").match(/:hover/g) || []).length;
+}
+
+/** Counts `:hover` occurrences strictly INSIDE the body of an
+ *  `@media (hover: hover)` block, rather than merely checking that such a
+ *  block exists somewhere in the file. A file that already has one guard
+ *  block would otherwise let any NEW unguarded :hover rule added elsewhere
+ *  in the same file slip through undetected — exactly the "test that can't
+ *  fail" failure mode this file exists to close. */
+function guardedHoverCount(css) {
+  let guarded = 0;
+  HOVER_MEDIA_HEAD_RE.lastIndex = 0;
+  let match;
+  while ((match = HOVER_MEDIA_HEAD_RE.exec(css))) {
+    const span = bracedSpan(css, match.index);
+    if (!span) break;
+    guarded += (css.slice(span.bodyStart, span.bodyEnd).match(/:hover/g) || []).length;
+  }
+  return guarded;
+}
+
+describe("touch contract — the guarded file set is derived, not hardcoded", () => {
+  // Deriving SHEETS/INJECTORS fixes drift, but swaps one failure mode for
+  // another: if index.html stops matching the <link> regex, or the live-source
+  // walk breaks, both lists silently become [] and EVERY sweep in this file
+  // passes by inspecting nothing. These assertions name the specific files a
+  // reviewer already proved were live, so an empty or shrunken derivation
+  // fails loudly here first.
+  it("derives every <link>ed stylesheet from index.html", () => {
+    expect(SHEETS.length).toBeGreaterThanOrEqual(8);
+    for (const f of [
+      "src/styles/shell.css",
+      "src/styles/conversation-modal.css",
+      "src/styles/tiptap-extensions.css",
+    ]) {
+      expect(SHEETS, `${f} is <link>ed in index.html but not in the derived sheet list`).toContain(f);
+    }
+  });
+
+  it("derives every live style-injecting module from the reachability walk", () => {
+    expect(INJECTORS.length).toBeGreaterThanOrEqual(8);
+    for (const f of [
+      "src/components/context-panel.js",
+      "src/components/note-link-autocomplete.js",
+      "src/components/tiptap-codeblock-nodeview.js",
+      "src/components/graph-view.js",
+    ]) {
+      expect(INJECTORS, `${f} injects a <style> element but is not in the derived injector list`).toContain(f);
+    }
+  });
+});
+
 describe("touch contract", () => {
   it("declares no interactive element smaller than the touch minimum", () => {
     const offenders = [];
@@ -207,70 +296,107 @@ describe("touch contract", () => {
   });
 
   it("guards every hover rule behind a hover media query", () => {
+    const offenders = [];
+    let totalHoversSeen = 0;
+
     for (const file of SHEETS) {
       const withoutComments = read(file).replace(/\/\*[\s\S]*?\*\//g, "");
-      const totalHovers = (withoutComments.match(/:hover/g) || []).length;
+      const totalHovers = totalHoverCount(withoutComments);
+      totalHoversSeen += totalHovers;
       if (totalHovers === 0) continue;
 
-      // Sum :hover occurrences strictly INSIDE an @media (hover: hover)
-      // block's body, not just check that such a block exists somewhere in
-      // the file. A file that already has one guard block would otherwise
-      // let any NEW unguarded :hover rule added elsewhere in the same file
-      // slip through undetected — exactly the "test that can't fail"
-      // failure mode this task exists to close.
-      let guardedHovers = 0;
-      const headRe = /@media\s*\([^)]*hover:\s*hover[^)]*\)/g;
-      let match;
-      while ((match = headRe.exec(withoutComments))) {
-        const span = bracedSpan(withoutComments, match.index);
-        if (!span) break;
-        const body = withoutComments.slice(span.bodyStart, span.bodyEnd);
-        guardedHovers += (body.match(/:hover/g) || []).length;
-      }
+      const guardedHovers = guardedHoverCount(withoutComments);
 
       const unguarded = totalHovers - guardedHovers;
-      expect(
-        unguarded,
-        `${file} has ${unguarded} :hover rule(s) outside any @media (hover: hover) block ` +
-          `(${totalHovers} total, ${guardedHovers} guarded)`
-      ).toBe(0);
+      // Accumulate rather than assert per file: asserting inside the loop
+      // aborts at the FIRST offending sheet, so a single run can only ever
+      // name one file and the next one only surfaces after a fix+rerun cycle.
+      if (unguarded !== 0) {
+        offenders.push(
+          `${file} has ${unguarded} :hover rule(s) outside any @media (hover: hover) block ` +
+            `(${totalHovers} total, ${guardedHovers} guarded)`
+        );
+      }
     }
+
+    // Anti-vacuous-pass safeguard: with zero :hover occurrences found anywhere
+    // (empty SHEETS, a broken read, a comment-stripping bug) every per-file
+    // check above is skipped and this test passes having inspected nothing.
+    expect(
+      totalHoversSeen,
+      `expected to find a substantial number of :hover rules across ${SHEETS.length} live stylesheets; ` +
+        `got ${totalHoversSeen}. If this dropped near zero, the sheet derivation or the scanning in ` +
+        `this test likely broke rather than the stylesheets actually dropping their hover styling.`
+    ).toBeGreaterThanOrEqual(20);
+
+    expect(offenders, `unguarded :hover rules: ${offenders.join(" | ")}`).toEqual([]);
   });
 });
 
 /**
- * Several panels don't have a static stylesheet at all — they inject their
- * own `<style>` from a `const css = \`...\`;` template literal at runtime
- * (command-palette.js, lookup-card.js, node-hover-card.js, graph-view.js,
- * timeline-view.js). The "touch contract" describe block above only reads
- * `src/styles/*.css`, so none of that CSS was ever inspected — a component
- * could inject an unguarded `:hover` rule today and every existing test
- * would stay green.
+ * Several panels don't have a static stylesheet at all — they build a
+ * `<style>` element at runtime and fill it from a template literal. The
+ * "touch contract" describe block above only reads the `<link>`ed
+ * `src/styles/*.css`, so none of that CSS is inspected there — a component
+ * could inject an unguarded `:hover` rule and every sheet-based test would
+ * stay green. INJECTORS (derived at the top of this file) closes that hole.
  *
- * `injectedCss()` pulls the CSS out of that template literal by regex. All
- * five injectors share the exact same `const css = \`...\`;` shape (verified
- * by hand against each file) — if a future refactor changes that shape, the
- * extraction silently returns "" instead of throwing, which would make the
- * hover-guard check below pass vacuously (no :hover found → skipped) even
- * though the file may be full of unguarded hover rules the test never saw.
- * The first `it` below exists specifically to turn that silent failure loud:
- * per the task-11 ruling this guard must be unable to pass by finding
- * nothing.
+ * The injectors use TWO shapes, not one:
+ *   1. `const css = \`...\`;` then `el.textContent = css;`
+ *      (command-palette, graph-view, lookup-card, node-hover-card,
+ *       timeline-view)
+ *   2. `<styleEl>.textContent = \`...\`;` directly
+ *      (context-panel, focus-writer, note-link-autocomplete,
+ *       tiptap-codeblock-nodeview)
+ * An earlier version of this extractor only knew shape 1, so the four shape-2
+ * modules returned "" — which would have made every check below pass
+ * vacuously for them (no :hover found → skipped) even though three of them
+ * DO inject unguarded hover rules. Both shapes are handled now.
+ *
+ * Shape 2 is matched only for identifiers actually bound to
+ * `document.createElement("style")`, so an unrelated
+ * `label.textContent = \`${pct}%\`` is never mistaken for CSS.
+ *
+ * If a future refactor introduces a THIRD shape, extraction degrades to ""
+ * silently rather than throwing — so the first `it` below asserts a non-
+ * trivial extracted length per injector, turning that silence into a loud
+ * failure. Per the task-11 ruling this guard must be unable to pass by
+ * finding nothing.
  */
-const INJECTORS = [
-  "src/components/graph-view.js",
-  "src/components/timeline-view.js",
-  "src/components/command-palette.js",
-  "src/components/lookup-card.js",
-  "src/components/node-hover-card.js",
-];
-
 const MIN_EXTRACTED_CSS_LENGTH = 300;
 
+/** Identifiers bound to a freshly created `<style>` element, e.g. the `st` in
+ *  `const st = document.createElement('style');`. */
+function styleElementBindings(src) {
+  return [
+    ...src.matchAll(
+      /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*document\.createElement\(\s*["']style["']\s*\)/g
+    ),
+  ].map((m) => m[1]);
+}
+
 function injectedCss(file) {
-  const src = readFileSync(resolve(process.cwd(), file), "utf8");
-  const match = /const css = `([\s\S]*?)`;/.exec(src);
-  return match ? match[1] : "";
+  const src = read(file);
+  const chunks = [];
+
+  // Shape 1: a template literal bound to a const whose name mentions "css".
+  for (const m of src.matchAll(/(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*`([\s\S]*?)`\s*;/g)) {
+    if (/css/i.test(m[1])) chunks.push(m[2]);
+  }
+
+  // Shape 2: a template literal assigned straight onto a <style> element.
+  for (const name of styleElementBindings(src)) {
+    const re = new RegExp(`\\b${name}\\.textContent\\s*=\\s*\`([\\s\\S]*?)\``, "g");
+    for (const m of src.matchAll(re)) chunks.push(m[1]);
+  }
+
+  // Strip CSS comments, exactly as the static-sheet sweeps do at their call
+  // sites. A `/* ... */` inside one of these template literals really is a
+  // CSS comment (the browser drops it), and the sheet convention of leaving
+  // a `/* :hover moved to the trailing @media (hover: hover) block */`
+  // marker behind is only usable in injectors if the marker's own ":hover"
+  // text is not counted as an unguarded rule.
+  return chunks.join("\n").replace(/\/\*[\s\S]*?\*\//g, "");
 }
 
 /** Same purpose as DECORATIVE_ALLOWLIST above, for the CSS these JS files
@@ -364,45 +490,45 @@ describe("touch contract — runtime-injected CSS", () => {
   });
 
   it("guards every injected hover rule behind a hover media query", () => {
-    const headRe = /@media\s*\([^)]*hover:\s*hover[^)]*\)/g;
+    const offenders = [];
+    let totalHoversSeen = 0;
 
     for (const file of INJECTORS) {
       const css = injectedCss(file);
-
-      // These injectors write the guard header as `hover:hover` (no space),
-      // unlike the static CSS files above which write `hover: hover` — and
-      // "hover:hover" itself contains the substring ":hover", which would
-      // otherwise inflate the total count by one per guard header (double-
-      // counting the guard as if it were a guarded rule). Strip headers out
-      // before counting the total so a file with only ever-guarded hovers
-      // reports total === guarded, not total === guarded + header-count.
-      let headerless = css;
-      headRe.lastIndex = 0;
-      let headerMatch;
-      while ((headerMatch = headRe.exec(css))) headerless = headerless.replace(headerMatch[0], "");
-      const totalHovers = (headerless.match(/:hover/g) || []).length;
+      const totalHovers = totalHoverCount(css);
+      totalHoversSeen += totalHovers;
       if (totalHovers === 0) continue;
 
-      // Same counting technique as the static-CSS check above: sum :hover
-      // occurrences strictly INSIDE an @media (hover: hover) block's body,
-      // not just check that such a block exists somewhere in the file.
-      let guardedHovers = 0;
-      headRe.lastIndex = 0;
-      let match;
-      while ((match = headRe.exec(css))) {
-        const span = bracedSpan(css, match.index);
-        if (!span) break;
-        const body = css.slice(span.bodyStart, span.bodyEnd);
-        guardedHovers += (body.match(/:hover/g) || []).length;
-      }
+      const guardedHovers = guardedHoverCount(css);
 
       const unguarded = totalHovers - guardedHovers;
-      expect(
-        unguarded,
-        `${file} injects ${unguarded} :hover rule(s) with no @media (hover: hover) guard ` +
-          `(${totalHovers} total, ${guardedHovers} guarded)`
-      ).toBe(0);
+      // Accumulate rather than assert per file — same reason as the
+      // static-sheet hover check above: asserting inside the loop aborts at
+      // the FIRST offending injector, so a single run can only ever name one
+      // file and the rest stay hidden until a fix+rerun cycle. That is how
+      // context-panel.js masked note-link-autocomplete.js and
+      // tiptap-codeblock-nodeview.js.
+      if (unguarded !== 0) {
+        offenders.push(
+          `${file} injects ${unguarded} :hover rule(s) with no @media (hover: hover) guard ` +
+            `(${totalHovers} total, ${guardedHovers} guarded)`
+        );
+      }
     }
+
+    // Anti-vacuous-pass safeguard: with zero :hover occurrences found across
+    // every injector (empty INJECTORS, a broken read, an extraction regex
+    // that stopped matching) every per-file check above is skipped and this
+    // test passes having inspected nothing.
+    expect(
+      totalHoversSeen,
+      `expected to find a substantial number of :hover rules across the injected CSS of ` +
+        `${INJECTORS.join(", ")}; got ${totalHoversSeen}. If this dropped near zero, the injector ` +
+        `derivation or the CSS extraction in this test likely broke rather than the components ` +
+        `actually dropping their hover styling.`
+    ).toBeGreaterThanOrEqual(15);
+
+    expect(offenders, `unguarded injected :hover rules: ${offenders.join(" | ")}`).toEqual([]);
   });
 
   it("labels every icon-only button (a title without an aria-label)", () => {
