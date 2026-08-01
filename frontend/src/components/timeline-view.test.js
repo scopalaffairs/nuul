@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { rowHtml, shouldVirtualize, isNearListBottom } from "./timeline-view.js";
+import { rowHtml, shouldVirtualize, isNearListBottom, shouldLoadMore } from "./timeline-view.js";
 import { VirtualList } from "../utils/virtual-list.js";
 
 describe("rowHtml", () => {
@@ -60,6 +60,45 @@ describe("isNearListBottom", () => {
 
   it("is true within one viewport height of the end", () => {
     expect(isNearListBottom({ scrollTop: 2500, scrollHeight: 3000, clientHeight: 600 })).toBe(true);
+  });
+});
+
+// This is the guard combination behind the infinite-scroll auto-loader: if
+// any one of these checks were dropped, a near-bottom scroll position could
+// re-fire "load more" repeatedly while a fetch is already in flight,
+// hammering the API. Each test below isolates one guard.
+describe("shouldLoadMore", () => {
+  const nearBottom = { scrollTop: 2500, scrollHeight: 3000, clientHeight: 600 };
+  const farFromBottom = { scrollTop: 0, scrollHeight: 3000, clientHeight: 600 };
+
+  it("fires when virtualized, idle, more rows remain, and scrolled near the bottom", () => {
+    expect(
+      shouldLoadMore({ ...nearBottom, loading: false, loaded: 150, total: 500, virtualized: true })
+    ).toBe(true);
+  });
+
+  it("does not fire while a load is already in flight", () => {
+    expect(
+      shouldLoadMore({ ...nearBottom, loading: true, loaded: 150, total: 500, virtualized: true })
+    ).toBe(false);
+  });
+
+  it("does not fire once every row is already loaded", () => {
+    expect(
+      shouldLoadMore({ ...nearBottom, loading: false, loaded: 500, total: 500, virtualized: true })
+    ).toBe(false);
+  });
+
+  it("does not fire on the non-virtualized path (pagination is the 'Mehr laden' button there)", () => {
+    expect(
+      shouldLoadMore({ ...nearBottom, loading: false, loaded: 150, total: 500, virtualized: false })
+    ).toBe(false);
+  });
+
+  it("does not fire far from the bottom", () => {
+    expect(
+      shouldLoadMore({ ...farFromBottom, loading: false, loaded: 150, total: 500, virtualized: true })
+    ).toBe(false);
   });
 });
 

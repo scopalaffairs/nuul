@@ -98,6 +98,20 @@ export function isNearListBottom({ scrollTop, scrollHeight, clientHeight }) {
 }
 
 /**
+ * Full decision for the infinite-scroll auto-loader: fire the next page
+ * fetch only when virtualized, not already loading, more rows remain, and
+ * the scroll position is near the bottom. Pulled out of the scroll handler
+ * so the guard combination (the part most likely to regress into a
+ * fetch-storm against a real API) is unit-testable without a DOM/d3
+ * TimelineView instance.
+ */
+export function shouldLoadMore({ scrollTop, scrollHeight, clientHeight, loading, loaded, total, virtualized }) {
+  if (!virtualized || loading) return false;
+  if (loaded >= total) return false;
+  return isNearListBottom({ scrollTop, scrollHeight, clientHeight });
+}
+
+/**
  * Single-row markup, pure so both render paths (grouped-by-day and
  * windowed) produce identical rows and so it can be unit-tested without a
  * full TimelineView/d3 instance. `showDelete` is false on phone — the
@@ -230,6 +244,8 @@ export class TimelineView {
     @media (min-width:1024px){
       .tl-item-del{width:26px;height:26px}
       .tl-seg button,.tl-presets button,.tl-reset{min-height:auto}
+      .tl-close{width:34px;height:34px}
+      .tl-toolbar input[type=search]{height:auto;font-size:12.5px}
     }`;
     const el = document.createElement("style");
     el.textContent = css;
@@ -365,13 +381,15 @@ export class TimelineView {
     this.listEl.addEventListener(
       "scroll",
       () => {
-        if (!this._virtual || this._loadingMore) return;
-        if (this._results.length >= this._total) return;
         if (
-          !isNearListBottom({
+          !shouldLoadMore({
             scrollTop: this.listEl.scrollTop,
             scrollHeight: this.listEl.scrollHeight,
             clientHeight: this.listEl.clientHeight,
+            loading: this._loadingMore,
+            loaded: this._results.length,
+            total: this._total,
+            virtualized: !!this._virtual,
           })
         )
           return;
