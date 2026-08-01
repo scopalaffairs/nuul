@@ -19,6 +19,10 @@
 import * as d3 from "d3";
 import toast from "../utils/toast.js";
 import { confirmAction } from "../utils/confirm.js";
+import viewport from "../services/viewport.js";
+import { onLongPress } from "../utils/long-press.js";
+import { openSheet } from "./sheet.js";
+import { VirtualList } from "../utils/virtual-list.js";
 
 let stylesInjected = false;
 
@@ -27,6 +31,17 @@ const esc = (s) => String(s == null ? "" : s)
 
 const DAY_MS = 86400000;
 const PAGE_SIZE = 100;
+
+// Above this many loaded rows, the list switches from one big innerHTML
+// write to windowed rendering (VirtualList) so the DOM node count stays
+// bounded regardless of how many "Mehr laden" pages a session accumulates.
+// A normal session (a few dozen notes in range) never crosses this — it's
+// only long browsing/filter-cleared sessions that do.
+const VIRTUALIZE_ABOVE = 150;
+// Must match .tl-item's rendered height (min-height 44px + 9px*2 padding +
+// meta-row wrap headroom) — the windowing math assumes every row is exactly
+// this tall. Keep in sync with the CSS below if that box model changes.
+const ROW_HEIGHT = 72;
 
 // Postgres date_trunc('week') is ISO (Monday) → use utcMonday, not utcWeek.
 const GRAN_INTERVAL = { day: d3.utcDay, week: d3.utcMonday, month: d3.utcMonth };
@@ -68,6 +83,48 @@ function firstLine(content) {
   return { title: strip(lines[0] || ""), rest: strip(lines.slice(1).join(" ")).replace(/\s+/g, " ") };
 }
 
+/** Whether the loaded-row count crosses into the windowed rendering path. */
+export function shouldVirtualize(count, threshold = VIRTUALIZE_ABOVE) {
+  return count > threshold;
+}
+
+/**
+ * True once the scroll position is within one viewport-height of the
+ * bottom — used to trigger the next "Mehr laden" page automatically while
+ * virtualized (no button fits the uniform-row-height windowing math there).
+ */
+export function isNearListBottom({ scrollTop, scrollHeight, clientHeight }) {
+  return scrollHeight - scrollTop - clientHeight < clientHeight;
+}
+
+/**
+ * Single-row markup, pure so both render paths (grouped-by-day and
+ * windowed) produce identical rows and so it can be unit-tested without a
+ * full TimelineView/d3 instance. `showDelete` is false on phone — the
+ * 26x26 inline delete button is both under the touch minimum and sits
+ * inside an otherwise-tappable row; on phone, delete is reached via the
+ * long-press row sheet instead (see _openRowSheet).
+ */
+export function rowHtml(r, dt, showDelete) {
+  const { title, rest } = firstLine(r.preview);
+  const chips = [];
+  if (r.intent) chips.push(`<span class="tl-chip intent">${esc(r.intent)}</span>`);
+  (r.tags || []).slice(0, 4).forEach((t) => chips.push(`<span class="tl-chip">${esc(t)}</span>`));
+  if ((r.tags || []).length > 4) chips.push(`<span class="tl-chip">+${r.tags.length - 4}</span>`);
+  return `
+        <div class="tl-item" data-id="${esc(r.message_id)}" title="Notiz öffnen">
+          <span class="tl-time">${dt ? fmtTime.format(dt) : "–"}</span>
+          <div class="tl-item-main">
+            <div class="tl-item-title">${esc(title.slice(0, 140)) || "(leer)"}</div>
+            ${rest ? `<div class="tl-item-sub">${esc(rest.slice(0, 180))}</div>` : ""}
+            ${chips.length ? `<div class="tl-item-meta">${chips.join("")}</div>` : ""}
+          </div>
+          ${showDelete ? `<button class="tl-item-del" data-del-id="${esc(r.message_id)}" aria-label="Notiz löschen" title="Notiz löschen">
+            <i class="fa-solid fa-trash"></i>
+          </button>` : ""}
+        </div>`;
+}
+
 export class TimelineView {
   constructor({ apiBase = "", onOpenNote = null } = {}) {
     this.apiBase = apiBase;
@@ -103,11 +160,12 @@ export class TimelineView {
       background:radial-gradient(1100px 700px at 70% -10%,rgba(var(--accent-rgb),.12),transparent 60%),
                  radial-gradient(900px 600px at 8% 112%,rgba(var(--accent-rgb),.10),transparent 55%),var(--primary-dark)}
     .tl-overlay.tl-on{display:flex}
-    .tl-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;
+    .tl-head{display:flex;align-items:center;justify-content:space-between;
+      padding:calc(14px + var(--safe-t)) calc(18px + var(--safe-r)) 14px calc(18px + var(--safe-l));
       border-bottom:1px solid var(--border-subtle);flex-shrink:0;gap:14px}
     .tl-title{font-size:1.05rem;font-weight:700;color:var(--text-primary);white-space:nowrap}
     .tl-sub{font-size:12px;color:var(--text-muted);margin-left:10px;font-weight:400}
-    .tl-close{width:34px;height:34px;border-radius:8px;background:var(--surface-glass-hover);
+    .tl-close{width:var(--touch-min);height:var(--touch-min);border-radius:8px;background:var(--surface-glass-hover);
       border:1px solid var(--border-subtle);color:var(--text-secondary);font-size:15px;cursor:pointer;flex-shrink:0}
     .tl-close:hover{background:rgba(var(--surface-rgb),.12);color:var(--text-primary)}
     .tl-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:10px 18px;
@@ -116,18 +174,21 @@ export class TimelineView {
     .tl-in,.tl-toolbar select,.tl-toolbar input{background:rgba(var(--surface-rgb),.06);border:1px solid var(--border-subtle);
       color:var(--text-primary);border-radius:8px;padding:6px 9px;font-size:12.5px;outline:none;font-family:inherit}
     .tl-toolbar input:focus,.tl-toolbar select:focus{border-color:rgba(var(--accent-rgb),.55)}
-    .tl-toolbar input[type=search]{min-width:190px}
+    .tl-toolbar input[type=search]{min-width:0;flex:1 1 100%;height:var(--touch-min);font-size:16px}
     .tl-seg{display:flex;border:1px solid var(--border-subtle);border-radius:8px;overflow:hidden}
-    .tl-seg button{background:transparent;border:none;color:var(--text-muted);padding:6px 11px;font-size:12px;cursor:pointer}
+    .tl-seg button{background:transparent;border:none;color:var(--text-muted);padding:6px 11px;font-size:12px;cursor:pointer;min-height:var(--touch-min)}
     .tl-seg button.on{background:rgba(var(--accent-rgb),.22);color:var(--text-primary)}
     .tl-seg button:not(.on):hover{background:rgba(var(--surface-rgb),.07);color:var(--text-secondary)}
-    .tl-presets{display:flex;gap:4px}
+    .tl-presets{display:flex;gap:4px;flex-wrap:wrap}
     .tl-presets button{background:rgba(var(--surface-rgb),.06);border:1px solid var(--border-subtle);color:var(--text-secondary);
-      border-radius:8px;padding:6px 10px;font-size:12px;cursor:pointer}
+      border-radius:8px;padding:6px 10px;font-size:12px;cursor:pointer;min-height:var(--touch-min)}
     .tl-presets button:hover{background:rgba(var(--accent-rgb),.22);border-color:rgba(var(--accent-rgb),.45);color:var(--text-primary)}
+    .tl-reset{background:rgba(var(--surface-rgb),.06);border:1px solid var(--border-subtle);color:var(--text-secondary);
+      border-radius:8px;padding:6px 10px;font-size:12px;cursor:pointer;min-height:var(--touch-min);white-space:nowrap}
+    .tl-reset:hover{background:rgba(var(--accent-rgb),.22);border-color:rgba(var(--accent-rgb),.45);color:var(--text-primary)}
     .tl-spacer{flex:1}
     .tl-chart{position:relative;flex-shrink:0;padding:6px 18px 0}
-    .tl-chart svg{display:block;width:100%;height:190px}
+    .tl-chart svg{display:block;width:100%;height:120px;touch-action:none}
     .tl-chart .tl-bar{fill:var(--accent-blue);opacity:.85}
     .tl-chart .tl-bar:hover{fill:var(--accent-blue-light);opacity:1}
     .tl-chart .tick text{fill:var(--text-muted);font-size:10.5px}
@@ -142,11 +203,12 @@ export class TimelineView {
     .tl-list-inner{max-width:920px;margin:0 auto}
     .tl-day{position:sticky;top:0;z-index:2;font-size:11.5px;font-weight:700;text-transform:uppercase;
       letter-spacing:.05em;color:var(--accent-blue-light);padding:12px 8px 6px;background:rgba(var(--panel-rgb),.92);backdrop-filter:blur(6px)}
-    .tl-item{display:flex;gap:12px;padding:9px 10px;border-radius:10px;cursor:pointer;align-items:baseline}
+    .tl-item{display:flex;gap:12px;padding:9px 10px;border-radius:10px;cursor:pointer;align-items:baseline;
+      min-height:var(--touch-min);touch-action:manipulation}
     .tl-item:hover{background:rgba(var(--surface-rgb),.06)}
     .tl-time{color:var(--text-muted);font-size:12px;font-variant-numeric:tabular-nums;flex-shrink:0;width:40px}
     .tl-item-main{min-width:0;flex:1}
-    .tl-item-del{flex-shrink:0;align-self:center;width:26px;height:26px;border-radius:7px;cursor:pointer;
+    .tl-item-del{flex-shrink:0;align-self:center;width:var(--touch-min);height:var(--touch-min);border-radius:7px;cursor:pointer;
       background:transparent;border:1px solid transparent;color:var(--text-muted);opacity:0;transition:all .15s ease;
       display:flex;align-items:center;justify-content:center;font-size:12px}
     .tl-item:hover .tl-item-del{opacity:1}
@@ -159,8 +221,16 @@ export class TimelineView {
     .tl-chip.intent{color:var(--accent-blue-light);background:rgba(var(--accent-rgb),.14);border-color:rgba(var(--accent-rgb),.35)}
     .tl-empty,.tl-loading{text-align:center;color:var(--text-muted);font-size:13px;padding:40px 0}
     .tl-more{display:block;margin:14px auto 0;background:rgba(var(--surface-rgb),.06);border:1px solid var(--border-subtle);
-      color:var(--text-secondary);border-radius:8px;padding:8px 16px;font-size:12.5px;cursor:pointer}
-    .tl-more:hover{background:rgba(var(--accent-rgb),.22);border-color:rgba(var(--accent-rgb),.45);color:var(--text-primary)}`;
+      color:var(--text-secondary);border-radius:8px;padding:8px 16px;font-size:12.5px;cursor:pointer;min-height:var(--touch-min);width:100%}
+    .tl-more:hover{background:rgba(var(--accent-rgb),.22);border-color:rgba(var(--accent-rgb),.45);color:var(--text-primary)}
+    @media (min-width:640px){
+      .tl-toolbar input[type=search]{flex:0 1 auto;min-width:190px}
+      .tl-chart svg{height:190px}
+    }
+    @media (min-width:1024px){
+      .tl-item-del{width:26px;height:26px}
+      .tl-seg button,.tl-presets button,.tl-reset{min-height:auto}
+    }`;
     const el = document.createElement("style");
     el.textContent = css;
     document.head.appendChild(el);
@@ -188,6 +258,7 @@ export class TimelineView {
           <button data-f="created" class="on">Erstellt</button>
           <button data-f="updated">Bearbeitet</button>
         </div>
+        <button class="tl-reset" id="tlReset" aria-label="Zeitraum zurücksetzen">⟲ Alle</button>
         <span class="tl-spacer"></span>
         <input type="search" id="tlQ" placeholder="Im Zeitraum filtern…">
         <select id="tlTag"><option value="">Alle Tags</option></select>
@@ -217,6 +288,7 @@ export class TimelineView {
     this.intentSel = $("tlIntent");
 
     $("tlClose").addEventListener("click", () => { this.hide(); this.onClose?.(); });
+    $("tlReset").addEventListener("click", () => this._applyPreset("all"));
 
     $("tlPresets").addEventListener("click", (e) => {
       const b = e.target.closest("button[data-days]");
@@ -262,6 +334,52 @@ export class TimelineView {
       const more = e.target.closest(".tl-more");
       if (more) this._loadList(false);
     });
+
+    // Long-press row action sheet (phone's stand-in for the inline delete
+    // button, which is hidden on phone — see _rowHtml). Delegated once on
+    // `listEl`, the stable scroll container, rather than re-attached after
+    // every render: the list is rebuilt wholesale on every filter change and
+    // "Mehr laden" click, so a per-render subscription would either leak
+    // (each press firing the sheet once per accumulated subscription) or
+    // require careful unsubscribe bookkeeping on every render path. Because
+    // onLongPress's selector match is evaluated fresh at each pointerdown
+    // against whatever is currently in the DOM, one subscription against the
+    // never-replaced `listEl` node is correct for the component's entire
+    // (singleton, never-destroyed) lifetime.
+    onLongPress(
+      this.listEl,
+      (e) => {
+        if (!viewport.isPhone()) return; // read at call time, not construction
+        this._openRowSheet(e.longPressTarget);
+      },
+      { selector: ".tl-item" }
+    );
+
+    // Windowed rendering (see _renderList) only ever holds the currently
+    // fetched page(s) in `_results`; once virtualized, the "Mehr laden"
+    // button no longer exists in the DOM (it doesn't fit the uniform
+    // row-height windowing math), so pagination continues via infinite
+    // scroll instead. Attached once, unconditionally: it is a no-op
+    // whenever `_virtual` is unset (the common, non-virtualized case still
+    // uses the "Mehr laden" button).
+    this.listEl.addEventListener(
+      "scroll",
+      () => {
+        if (!this._virtual || this._loadingMore) return;
+        if (this._results.length >= this._total) return;
+        if (
+          !isNearListBottom({
+            scrollTop: this.listEl.scrollTop,
+            scrollHeight: this.listEl.scrollHeight,
+            clientHeight: this.listEl.clientHeight,
+          })
+        )
+          return;
+        this._loadingMore = true;
+        this._loadList(false).finally(() => { this._loadingMore = false; });
+      },
+      { passive: true }
+    );
 
     this._escHandler = (e) => {
       if (e.key !== "Escape") return;
@@ -417,9 +535,15 @@ export class TimelineView {
 
     // Bucket tooltip — the brush overlay sits above the bars, so :hover/<title>
     // on the bars would never fire; track the pointer on the overlay instead.
+    // Pointer events give the same tooltip to a finger as to a mouse (mouse
+    // handlers stay too — some browsers fire both for the same interaction,
+    // and mouse listeners are harmless no-ops on a touch-only device).
     this._gBrush.selectAll(".overlay, .selection")
       .on("mousemove.tt", (e) => this._showTooltip(e))
-      .on("mouseleave.tt", () => this._hideTooltip());
+      .on("mouseleave.tt", () => this._hideTooltip())
+      .on("pointerdown.tt", (e) => this._showTooltip(e))
+      .on("pointermove.tt", (e) => this._showTooltip(e))
+      .on("pointerup.tt", () => this._hideTooltip());
 
     // Zoom: wheel only; drag stays with the brush
     this.zoom = d3.zoom()
@@ -625,7 +749,35 @@ export class TimelineView {
     return parseUtc(iso);
   }
 
+  /** Per-row markup, identical whichever path renders it (see _renderList). */
+  _rowHtml(r) {
+    return rowHtml(r, this._itemDate(r), !viewport.isPhone());
+  }
+
+  /**
+   * Tears down an active VirtualList and rebuilds the `.tl-list-inner`
+   * wrapper. Needed because VirtualList (see _renderList) is handed `listEl`
+   * itself as its container — it must be, to read the real scroll position/
+   * height — which means while it's active it owns listEl's innerHTML
+   * directly and the original `.tl-list-inner` node this._build() created
+   * is no longer in the document. destroy()ing the VirtualList only drops
+   * its scroll listener; it does not restore that structure. Without this,
+   * switching back to the non-virtualized path would write into a detached
+   * `this.listInnerEl` and silently render nothing.
+   */
+  _teardownVirtual() {
+    if (!this._virtual) return;
+    this._virtual.destroy();
+    this._virtual = null;
+    this.listEl.innerHTML = "";
+    this.listInnerEl = document.createElement("div");
+    this.listInnerEl.className = "tl-list-inner";
+    this.listInnerEl.id = "tlListInner";
+    this.listEl.appendChild(this.listInnerEl);
+  }
+
   _renderListShell(html) {
+    this._teardownVirtual();
     this.listInnerEl.innerHTML = html;
   }
 
@@ -634,6 +786,27 @@ export class TimelineView {
       this._renderListShell(`<div class="tl-empty">Keine Notizen im gewählten Zeitraum.</div>`);
       return;
     }
+
+    if (shouldVirtualize(this._results.length)) {
+      // Windowed path: bounded DOM node count regardless of how many pages
+      // have been loaded. Trade-off (deliberate, not a bug): the `.tl-day`
+      // date separators are dropped here, because they'd break the uniform
+      // row-height assumption the windowing math relies on. A normal
+      // session (well under VIRTUALIZE_ABOVE notes in range) never reaches
+      // this path and always sees the grouped-by-day list below.
+      if (!this._virtual) {
+        this.listInnerEl = null; // VirtualList takes over listEl's innerHTML directly
+        this._virtual = new VirtualList({
+          container: this.listEl,
+          rowHeight: ROW_HEIGHT,
+          renderRow: (i) => this._rowHtml(this._results[i]),
+        });
+      }
+      this._virtual.setTotal(this._results.length);
+      return;
+    }
+
+    this._teardownVirtual();
     const parts = [];
     let lastKey = null;
     for (const r of this._results) {
@@ -643,28 +816,26 @@ export class TimelineView {
         parts.push(`<div class="tl-day">${dt ? esc(fmtDayHeader.format(dt)) : "Ohne Datum"}</div>`);
         lastKey = key;
       }
-      const { title, rest } = firstLine(r.preview);
-      const chips = [];
-      if (r.intent) chips.push(`<span class="tl-chip intent">${esc(r.intent)}</span>`);
-      (r.tags || []).slice(0, 4).forEach((t) => chips.push(`<span class="tl-chip">${esc(t)}</span>`));
-      if ((r.tags || []).length > 4) chips.push(`<span class="tl-chip">+${r.tags.length - 4}</span>`);
-      parts.push(`
-        <div class="tl-item" data-id="${esc(r.message_id)}" title="Notiz öffnen">
-          <span class="tl-time">${dt ? fmtTime.format(dt) : "–"}</span>
-          <div class="tl-item-main">
-            <div class="tl-item-title">${esc(title.slice(0, 140)) || "(leer)"}</div>
-            ${rest ? `<div class="tl-item-sub">${esc(rest.slice(0, 180))}</div>` : ""}
-            ${chips.length ? `<div class="tl-item-meta">${chips.join("")}</div>` : ""}
-          </div>
-          <button class="tl-item-del" data-del-id="${esc(r.message_id)}" title="Notiz löschen">
-            <i class="fa-solid fa-trash"></i>
-          </button>
-        </div>`);
+      parts.push(this._rowHtml(r));
     }
     if (this._results.length < this._total) {
       parts.push(`<button class="tl-more">Mehr laden (${this._results.length} von ${this._total})</button>`);
     }
     this._renderListShell(parts.join(""));
+  }
+
+  async _openRowSheet(row) {
+    const id = row?.dataset?.id;
+    if (!id) return;
+    const choice = await openSheet({
+      title: "Notiz",
+      items: [
+        { id: "open", icon: "↗", label: "Notiz öffnen" },
+        { id: "delete", icon: "🗑", label: "Notiz löschen", danger: true },
+      ],
+    });
+    if (choice === "open") this.onOpenNote?.(id);
+    if (choice === "delete") await this._deleteItem(id);
   }
 
   async _deleteItem(id) {
