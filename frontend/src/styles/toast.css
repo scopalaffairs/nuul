@@ -112,6 +112,13 @@
 }
 
 /* Toast Prompt Overlay */
+/* This is NOT a caret-anchored popup like the editor's autocomplete/lookup
+   widgets — it's a full-screen blocking prompt/confirm dialog (the
+   native-confirm()/prompt() analog, see utils/toast.js). It must sit above
+   --z-sheet so a sheet's backdrop can never occlude it (that was the bug:
+   a sheet can stay open indefinitely, leaving no way to reach the dialog).
+   It intentionally stays below --z-toast — see the reasoning on --z-prompt
+   in tokens.css — hence --z-prompt, not --z-overlay. */
 .toast-prompt-overlay {
   position: fixed;
   top: 0;
@@ -120,7 +127,7 @@
   bottom: 0;
   background: rgba(0, 0, 0, 0.6);
   backdrop-filter: blur(4px);
-  z-index: var(--z-overlay);
+  z-index: var(--z-prompt);
   display: flex;
   align-items: center;
   justify-content: center;

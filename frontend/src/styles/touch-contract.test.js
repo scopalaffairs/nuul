@@ -2,7 +2,14 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-const SHEETS = ["shell.css", "focus-writer.css", "toast.css", "context-panel.css"];
+const SHEETS = [
+  "shell.css",
+  "focus-writer.css",
+  "toast.css",
+  "context-panel.css",
+  "file-upload-modal.css",
+  "drawing-modal.css",
+];
 const read = (f) => readFileSync(resolve(process.cwd(), "src/styles", f), "utf8");
 
 /**

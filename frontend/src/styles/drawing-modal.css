@@ -89,10 +89,7 @@
   transition: all 0.2s ease;
 }
 
-.close-btn:hover {
-  background: rgba(var(--surface-rgb), 0.1);
-  color: var(--text-primary);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 /* Drawing Toolbar */
 .drawing-toolbar {
@@ -146,10 +143,7 @@
   }
 }
 
-.tool-btn:hover {
-  background: rgba(var(--surface-rgb), 0.1);
-  color: var(--text-primary);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 .tool-btn.active {
   background: var(--accent-blue);
@@ -157,13 +151,22 @@
   color: white;
 }
 
+/* Mobile-first: the native colour swatch is itself the tap target (no
+   surrounding hit-area padding on iOS/Android), so it needs --touch-min on
+   phone like .tool-btn above; tablet/desktop restore the compact 35px. */
 #colorPicker {
   width: 50px;
-  height: 35px;
+  height: var(--touch-min);
   border: 1px solid rgba(var(--surface-rgb), 0.2);
   border-radius: 6px;
   cursor: pointer;
   background: transparent;
+}
+
+@media (min-width: 640px) {
+  #colorPicker {
+    height: 35px;
+  }
 }
 
 #widthSlider {
@@ -233,20 +236,14 @@
   color: white;
 }
 
-.modal-btn.primary:hover {
-  background: var(--accent-blue-hover);
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(var(--accent-rgb), 0.3);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 .modal-btn.secondary {
   background: rgba(var(--surface-rgb), 0.1);
   color: var(--text-primary);
 }
 
-.modal-btn.secondary:hover {
-  background: rgba(var(--surface-rgb), 0.15);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 /* Phone-first responsive rules for .drawing-modal-content, .drawing-toolbar
    and #drawingCanvas now live with their base declarations above, restored
@@ -254,3 +251,48 @@
    per this project's convention (see touch-contract.test.js). The old
    `@media (max-width: 768px)` desktop-first overrides they replaced are
    gone; min-width is used everywhere in this stylesheet now. */
+
+/* Hover styling only where a real pointer exists — otherwise a tap leaves a
+   sticky hover state on touch devices. This modal became a full-screen
+   touch-first surface, so its close/tool/action buttons need this guard. */
+@media (hover: hover) {
+  .close-btn:hover {
+    background: rgba(var(--surface-rgb), 0.1);
+    color: var(--text-primary);
+  }
+
+  .tool-btn:hover {
+    background: rgba(var(--surface-rgb), 0.1);
+    color: var(--text-primary);
+  }
+
+  .modal-btn.primary:hover {
+    background: var(--accent-blue-hover);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(var(--accent-rgb), 0.3);
+  }
+
+  .modal-btn.secondary:hover {
+    background: rgba(var(--surface-rgb), 0.15);
+  }
+}
+
+/* Touch feedback — :hover above is unreachable on touch, so :active is the
+   only press feedback a tap gets; it never gets "stuck" the way :hover does. */
+.close-btn:active {
+  background: rgba(var(--surface-rgb), 0.15);
+  color: var(--text-primary);
+}
+
+.tool-btn:active {
+  background: rgba(var(--surface-rgb), 0.15);
+  color: var(--text-primary);
+}
+
+.modal-btn.primary:active {
+  background: var(--accent-blue-hover);
+}
+
+.modal-btn.secondary:active {
+  background: rgba(var(--surface-rgb), 0.2);
+}

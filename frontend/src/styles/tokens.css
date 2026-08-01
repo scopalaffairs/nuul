@@ -152,5 +152,22 @@
   --z-nav: 500;
   --z-overlay: 900;
   --z-sheet: 1000;
+
+  /* Between --z-sheet and --z-toast: for BLOCKING dialogs only (the
+     toast.prompt()/toast.confirm() analog of native prompt()/confirm() —
+     full-screen inset:0, modal, demands an answer before the user can do
+     anything else). It must sit above --z-sheet so a sheet's backdrop can
+     never occlude it — that is a functional deadlock, since a sheet can
+     stay open indefinitely and the user has no way to reach the dialog's
+     buttons. It stays below --z-toast deliberately: --z-toast is this
+     app's single "you must not miss this" channel (autosave failures,
+     background job results) that can fire at any moment with no user
+     action; a toast is small, corner-anchored, and self-dismissing within
+     seconds, so briefly sitting under an open prompt is a cosmetic
+     footnote, whereas letting a prompt bury it would let that toast run
+     its whole lifecycle and disappear completely unseen. Do not reuse this
+     token for anchored/caret popups (those belong at --z-overlay) or for
+     anything dismissible by clicking outside it. */
+  --z-prompt: 1050;
   --z-toast: 1100;
 }
