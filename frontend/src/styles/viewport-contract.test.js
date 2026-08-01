@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { BREAKPOINTS } from "../services/viewport.js";
+import { stylesheetsFromIndexHtml } from "./live-sources.js";
 
 const read = (p) => readFileSync(resolve(process.cwd(), p), "utf8");
 
@@ -36,6 +37,56 @@ describe("viewport contract", () => {
       .map((m) => Number(m[1]))
       .sort((a, b) => a - b);
     expect(minWidths).toEqual([BREAKPOINTS.tablet, BREAKPOINTS.desktop]);
+  });
+
+  // The check above only ever read shell.css, so the rest of the live CSS
+  // could disagree with the system and nothing said so — conversation-modal.css
+  // and tiptap-extensions.css both carried `@media (max-width: 768px)`, a
+  // breakpoint belonging to no device class here. At a 700px viewport that
+  // meant the tablet rules (min-width: 640px) and the phone rules
+  // (max-width: 768px) both applied, so "phone" and "tablet" overlapped for a
+  // 128px-wide band. Sweeping every <link>ed sheet is only possible because
+  // the file list is derived from index.html rather than hardcoded.
+  it("every live stylesheet is mobile-first on the viewport.js breakpoints", () => {
+    const allowed = [BREAKPOINTS.tablet, BREAKPOINTS.desktop];
+    const offenders = [];
+    let widthQueriesSeen = 0;
+
+    for (const file of stylesheetsFromIndexHtml()) {
+      const css = read(file).replace(/\/\*[\s\S]*?\*\//g, "");
+      for (const m of css.matchAll(/@media[^{]*/g)) {
+        const head = m[0].trim();
+        // Feature queries — (hover: hover), (prefers-color-scheme: dark),
+        // (prefers-reduced-motion: reduce) — carry no width and are not
+        // breakpoints; only width-based queries are in scope here.
+        if (!/\d+px/.test(head)) continue;
+        widthQueriesSeen++;
+
+        if (/max-width/.test(head)) {
+          offenders.push(`${file}: desktop-first query "${head}" — invert it to a min-width restore`);
+        }
+        for (const w of head.matchAll(/min-width:\s*(\d+)px/g)) {
+          const px = Number(w[1]);
+          if (!allowed.includes(px)) {
+            offenders.push(
+              `${file}: "${head}" uses ${px}px, which is not a viewport.js breakpoint (${allowed.join(", ")})`
+            );
+          }
+        }
+      }
+    }
+
+    // Anti-vacuous-pass safeguard: if the sheet derivation or the @media
+    // scan broke, the loop above inspects nothing and this test passes by
+    // finding no offenders in no files.
+    expect(
+      widthQueriesSeen,
+      `expected a substantial number of width-based @media queries across the live stylesheets; ` +
+        `got ${widthQueriesSeen}. If this dropped near zero, the sheet derivation or the scan in ` +
+        `this test broke rather than the stylesheets actually losing their responsive rules.`
+    ).toBeGreaterThanOrEqual(10);
+
+    expect(offenders, `breakpoint violations: ${offenders.join(" | ")}`).toEqual([]);
   });
 
   it("no full-height rule uses bare 100vh without a dvh companion", () => {

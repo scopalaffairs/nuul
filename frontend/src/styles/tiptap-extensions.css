@@ -40,11 +40,18 @@
 .hljs {
   background: rgba(0, 0, 0, 0.3) !important;
   border-radius: 8px;
-  padding: 1rem;
+  padding: 0.75rem;
   overflow-x: auto;
   font-family: "Fira Code", "Courier New", monospace;
-  font-size: 0.9rem;
+  font-size: 0.85rem;
   line-height: 1.6;
+}
+
+@media (min-width: 640px) {
+  .hljs {
+    padding: 1rem;
+    font-size: 0.9rem;
+  }
 }
 
 pre code.hljs {
@@ -98,6 +105,7 @@ table {
   overflow: hidden;
   background: rgba(var(--surface-rgb), 0.02);
   border-radius: 8px;
+  font-size: 0.9rem;
 }
 
 th {
@@ -105,14 +113,30 @@ th {
   color: var(--text-primary);
   font-weight: 600;
   text-align: left;
-  padding: 0.75rem 1rem;
+  padding: 0.5rem 0.75rem;
   border: 1px solid rgba(var(--surface-rgb), 0.1);
 }
 
 td {
-  padding: 0.75rem 1rem;
+  padding: 0.5rem 0.75rem;
   border: 1px solid rgba(var(--surface-rgb), 0.1);
   color: var(--text-secondary);
+}
+
+/* `font-size: inherit` rather than a literal size: before this file was
+   inverted to mobile-first, `table` carried no font-size at all above
+   768px, so it inherited from the editor. Restoring the inherited value is
+   what keeps tablet/desktop rendering byte-identical to the old
+   desktop-first rules; naming a size here would silently change it. */
+@media (min-width: 640px) {
+  table {
+    font-size: inherit;
+  }
+
+  th,
+  td {
+    padding: 0.75rem 1rem;
+  }
 }
 
 /* :hover moved to the trailing @media (hover: hover) block. */
@@ -193,9 +217,15 @@ ul[data-type="taskList"] ul[data-type="taskList"] {
 .ProseMirror {
   outline: none;
   min-height: 300px;
-  padding: 2rem;
+  padding: 1rem;
   color: var(--text-primary);
   line-height: 1.7;
+}
+
+@media (min-width: 640px) {
+  .ProseMirror {
+    padding: 2rem;
+  }
 }
 
 .ProseMirror p.is-editor-empty:first-child::before {
@@ -210,25 +240,14 @@ ul[data-type="taskList"] ul[data-type="taskList"] {
    Responsive Adjustments
    ============================================ */
 
-@media (max-width: 768px) {
-  .hljs {
-    font-size: 0.85rem;
-    padding: 0.75rem;
-  }
-
-  table {
-    font-size: 0.9rem;
-  }
-
-  th,
-  td {
-    padding: 0.5rem 0.75rem;
-  }
-
-  .ProseMirror {
-    padding: 1rem;
-  }
-}
+/* The phone values for .hljs, table, th/td and .ProseMirror now live with
+   their base declarations above, restored to desktop density via
+   `@media (min-width: 640px)` — mobile-first only, per this project's
+   convention (see viewport-contract.test.js, which asserts every live
+   stylesheet uses the 640/1024 breakpoints from services/viewport.js). The
+   `@media (max-width: 768px)` block they replaced is gone: it disagreed
+   with the 640/1024 system, so a 700px-wide viewport picked up both the
+   tablet rules and the phone rules at once. */
 
 /* Hover styling only where a real pointer exists — otherwise a tap leaves a
    sticky hover state on touch devices. Rules gathered here from elsewhere in
