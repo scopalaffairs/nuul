@@ -298,7 +298,7 @@ cd frontend && grep -oh 'fa-[a-z0-9-]*' \
   src/main-focus.js src/components/*.js src/utils/toast.js index.html \
   | sort -u | grep -v '^fa-solid$\|^fa-regular$\|^fa-fw$\|^fa-spin$'
 ```
-Expected: 54 names. This is the authoritative list — the sprite must cover every one.
+The grep output is the authoritative list — the sprite must cover every one. It was 55 names when this plan was checked against `ac3c992`; treat any count in this document as stale and trust the command, since Plans 1 and 2 both added icons.
 
 - [ ] **Step 2: Write the failing coverage test**
 
@@ -431,6 +431,28 @@ Expected: PASS, 4 tests.
 - [ ] **Step 6: Replace the markup**
 
 Remove the CDN link at `index.html:21`. Then replace every `<i class="fa-solid fa-NAME"></i>` with `${icon("NAME")}` in the template literals that produce it, importing `icon` in each component. Where the `<i>` sits inside a button that has a `title`, pass the same string as `label` so the icon carries the accessible name.
+
+**`toast.js` is not template-literal markup — convert it by hand.** It is the one
+listed source that builds icons imperatively, so the mechanical swap above does
+not apply. Three distinct sites:
+
+- `show()` — `icon.className = \`fa-solid ${iconMap[newType] || iconMap.info}\``
+- `action()` — `createElement('i')` then `icon.className = \`fa-solid ${options.icon || iconMap[type]}\``
+- `action()`'s close button — `close.innerHTML = '<i class="fa-solid fa-xmark"></i>'`
+
+Both methods share an `iconMap` keyed by toast type (`success`/`error`/`warning`/
+`info`/`loading`) whose values are Font Awesome class fragments. Rewrite the map
+to hold bare sprite names (`circle-check`, `circle-xmark`,
+`triangle-exclamation`, `circle-info`, `spinner`) and build the element with
+`icon(name)`, e.g. `el.innerHTML = icon(iconMap[type] || iconMap.info)` — or have
+the map return the `icon()` output directly. Note `loading` currently maps to
+`'fa-spinner fa-spin'`, two classes: the spin half becomes the `.icon-spin` class
+below, so that entry needs both the sprite name and the extra class. The `icon`
+option on `action()` is public API — it accepts a Font Awesome class today, so
+change it to accept a sprite name. Checked at `ac3c992`: there is exactly one
+caller, `context-panel.js:420`, and it does **not** pass `icon`, so the option
+can be redefined without touching any call site. Re-run
+`grep -rn 'toast\.action' frontend/src/` to confirm that still holds.
 
 Verify none remain: `grep -rn 'fa-solid\|fa-regular' frontend/src/ frontend/index.html` → no output in live files. `fa-spin` was used for loading states; replace it with a CSS class `.icon-spin { animation: spin 1s linear infinite; }` in `shell.css`, guarded by `@media (prefers-reduced-motion: no-preference)`.
 
@@ -640,7 +662,7 @@ describe("iOS installability meta", () => {
 - [ ] **Step 2: Run to verify failure**
 
 Run: `npm test src/utils/pwa-manifest.test.js`
-Expected: FAIL on every assertion — the current manifest is a stub with white colours and no `start_url`.
+Expected: FAIL on most assertions — the current manifest is a stub with white colours, no `start_url`, no `scope`, no `lang` and no maskable icon. Note that `display: "standalone"` is *already* present, so that one assertion passes at baseline; a partial failure here is correct, not a broken test.
 
 - [ ] **Step 3: Write the real manifest**
 
@@ -780,9 +802,13 @@ export function registerServiceWorker() {
   import("virtual:pwa-register").then(({ registerSW }) => {
     const updateSW = registerSW({
       onNeedRefresh() {
-        toast.info("Neue Version verfügbar — tippen zum Neuladen", {
+        toast.action("Eine neue Version ist verfügbar.", {
+          type: "info",
+          title: "Update bereit",
           duration: 0,
-          onClick: () => updateSW(true),
+          actions: [
+            { label: "Neu laden", primary: true, onClick: () => updateSW(true) },
+          ],
         });
       },
       onOfflineReady() {
@@ -793,7 +819,20 @@ export function registerServiceWorker() {
 }
 ```
 
-Check `toast.js`'s real API for the options it accepts — if it has no `onClick` or `duration: 0`, extend it minimally or fall back to a persistent toast whose body contains a button. Do not invent an API that is not there.
+**Use `toast.action()`, not `toast.info()`.** The convenience methods have the
+signature `info(message, duration = 3000)` — a *number* as the second argument,
+not an options object — and there is no top-level `onClick` anywhere in
+`toast.js`. Passing `{ duration: 0, onClick }` to `info()` would coerce: the
+`duration > 0` check is false for an object so the toast happens to persist, but
+`onClick` is silently dropped and the toast is untappable. Since this toast is
+the only path to activating a new version, that would ship a PWA that can never
+update.
+
+The real rich-toast API is `action(message, options)` at `src/utils/toast.js:76`:
+`{ type, title, icon, duration, actions: [{ label, primary, onClick(handle) }] }`.
+It returns a `handle` with `.remove()`; `duration = 0` is its default and means
+persistent; an action's `onClick` may return `true` to keep the toast open.
+Read the method before using it and do not invent options it does not accept.
 
 Call it once at the end of `main-focus.js`'s `init()`:
 
