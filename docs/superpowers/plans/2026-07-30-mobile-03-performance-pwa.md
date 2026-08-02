@@ -17,7 +17,9 @@
 - All work happens in `frontend/`. **No API changes.**
 - **Desktop must not change** at `≥ 1024px`. Lazy loading may add a skeleton frame; it may not change what any surface looks like once loaded.
 - UI copy is **German**; repo artifacts are **English**.
-- **Budget: initial JS chunk < 700 KB uncompressed.** Measured as the entry chunk in `dist/assets/`, excluding lazily-loaded chunks.
+- **Budget: initial JS payload < 700 KB uncompressed** — measured as the entry chunk **plus every chunk the entry statically imports** (transitively), which is what a phone actually downloads before the app runs. Lazily-`import()`ed chunks are excluded.
+
+  > **Metric corrected 2026-08-02.** This originally read "measured as the entry chunk … excluding lazily-loaded chunks", which `manualChunks` alone satisfies without moving a single byte off the boot path: after Task 1 the entry was 434.91 kB (passing) while the real payload was **1,046.80 kB**, because `vendor-tiptap`, `vendor-katex` and `vendor-highlight` are statically imported *and* modulepreloaded from `dist/index.html`. Cross-check any measurement against those modulepreloads. `vendor-d3` is correctly excluded — it is reached only through the lazy views.
 - The service worker must **never** cache `POST`, `PUT` or `DELETE`, and must never serve a stale note as if it were fresh.
 - Offline note editing is out of scope. Offline means: the shell loads and says so honestly.
 - The guard tests from Plans 1 and 2 stay green.
@@ -272,6 +274,59 @@ Run: `npm test`
 ```bash
 git add frontend/src/components/focus-writer.js
 git commit -m "perf(frontend): omit katex from the phone editor bundle"
+```
+
+---
+
+## Task 2b: Make the budget metric honest, and take highlight.js off the phone path
+
+Added 2026-08-02 by user decision, after Task 1 revealed that the original entry-chunk metric passes while the real payload is 50% over budget. Two halves: fix the measurement, then take the last easy chunk off the boot path.
+
+**Files:**
+- Modify: `frontend/src/styles/bundle-budget.test.js`
+- Modify: `frontend/src/components/focus-writer.js`
+- Modify: `frontend/docs`-adjacent nothing; this is code + test only.
+
+**Interfaces:**
+- Consumes: `viewport.isPhone()` (Plan 1), the same mechanism Task 2 uses for katex.
+- Produces: a payload measurement other tasks and the QA report quote.
+
+- [ ] **Step 1: Rewrite the budget test to measure the real payload**
+
+Replace the entry-chunk assertion with a transitive static-import walk starting at the entry chunk: parse `from"./…"` / `import"./…"` specifiers out of each chunk, following them, and sum the unique set. Do **not** follow `import("./…")` — those are the lazy ones, and the distinction is the whole point.
+
+Cross-check the computed set against `dist/index.html`'s `modulepreload` links and fail loudly if they disagree; that is what catches a future change making something render-blocking without anyone noticing.
+
+Keep two constants, and make the difference explicit in the message:
+
+```js
+const PAYLOAD_TARGET  = 700 * 1024; // spec §12 — the goal
+const PAYLOAD_CEILING = /* achieved + modest headroom */; // enforced ratchet
+```
+
+Assert against `PAYLOAD_CEILING` so the suite stays green and cannot regress, and have the test **report** the distance to `PAYLOAD_TARGET` rather than hiding it. Task 1's `deferred surfaces` block stays as-is — it guards a different property.
+
+- [ ] **Step 2: Take lowlight off the phone path**
+
+`focus-writer.js:31` imports `createLowlight` from `lowlight` and `:50-57` imports eight grammars (javascript, python, typescript, css, xml, json, bash, sql). That list is already trimmed, so there is no win in cutting grammars, and the full `highlight.js` import at `markdownRenderer.js:3` is in a **dead** module and already tree-shaken. The whole ~67 kB is lowlight core plus those eight.
+
+Apply Task 2's precedent: a phone keyboard is as unlikely to author a fenced code block as a formula, so register the lowlight-backed code block **only off-phone**, and let phones fall back to StarterKit's plain `CodeBlock`. Code still displays and still saves; it is simply not syntax-highlighted.
+
+**Check feasibility before committing to it.** `createCodeBlockNodeView` (`tiptap-codeblock-nodeview.js`) supplies the copy button and language selector, and may be entangled with the lowlight extension. If the node view cannot be kept on the plain `CodeBlock` without dragging lowlight back in, **fall back** to dynamically importing lowlight + grammars before `new Editor(...)` (exactly as Task 2 does for `Mathematics`). That still removes it from the static/preload path, though the bytes are then fetched on every session rather than none. Say clearly in your report which of the two you did and why.
+
+- [ ] **Step 3: Verify**
+
+Run `npm run build`. Expect `vendor-highlight` to disappear from `dist/index.html`'s modulepreloads and from the entry's static imports. Report entry, payload, and the gap to 700 KB.
+
+Sanity-check the arithmetic: main ≈ 434.9 + tiptap ≈ 286.0 ≈ **720.9 kB**, i.e. still roughly 21 kB over target. That is the expected landing point, not a failure — see Task 6.
+
+- [ ] **Step 4: Falsify and commit**
+
+Prove the payload test fails if a lazy chunk is made static, and if `PAYLOAD_CEILING` is tightened below the achieved value. Note Task 1's lesson: an unused static import is tree-shaken, so a falsification must add a real *use*.
+
+```bash
+git add frontend/src/styles/bundle-budget.test.js frontend/src/components/focus-writer.js
+git commit -m "perf(frontend): measure the real initial payload, and drop lowlight on phones"
 ```
 
 ---
@@ -929,7 +984,7 @@ From the spec §12:
 2. Every interactive target ≥ 44px on phone, ≥ 48px in the bottom nav.
 3. No information reachable only by hover.
 4. Nothing clipped by notch, home indicator or keyboard.
-5. Initial JS chunk < 700 KB.
+5. Initial JS payload < 700 KB — **report this one honestly; it is expected to miss.** Quote the entry chunk, the full payload (entry + statically-imported chunks), and the gap to 700 KB. Do not quote the entry chunk alone as if it were the payload: after Task 1 that would have read "434.91 kB, passes" while a phone actually downloaded 1,046.80 kB. Expected landing point after Tasks 2 and 2b is ~721 kB, i.e. ~21 kB over. State what remains on the boot path (the entry plus `vendor-tiptap`) and why removing more would require trimming the entry itself or swapping a dependency.
 6. Desktop layout, shortcuts and density unchanged.
 
 For (1), measure rather than eyeball, in the console at each width:
@@ -1117,7 +1172,7 @@ git commit -m "docs(frontend): restore documentation truth and guard it against 
 ## Plan 3 completion criteria
 
 - [ ] `npm test` green, including the bundle budget, icon coverage, manifest and doc-truth tests.
-- [ ] Entry chunk < 700 KB; graph, timeline, drawing, import and lookup each load on demand.
+- [ ] Initial JS payload measured as entry + statically-imported chunks, with the gap to the 700 KB target stated explicitly rather than met by redefinition; graph, timeline, drawing, import and lookup each load on demand.
 - [ ] No request to `cdnjs.cloudflare.com` anywhere in the app.
 - [ ] Installable on iOS and Android; offline navigation reaches the German fallback; updates are prompted, never silent.
 - [ ] QA report written, with every found issue either fixed or listed as a limitation.
