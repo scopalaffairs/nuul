@@ -26,6 +26,14 @@ export default defineConfig({
       input: {
         main: "./index.html",
       },
+      output: {
+        manualChunks: {
+          "vendor-tiptap": ["@tiptap/core", "@tiptap/starter-kit"],
+          "vendor-d3": ["d3"],
+          "vendor-katex": ["katex"],
+          "vendor-highlight": ["highlight.js", "lowlight"],
+        },
+      },
     },
   },
   test: {

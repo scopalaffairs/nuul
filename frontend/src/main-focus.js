@@ -8,8 +8,6 @@ import { FocusWriter } from './components/focus-writer.js';
 import { ContextPanel } from './components/context-panel.js';
 import wsService from './services/ws-service.js';
 import { CommandPalette } from './components/command-palette.js';
-import { GraphView } from './components/graph-view.js';
-import { TimelineView } from './components/timeline-view.js';
 import toast from './utils/toast.js';
 import { NoteHistory } from './services/note-history.js';
 import viewport from './services/viewport.js';
@@ -64,24 +62,9 @@ class FocusWriterApp {
     });
     window.commandPalette = this.commandPalette;
 
-    // Big graph view (force-graph) + top-bar view switcher
-    this.graphView = new GraphView({
-      apiBase: this._apiBase(),
-      onOpenNote: (id) => this.loadNote(id),
-    });
-    this.graphView.onClose = () => this._setView('editor');
-    window.graphView = this.graphView;
-
-    // Timeline view (browse notes by date, zoomable ranges + filters)
-    this.timelineView = new TimelineView({
-      apiBase: this._apiBase(),
-      onOpenNote: (id) => {
-        this.loadNote(id);
-        this._setView('editor');
-      },
-    });
-    this.timelineView.onClose = () => this._setView('editor');
-    window.timelineView = this.timelineView;
+    // The graph and timeline views are built on first use — see
+    // _loadGraphView() / _loadTimelineView(). Both drag d3 in, and neither is
+    // on the writing path, so they stay out of the entry chunk.
 
     this.shell = new AppShell({
       onViewChange: (view) => this._setView(view),
@@ -456,16 +439,66 @@ class FocusWriterApp {
     });
   }
 
-  _setView(view) {
+  /**
+   * Build the graph view on first use. The module (and its d3 dependency) is a
+   * separate chunk, so the promise is memoized: the second switch to the graph
+   * resolves from cache and fetches nothing.
+   */
+  async _loadGraphView() {
+    if (!this._graphViewPromise) {
+      this._graphViewPromise = import('./components/graph-view.js').then(({ GraphView }) => {
+        const view = new GraphView({
+          apiBase: this._apiBase(),
+          onOpenNote: (id) => this.loadNote(id),
+        });
+        view.onClose = () => this._setView('editor');
+        this.graphView = view;
+        window.graphView = view;
+        return view;
+      });
+    }
+    return this._graphViewPromise;
+  }
+
+  /** Same deal for the timeline — see _loadGraphView(). */
+  async _loadTimelineView() {
+    if (!this._timelineViewPromise) {
+      this._timelineViewPromise = import('./components/timeline-view.js').then(({ TimelineView }) => {
+        const view = new TimelineView({
+          apiBase: this._apiBase(),
+          onOpenNote: (id) => {
+            this.loadNote(id);
+            this._setView('editor');
+          },
+        });
+        view.onClose = () => this._setView('editor');
+        this.timelineView = view;
+        window.timelineView = view;
+        return view;
+      });
+    }
+    return this._timelineViewPromise;
+  }
+
+  // Async because the graph and timeline are loaded on demand. Every caller
+  // fires and forgets; nothing reads the returned promise.
+  async _setView(view) {
     this.shell.setView(view);
     document.querySelector('.app-container')?.setAttribute('data-view-active', view);
+    // Guards the await below: switching away while a chunk is still in flight
+    // must not pop the surface open on top of the view the user chose instead.
+    this._activeView = view;
 
     if (view === 'graph') {
       this.timelineView?.hide();
-      this.graphView?.show(this.currentEditingNoteId);
+      const graph = await this._loadGraphView();
+      if (this._activeView !== 'graph') return;
+      graph.show(this.currentEditingNoteId);
     } else if (view === 'timeline') {
       this.graphView?.hide();
-      this.timelineView?.show();
+      const timeline = await this._loadTimelineView();
+      if (this._activeView !== 'timeline') return;
+      timeline.show();
     } else if (view === 'context') {
       this.graphView?.hide();
       this.timelineView?.hide();

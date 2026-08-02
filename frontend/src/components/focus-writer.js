@@ -30,11 +30,11 @@ import { Video } from "./tiptap-video-extension.js";
 import { Iframe } from "./tiptap-iframe-extension.js";
 import { Audio } from "./tiptap-audio-extension.js";
 import { PDF } from "./tiptap-pdf-extension.js";
-import { DrawingModal } from "./drawing-modal.js";
 import { createCodeBlockNodeView } from "./tiptap-codeblock-nodeview.js";
-import { FileUploadModal } from "./file-upload-modal.js";
 import toast from "../utils/toast.js";
-import { LookupCard } from "./lookup-card.js";
+// DrawingModal (paper.js), FileUploadModal and LookupCard are loaded on first
+// use — see openDrawing(), openFileUpload() and _getLookupCard(). None of them
+// is on the writing path, so they stay out of the entry chunk.
 import { NoteLinkAutocomplete } from "./note-link-autocomplete.js";
 import { hasSavableContent } from "../utils/has-savable-content.js";
 import { confirmAction } from "../utils/confirm.js";
@@ -706,24 +706,46 @@ export class FocusWriter {
 
   // --- Inline word lookup ("Nachschlagen") -------------------------------
 
-  setupLookup() {
-    this.lookupCard = new LookupCard({
-      // After "In KB übernehmen": drop a backlink to the new lexicon note
-      // at the cursor, so note and term are visibly linked.
-      onSavedToKb: (term, messageId) => this.insertBacklink(term, messageId),
-    });
+  /**
+   * The lookup card is a singleton built on first use: its module is a
+   * deferred chunk, and constructing it registers document-level listeners and
+   * fetches the known-term cache, so exactly one instance may exist.
+   */
+  async _getLookupCard() {
+    if (!this._lookupCardPromise) {
+      this._lookupCardPromise = import("./lookup-card.js").then(({ LookupCard }) => {
+        this.lookupCard = new LookupCard({
+          // After "In KB übernehmen": drop a backlink to the new lexicon note
+          // at the cursor, so note and term are visibly linked.
+          onSavedToKb: (term, messageId) => this.insertBacklink(term, messageId),
+        });
+        return this.lookupCard;
+      });
+    }
+    return this._lookupCardPromise;
+  }
 
+  setupLookup() {
+    // Listener wiring stays synchronous; only the card itself is deferred.
     // Hovering a highlighted word that has a cached lookup → instant card.
     const dom = this.editor.view.dom;
-    dom.addEventListener("mouseover", (e) => {
+    dom.addEventListener("mouseover", async (e) => {
       const mark = e.target.closest("mark");
       if (!mark) return;
       const term = (mark.textContent || "").trim();
       if (term.length < 2 || term.length > 60) return;
-      this.lookupCard.showForHover(term, mark.getBoundingClientRect());
+      const anchorRect = mark.getBoundingClientRect();
+      this._hoveredMark = mark;
+      const card = await this._getLookupCard();
+      // The pointer may have left while the chunk was in flight.
+      if (this._hoveredMark !== mark) return;
+      card.showForHover(term, anchorRect);
     });
     dom.addEventListener("mouseout", (e) => {
-      if (e.target.closest("mark")) this.lookupCard.cancelHover();
+      if (e.target.closest("mark")) {
+        this._hoveredMark = null;
+        this.lookupCard?.cancelHover();
+      }
     });
   }
 
@@ -826,7 +848,7 @@ export class FocusWriter {
     return div.innerHTML;
   }
 
-  lookupSelection() {
+  async lookupSelection() {
     const { from, to, empty } = this.editor.state.selection;
     if (empty) return;
 
@@ -854,7 +876,10 @@ export class FocusWriter {
       height: Math.max(end.bottom - start.top, 16),
     };
 
-    this.lookupCard.show(term, { anchorRect, context });
+    // Geometry is read before the await so the card anchors to where the
+    // selection was when the user asked, not to where it drifted meanwhile.
+    const card = await this._getLookupCard();
+    card.show(term, { anchorRect, context });
   }
 
   setupDropdowns() {
@@ -1204,7 +1229,8 @@ export class FocusWriter {
     }
   }
 
-  openDrawing() {
+  async openDrawing() {
+    const { DrawingModal } = await import("./drawing-modal.js");
     const modal = new DrawingModal({
       onSave: async (dataURL) => {
         // Convert data URL to blob
@@ -1520,7 +1546,8 @@ export class FocusWriter {
     toast.success("Neue Session gestartet");
   }
 
-  openFileUpload() {
+  async openFileUpload() {
+    const { FileUploadModal } = await import("./file-upload-modal.js");
     new FileUploadModal().open();
   }
 
