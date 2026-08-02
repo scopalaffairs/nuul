@@ -37,7 +37,18 @@ export default defineConfig({
           // as "index-<hash>.js" (the package's entry filename), which tells
           // a reader nothing about why 262 kB of katex is in the graph.
           "vendor-mathematics": ["@tiptap/extension-mathematics"],
-          "vendor-highlight": ["highlight.js", "lowlight"],
+          // There is deliberately NO "vendor-highlight" entry, though there was
+          // one until lowlight moved behind import(). A manual chunk claims the
+          // listed packages *and their dependencies*, and highlight.js is
+          // CommonJS: the walk swallowed rollup's shared `\0commonjsHelpers.js`
+          // into vendor-highlight. markdown-it-task-lists in the entry needs
+          // that same five-line interop helper, so the entry statically
+          // imported vendor-highlight for it — dragging 67 kB of grammars onto
+          // the boot path and into index.html's modulepreloads, which is
+          // exactly what deferring lowlight was meant to prevent. Left
+          // unassigned, highlight.js and lowlight land in the lazy
+          // lowlight-code-block chunk that is their only importer, and the
+          // helper lands in the entry where it is 200 bytes.
         },
       },
     },

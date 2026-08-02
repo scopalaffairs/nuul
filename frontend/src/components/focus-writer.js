@@ -15,7 +15,12 @@ import TableHeader from "@tiptap/extension-table-header";
 import TableCell from "@tiptap/extension-table-cell";
 import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
-import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
+import CodeBlock from "@tiptap/extension-code-block";
+// CodeBlockLowlight, lowlight and the highlight.js grammars are NOT imported
+// here on purpose — see lowlight-code-block.js, which _buildExtensions()
+// reaches through import() and only off-phone. The extension's published
+// bundle inlines the highlight.js engine, so importing it statically costs
+// weight even before `lowlight` itself (67 kB) is counted.
 // Mathematics is NOT imported here on purpose — it pulls katex, the second
 // largest chunk in the build (259 kB), into the entry's static import set and
 // therefore into index.html's modulepreloads. It is loaded on demand from
@@ -28,7 +33,6 @@ import Highlight from "@tiptap/extension-highlight";
 import { BubbleMenu } from "@tiptap/extension-bubble-menu";
 import { Markdown } from "tiptap-markdown";
 import { marked } from "marked";
-import { createLowlight } from "lowlight";
 import { Video } from "./tiptap-video-extension.js";
 import { Iframe } from "./tiptap-iframe-extension.js";
 import { Audio } from "./tiptap-audio-extension.js";
@@ -45,31 +49,6 @@ import { openSheet } from "./sheet.js";
 import { OVERFLOW_ACTIONS } from "./toolbar-actions.js";
 import viewport from "../services/viewport.js";
 import { buildEditorPhoneConfig } from "./editor-phone-config.js";
-
-// Import common languages for syntax highlighting
-import javascript from "highlight.js/lib/languages/javascript";
-import python from "highlight.js/lib/languages/python";
-import typescript from "highlight.js/lib/languages/typescript";
-import css from "highlight.js/lib/languages/css";
-import xml from "highlight.js/lib/languages/xml"; // HTML
-import json from "highlight.js/lib/languages/json";
-import bash from "highlight.js/lib/languages/bash";
-import sql from "highlight.js/lib/languages/sql";
-import markdown from "highlight.js/lib/languages/markdown";
-
-// Create lowlight instance with languages
-const lowlight = createLowlight();
-lowlight.register("javascript", javascript);
-lowlight.register("python", python);
-lowlight.register("typescript", typescript);
-lowlight.register("css", css);
-lowlight.register("html", xml);
-lowlight.register("xml", xml);
-lowlight.register("json", json);
-lowlight.register("bash", bash);
-lowlight.register("shell", bash);
-lowlight.register("sql", sql);
-lowlight.register("markdown", markdown);
 
 export class FocusWriter {
   constructor(options = {}) {
@@ -459,21 +438,22 @@ export class FocusWriter {
   /**
    * The Tiptap extension list, resolved asynchronously.
    *
-   * Tiptap fixes an Editor's extensions at construction, so the katex-backed
-   * Mathematics extension cannot be loaded per math node — it is registered
-   * before `new Editor()` or not at all. That is why this returns a promise
-   * and why init() is async.
+   * Tiptap fixes an Editor's extensions at construction, so neither the
+   * katex-backed Mathematics extension nor the lowlight-backed code block can
+   * be loaded per node — each is registered before `new Editor()` or not at
+   * all. That is why this returns a promise and why init() is async.
    *
-   * Off-phone, Mathematics arrives via `import()`. This is what keeps katex
-   * (259 kB) out of the entry chunk's static imports and out of index.html's
-   * modulepreloads: it is fetched while the shell paints rather than before
-   * it. Desktop behaviour is otherwise unchanged — same options, same
-   * position in the list, so extension precedence is untouched.
+   * Off-phone both arrive via `import()`. That is what keeps katex (259 kB)
+   * and lowlight (67 kB, plus an extension bundle that inlines the
+   * highlight.js engine) out of the entry chunk's static imports and out of
+   * index.html's modulepreloads: they are fetched while the shell paints
+   * rather than before it. Desktop behaviour is otherwise unchanged — same
+   * options, same positions in the list, so extension precedence is untouched.
    *
-   * On phone it is not fetched at all. `loadMathematics` comes from
-   * _phoneConfig, which is read once per Editor (see editor-phone-config.js):
-   * a tablet rotated into phone width mid-session keeps whatever it booted
-   * with, because the extension list cannot be rebuilt under a live Editor.
+   * On phone neither is fetched at all. The two flags come from _phoneConfig,
+   * which is read once per Editor (see editor-phone-config.js): a tablet
+   * rotated into phone width mid-session keeps whatever it booted with,
+   * because the extension list cannot be rebuilt under a live Editor.
    */
   async _buildExtensions() {
     const mathematics = this._phoneConfig.loadMathematics
@@ -486,6 +466,26 @@ export class FocusWriter {
           }),
         ]
       : [];
+
+    /**
+     * Phone falls back to the plain `CodeBlock` — the same node the highlighted
+     * variant extends, and the same one StarterKit would have registered — so
+     * fenced code still parses, edits, serialises to markdown and saves. It
+     * keeps the node view too, so the language selector, the run button and
+     * the block chrome are identical; only the token colouring is missing,
+     * because that is the part lowlight paints as ProseMirror decorations.
+     */
+    const codeBlock = this._phoneConfig.loadLowlight
+      ? (await import("./lowlight-code-block.js")).createLowlightCodeBlock(
+          createCodeBlockNodeView
+        )
+      : CodeBlock.extend({
+          addNodeView() {
+            return createCodeBlockNodeView;
+          },
+        }).configure({
+          defaultLanguage: "javascript",
+        });
 
     return [
       StarterKit.configure({
@@ -549,15 +549,8 @@ export class FocusWriter {
       TaskItem.configure({
         nested: true,
       }),
-      // Code blocks with syntax highlighting
-      CodeBlockLowlight.extend({
-        addNodeView() {
-          return createCodeBlockNodeView;
-        },
-      }).configure({
-        lowlight,
-        defaultLanguage: "javascript",
-      }),
+      // Code blocks — highlighted off-phone, plain on phone (see above).
+      codeBlock,
       // Mathematics with KaTeX — empty on phone (see above).
       ...mathematics,
       Markdown.configure({

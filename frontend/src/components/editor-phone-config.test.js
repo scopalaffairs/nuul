@@ -8,6 +8,7 @@ describe("buildEditorPhoneConfig", () => {
       tableResizable: false,
       bubbleMenuElementClass: "format-bar",
       loadMathematics: false,
+      loadLowlight: false,
     });
   });
 
@@ -17,6 +18,7 @@ describe("buildEditorPhoneConfig", () => {
       tableResizable: true,
       bubbleMenuElementClass: null,
       loadMathematics: true,
+      loadLowlight: true,
     });
   });
 
@@ -28,5 +30,11 @@ describe("buildEditorPhoneConfig", () => {
    */
   it("never loads katex on phone", () => {
     expect(buildEditorPhoneConfig(true).loadMathematics).toBe(false);
+  });
+
+  /** Same reasoning as the katex assertion above: 67 kB of grammars plus an
+   *  extension bundle that inlines the highlight.js engine, decided once here. */
+  it("never loads lowlight on phone", () => {
+    expect(buildEditorPhoneConfig(true).loadLowlight).toBe(false);
   });
 });

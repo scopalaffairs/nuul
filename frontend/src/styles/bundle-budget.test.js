@@ -2,7 +2,29 @@ import { describe, it, expect } from "vitest";
 import { readdirSync, statSync, existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-const BUDGET_BYTES = 700 * 1024;
+/** Spec §12: the initial JS payload must stay under 700 KB uncompressed. */
+const PAYLOAD_TARGET = 700 * 1024;
+
+/**
+ * The enforced ratchet.
+ *
+ * Plan 3 Task 2b budgeted for this to be *looser* than the target — the
+ * forecast was ~721 KiB, i.e. ~21 KiB over — so the plan asked for a ceiling at
+ * "achieved + modest headroom" and for the shortfall to be reported rather than
+ * hidden. The forecast was pessimistic: deferring lowlight also took
+ * @tiptap/extension-code-block-lowlight's inlined copy of the highlight.js
+ * engine out of the entry, and dropping the vendor-highlight manual chunk took
+ * rollup's shared CommonJS interop helper off the boot path with it. The
+ * payload came in *under* the target, so the ceiling is the target: there is no
+ * reason to license more than the spec allows once the spec number is met.
+ *
+ * Headroom is thin (single-digit KiB) and this is a hard budget, not a
+ * suggestion. If a later task pushes past it — Task 3's icon sprite is the
+ * obvious candidate, since it lands in the entry — that is a real breach
+ * wanting a decision, not a constant to raise.
+ */
+const PAYLOAD_CEILING = PAYLOAD_TARGET;
+
 const distAssets = resolve(process.cwd(), "dist/assets");
 
 /** Surfaces that must stay behind `import()`. Each is rare enough that paying
@@ -70,11 +92,101 @@ function chunkMatching(pattern) {
   return found[0];
 }
 
-describe("bundle budget", () => {
-  it("keeps the entry chunk under 700 KB", () => {
+/** `assets/vendor-tiptap-BXyMyAHx.js` → `vendor-tiptap`. Hashes change on every
+ *  content edit, so anything asserted by name has to be compared hash-free.
+ *  The `{8}` is vite's default hash length and is what keeps this from eating
+ *  the hyphens inside a name like `file-upload-modal`. */
+function chunkFamily(name) {
+  return name.replace(/^.*\//, "").replace(/-[A-Za-z0-9_-]{8}\.js$/, "");
+}
+
+/** The `<script type="module">` plus every `<link rel="modulepreload">` in the
+ *  built index.html, as bare chunk filenames. Vite emits preloads for exactly
+ *  the entry's transitive *static* imports, which makes this an independent
+ *  second opinion on staticClosure(). */
+function bootChunksFromHtml() {
+  const html = readFileSync(resolve(process.cwd(), "dist/index.html"), "utf8");
+  const refs = [
+    ...html.matchAll(/<script[^>]+src="([^"]+\.js)"/g),
+    ...html.matchAll(/rel="modulepreload"[^>]*href="([^"]+\.js)"/g),
+    ...html.matchAll(/href="([^"]+\.js)"[^>]*rel="modulepreload"/g),
+  ];
+  return new Set(refs.map((m) => m[1].replace(/^.*\//, "")));
+}
+
+const kib = (bytes) => `${(bytes / 1024).toFixed(2)} KiB`;
+
+/**
+ * The budget the spec actually cares about: everything a phone downloads and
+ * executes before the app runs, which is the entry chunk *plus its transitive
+ * static imports*, not the entry chunk alone.
+ *
+ * The distinction is not academic. Measuring the entry alone is a metric
+ * `manualChunks` satisfies by construction — it relocates bytes into sibling
+ * files that are still statically imported and still modulepreloaded. After
+ * Plan 3 Task 1 the entry chunk read 434.92 KiB, comfortably "passing", while
+ * a cold load actually pulled 1,046.80 KiB.
+ */
+describe("initial JS payload", () => {
+  it("is the same set of chunks index.html preloads", () => {
     requireDist();
-    const bytes = statSync(resolve(distAssets, entryChunkName())).size;
-    expect(bytes, `entry chunk is ${Math.round(bytes / 1024)} KB`).toBeLessThan(BUDGET_BYTES);
+    const closure = staticClosure(entryChunkName());
+    const preloaded = bootChunksFromHtml();
+
+    const walkedOnly = [...closure].filter((c) => !preloaded.has(c)).sort();
+    const htmlOnly = [...preloaded].filter((c) => !closure.has(c)).sort();
+
+    expect(
+      { walkedOnly, htmlOnly },
+      `the static-import walk and index.html disagree about what loads on boot. ` +
+        `Vite emits <link rel=modulepreload> for exactly the entry's static ` +
+        `closure, so either this walk is wrong (check staticEdges() against the ` +
+        `emitted syntax) or something became render-blocking without anyone ` +
+        `noticing. Walked but not preloaded: ${walkedOnly.join(", ") || "none"}. ` +
+        `Preloaded but not walked: ${htmlOnly.join(", ") || "none"}.`
+    ).toEqual({ walkedOnly: [], htmlOnly: [] });
+  });
+
+  it("is the entry plus vendor-tiptap, and nothing else", () => {
+    requireDist();
+    const families = [...staticClosure(entryChunkName())].map(chunkFamily).sort();
+    expect(
+      families,
+      `the boot path is ${families.join(" + ")}. Everything else the app uses ` +
+        `is reached through import() and paid for when it is opened; a new name ` +
+        `here means something became render-blocking. If that is deliberate, ` +
+        `say so here — the byte budget below will not catch it on its own, ` +
+        `because a chunk can join the boot path without breaching it.`
+    ).toEqual(["main", "vendor-tiptap"]);
+  });
+
+  it(`stays under the ${PAYLOAD_CEILING / 1024} KB budget`, () => {
+    requireDist();
+    const closure = [...staticClosure(entryChunkName())].sort();
+    const sizes = closure.map((c) => [c, statSync(resolve(distAssets, c)).size]);
+    const total = sizes.reduce((sum, [, bytes]) => sum + bytes, 0);
+
+    const breakdown = sizes.map(([c, bytes]) => `${c} ${kib(bytes)}`).join(" + ");
+    const distance =
+      total <= PAYLOAD_TARGET
+        ? `${kib(PAYLOAD_TARGET - total)} under`
+        : `${kib(total - PAYLOAD_TARGET)} OVER`;
+
+    // Printed unconditionally, not only on failure: the number this task exists
+    // to make honest is worth reading on a green run too. Task 6's QA report
+    // quotes it.
+    console.log(
+      `[bundle-budget] initial JS payload ${kib(total)} = ${breakdown} — ` +
+        `${distance} the ${PAYLOAD_TARGET / 1024} KB target (spec §12)`
+    );
+
+    expect(
+      total,
+      `initial JS payload is ${kib(total)} (${breakdown}), ${distance} the ` +
+        `${PAYLOAD_TARGET / 1024} KB target. This is what a phone downloads ` +
+        `before the first keystroke — the entry chunk alone is only ` +
+        `${kib(sizes.find(([c]) => c === entryChunkName())[1])} of it.`
+    ).toBeLessThan(PAYLOAD_CEILING);
   });
 });
 
@@ -173,6 +285,95 @@ describe("katex stays off the boot path", () => {
       `the entry chunk has no import("./${mathematics}"). The Mathematics ` +
         `extension is either gone — desktop silently loses formula rendering — ` +
         `or it moved onto the static path, which the assertions above report.`
+    ).toBe(true);
+  });
+});
+
+/**
+ * Same trade as katex, one file over: the lowlight-backed code block costs 67 kB
+ * of grammars, plus @tiptap/extension-code-block-lowlight itself, whose
+ * published bundle inlines a copy of the highlight.js engine — so the import
+ * statement alone was ~25 kB of the entry chunk before anything was configured.
+ * Tiptap fixes its extension list at Editor construction, so this is registered
+ * before `new Editor()` or not at all. The phone editor registers the plain
+ * `CodeBlock` instead and never fetches any of it; off-phone it arrives through
+ * `import()` while the shell paints.
+ *
+ * Behaviour cannot guard this either. Desktop highlighting works identically
+ * whether lowlight is fetched before the shell paints or after it, so only the
+ * shape of the emitted graph shows a regression.
+ *
+ * `highlightAuto` is the signature used below. It is a public highlight.js API
+ * name and survives minification as an object property; it is absent from every
+ * boot-path chunk and present in the lazy one.
+ */
+describe("lowlight stays off the boot path", () => {
+  const ENGINE_SIGNATURE = "highlightAuto";
+
+  /**
+   * Deliberately a content scan, not a chunk-name check. A static
+   * `import { createLowlightCodeBlock } from "./lowlight-code-block.js"` does
+   * not put a *new* chunk on the boot path — rollup merges the module and its
+   * dependencies straight into the entry, because the entry is then their only
+   * importer. The closure would still read `main + vendor-tiptap` and the
+   * "nothing else" assertion above would still pass, 90 kB heavier.
+   */
+  it("puts no part of the highlight.js engine in the entry's static closure", () => {
+    requireDist();
+    const carrying = [...staticClosure(entryChunkName())]
+      .filter((c) => chunkText(c).includes(ENGINE_SIGNATURE))
+      .sort();
+    expect(
+      carrying,
+      `${carrying.join(", ")} is on the boot path and contains "${ENGINE_SIGNATURE}", ` +
+        `so the highlight.js engine is fetched on every cold start — including ` +
+        `on phones, which never syntax-highlight anything. Check that ` +
+        `focus-writer.js still reaches lowlight-code-block.js through import().`
+    ).toEqual([]);
+  });
+
+  it("is not preloaded by index.html", () => {
+    requireDist();
+    const codeBlock = chunkMatching(/^lowlight-code-block-.*\.js$/);
+    const html = readFileSync(resolve(process.cwd(), "dist/index.html"), "utf8");
+    expect(
+      html.includes(codeBlock),
+      `${codeBlock} is referenced by index.html — vite only emits modulepreload ` +
+        `for the entry's static closure, so this means it is back on the boot path`
+    ).toBe(false);
+  });
+
+  /**
+   * The cheap way to satisfy the two assertions above is to stop registering
+   * the highlighted code block at all, silently costing desktop its syntax
+   * colours. So: the entry must still carry a dynamic edge to the chunk, and
+   * that chunk must still actually contain the engine.
+   *
+   * Read the comment on the katex equivalent before writing anything similar
+   * here — two shapes were tried there and deleted for passing in the broken
+   * state. In particular, do not assert "some chunk reached by import() carries
+   * the engine": rollup mirrors the entry's static dependency list into every
+   * lazy chunk as bare `import"./…"` statements to fix execution order, so when
+   * the engine is back on the static path every lazy chunk carries it too.
+   *
+   * Unlike the katex case there is no `manualChunks` entry propping this chunk
+   * up — it is named after our own module and exists only because something
+   * `import()`s it, so `chunkMatching` failing to find it is itself a signal.
+   */
+  it("is deferred rather than deleted — the entry import()s a chunk that has the engine", () => {
+    requireDist();
+    const codeBlock = chunkMatching(/^lowlight-code-block-.*\.js$/);
+    expect(
+      chunkText(entryChunkName()).includes(`import("./${codeBlock}")`),
+      `the entry chunk has no import("./${codeBlock}"). The highlighted code ` +
+        `block is either gone — desktop silently loses syntax colours — or it ` +
+        `moved onto the static path, which the assertions above report.`
+    ).toBe(true);
+    expect(
+      chunkText(codeBlock).includes(ENGINE_SIGNATURE),
+      `${codeBlock} does not contain "${ENGINE_SIGNATURE}", so the chunk is ` +
+        `deferred but the grammars it exists to carry are gone. Desktop would ` +
+        `render code blocks unhighlighted while still paying for the fetch.`
     ).toBe(true);
   });
 });

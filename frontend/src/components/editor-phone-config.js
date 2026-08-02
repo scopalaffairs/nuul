@@ -30,6 +30,17 @@ export function buildEditorPhoneConfig(isPhone) {
     // it and never fetches the chunk. Consequence, which the QA report records
     // as a limitation: `$…$` in an existing note stays plain text on phone.
     loadMathematics: !isPhone,
+    // Same trade as `loadMathematics`, same reason. The lowlight-backed code
+    // block costs 67 kB of grammars plus an extension bundle that inlines the
+    // highlight.js engine, and Tiptap fixes the extension list at Editor
+    // construction, so it is registered before `new Editor()` or not at all.
+    // Authoring a fenced code block on a phone keyboard is as unlikely as
+    // authoring a formula. Off-phone this loads through `import()`; on phone
+    // the plain `CodeBlock` is registered instead, carrying the same node view
+    // (language selector, run button, copy chrome). Consequence, which the QA
+    // report records as a limitation: code blocks display, edit and save on
+    // phone, but are not syntax-highlighted.
+    loadLowlight: !isPhone,
   };
 }
 
