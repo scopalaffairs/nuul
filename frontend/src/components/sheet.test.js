@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { openSheet, closeAllSheets } from "./sheet.js";
 
 afterEach(() => {
@@ -32,6 +32,47 @@ describe("openSheet", () => {
     const result = openSheet({ items: [{ id: "a", label: "A" }] });
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     await expect(result).resolves.toBeNull();
+  });
+
+  // Regression: one Escape used to close two things. sheet.js listens on
+  // `document` in the CAPTURE phase; TimelineView registers its own
+  // `document` keydown handler (bubble phase) in show() whose action is
+  // `this.hide(); this.onClose?.()`. Cancelling a delete-confirmation sheet
+  // with Escape therefore settled the sheet AND tore down the whole Timeline
+  // overlay, losing the date brush, search text, tag and intent filters.
+  // A sheet is aria-modal and topmost, so the Escape is unambiguously its own.
+  it("does not let Escape reach a host's own document-level keydown handler", async () => {
+    const hostEsc = vi.fn();
+    document.addEventListener("keydown", hostEsc); // bubble phase, like TimelineView._escHandler
+    try {
+      const result = openSheet({ items: [{ id: "a", label: "A" }] });
+      // Dispatched from the focused sheet item, i.e. the real event path:
+      // button -> ... -> body -> html -> document, capture first.
+      document.activeElement.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+      );
+      await expect(result).resolves.toBeNull();
+      expect(hostEsc, "the host's Escape handler ran too — one keypress closed two surfaces").not.toHaveBeenCalled();
+    } finally {
+      document.removeEventListener("keydown", hostEsc);
+    }
+  });
+
+  // The counterpart to the test above: the sheet may only swallow the key it
+  // actually acts on. Swallowing everything would break host shortcuts that
+  // legitimately stay live behind a sheet.
+  it("still lets other keys through to the host", async () => {
+    const hostKey = vi.fn();
+    document.addEventListener("keydown", hostKey);
+    try {
+      openSheet({ items: [{ id: "a", label: "A" }] });
+      document.activeElement.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "k", bubbles: true, cancelable: true })
+      );
+      expect(hostKey).toHaveBeenCalledTimes(1);
+    } finally {
+      document.removeEventListener("keydown", hostKey);
+    }
   });
 
   it("ignores backdrop and Escape when not dismissible", async () => {

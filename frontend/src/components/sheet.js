@@ -94,6 +94,16 @@ export function openSheet({ title = "", items = [], content = null, dismissible 
     handle.onKeydown = (e) => {
       if (e.key === "Escape" && dismissible) {
         e.preventDefault();
+        // Swallow it. A sheet is aria-modal and always the topmost surface,
+        // so this Escape belongs to the sheet and to nothing else. Hosts
+        // routinely keep their own document-level Escape handler alive while
+        // a sheet is open (TimelineView registers one in show() that closes
+        // the entire overlay), and without this a single Escape used to
+        // cancel a delete confirmation ALSO tore down the host — losing the
+        // Timeline's date brush, search text and filters. Stopping here fixes
+        // every current and future host at once, rather than teaching each
+        // one to notice that a sheet is open.
+        e.stopPropagation();
         settle(null);
       } else if (e.key === "Tab") {
         trapFocus(sheet, e);
