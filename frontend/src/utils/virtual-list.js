@@ -2,9 +2,21 @@
  * Windowed list rendering.
  *
  * The windowing math is a pure function so it can be tested without layout;
- * VirtualList is the thin DOM wrapper around it. Assumes uniform row height —
- * true for the timeline rows, and the reason rowHeight is a required option
- * rather than measured.
+ * VirtualList is the thin DOM wrapper around it.
+ *
+ * Uniform row height is a PRECONDITION, not an observation: padTop/padBottom
+ * are computed as index * rowHeight, so if the rendered rows are shorter than
+ * rowHeight the content drifts upward relative to the scrollbar — a blank
+ * strip at the bottom, rows sliding relative to the finger, and a scroll
+ * height that does not match the real content. It is the caller's job to make
+ * every row exactly rowHeight tall, in CSS, for as long as the list is
+ * windowed. The timeline does this with a `.tl-virtualized` marker class on
+ * its scroll container (see ROW_HEIGHT in components/timeline-view.js), scoped
+ * so the non-windowed list keeps its content-sized rows.
+ *
+ * That precondition is also why rowHeight is a required option rather than
+ * something measured: there is nothing meaningful to measure until the caller
+ * has enforced it.
  */
 
 export function windowFor({ scrollTop, viewportHeight, rowHeight, total, overscan = 3 }) {

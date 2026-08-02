@@ -38,9 +38,31 @@ const PAGE_SIZE = 100;
 // A normal session (a few dozen notes in range) never crosses this — it's
 // only long browsing/filter-cleared sessions that do.
 const VIRTUALIZE_ABOVE = 150;
-// Must match .tl-item's rendered height (min-height 44px + 9px*2 padding +
-// meta-row wrap headroom) — the windowing math assumes every row is exactly
-// this tall. Keep in sync with the CSS below if that box model changes.
+/**
+ * Row height of the WINDOWED path only, in px.
+ *
+ * `.tl-item` is content-sized above a 44px floor, and its height is driven by
+ * content rather than by CSS: `_rowHtml` emits the `.tl-item-sub` line and the
+ * `.tl-item-meta` chip row only when the note actually has them, so a bare
+ * untagged row is ~44px while a row with both is ~70px. "Keep this in sync
+ * with the CSS" was therefore unfollowable — there was no single CSS height to
+ * stay in sync with.
+ *
+ * So the precondition is enforced instead of assumed, and only where it is
+ * actually needed: while windowed, `.tl-list` carries `.tl-virtualized` and
+ * the rule below pins `.tl-item` to exactly this height. The constant is
+ * interpolated into that rule, so the windowing math and the CSS cannot drift
+ * apart — there is one value, not two.
+ *
+ * Scoped to the windowed path on purpose: forcing this height globally would
+ * inflate every row from ~44px to 72px in the common (<= VIRTUALIZE_ABOVE,
+ * non-virtualized) case, a visible regression to the default experience for a
+ * problem that only exists above the threshold.
+ *
+ * The value is the fullest row variant (title + sub-line + chip row), which
+ * measures ~70px, plus a little headroom — so nothing is clipped in practice
+ * and shorter rows simply carry trailing whitespace.
+ */
 const ROW_HEIGHT = 72;
 
 // Postgres date_trunc('week') is ISO (Monday) → use utcMonday, not utcWeek.
@@ -219,6 +241,16 @@ export class TimelineView {
     .tl-item{display:flex;gap:12px;padding:9px 10px;border-radius:10px;cursor:pointer;align-items:baseline;
       min-height:var(--touch-min);touch-action:manipulation}
     .tl-item:active{background:rgba(var(--surface-rgb),.06)}
+    /* The windowed path's uniform-row-height precondition, enforced in CSS
+       rather than assumed (see ROW_HEIGHT). Applies only while .tl-list
+       carries .tl-virtualized, i.e. only while VirtualList owns the list —
+       below the threshold rows stay content-sized and compact. align-items
+       stays baseline: a baseline-sharing group is placed flush against the
+       cross-start edge, so the content sits at the top of the fixed box and
+       any leftover space falls below it, which is what a fixed-height row
+       should look like. overflow:hidden so an unusually tall row clips
+       instead of overlapping the row beneath it. */
+    .tl-virtualized .tl-item{height:${ROW_HEIGHT}px;overflow:hidden}
     .tl-time{color:var(--text-muted);font-size:12px;font-variant-numeric:tabular-nums;flex-shrink:0;width:40px}
     .tl-item-main{min-width:0;flex:1}
     .tl-item-del{flex-shrink:0;align-self:center;width:var(--touch-min);height:var(--touch-min);border-radius:7px;cursor:pointer;
@@ -795,6 +827,10 @@ export class TimelineView {
    * `this.listInnerEl` and silently render nothing.
    */
   _teardownVirtual() {
+    // Dropped unconditionally, before the early return: the marker must never
+    // outlive the windowed path, or the compact non-virtualized list would
+    // keep rendering 72px rows.
+    this.listEl.classList.remove("tl-virtualized");
     if (!this._virtual) return;
     this._virtual.destroy();
     this._virtual = null;
@@ -818,11 +854,16 @@ export class TimelineView {
 
     if (shouldVirtualize(this._results.length)) {
       // Windowed path: bounded DOM node count regardless of how many pages
-      // have been loaded. Trade-off (deliberate, not a bug): the `.tl-day`
-      // date separators are dropped here, because they'd break the uniform
-      // row-height assumption the windowing math relies on. A normal
+      // have been loaded. Two deliberate trade-offs, neither a bug: rows are
+      // pinned to ROW_HEIGHT (see `.tl-virtualized .tl-item`), so they lose
+      // the compact content-sizing of the list below; and the `.tl-day` date
+      // separators are dropped, because a non-row element in the flow would
+      // break the uniform row height the windowing math relies on. A normal
       // session (well under VIRTUALIZE_ABOVE notes in range) never reaches
-      // this path and always sees the grouped-by-day list below.
+      // this path and always sees the compact grouped-by-day list below.
+      // Turns on the fixed .tl-item height the windowing math depends on.
+      // Idempotent, and paired with the removal in _teardownVirtual().
+      this.listEl.classList.add("tl-virtualized");
       if (!this._virtual) {
         this.listInnerEl = null; // VirtualList takes over listEl's innerHTML directly
         this._virtual = new VirtualList({
