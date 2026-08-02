@@ -230,7 +230,7 @@ git commit -m "perf(frontend): lazy-load graph, timeline and modals; drop unused
 `Mathematics` must be registered when the Tiptap editor is constructed, so it cannot be loaded per math node. Formula entry is not realistic on a phone keyboard, so the phone editor is built without the extension and never pulls katex.
 
 **Files:**
-- Modify: `frontend/src/components/focus-writer.js` (imports; the `Mathematics.configure` entry ~line 347)
+- Modify: `frontend/src/components/focus-writer.js` (the static import at line 19; the `Mathematics.configure` entry at lines 376-377)
 
 **Interfaces:**
 - Consumes: `viewport.isPhone()` (Plan 1).
@@ -490,7 +490,7 @@ git commit -m "perf(frontend): replace the Font Awesome CDN with a local SVG spr
 ## Task 4: Runtime performance fixes
 
 **Files:**
-- Modify: `frontend/src/main-focus.js` (`_tickSave` ~line 540)
+- Modify: `frontend/src/main-focus.js` (`_tickSave` at line 492, called from `:488`)
 - Modify: `frontend/src/styles/shell.css`, `frontend/src/styles/context-panel.css`
 
 **Interfaces:**
@@ -531,18 +531,25 @@ git commit -m "perf(frontend): replace the Font Awesome CDN with a local SVG spr
 
 - [ ] **Step 2: Drop backdrop-filter on phones**
 
-`backdrop-filter: blur()` is expensive on mid-range Android GPUs. Keep the effect where a desktop GPU handles it easily. In `shell.css`:
+`backdrop-filter: blur()` is expensive on mid-range Android GPUs. The job is to **restrict blurs that already exist** to desktop — never to add one.
 
-```css
-/* Phones get a solid panel; the blur is a desktop-only affordance. */
-@media (min-width: 1024px) {
-  @supports (backdrop-filter: blur(10px)) {
-    .sheet { backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
-  }
-}
+**Corrected premise (checked at `eb6dd96`).** An earlier draft of this step showed adding a desktop-only blur to `.sheet`. That was wrong twice over: `shell.css` contains **no** `backdrop-filter` at all, so `.sheet` has never had one, and adding it would change desktop appearance — violating this plan's own "Desktop must not change at ≥ 1024px" constraint. Do not add blurs anywhere.
+
+**The real scope is ~14 live sites, not the two originally named.** Derive the current list rather than trusting this one:
+
+```bash
+cd frontend && grep -rn 'backdrop-filter' src/styles/*.css src/components/*.js | grep -v test
 ```
 
-Apply the same treatment to the `.gv-panel` rule in `graph-view.js`'s injected CSS, which sets `backdrop-filter: blur(10px)` unconditionally.
+then keep only files in the live set (use `walkLiveSources()` / `stylesheetsFromIndexHtml()` from `src/styles/live-sources.js` — most `backdrop-filter` hits in `src/styles/` are in dead stylesheets like `styles.css`, `cluster-explorer.css`, `dashboard-streamlined.css` and `knowledge-graph-explorer.css`, which must be left alone).
+
+Live sites at the time of writing: `conversation-modal.css:28`, `file-upload-modal.css:13`, `drawing-modal.css:32`, `focus-writer.css:335,401,491`, `toast.css:46,129`, `command-palette.js:83`, `focus-writer.js:744-745`, `graph-view.js:88` (`.gv-panel`), `node-hover-card.js:61-62`, `timeline-view.js:240`.
+
+For each, wrap the existing declaration so the blur applies only at `min-width: 1024px`, leaving the phone rule with its solid/translucent background and no filter. The desktop rendering must stay **bit-identical** — same blur radius, same `-webkit-` pairing, same `saturate()` where present.
+
+Two details not to lose:
+- `node-hover-card.js:65` already ships an `@supports not ((backdrop-filter: …) or (-webkit-backdrop-filter: …))` fallback. Preserve it; do not let the media-query wrapper strand it.
+- `focus-writer.js:744-745` and `graph-view.js:88` set `-webkit-backdrop-filter` on a separate line from `backdrop-filter`. Move both, or you will ship the blur to iOS phones only — the exact platform the step exists to protect.
 
 - [ ] **Step 3: Soften shadows on phones**
 
@@ -563,6 +570,18 @@ The `0 8px 32px` glass shadows read as muddy on a small screen and cost paint ti
 ```
 
 The desktop values must match today's exactly — copy them from the current `tokens.css` (moved there in Plan 1 Task 2) including the dark-theme overrides, so desktop is bit-identical.
+
+**The snippet above is incomplete — these tokens are defined in THREE places, not one** (checked at `eb6dd96`):
+
+| Site | Selector | Values |
+|---|---|---|
+| `tokens.css:34-35` | `:root` (light) | `0 4px 20px /.08`, `0 8px 32px /.12` |
+| `tokens.css:98-99` | inside `@media (prefers-color-scheme: dark)` | `…/.3`, `…/.4` |
+| `tokens.css:121-122` | `[data-theme="dark"]` | `…/.3`, `…/.4` |
+
+A `@media (min-width: 1024px) { :root { … } }` block that only restores the light values will be **overridden in dark mode**: `[data-theme="dark"]` and `:root` have equal specificity (0,1,0), so source order decides, and the `[data-theme="dark"]` block at `:121` comes later in the file. Dark-theme desktop would silently keep the softened phone shadows.
+
+So: soften in all three places, and restore at `min-width: 1024px` in all three — or restructure so the desktop restore is the last writer for each theme. Whichever you choose, verify by reading the computed value of `--shadow-medium` at 1440px in **all three** states (light, `prefers-color-scheme: dark`, explicit `[data-theme="dark"]`) and confirm each matches its pre-change value exactly. This is the kind of cascade interaction that has produced defects on every plan of this branch.
 
 - [ ] **Step 4: Standardise transitions**
 
