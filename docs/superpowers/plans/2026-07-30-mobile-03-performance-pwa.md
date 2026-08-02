@@ -335,11 +335,24 @@ git commit -m "perf(frontend): measure the real initial payload, and drop lowlig
 
 `index.html:21` loads Font Awesome from `cdnjs.cloudflare.com`. It is render-blocking, it fails on a Tailscale network with no internet route, and a precached shell cannot fetch it — so the offline shell would render without any icons.
 
+> **Scope correction 2026-08-02.** Font Awesome is not the only CDN dependency — it is one of **three**, and removing just it would satisfy this plan's original completion criterion ("no request to `cdnjs.cloudflare.com`") while the app still required the public internet. The other two are remote `@import`s at the top of a stylesheet that *is* `<link>`ed from `index.html`, so they are render-blocking too and Vite cannot bundle them:
+>
+> - `src/styles/tiptap-extensions.css:7` → `https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css`
+> - `src/styles/tiptap-extensions.css:8` → `https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/atom-one-dark.min.css`
+>
+> Both packages are already direct dependencies (`katex ^0.16.9`, `highlight.js ^11.11.1`) and ship the exact files locally — `katex/dist/katex.min.css` and `highlight.js/styles/atom-one-dark.min.css` — so this is a re-point, not a vendoring exercise. Match the pinned versions.
+>
+> Consequence if skipped: on Tailscale with no internet route, desktop maths renders **unstyled** (the JS loads, the CSS does not) and code blocks lose their theme. Neither is caught by any existing guard.
+>
+> **Load them the same way their JS loads**, so this does not undo Tasks 2 and 2b: katex's CSS belongs with the dynamically-imported `Mathematics` extension, and the highlight theme with lowlight — not as an unconditional import that puts ~23 kB of katex CSS back on the phone path the JS no longer touches. A plain static import in `tiptap-extensions.css` would be a regression dressed as a fix.
+
 **Files:**
 - Create: `frontend/src/assets/icons.js`
 - Create: `frontend/src/assets/icons.test.js`
 - Modify: `frontend/index.html:21`
 - Modify: every live component using `<i class="fa-solid fa-*">`
+- Modify: `frontend/src/styles/tiptap-extensions.css:7-8` (the two remote `@import`s — see the scope correction above)
+- Create: a guard asserting the built output references no external origin
 
 **Interfaces:**
 - Consumes: nothing.
@@ -1173,7 +1186,7 @@ git commit -m "docs(frontend): restore documentation truth and guard it against 
 
 - [ ] `npm test` green, including the bundle budget, icon coverage, manifest and doc-truth tests.
 - [ ] Initial JS payload measured as entry + statically-imported chunks, with the gap to the 700 KB target stated explicitly rather than met by redefinition; graph, timeline, drawing, import and lookup each load on demand.
-- [ ] No request to `cdnjs.cloudflare.com` anywhere in the app.
+- [ ] **No request to any external origin anywhere in the app** — not merely none to `cdnjs.cloudflare.com`. Verify by grepping the built output, not the source: `grep -rn 'https\?://' frontend/dist/ | grep -v -E 'schema|w3\.org|localhost'` should return nothing that is a fetchable asset. There were three CDN references at the start of this plan (one `<link>`, two CSS `@import`s); a criterion naming only one of them would pass while the app still needed the internet.
 - [ ] Installable on iOS and Android; offline navigation reaches the German fallback; updates are prompted, never silent.
 - [ ] QA report written, with every found issue either fixed or listed as a limitation.
 - [ ] Desktop verified unchanged at 1440px.
