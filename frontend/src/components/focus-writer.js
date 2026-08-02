@@ -16,7 +16,10 @@ import TableCell from "@tiptap/extension-table-cell";
 import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
-import Mathematics from "@tiptap/extension-mathematics";
+// Mathematics is NOT imported here on purpose — it pulls katex, the second
+// largest chunk in the build (259 kB), into the entry's static import set and
+// therefore into index.html's modulepreloads. It is loaded on demand from
+// _buildExtensions(), and only off-phone.
 import Underline from "@tiptap/extension-underline";
 import TextAlign from "@tiptap/extension-text-align";
 import Color from "@tiptap/extension-color";
@@ -83,10 +86,34 @@ export class FocusWriter {
     this.isDirty = false;
     this.isFullscreen = false;
 
-    this.init();
+    /**
+     * Resolves once init() has finished — i.e. once `this.editor` exists.
+     *
+     * init() is asynchronous because off-phone it awaits the katex chunk
+     * before `new Editor()` (see _buildExtensions()). The constructor cannot
+     * await, so callers that touch the Tiptap editor go through _whenReady()
+     * instead. The .catch() is deliberate: without it an init failure would
+     * surface as an unhandled rejection on a promise nobody holds, instead of
+     * the loud synchronous throw it used to be.
+     */
+    this.ready = this.init().catch((err) => {
+      console.error("[FocusWriter] Initialisierung fehlgeschlagen:", err);
+    });
   }
 
-  init() {
+  /**
+   * Awaits init() and reports whether there is an editor to talk to.
+   *
+   * Returns false when init() bailed out (no container) or threw, so every
+   * public method can early-return instead of dereferencing null — the same
+   * outcome the synchronous version produced by never being callable at all.
+   */
+  async _whenReady() {
+    await this.ready;
+    return !!this.editor;
+  }
+
+  async init() {
     const container = document.getElementById(this.containerId);
     if (!container) {
       console.error(`Container #${this.containerId} not found`);
@@ -301,90 +328,9 @@ export class FocusWriter {
 
     this.editor = new Editor({
       element: document.getElementById("tiptapEditor"),
-      extensions: [
-        StarterKit.configure({
-          heading: {
-            levels: [1, 2, 3],
-          },
-          codeBlock: false, // Disable default code block, use CodeBlockLowlight instead
-        }),
-        Placeholder.configure({
-          placeholder: "...",
-        }),
-        // New formatting extensions
-        Underline,
-        TextStyle,
-        Color,
-        Highlight.configure({
-          multicolor: false,
-        }),
-        TextAlign.configure({
-          types: ["heading", "paragraph"],
-        }),
-        // Media extensions
-        Image.configure({
-          inline: true,
-          allowBase64: true,
-        }),
-        Video, // Custom video extension for .mp4, .mov, .webm
-        Audio, // Custom audio extension for .mp3, .wav, .aif, etc.
-        PDF, // Custom PDF extension with clickable preview
-        Iframe, // Custom iframe extension for other embeds
-        Link.configure({
-          openOnClick: false,
-          linkOnPaste: true,
-        }),
-        // Bubble menu extension — floating popover, desktop/tablet only. On
-        // phone it fights the native selection handles and system callout
-        // menu (Copy/Look Up/Share), so it is not registered at all; the
-        // #bubbleMenu element is reused as a docked bar instead (see
-        // setupBubbleMenu() and the format-bar toggling below).
-        ...(this._phoneConfig.registerBubbleMenu
-          ? [
-              BubbleMenu.configure({
-                element: this.bubbleMenuElement,
-                tippyOptions: {
-                  duration: 100,
-                  placement: "top",
-                },
-              }),
-            ]
-          : []),
-        // Table support — column-resize drag handles are a few px wide and
-        // unusable (easy to trigger by accident while scrolling) by touch.
-        Table.configure({
-          resizable: this._phoneConfig.tableResizable,
-        }),
-        TableRow,
-        TableHeader,
-        TableCell,
-        // Task lists
-        TaskList,
-        TaskItem.configure({
-          nested: true,
-        }),
-        // Code blocks with syntax highlighting
-        CodeBlockLowlight.extend({
-          addNodeView() {
-            return createCodeBlockNodeView;
-          },
-        }).configure({
-          lowlight,
-          defaultLanguage: "javascript",
-        }),
-        // Mathematics with KaTeX
-        Mathematics.configure({
-          katexOptions: {
-            throwOnError: false,
-            displayMode: false,
-          },
-        }),
-        Markdown.configure({
-          html: true, // Allow HTML in markdown
-          transformPastedText: true, // Auto-convert pasted markdown
-          transformCopiedText: true, // Copy as markdown
-        }),
-      ],
+      // Awaited: off-phone this fetches the katex chunk before the Editor can
+      // be built. See _buildExtensions() and `this.ready`.
+      extensions: await this._buildExtensions(),
       content: "",
       autofocus: "end",
       editorProps: {
@@ -508,6 +454,118 @@ export class FocusWriter {
     this.setupLinkOpening();
 
     console.log("✅ FocusWriter initialized with modern toolbar");
+  }
+
+  /**
+   * The Tiptap extension list, resolved asynchronously.
+   *
+   * Tiptap fixes an Editor's extensions at construction, so the katex-backed
+   * Mathematics extension cannot be loaded per math node — it is registered
+   * before `new Editor()` or not at all. That is why this returns a promise
+   * and why init() is async.
+   *
+   * Off-phone, Mathematics arrives via `import()`. This is what keeps katex
+   * (259 kB) out of the entry chunk's static imports and out of index.html's
+   * modulepreloads: it is fetched while the shell paints rather than before
+   * it. Desktop behaviour is otherwise unchanged — same options, same
+   * position in the list, so extension precedence is untouched.
+   *
+   * On phone it is not fetched at all. `loadMathematics` comes from
+   * _phoneConfig, which is read once per Editor (see editor-phone-config.js):
+   * a tablet rotated into phone width mid-session keeps whatever it booted
+   * with, because the extension list cannot be rebuilt under a live Editor.
+   */
+  async _buildExtensions() {
+    const mathematics = this._phoneConfig.loadMathematics
+      ? [
+          (await import("@tiptap/extension-mathematics")).default.configure({
+            katexOptions: {
+              throwOnError: false,
+              displayMode: false,
+            },
+          }),
+        ]
+      : [];
+
+    return [
+      StarterKit.configure({
+        heading: {
+          levels: [1, 2, 3],
+        },
+        codeBlock: false, // Disable default code block, use CodeBlockLowlight instead
+      }),
+      Placeholder.configure({
+        placeholder: "...",
+      }),
+      // New formatting extensions
+      Underline,
+      TextStyle,
+      Color,
+      Highlight.configure({
+        multicolor: false,
+      }),
+      TextAlign.configure({
+        types: ["heading", "paragraph"],
+      }),
+      // Media extensions
+      Image.configure({
+        inline: true,
+        allowBase64: true,
+      }),
+      Video, // Custom video extension for .mp4, .mov, .webm
+      Audio, // Custom audio extension for .mp3, .wav, .aif, etc.
+      PDF, // Custom PDF extension with clickable preview
+      Iframe, // Custom iframe extension for other embeds
+      Link.configure({
+        openOnClick: false,
+        linkOnPaste: true,
+      }),
+      // Bubble menu extension — floating popover, desktop/tablet only. On
+      // phone it fights the native selection handles and system callout
+      // menu (Copy/Look Up/Share), so it is not registered at all; the
+      // #bubbleMenu element is reused as a docked bar instead (see
+      // setupBubbleMenu() and the format-bar toggling in init()).
+      ...(this._phoneConfig.registerBubbleMenu
+        ? [
+            BubbleMenu.configure({
+              element: this.bubbleMenuElement,
+              tippyOptions: {
+                duration: 100,
+                placement: "top",
+              },
+            }),
+          ]
+        : []),
+      // Table support — column-resize drag handles are a few px wide and
+      // unusable (easy to trigger by accident while scrolling) by touch.
+      Table.configure({
+        resizable: this._phoneConfig.tableResizable,
+      }),
+      TableRow,
+      TableHeader,
+      TableCell,
+      // Task lists
+      TaskList,
+      TaskItem.configure({
+        nested: true,
+      }),
+      // Code blocks with syntax highlighting
+      CodeBlockLowlight.extend({
+        addNodeView() {
+          return createCodeBlockNodeView;
+        },
+      }).configure({
+        lowlight,
+        defaultLanguage: "javascript",
+      }),
+      // Mathematics with KaTeX — empty on phone (see above).
+      ...mathematics,
+      Markdown.configure({
+        html: true, // Allow HTML in markdown
+        transformPastedText: true, // Auto-convert pasted markdown
+        transformCopiedText: true, // Copy as markdown
+      }),
+    ];
   }
 
   setupToolbar() {
@@ -1068,8 +1126,13 @@ export class FocusWriter {
    * Insert an internal backlink to another note at the cursor.
    * Called from the context rail ("⊕ Backlink").
    */
-  insertBacklink(title, id) {
-    if (!this.editor) return;
+  async insertBacklink(title, id) {
+    // Was `if (!this.editor) return;` — which silently dropped the link. Now
+    // that init() is async it can actually be reached during boot, so defer
+    // rather than discard; the null check survives as _whenReady()'s result
+    // for the case where init() bailed out entirely.
+    if (!(await this._whenReady())) return;
+
     const label = `🔗 ${String(title || "Notiz").slice(0, 40)}`;
     this.editor
       .chain()
@@ -1448,6 +1511,8 @@ export class FocusWriter {
   }
 
   async save() {
+    if (!(await this._whenReady())) return;
+
     if (!this.isDirty) {
       console.log("No changes to save");
       return;
@@ -1523,6 +1588,8 @@ export class FocusWriter {
   }
 
   async newSession() {
+    if (!(await this._whenReady())) return;
+
     if (this.isDirty) {
       const proceed = await confirmAction({
         title: "Ungespeicherte Änderungen",
@@ -1647,12 +1714,29 @@ export class FocusWriter {
   }
 
   // Public API
+  //
+  // Everything below that touches the Tiptap editor awaits _whenReady()
+  // first, because init() is async off-phone (it fetches katex). Each of
+  // these is called for its effect and its return value is discarded, so
+  // returning a promise instead of undefined changes nothing for callers;
+  // getContent()/getHTML() are the exception and are documented at their
+  // definitions.
+
+  /**
+   * Not awaited on purpose: the two accessors below return a value, so
+   * gating them would change their contract from `string` to
+   * `Promise<string>`. Neither has a caller anywhere in the live tree
+   * (checked across src/ and index.html), so there is no boot-window race to
+   * protect against. Any future caller must await `ready` itself.
+   */
   getContent() {
     // Return markdown for portability
     return this.editor.storage.markdown.getMarkdown();
   }
 
-  setContent(content) {
+  async setContent(content) {
+    if (!(await this._whenReady())) return;
+
     // Set content from markdown
     // Convert markdown to HTML using marked, then set as HTML
     // This is necessary because Tiptap's setContent expects HTML, not Markdown
@@ -1673,12 +1757,15 @@ export class FocusWriter {
     this.isDirty = false;
   }
 
+  /** See the note on getContent(). */
   getHTML() {
     // For preview purposes
     return this.editor.getHTML();
   }
 
-  clear() {
+  async clear() {
+    if (!(await this._whenReady())) return;
+
     this.editor.commands.clearContent();
     this.currentNoteId = null;
     this.isDirty = false;
@@ -1686,7 +1773,9 @@ export class FocusWriter {
     this.updateSaveIndicator("ready");
   }
 
-  focus() {
+  async focus() {
+    if (!(await this._whenReady())) return;
+
     this.editor.commands.focus();
   }
 

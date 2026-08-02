@@ -31,6 +31,12 @@ export default defineConfig({
           "vendor-tiptap": ["@tiptap/core", "@tiptap/starter-kit"],
           "vendor-d3": ["d3"],
           "vendor-katex": ["katex"],
+          // Named only so the build output is readable: this is the chunk
+          // focus-writer.js reaches through import(), and it is the only
+          // static importer of vendor-katex. Without a name rollup emits it
+          // as "index-<hash>.js" (the package's entry filename), which tells
+          // a reader nothing about why 262 kB of katex is in the graph.
+          "vendor-mathematics": ["@tiptap/extension-mathematics"],
           "vendor-highlight": ["highlight.js", "lowlight"],
         },
       },

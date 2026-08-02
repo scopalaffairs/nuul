@@ -7,6 +7,7 @@ describe("buildEditorPhoneConfig", () => {
       registerBubbleMenu: false,
       tableResizable: false,
       bubbleMenuElementClass: "format-bar",
+      loadMathematics: false,
     });
   });
 
@@ -15,6 +16,17 @@ describe("buildEditorPhoneConfig", () => {
       registerBubbleMenu: true,
       tableResizable: true,
       bubbleMenuElementClass: null,
+      loadMathematics: true,
     });
+  });
+
+  /**
+   * The two assertions above use toEqual on the whole object, so this is
+   * already covered — but katex is the one decision here with a 259 kB
+   * consequence, and a future edit flipping it to `true` unconditionally is
+   * the regression worth naming in its own failure message.
+   */
+  it("never loads katex on phone", () => {
+    expect(buildEditorPhoneConfig(true).loadMathematics).toBe(false);
   });
 });

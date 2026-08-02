@@ -22,6 +22,14 @@ export function buildEditorPhoneConfig(isPhone) {
     // above the software keyboard instead of a floating popover; this is
     // the class that turns it into that bar. `null` means "don't add one".
     bubbleMenuElementClass: isPhone ? "format-bar" : null,
+    // The Mathematics extension renders `$…$` through katex — 259 kB, the
+    // second largest chunk in the build. Tiptap fixes its extension list at
+    // Editor construction, so katex cannot be deferred per math node: it is
+    // either registered before `new Editor()` or not at all. Formula entry is
+    // not realistic on a phone keyboard, so the phone editor is built without
+    // it and never fetches the chunk. Consequence, which the QA report records
+    // as a limitation: `$…$` in an existing note stays plain text on phone.
+    loadMathematics: !isPhone,
   };
 }
 
