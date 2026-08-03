@@ -15,8 +15,16 @@ import TableHeader from "@tiptap/extension-table-header";
 import TableCell from "@tiptap/extension-table-cell";
 import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
-import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
-import Mathematics from "@tiptap/extension-mathematics";
+import CodeBlock from "@tiptap/extension-code-block";
+// CodeBlockLowlight, lowlight and the highlight.js grammars are NOT imported
+// here on purpose — see lowlight-code-block.js, which _buildExtensions()
+// reaches through import() and only off-phone. The extension's published
+// bundle inlines the highlight.js engine, so importing it statically costs
+// weight even before `lowlight` itself (67 kB) is counted.
+// Mathematics is NOT imported here on purpose — it pulls katex, the second
+// largest chunk in the build (259 kB), into the entry's static import set and
+// therefore into index.html's modulepreloads. It is loaded on demand from
+// _buildExtensions(), and only off-phone.
 import Underline from "@tiptap/extension-underline";
 import TextAlign from "@tiptap/extension-text-align";
 import Color from "@tiptap/extension-color";
@@ -24,44 +32,26 @@ import TextStyle from "@tiptap/extension-text-style";
 import Highlight from "@tiptap/extension-highlight";
 import { BubbleMenu } from "@tiptap/extension-bubble-menu";
 import { Markdown } from "tiptap-markdown";
-import { marked } from "marked";
-import { createLowlight } from "lowlight";
+// `marked` is NOT imported here on purpose — see setContent(), which reaches
+// it through import(). It is 38 kB of the entry chunk and is only ever used
+// to open an *existing* note, a path that already waits on a fetch.
 import { Video } from "./tiptap-video-extension.js";
 import { Iframe } from "./tiptap-iframe-extension.js";
 import { Audio } from "./tiptap-audio-extension.js";
 import { PDF } from "./tiptap-pdf-extension.js";
-import { DrawingModal } from "./drawing-modal.js";
 import { createCodeBlockNodeView } from "./tiptap-codeblock-nodeview.js";
-import { FileUploadModal } from "./file-upload-modal.js";
 import toast from "../utils/toast.js";
-import { LookupCard } from "./lookup-card.js";
+// DrawingModal (paper.js), FileUploadModal and LookupCard are loaded on first
+// use — see openDrawing(), openFileUpload() and _getLookupCard(). None of them
+// is on the writing path, so they stay out of the entry chunk.
 import { NoteLinkAutocomplete } from "./note-link-autocomplete.js";
 import { hasSavableContent } from "../utils/has-savable-content.js";
-
-// Import common languages for syntax highlighting
-import javascript from "highlight.js/lib/languages/javascript";
-import python from "highlight.js/lib/languages/python";
-import typescript from "highlight.js/lib/languages/typescript";
-import css from "highlight.js/lib/languages/css";
-import xml from "highlight.js/lib/languages/xml"; // HTML
-import json from "highlight.js/lib/languages/json";
-import bash from "highlight.js/lib/languages/bash";
-import sql from "highlight.js/lib/languages/sql";
-import markdown from "highlight.js/lib/languages/markdown";
-
-// Create lowlight instance with languages
-const lowlight = createLowlight();
-lowlight.register("javascript", javascript);
-lowlight.register("python", python);
-lowlight.register("typescript", typescript);
-lowlight.register("css", css);
-lowlight.register("html", xml);
-lowlight.register("xml", xml);
-lowlight.register("json", json);
-lowlight.register("bash", bash);
-lowlight.register("shell", bash);
-lowlight.register("sql", sql);
-lowlight.register("markdown", markdown);
+import { confirmAction } from "../utils/confirm.js";
+import { openSheet } from "./sheet.js";
+import { OVERFLOW_ACTIONS } from "./toolbar-actions.js";
+import viewport from "../services/viewport.js";
+import { buildEditorPhoneConfig } from "./editor-phone-config.js";
+import { icon } from "../assets/icons.js";
 
 export class FocusWriter {
   constructor(options = {}) {
@@ -78,10 +68,34 @@ export class FocusWriter {
     this.isDirty = false;
     this.isFullscreen = false;
 
-    this.init();
+    /**
+     * Resolves once init() has finished — i.e. once `this.editor` exists.
+     *
+     * init() is asynchronous because off-phone it awaits the katex chunk
+     * before `new Editor()` (see _buildExtensions()). The constructor cannot
+     * await, so callers that touch the Tiptap editor go through _whenReady()
+     * instead. The .catch() is deliberate: without it an init failure would
+     * surface as an unhandled rejection on a promise nobody holds, instead of
+     * the loud synchronous throw it used to be.
+     */
+    this.ready = this.init().catch((err) => {
+      console.error("[FocusWriter] Initialisierung fehlgeschlagen:", err);
+    });
   }
 
-  init() {
+  /**
+   * Awaits init() and reports whether there is an editor to talk to.
+   *
+   * Returns false when init() bailed out (no container) or threw, so every
+   * public method can early-return instead of dereferencing null — the same
+   * outcome the synchronous version produced by never being callable at all.
+   */
+  async _whenReady() {
+    await this.ready;
+    return !!this.editor;
+  }
+
+  async init() {
     const container = document.getElementById(this.containerId);
     if (!container) {
       console.error(`Container #${this.containerId} not found`);
@@ -94,34 +108,34 @@ export class FocusWriter {
         <div class="editor-toolbar">
           <div class="toolbar-left">
             <!-- History Controls -->
-            <button class="toolbar-btn" data-action="undo" title="Rückgängig (Ctrl+Z)">
-              <i class="fa-solid fa-rotate-left"></i>
+            <button class="toolbar-btn" data-action="undo" aria-label="Rückgängig (Ctrl+Z)" title="Rückgängig (Ctrl+Z)">
+              ${icon("rotate-left")}
             </button>
-            <button class="toolbar-btn" data-action="redo" title="Wiederholen (Ctrl+Y)">
-              <i class="fa-solid fa-rotate-right"></i>
+            <button class="toolbar-btn" data-action="redo" aria-label="Wiederholen (Ctrl+Y)" title="Wiederholen (Ctrl+Y)">
+              ${icon("rotate-right")}
             </button>
 
             <span class="toolbar-divider"></span>
 
             <!-- Text Formatting -->
-            <button class="toolbar-btn" data-action="bold" title="Fett (Ctrl+B)">
-              <i class="fa-solid fa-bold"></i>
+            <button class="toolbar-btn" data-action="bold" aria-label="Fett (Ctrl+B)" title="Fett (Ctrl+B)">
+              ${icon("bold")}
             </button>
-            <button class="toolbar-btn" data-action="italic" title="Kursiv (Ctrl+I)">
-              <i class="fa-solid fa-italic"></i>
+            <button class="toolbar-btn" data-action="italic" aria-label="Kursiv (Ctrl+I)" title="Kursiv (Ctrl+I)">
+              ${icon("italic")}
             </button>
-            <button class="toolbar-btn" data-action="underline" title="Unterstrichen (Ctrl+U)">
-              <i class="fa-solid fa-underline"></i>
+            <button class="toolbar-btn" data-action="underline" aria-label="Unterstrichen (Ctrl+U)" title="Unterstrichen (Ctrl+U)">
+              ${icon("underline")}
             </button>
-            <button class="toolbar-btn" data-action="strike" title="Durchgestrichen">
-              <i class="fa-solid fa-strikethrough"></i>
+            <button class="toolbar-btn" data-action="strike" aria-label="Durchgestrichen" title="Durchgestrichen">
+              ${icon("strikethrough")}
             </button>
 
             <!-- Heading Dropdown -->
             <div class="toolbar-dropdown" data-dropdown="heading">
-              <button class="toolbar-btn dropdown-toggle" title="Überschrift">
-                <i class="fa-solid fa-heading"></i>
-                <i class="fa-solid fa-caret-down dropdown-icon"></i>
+              <button class="toolbar-btn dropdown-toggle" aria-label="Überschrift" title="Überschrift">
+                ${icon("heading")}
+                ${icon("caret-down", { size: 10, className: "dropdown-icon" })}
               </button>
               <div class="dropdown-menu">
                 <button data-action="paragraph">Normal</button>
@@ -134,139 +148,142 @@ export class FocusWriter {
             <span class="toolbar-divider"></span>
 
             <!-- Lists -->
-            <button class="toolbar-btn" data-action="bullet-list" title="Aufzählung">
-              <i class="fa-solid fa-list-ul"></i>
+            <button class="toolbar-btn" data-action="bullet-list" aria-label="Aufzählung" title="Aufzählung">
+              ${icon("list-ul")}
             </button>
-            <button class="toolbar-btn" data-action="ordered-list" title="Nummerierte Liste">
-              <i class="fa-solid fa-list-ol"></i>
+            <button class="toolbar-btn" data-action="ordered-list" aria-label="Nummerierte Liste" title="Nummerierte Liste">
+              ${icon("list-ol")}
             </button>
-            <button class="toolbar-btn" data-action="task-list" title="Aufgabenliste">
-              <i class="fa-solid fa-list-check"></i>
+            <button class="toolbar-btn" data-action="task-list" aria-label="Aufgabenliste" title="Aufgabenliste">
+              ${icon("list-check")}
             </button>
 
             <span class="toolbar-divider"></span>
 
             <!-- Text Alignment -->
-            <button class="toolbar-btn" data-action="align-left" title="Linksbündig">
-              <i class="fa-solid fa-align-left"></i>
+            <button class="toolbar-btn" data-action="align-left" aria-label="Linksbündig" title="Linksbündig">
+              ${icon("align-left")}
             </button>
-            <button class="toolbar-btn" data-action="align-center" title="Zentriert">
-              <i class="fa-solid fa-align-center"></i>
+            <button class="toolbar-btn" data-action="align-center" aria-label="Zentriert" title="Zentriert">
+              ${icon("align-center")}
             </button>
-            <button class="toolbar-btn" data-action="align-right" title="Rechtsbündig">
-              <i class="fa-solid fa-align-right"></i>
+            <button class="toolbar-btn" data-action="align-right" aria-label="Rechtsbündig" title="Rechtsbündig">
+              ${icon("align-right")}
             </button>
 
             <span class="toolbar-divider"></span>
 
             <!-- Color & Highlight -->
             <div class="toolbar-dropdown" data-dropdown="color">
-              <button class="toolbar-btn dropdown-toggle" title="Textfarbe">
-                <i class="fa-solid fa-palette"></i>
-                <i class="fa-solid fa-caret-down dropdown-icon"></i>
+              <button class="toolbar-btn dropdown-toggle" aria-label="Textfarbe" title="Textfarbe">
+                ${icon("palette")}
+                ${icon("caret-down", { size: 10, className: "dropdown-icon" })}
               </button>
               <div class="dropdown-menu color-picker">
                 <div class="color-grid">
-                  <button class="color-btn" data-color="" title="Standard" style="background: transparent; border: 2px solid #64748b;">
-                    <i class="fa-solid fa-xmark"></i>
+                  <button class="color-btn" data-color="" aria-label="Standard" title="Standard" style="background: transparent; border: 2px solid #64748b;">
+                    ${icon("xmark", { size: 14 })}
                   </button>
-                  <button class="color-btn" data-color="#ef4444" style="background: #ef4444;"></button>
-                  <button class="color-btn" data-color="#f59e0b" style="background: #f59e0b;"></button>
-                  <button class="color-btn" data-color="#10b981" style="background: #10b981;"></button>
-                  <button class="color-btn" data-color="#3b82f6" style="background: #3b82f6;"></button>
-                  <button class="color-btn" data-color="#8b5cf6" style="background: #8b5cf6;"></button>
-                  <button class="color-btn" data-color="#ec4899" style="background: #ec4899;"></button>
+                  <button class="color-btn" data-color="#ef4444" aria-label="Rot" title="Rot" style="background: #ef4444;"></button>
+                  <button class="color-btn" data-color="#f59e0b" aria-label="Orange" title="Orange" style="background: #f59e0b;"></button>
+                  <button class="color-btn" data-color="#10b981" aria-label="Grün" title="Grün" style="background: #10b981;"></button>
+                  <button class="color-btn" data-color="#3b82f6" aria-label="Blau" title="Blau" style="background: #3b82f6;"></button>
+                  <button class="color-btn" data-color="#8b5cf6" aria-label="Violett" title="Violett" style="background: #8b5cf6;"></button>
+                  <button class="color-btn" data-color="#ec4899" aria-label="Pink" title="Pink" style="background: #ec4899;"></button>
                 </div>
                 <div class="dropdown-divider"></div>
                 <button class="dropdown-item" data-action="highlight">
-                  <i class="fa-solid fa-highlighter"></i> Markieren
+                  ${icon("highlighter")} Markieren
                 </button>
               </div>
             </div>
 
             <!-- Insert Dropdown -->
             <div class="toolbar-dropdown" data-dropdown="insert">
-              <button class="toolbar-btn dropdown-toggle" title="Einfügen">
-                <i class="fa-solid fa-plus"></i>
-                <i class="fa-solid fa-caret-down dropdown-icon"></i>
+              <button class="toolbar-btn dropdown-toggle" aria-label="Einfügen" title="Einfügen">
+                ${icon("plus")}
+                ${icon("caret-down", { size: 10, className: "dropdown-icon" })}
               </button>
               <div class="dropdown-menu">
                 <button data-action="link">
-                  <i class="fa-solid fa-link"></i> Link
+                  ${icon("link")} Link
                 </button>
                 <button data-action="image">
-                  <i class="fa-solid fa-image"></i> Bild
+                  ${icon("image")} Bild
                 </button>
                 <button data-action="video">
-                  <i class="fa-solid fa-video"></i> Video
+                  ${icon("video")} Video
                 </button>
                 <button data-action="audio">
-                  <i class="fa-solid fa-music"></i> Audio
+                  ${icon("music")} Audio
                 </button>
                 <button data-action="pdf">
-                  <i class="fa-solid fa-file-pdf"></i> PDF
+                  ${icon("file-pdf")} PDF
                 </button>
                 <button data-action="drawing">
-                  <i class="fa-solid fa-pencil"></i> Zeichnung
+                  ${icon("pencil")} Zeichnung
                 </button>
                 <div class="dropdown-divider"></div>
                 <button data-action="code-block">
-                  <i class="fa-solid fa-code"></i> Code Block
+                  ${icon("code")} Code Block
                 </button>
                 <button data-action="table">
-                  <i class="fa-solid fa-table"></i> Tabelle
+                  ${icon("table")} Tabelle
                 </button>
                 <button data-action="math">
-                  <i class="fa-solid fa-square-root-variable"></i> Formel
+                  ${icon("square-root-variable")} Formel
                 </button>
               </div>
             </div>
           </div>
 
           <div class="toolbar-right">
-            <button class="toolbar-btn" data-action="upload-files" title="Dateien importieren (MD, TXT, JSON)">
-              <i class="fa-solid fa-file-arrow-up"></i>
+            <button class="toolbar-btn" data-action="upload-files" aria-label="Dateien importieren (MD, TXT, JSON)" title="Dateien importieren (MD, TXT, JSON)">
+              ${icon("file-arrow-up")}
             </button>
-            <button class="toolbar-btn" data-action="new-session" title="Neue Session">
-              <i class="fa-solid fa-file-circle-plus"></i>
+            <button class="toolbar-btn" data-action="new-session" aria-label="Neue Session" title="Neue Session">
+              ${icon("file-circle-plus")}
             </button>
             <span class="toolbar-divider"></span>
-            <button class="toolbar-btn" data-action="fullscreen" title="Vollbild (F11)">
-              <i class="fa-solid fa-expand"></i>
+            <button class="toolbar-btn" data-action="fullscreen" aria-label="Vollbild (F11)" title="Vollbild (F11)">
+              ${icon("expand")}
             </button>
-            <button class="toolbar-btn danger" data-action="delete" title="Notiz löschen" disabled>
-              <i class="fa-solid fa-trash"></i>
+            <button class="toolbar-btn danger" data-action="delete" aria-label="Notiz löschen" title="Notiz löschen" disabled>
+              ${icon("trash")}
             </button>
-            <button class="toolbar-btn primary" data-action="save" title="Speichern (Ctrl+S)">
-              <i class="fa-solid fa-floppy-disk"></i>
+            <button class="toolbar-btn primary" data-action="save" aria-label="Speichern (Ctrl+S)" title="Speichern (Ctrl+S)">
+              ${icon("floppy-disk")}
+            </button>
+            <button class="toolbar-btn toolbar-overflow" data-action="overflow" aria-label="Weitere Werkzeuge" title="Weitere Werkzeuge">
+              ${icon("ellipsis")}
             </button>
           </div>
         </div>
 
         <!-- Bubble Menu for text selection -->
         <div class="bubble-menu" id="bubbleMenu">
-          <button class="bubble-btn" data-action="bold" title="Fett">
-            <i class="fa-solid fa-bold"></i>
+          <button class="bubble-btn" data-action="bold" aria-label="Fett" title="Fett">
+            ${icon("bold")}
           </button>
-          <button class="bubble-btn" data-action="italic" title="Kursiv">
-            <i class="fa-solid fa-italic"></i>
+          <button class="bubble-btn" data-action="italic" aria-label="Kursiv" title="Kursiv">
+            ${icon("italic")}
           </button>
-          <button class="bubble-btn" data-action="underline" title="Unterstrichen">
-            <i class="fa-solid fa-underline"></i>
+          <button class="bubble-btn" data-action="underline" aria-label="Unterstrichen" title="Unterstrichen">
+            ${icon("underline")}
           </button>
-          <button class="bubble-btn" data-action="strike" title="Durchgestrichen">
-            <i class="fa-solid fa-strikethrough"></i>
-          </button>
-          <span class="bubble-divider"></span>
-          <button class="bubble-btn" data-action="link" title="Link">
-            <i class="fa-solid fa-link"></i>
-          </button>
-          <button class="bubble-btn" data-action="highlight" title="Markieren">
-            <i class="fa-solid fa-highlighter"></i>
+          <button class="bubble-btn" data-action="strike" aria-label="Durchgestrichen" title="Durchgestrichen">
+            ${icon("strikethrough")}
           </button>
           <span class="bubble-divider"></span>
-          <button class="bubble-btn" data-action="lookup" title="Nachschlagen (Wörterbuch/Web)">
-            <i class="fa-solid fa-book-open"></i>
+          <button class="bubble-btn" data-action="link" aria-label="Link" title="Link">
+            ${icon("link")}
+          </button>
+          <button class="bubble-btn" data-action="highlight" aria-label="Markieren" title="Markieren">
+            ${icon("highlighter")}
+          </button>
+          <span class="bubble-divider"></span>
+          <button class="bubble-btn" data-action="lookup" aria-label="Nachschlagen (Wörterbuch/Web)" title="Nachschlagen (Wörterbuch/Web)">
+            ${icon("book-open")}
           </button>
         </div>
 
@@ -279,83 +296,23 @@ export class FocusWriter {
     // Initialize Tiptap
     this.bubbleMenuElement = document.getElementById("bubbleMenu");
 
+    // Every viewport.isPhone()-dependent decision for the Tiptap setup below
+    // is centralized in this pure function (see editor-phone-config.js) so
+    // it can be unit-tested without constructing a live Editor.
+    this._phoneConfig = buildEditorPhoneConfig(viewport.isPhone());
+
+    // On phone the bubble menu is not registered as a Tiptap extension (see
+    // the BubbleMenu.configure() conditional below) — the same #bubbleMenu
+    // element is reused as a bar docked above the software keyboard instead.
+    if (this._phoneConfig.bubbleMenuElementClass) {
+      this.bubbleMenuElement?.classList.add(this._phoneConfig.bubbleMenuElementClass);
+    }
+
     this.editor = new Editor({
       element: document.getElementById("tiptapEditor"),
-      extensions: [
-        StarterKit.configure({
-          heading: {
-            levels: [1, 2, 3],
-          },
-          codeBlock: false, // Disable default code block, use CodeBlockLowlight instead
-        }),
-        Placeholder.configure({
-          placeholder: "...",
-        }),
-        // New formatting extensions
-        Underline,
-        TextStyle,
-        Color,
-        Highlight.configure({
-          multicolor: false,
-        }),
-        TextAlign.configure({
-          types: ["heading", "paragraph"],
-        }),
-        // Media extensions
-        Image.configure({
-          inline: true,
-          allowBase64: true,
-        }),
-        Video, // Custom video extension for .mp4, .mov, .webm
-        Audio, // Custom audio extension for .mp3, .wav, .aif, etc.
-        PDF, // Custom PDF extension with clickable preview
-        Iframe, // Custom iframe extension for other embeds
-        Link.configure({
-          openOnClick: false,
-          linkOnPaste: true,
-        }),
-        // Bubble menu extension
-        BubbleMenu.configure({
-          element: this.bubbleMenuElement,
-          tippyOptions: {
-            duration: 100,
-            placement: "top",
-          },
-        }),
-        // Table support
-        Table.configure({
-          resizable: true,
-        }),
-        TableRow,
-        TableHeader,
-        TableCell,
-        // Task lists
-        TaskList,
-        TaskItem.configure({
-          nested: true,
-        }),
-        // Code blocks with syntax highlighting
-        CodeBlockLowlight.extend({
-          addNodeView() {
-            return createCodeBlockNodeView;
-          },
-        }).configure({
-          lowlight,
-          defaultLanguage: "javascript",
-        }),
-        // Mathematics with KaTeX
-        Mathematics.configure({
-          katexOptions: {
-            throwOnError: false,
-            displayMode: false,
-          },
-        }),
-        Markdown.configure({
-          html: true, // Allow HTML in markdown
-          transformPastedText: true, // Auto-convert pasted markdown
-          transformCopiedText: true, // Copy as markdown
-        }),
-      ],
+      // Awaited: off-phone this fetches the katex chunk before the Editor can
+      // be built. See _buildExtensions() and `this.ready`.
+      extensions: await this._buildExtensions(),
       content: "",
       autofocus: "end",
       editorProps: {
@@ -388,6 +345,62 @@ export class FocusWriter {
         }
       },
     });
+
+    // Phone: the docked format bar only makes sense while the editor has
+    // focus — otherwise it sits on top of the bottom nav (see the
+    // AppShell#setEditorFocused wiring below, which keeps the two from ever
+    // showing at the same time).
+    //
+    // Tapping a bar button would normally BLUR the editor first (the browser
+    // shifts focus to the button on pointerdown, before our click handler
+    // even runs), which used to force a "did focus really leave, or is this
+    // just a tap on our own button?" guess via a 150ms timer + activeElement
+    // check. That guess was Chrome/CDP-specific and untrustworthy — e.g. iOS
+    // Safari does not focus <button> on tap at all, so the same check
+    // resolves differently there.
+    //
+    // preventDefault() on pointerdown removes the guess instead of refining
+    // it: it suppresses the browser's default "move focus to this element"
+    // action for the gesture, so the editor's contenteditable NEVER loses
+    // focus when a bar button is pressed, on any browser. The click event
+    // (and therefore setupBubbleMenu()'s delegated handler) still fires
+    // normally — preventDefault on pointerdown does not cancel the
+    // subsequent click. This line is load-bearing: removing it brings back
+    // the blur-on-every-tap problem this whole mechanism exists to avoid.
+    if (viewport.isPhone()) {
+      const bar = this.bubbleMenuElement;
+      bar?.addEventListener("pointerdown", (e) => e.preventDefault());
+      this.editor.on("focus", () => {
+        bar?.classList.add("format-bar-on");
+        window.appShell?.setEditorFocused(true);
+      });
+      this.editor.on("blur", () => {
+        // No guessing needed anymore: since bar taps can no longer blur the
+        // editor (see the pointerdown listener above), any blur reaching
+        // here is a genuine focus loss (tapped elsewhere in the page).
+        bar?.classList.remove("format-bar-on");
+        window.appShell?.setEditorFocused(false);
+      });
+    }
+
+    // Phone: long notes can scroll the caret under the software keyboard.
+    // Nudge the editor content into view when the selection lands too close
+    // to the bottom of the visible (keyboard-occluded) viewport.
+    if (viewport.isPhone()) {
+      this.editor.on("selectionUpdate", () => {
+        clearTimeout(this._caretScrollTimer);
+        this._caretScrollTimer = setTimeout(() => {
+          const sel = window.getSelection();
+          if (!sel || !sel.rangeCount) return;
+          const rect = sel.getRangeAt(0).getBoundingClientRect();
+          if (!rect || (!rect.top && !rect.height)) return;
+          const safeBottom = window.innerHeight - viewport.keyboardHeight - this._formatBarClearance();
+          if (rect.bottom > safeBottom) {
+            document.querySelector(".editor-content")?.scrollBy({ top: rect.bottom - safeBottom, behavior: "smooth" });
+          }
+        }, 80);
+      });
+    }
 
     // "[[" autocomplete for internal note links — inserts via the existing
     // insertBacklink(), same as the "⊕ Backlink" button and LookupCard's
@@ -425,6 +438,125 @@ export class FocusWriter {
     console.log("✅ FocusWriter initialized with modern toolbar");
   }
 
+  /**
+   * The Tiptap extension list, resolved asynchronously.
+   *
+   * Tiptap fixes an Editor's extensions at construction, so neither the
+   * katex-backed Mathematics extension nor the lowlight-backed code block can
+   * be loaded per node — each is registered before `new Editor()` or not at
+   * all. That is why this returns a promise and why init() is async.
+   *
+   * Off-phone both arrive via `import()`. That is what keeps katex (259 kB)
+   * and lowlight (67 kB, plus an extension bundle that inlines the
+   * highlight.js engine) out of the entry chunk's static imports and out of
+   * index.html's modulepreloads: they are fetched while the shell paints
+   * rather than before it. Desktop behaviour is otherwise unchanged — same
+   * options, same positions in the list, so extension precedence is untouched.
+   *
+   * On phone neither is fetched at all. The two flags come from _phoneConfig,
+   * which is read once per Editor (see editor-phone-config.js): a tablet
+   * rotated into phone width mid-session keeps whatever it booted with,
+   * because the extension list cannot be rebuilt under a live Editor.
+   */
+  async _buildExtensions() {
+    const mathematics = this._phoneConfig.loadMathematics
+      ? [(await import("./mathematics-extension.js")).createMathematics()]
+      : [];
+
+    /**
+     * Phone falls back to the plain `CodeBlock` — the same node the highlighted
+     * variant extends, and the same one StarterKit would have registered — so
+     * fenced code still parses, edits, serialises to markdown and saves. It
+     * keeps the node view too, so the language selector, the run button and
+     * the block chrome are identical; only the token colouring is missing,
+     * because that is the part lowlight paints as ProseMirror decorations.
+     */
+    const codeBlock = this._phoneConfig.loadLowlight
+      ? (await import("./lowlight-code-block.js")).createLowlightCodeBlock(
+          createCodeBlockNodeView
+        )
+      : CodeBlock.extend({
+          addNodeView() {
+            return createCodeBlockNodeView;
+          },
+        }).configure({
+          defaultLanguage: "javascript",
+        });
+
+    return [
+      StarterKit.configure({
+        heading: {
+          levels: [1, 2, 3],
+        },
+        codeBlock: false, // Disable default code block, use CodeBlockLowlight instead
+      }),
+      Placeholder.configure({
+        placeholder: "...",
+      }),
+      // New formatting extensions
+      Underline,
+      TextStyle,
+      Color,
+      Highlight.configure({
+        multicolor: false,
+      }),
+      TextAlign.configure({
+        types: ["heading", "paragraph"],
+      }),
+      // Media extensions
+      Image.configure({
+        inline: true,
+        allowBase64: true,
+      }),
+      Video, // Custom video extension for .mp4, .mov, .webm
+      Audio, // Custom audio extension for .mp3, .wav, .aif, etc.
+      PDF, // Custom PDF extension with clickable preview
+      Iframe, // Custom iframe extension for other embeds
+      Link.configure({
+        openOnClick: false,
+        linkOnPaste: true,
+      }),
+      // Bubble menu extension — floating popover, desktop/tablet only. On
+      // phone it fights the native selection handles and system callout
+      // menu (Copy/Look Up/Share), so it is not registered at all; the
+      // #bubbleMenu element is reused as a docked bar instead (see
+      // setupBubbleMenu() and the format-bar toggling in init()).
+      ...(this._phoneConfig.registerBubbleMenu
+        ? [
+            BubbleMenu.configure({
+              element: this.bubbleMenuElement,
+              tippyOptions: {
+                duration: 100,
+                placement: "top",
+              },
+            }),
+          ]
+        : []),
+      // Table support — column-resize drag handles are a few px wide and
+      // unusable (easy to trigger by accident while scrolling) by touch.
+      Table.configure({
+        resizable: this._phoneConfig.tableResizable,
+      }),
+      TableRow,
+      TableHeader,
+      TableCell,
+      // Task lists
+      TaskList,
+      TaskItem.configure({
+        nested: true,
+      }),
+      // Code blocks — highlighted off-phone, plain on phone (see above).
+      codeBlock,
+      // Mathematics with KaTeX — empty on phone (see above).
+      ...mathematics,
+      Markdown.configure({
+        html: true, // Allow HTML in markdown
+        transformPastedText: true, // Auto-convert pasted markdown
+        transformCopiedText: true, // Copy as markdown
+      }),
+    ];
+  }
+
   setupToolbar() {
     const toolbar = document.querySelector(".editor-toolbar");
 
@@ -432,127 +564,156 @@ export class FocusWriter {
       const btn = e.target.closest("[data-action]");
       if (!btn) return;
 
-      const action = btn.dataset.action;
-
-      switch (action) {
-        // History
-        case "undo":
-          this.editor.chain().focus().undo().run();
-          break;
-        case "redo":
-          this.editor.chain().focus().redo().run();
-          break;
-
-        // Text formatting
-        case "bold":
-          this.editor.chain().focus().toggleBold().run();
-          break;
-        case "italic":
-          this.editor.chain().focus().toggleItalic().run();
-          break;
-        case "underline":
-          this.editor.chain().focus().toggleUnderline().run();
-          break;
-        case "strike":
-          this.editor.chain().focus().toggleStrike().run();
-          break;
-
-        // Headings
-        case "paragraph":
-          this.editor.chain().focus().setParagraph().run();
-          break;
-        case "heading-1":
-          this.editor.chain().focus().toggleHeading({ level: 1 }).run();
-          break;
-        case "heading-2":
-          this.editor.chain().focus().toggleHeading({ level: 2 }).run();
-          break;
-        case "heading-3":
-          this.editor.chain().focus().toggleHeading({ level: 3 }).run();
-          break;
-
-        // Lists
-        case "bullet-list":
-          this.editor.chain().focus().toggleBulletList().run();
-          break;
-        case "ordered-list":
-          this.editor.chain().focus().toggleOrderedList().run();
-          break;
-        case "task-list":
-          this.editor.chain().focus().toggleTaskList().run();
-          break;
-
-        // Alignment
-        case "align-left":
-          this.editor.chain().focus().setTextAlign("left").run();
-          break;
-        case "align-center":
-          this.editor.chain().focus().setTextAlign("center").run();
-          break;
-        case "align-right":
-          this.editor.chain().focus().setTextAlign("right").run();
-          break;
-
-        // Highlight
-        case "highlight":
-          this.editor.chain().focus().toggleHighlight().run();
-          break;
-
-        // Insert actions
-        case "code-block":
-          this.insertCodeBlock();
-          break;
-        case "table":
-          this.insertTable();
-          break;
-        case "math":
-          this.insertMath();
-          break;
-        case "link":
-          this.addLink();
-          break;
-        case "image":
-          this.addImage();
-          break;
-        case "video":
-          this.addVideo();
-          break;
-        case "audio":
-          this.addAudio();
-          break;
-        case "pdf":
-          this.addPDF();
-          break;
-        case "drawing":
-          this.openDrawing();
-          break;
-
-        // Fullscreen
-        case "fullscreen":
-          this.toggleFullscreen();
-          break;
-
-        // File upload
-        case "upload-files":
-          new FileUploadModal().open();
-          break;
-
-        // New session
-        case "new-session":
-          this.newSession();
-          break;
-
-        // Save
-        case "save":
-          this.save();
-          break;
-
-        // Delete
-        case "delete":
-          this.deleteNote();
-          break;
-      }
+      this.handleToolbarAction(btn.dataset.action);
     });
+  }
+
+  /**
+   * Shared implementation for every action the toolbar's [data-action]
+   * delegation can dispatch. Called both from the real toolbar buttons
+   * (setupToolbar's click listener) and from the phone overflow sheet
+   * (_openToolbarOverflow) so the two entry points can never drift apart
+   * in behaviour.
+   */
+  handleToolbarAction(action) {
+    switch (action) {
+      // History
+      case "undo":
+        this.editor.chain().focus().undo().run();
+        break;
+      case "redo":
+        this.editor.chain().focus().redo().run();
+        break;
+
+      // Text formatting
+      case "bold":
+        this.editor.chain().focus().toggleBold().run();
+        break;
+      case "italic":
+        this.editor.chain().focus().toggleItalic().run();
+        break;
+      case "underline":
+        this.editor.chain().focus().toggleUnderline().run();
+        break;
+      case "strike":
+        this.editor.chain().focus().toggleStrike().run();
+        break;
+
+      // Headings
+      case "paragraph":
+        this.editor.chain().focus().setParagraph().run();
+        break;
+      case "heading-1":
+        this.editor.chain().focus().toggleHeading({ level: 1 }).run();
+        break;
+      case "heading-2":
+        this.editor.chain().focus().toggleHeading({ level: 2 }).run();
+        break;
+      case "heading-3":
+        this.editor.chain().focus().toggleHeading({ level: 3 }).run();
+        break;
+
+      // Lists
+      case "bullet-list":
+        this.editor.chain().focus().toggleBulletList().run();
+        break;
+      case "ordered-list":
+        this.editor.chain().focus().toggleOrderedList().run();
+        break;
+      case "task-list":
+        this.editor.chain().focus().toggleTaskList().run();
+        break;
+
+      // Alignment
+      case "align-left":
+        this.editor.chain().focus().setTextAlign("left").run();
+        break;
+      case "align-center":
+        this.editor.chain().focus().setTextAlign("center").run();
+        break;
+      case "align-right":
+        this.editor.chain().focus().setTextAlign("right").run();
+        break;
+
+      // Highlight
+      case "highlight":
+        this.editor.chain().focus().toggleHighlight().run();
+        break;
+
+      // Insert actions
+      case "code-block":
+        this.insertCodeBlock();
+        break;
+      case "table":
+        this.insertTable();
+        break;
+      case "math":
+        this.insertMath();
+        break;
+      case "link":
+        this.addLink();
+        break;
+      case "image":
+        this.addImage();
+        break;
+      case "video":
+        this.addVideo();
+        break;
+      case "audio":
+        this.addAudio();
+        break;
+      case "pdf":
+        this.addPDF();
+        break;
+      case "drawing":
+        this.openDrawing();
+        break;
+
+      // Fullscreen
+      case "fullscreen":
+        this.toggleFullscreen();
+        break;
+
+      // File upload
+      case "upload-files":
+        this.openFileUpload();
+        break;
+
+      // New session
+      case "new-session":
+        this.newSession();
+        break;
+
+      // Save
+      case "save":
+        this.save();
+        break;
+
+      // Delete
+      case "delete":
+        this.deleteNote();
+        break;
+
+      // Overflow sheet (phone only — chrome, not an editing action)
+      case "overflow":
+        this._openToolbarOverflow();
+        break;
+    }
+  }
+
+  /** Phone-only overflow sheet: reuses handleToolbarAction so the sheet and
+   *  the desktop toolbar buttons can never perform different actions. */
+  async _openToolbarOverflow() {
+    const items = OVERFLOW_ACTIONS.map((a) => ({
+      id: a.id,
+      icon: a.icon,
+      label: a.label,
+      danger: a.id === "delete",
+      disabled: a.id === "delete" && !this.currentNoteId,
+    }));
+    const choice = await openSheet({ title: "Werkzeuge", items });
+    if (!choice) return;
+    this.handleToolbarAction(choice);
   }
 
   setupBubbleMenu() {
@@ -592,24 +753,46 @@ export class FocusWriter {
 
   // --- Inline word lookup ("Nachschlagen") -------------------------------
 
-  setupLookup() {
-    this.lookupCard = new LookupCard({
-      // After "In KB übernehmen": drop a backlink to the new lexicon note
-      // at the cursor, so note and term are visibly linked.
-      onSavedToKb: (term, messageId) => this.insertBacklink(term, messageId),
-    });
+  /**
+   * The lookup card is a singleton built on first use: its module is a
+   * deferred chunk, and constructing it registers document-level listeners and
+   * fetches the known-term cache, so exactly one instance may exist.
+   */
+  async _getLookupCard() {
+    if (!this._lookupCardPromise) {
+      this._lookupCardPromise = import("./lookup-card.js").then(({ LookupCard }) => {
+        this.lookupCard = new LookupCard({
+          // After "In KB übernehmen": drop a backlink to the new lexicon note
+          // at the cursor, so note and term are visibly linked.
+          onSavedToKb: (term, messageId) => this.insertBacklink(term, messageId),
+        });
+        return this.lookupCard;
+      });
+    }
+    return this._lookupCardPromise;
+  }
 
+  setupLookup() {
+    // Listener wiring stays synchronous; only the card itself is deferred.
     // Hovering a highlighted word that has a cached lookup → instant card.
     const dom = this.editor.view.dom;
-    dom.addEventListener("mouseover", (e) => {
+    dom.addEventListener("mouseover", async (e) => {
       const mark = e.target.closest("mark");
       if (!mark) return;
       const term = (mark.textContent || "").trim();
       if (term.length < 2 || term.length > 60) return;
-      this.lookupCard.showForHover(term, mark.getBoundingClientRect());
+      const anchorRect = mark.getBoundingClientRect();
+      this._hoveredMark = mark;
+      const card = await this._getLookupCard();
+      // The pointer may have left while the chunk was in flight.
+      if (this._hoveredMark !== mark) return;
+      card.showForHover(term, anchorRect);
     });
     dom.addEventListener("mouseout", (e) => {
-      if (e.target.closest("mark")) this.lookupCard.cancelHover();
+      if (e.target.closest("mark")) {
+        this._hoveredMark = null;
+        this.lookupCard?.cancelHover();
+      }
     });
   }
 
@@ -626,12 +809,16 @@ export class FocusWriter {
       st.id = "fw-link-styles";
       st.textContent = `
         .fw-mod-held a { cursor: pointer !important; }
-        .fw-link-chip{position:fixed;z-index:10070;pointer-events:none;
-          background:rgba(17,19,26,0.7);-webkit-backdrop-filter:blur(10px);
-          backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.14);
+        /* Near-opaque by default, translucent only where --blur-panel is a real
+           blur (>= 1024px). At 0.7 with no blur the editor text underneath
+           reads straight through the chip. */
+        .fw-link-chip{position:fixed;z-index:var(--z-overlay);pointer-events:none;
+          background:rgba(17,19,26,0.94);-webkit-backdrop-filter:var(--blur-panel);
+          backdrop-filter:var(--blur-panel);border:1px solid rgba(255,255,255,0.14);
           border-radius:8px;padding:4px 10px;font-size:11px;color:#cbd5e1;
           max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
           box-shadow:0 6px 20px rgba(0,0,0,.4);opacity:0;transition:opacity .12s}
+        @media (min-width:1024px){.fw-link-chip{background:rgba(17,19,26,0.7)}}
         .fw-link-chip.on{opacity:1}
         .fw-link-chip .hk{color:#94a3b8;margin-left:6px}`;
       document.head.appendChild(st);
@@ -712,7 +899,7 @@ export class FocusWriter {
     return div.innerHTML;
   }
 
-  lookupSelection() {
+  async lookupSelection() {
     const { from, to, empty } = this.editor.state.selection;
     if (empty) return;
 
@@ -740,7 +927,10 @@ export class FocusWriter {
       height: Math.max(end.bottom - start.top, 16),
     };
 
-    this.lookupCard.show(term, { anchorRect, context });
+    // Geometry is read before the await so the card anchors to where the
+    // selection was when the user asked, not to where it drifted meanwhile.
+    const card = await this._getLookupCard();
+    card.show(term, { anchorRect, context });
   }
 
   setupDropdowns() {
@@ -929,8 +1119,13 @@ export class FocusWriter {
    * Insert an internal backlink to another note at the cursor.
    * Called from the context rail ("⊕ Backlink").
    */
-  insertBacklink(title, id) {
-    if (!this.editor) return;
+  async insertBacklink(title, id) {
+    // Was `if (!this.editor) return;` — which silently dropped the link. Now
+    // that init() is async it can actually be reached during boot, so defer
+    // rather than discard; the null check survives as _whenReady()'s result
+    // for the case where init() bailed out entirely.
+    if (!(await this._whenReady())) return;
+
     const label = `🔗 ${String(title || "Notiz").slice(0, 40)}`;
     this.editor
       .chain()
@@ -1090,7 +1285,8 @@ export class FocusWriter {
     }
   }
 
-  openDrawing() {
+  async openDrawing() {
+    const { DrawingModal } = await import("./drawing-modal.js");
     const modal = new DrawingModal({
       onSave: async (dataURL) => {
         // Convert data URL to blob
@@ -1308,6 +1504,8 @@ export class FocusWriter {
   }
 
   async save() {
+    if (!(await this._whenReady())) return;
+
     if (!this.isDirty) {
       console.log("No changes to save");
       return;
@@ -1382,11 +1580,16 @@ export class FocusWriter {
     }
   }
 
-  newSession() {
+  async newSession() {
+    if (!(await this._whenReady())) return;
+
     if (this.isDirty) {
-      const proceed = confirm(
-        "Du hast ungespeicherte Änderungen.\nTrotzdem neue Session öffnen? (Änderungen gehen verloren)"
-      );
+      const proceed = await confirmAction({
+        title: "Ungespeicherte Änderungen",
+        message: "Du hast ungespeicherte Änderungen. Trotzdem neue Session öffnen? Die Änderungen gehen verloren.",
+        confirmLabel: "Neue Session",
+        danger: false,
+      });
       if (!proceed) return;
     }
 
@@ -1401,6 +1604,11 @@ export class FocusWriter {
     this.updateSaveIndicator("ready");
 
     toast.success("Neue Session gestartet");
+  }
+
+  async openFileUpload() {
+    const { FileUploadModal } = await import("./file-upload-modal.js");
+    new FileUploadModal().open();
   }
 
   updateSaveIndicator(status) {
@@ -1499,19 +1707,44 @@ export class FocusWriter {
   }
 
   // Public API
+  //
+  // Everything below that touches the Tiptap editor awaits _whenReady()
+  // first, because init() is async off-phone (it fetches katex). Each of
+  // these is called for its effect and its return value is discarded, so
+  // returning a promise instead of undefined changes nothing for callers;
+  // getContent()/getHTML() are the exception and are documented at their
+  // definitions.
+
+  /**
+   * Not awaited on purpose: the two accessors below return a value, so
+   * gating them would change their contract from `string` to
+   * `Promise<string>`. Neither has a caller anywhere in the live tree
+   * (checked across src/ and index.html), so there is no boot-window race to
+   * protect against. Any future caller must await `ready` itself.
+   */
   getContent() {
     // Return markdown for portability
     return this.editor.storage.markdown.getMarkdown();
   }
 
-  setContent(content) {
-    // Set content from markdown
-    // Convert markdown to HTML using marked, then set as HTML
-    // This is necessary because Tiptap's setContent expects HTML, not Markdown
-    // The Markdown extension is for OUTPUT (getMarkdown), not INPUT
+  /**
+   * Markdown in, editor content out.
+   *
+   * `marked` arrives through `import()` rather than a static import. It is
+   * ~38 kB of the entry chunk, and nothing on the boot path calls this: a new
+   * note starts empty, and the only caller (main-focus.js) is opening an
+   * existing note, which is already waiting on `GET /api/messages/{id}`. The
+   * chunk fetch overlaps that round trip. This method was already async and
+   * already awaited editor readiness, so no caller changes.
+   *
+   * Tiptap's setContent expects HTML, not markdown — the Markdown extension is
+   * for OUTPUT (getMarkdown), not input. Hence the conversion.
+   */
+  async setContent(content) {
+    if (!(await this._whenReady())) return;
 
     try {
-      // Convert markdown to HTML
+      const { marked } = await import("marked");
       const html = marked.parse(content || "");
 
       // Set the HTML content
@@ -1525,12 +1758,15 @@ export class FocusWriter {
     this.isDirty = false;
   }
 
+  /** See the note on getContent(). */
   getHTML() {
     // For preview purposes
     return this.editor.getHTML();
   }
 
-  clear() {
+  async clear() {
+    if (!(await this._whenReady())) return;
+
     this.editor.commands.clearContent();
     this.currentNoteId = null;
     this.isDirty = false;
@@ -1538,7 +1774,9 @@ export class FocusWriter {
     this.updateSaveIndicator("ready");
   }
 
-  focus() {
+  async focus() {
+    if (!(await this._whenReady())) return;
+
     this.editor.commands.focus();
   }
 
@@ -1547,6 +1785,46 @@ export class FocusWriter {
       this.editor.destroy();
     }
     clearTimeout(this.autosaveTimer);
+    // Without this, a pending 80ms caret-scroll timer (scheduled from
+    // selectionUpdate, see the constructor) can fire after destroy() and
+    // scroll a REPLACEMENT FocusWriter/editor instance via its global
+    // `.editor-content` query, which has no relation to this instance.
+    clearTimeout(this._caretScrollTimer);
+  }
+
+  /**
+   * Vertical space to keep clear above the docked phone format bar so the
+   * caret is never scrolled to a spot the bar then covers. Derived from the
+   * bar's actual rendered height (it IS this.bubbleMenuElement once
+   * setupBubbleMenu() has run and the "format-bar" class is applied) plus
+   * the safe-area bottom inset it sits in (--safe-b, e.g. the iOS home
+   * indicator), so this tracks the real layout instead of guessing a fixed
+   * pixel count. Falls back to a conservative estimate if the bar isn't
+   * currently in the DOM/rendered (e.g. called before setupBubbleMenu()).
+   */
+  _formatBarClearance() {
+    const FALLBACK_BAR_HEIGHT = 48; // ~one row of touch-sized buttons
+    const bar = this.bubbleMenuElement;
+    const barHeight = bar?.offsetHeight || FALLBACK_BAR_HEIGHT;
+    return barHeight + this._resolveSafeBottomInset();
+  }
+
+  /**
+   * Resolves `--safe-b` (defined as `env(safe-area-inset-bottom, 0px)`, see
+   * tokens.css) to an actual pixel number. `getComputedStyle(el)
+   * .getPropertyValue("--safe-b")` would return the raw, unresolved token
+   * text ("env(...)") rather than a length — unregistered custom properties
+   * are not parsed until they're used as the value of a real CSS property.
+   * So a throwaway probe element applies it to `paddingBottom`, which the
+   * browser does resolve, and we read that back.
+   */
+  _resolveSafeBottomInset() {
+    const probe = document.createElement("div");
+    probe.style.cssText = "position:fixed; visibility:hidden; height:0; padding-bottom:var(--safe-b);";
+    document.body.appendChild(probe);
+    const value = parseFloat(getComputedStyle(probe).paddingBottom) || 0;
+    probe.remove();
+    return value;
   }
 }
 

@@ -3,18 +3,37 @@
  */
 
 /* Toast Container */
+/* Phone: bottom-anchored, clear of the bottom nav and the home-indicator
+   safe area — top-right would land under the notch. Tablet/desktop keep the
+   familiar top-right placement. Shorthand reminder: padding/margin go
+   top/RIGHT/bottom/LEFT — these are explicit longhands instead, so that
+   footgun doesn't apply here, but keep it in mind for anything shorthand. */
 .toast-container {
   position: fixed;
-  top: 1rem;
-  right: 1rem;
-  z-index: 10000;
+  z-index: var(--z-toast);
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
   pointer-events: none;
+  left: calc(0.75rem + var(--safe-l));
+  right: calc(0.75rem + var(--safe-r));
+  bottom: calc(var(--bottom-nav-h) + var(--safe-b) + 0.75rem);
+  top: auto;
+}
+
+@media (min-width: 640px) {
+  .toast-container {
+    left: auto;
+    bottom: auto;
+    top: calc(1rem + var(--safe-t));
+    right: calc(1rem + var(--safe-r));
+  }
 }
 
 /* Toast Base */
+/* Mobile-first: phone gets a fluid width (a fixed 300px min-width would
+   overflow a 320px viewport once the container's side insets are
+   subtracted); tablet/desktop restore the fixed bubble width below. */
 .toast {
   display: flex;
   align-items: center;
@@ -24,9 +43,9 @@
   border: 1px solid rgba(var(--surface-rgb), 0.1);
   border-radius: 8px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-  backdrop-filter: blur(20px);
-  min-width: 300px;
-  max-width: 400px;
+  backdrop-filter: var(--blur-glass);
+  min-width: auto;
+  max-width: 100%;
   pointer-events: auto;
   opacity: 0;
   transform: translateX(120%);
@@ -39,8 +58,10 @@
 }
 
 /* Toast Icons */
-.toast i {
-  font-size: 1.25rem;
+/* `.icon`, not `i`: the icons are inline <svg> from the local sprite now.
+   Size comes from the svg's own attributes (toast.js pins 20px), because an
+   <svg> ignores font-size — the property this rule used to set. */
+.toast .icon {
   flex-shrink: 0;
 }
 
@@ -56,7 +77,7 @@
   border-color: rgba(16, 185, 129, 0.3);
 }
 
-.toast-success i {
+.toast-success .icon {
   color: #10b981;
 }
 
@@ -64,7 +85,7 @@
   border-color: rgba(239, 68, 68, 0.3);
 }
 
-.toast-error i {
+.toast-error .icon {
   color: #ef4444;
 }
 
@@ -72,7 +93,7 @@
   border-color: rgba(245, 158, 11, 0.3);
 }
 
-.toast-warning i {
+.toast-warning .icon {
   color: #f59e0b;
 }
 
@@ -80,7 +101,7 @@
   border-color: rgba(var(--accent-rgb), 0.3);
 }
 
-.toast-info i {
+.toast-info .icon {
   color: var(--accent-blue);
 }
 
@@ -88,11 +109,18 @@
   border-color: rgba(var(--accent-rgb), 0.3);
 }
 
-.toast-loading i {
+.toast-loading .icon {
   color: var(--accent-blue);
 }
 
 /* Toast Prompt Overlay */
+/* This is NOT a caret-anchored popup like the editor's autocomplete/lookup
+   widgets — it's a full-screen blocking prompt/confirm dialog (the
+   native-confirm()/prompt() analog, see utils/toast.js). It must sit above
+   --z-sheet so a sheet's backdrop can never occlude it (that was the bug:
+   a sheet can stay open indefinitely, leaving no way to reach the dialog).
+   It intentionally stays below --z-toast — see the reasoning on --z-prompt
+   in tokens.css — hence --z-prompt, not --z-overlay. */
 .toast-prompt-overlay {
   position: fixed;
   top: 0;
@@ -100,8 +128,8 @@
   right: 0;
   bottom: 0;
   background: rgba(0, 0, 0, 0.6);
-  backdrop-filter: blur(4px);
-  z-index: 10001;
+  backdrop-filter: var(--blur-scrim);
+  z-index: var(--z-prompt);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -118,13 +146,16 @@
 }
 
 /* Toast Prompt Modal */
+/* Mobile-first: phone keeps clear of the viewport edges with a fluid width;
+   tablet/desktop restore the fixed dialog width below. */
 .toast-prompt {
   background: rgba(26, 29, 33, 0.98);
   border: 1px solid rgba(var(--surface-rgb), 0.1);
   border-radius: 12px;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
-  min-width: 400px;
-  max-width: 500px;
+  min-width: auto;
+  max-width: calc(100vw - 2rem);
+  margin: 0 1rem;
   transform: scale(0.9);
   transition: transform 0.2s ease;
 }
@@ -158,9 +189,7 @@
   transition: color 0.2s ease;
 }
 
-.toast-prompt-close:hover {
-  color: var(--text-primary);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 /* Prompt Body */
 .toast-prompt-body {
@@ -213,10 +242,7 @@
   color: var(--text-secondary);
 }
 
-.toast-prompt-cancel:hover {
-  background: rgba(var(--surface-rgb), 0.05);
-  color: var(--text-primary);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 .toast-prompt-confirm {
   background: var(--accent-blue);
@@ -224,10 +250,7 @@
   border-color: transparent;
 }
 
-.toast-prompt-confirm:hover {
-  background: var(--accent-blue-hover);
-  box-shadow: 0 4px 12px rgba(var(--accent-rgb), 0.3);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 /* Rich toast (title + actions) */
 .toast-rich {
@@ -254,7 +277,14 @@
   flex-wrap: wrap;
 }
 
+/* A toast action is a real tap target, and one of them — sw-register.js's
+   "Neu laden" — is the only way the installed PWA ever takes an update. Both
+   controls here were sized purely by padding, so they computed to 29px and
+   18px on a phone: under the 44px minimum, and invisible to the sweep in
+   touch-contract.test.js, which reads declared px sizes and finds none here.
+   Compact sizing is restored at desktop width below. */
 .toast-action-btn {
+  min-height: var(--touch-min);
   padding: 0.4rem 0.8rem;
   border-radius: 6px;
   font-size: 0.8rem;
@@ -266,10 +296,7 @@
   transition: all 0.15s ease;
 }
 
-.toast-action-btn:hover {
-  background: rgba(var(--surface-rgb), 0.12);
-  color: #fff;
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 .toast-action-btn.primary {
   background: var(--accent-blue);
@@ -277,11 +304,14 @@
   border-color: transparent;
 }
 
-.toast-action-btn.primary:hover {
-  filter: brightness(1.08);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 .toast-close {
+  min-width: var(--touch-min);
+  min-height: var(--touch-min);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   background: transparent;
   border: none;
   color: var(--text-muted);
@@ -292,26 +322,85 @@
   line-height: 1;
 }
 
-.toast-close:hover {
-  color: var(--text-primary);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
-/* Mobile Responsive */
-@media (max-width: 768px) {
-  .toast-container {
-    top: 0.5rem;
-    right: 0.5rem;
-    left: 0.5rem;
-  }
-
+/* Tablet and up: restore the fixed bubble/dialog widths phone relaxed above. */
+@media (min-width: 640px) {
   .toast {
-    min-width: auto;
-    max-width: 100%;
+    min-width: 300px;
+    max-width: 400px;
   }
 
   .toast-prompt {
-    min-width: auto;
-    max-width: calc(100vw - 2rem);
-    margin: 0 1rem;
+    min-width: 400px;
+    max-width: 500px;
+    margin: 0;
   }
+}
+
+/* Hover styling only where a real pointer exists — otherwise a tap leaves a
+   sticky hover state on touch devices. */
+@media (hover: hover) {
+  .toast-prompt-close:hover {
+    color: var(--text-primary);
+  }
+
+  .toast-prompt-cancel:hover {
+    background: rgba(var(--surface-rgb), 0.05);
+    color: var(--text-primary);
+  }
+
+  .toast-prompt-confirm:hover {
+    background: var(--accent-blue-hover);
+    box-shadow: 0 4px 12px rgba(var(--accent-rgb), 0.3);
+  }
+
+  .toast-action-btn:hover {
+    background: rgba(var(--surface-rgb), 0.12);
+    color: #fff;
+  }
+
+  .toast-action-btn.primary:hover {
+    filter: brightness(1.08);
+  }
+
+  .toast-close:hover {
+    color: var(--text-primary);
+  }
+}
+
+/* Touch feedback — :hover above is unreachable on touch, so :active is the
+   only press feedback a tap gets; it never gets "stuck" the way :hover does. */
+.toast-prompt-close:active {
+  color: var(--text-primary);
+}
+
+.toast-prompt-cancel:active {
+  background: rgba(var(--surface-rgb), 0.08);
+  color: var(--text-primary);
+}
+
+.toast-prompt-confirm:active {
+  background: var(--accent-blue-hover);
+}
+
+.toast-action-btn:active {
+  background: rgba(var(--surface-rgb), 0.16);
+  color: #fff;
+}
+
+.toast-action-btn.primary:active {
+  filter: brightness(1.14);
+}
+
+.toast-close:active {
+  color: var(--text-primary);
+}
+
+/* Desktop restore: pointer targets do not need the 44px floor, and a toast is
+   a small surface where it reads as padding rather than as a button. Matches
+   the pre-mobile sizing exactly — both controls were padding-sized. */
+@media (min-width: 1024px) {
+  .toast-action-btn { min-height: 0; }
+  .toast-close { min-width: 0; min-height: 0; display: inline; }
 }

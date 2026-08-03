@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Nuul — nicht verfügbar</title>
+  <!-- Deliberately self-contained: no stylesheet link, no script, no font, no
+       icon. This page stands in for a document that could not be loaded, so
+       anything it referenced would be exactly as unavailable.
+
+       It is reached when a navigation matches nothing in the precache — in
+       practice a path this single-route app does not have. "/" is precached,
+       so it loads the real shell whether or not there is a connection, and
+       never lands here. The copy therefore does not assert the user is
+       offline: online, on a wrong path, that would be a lie. -->
+  <style>
+    body { margin: 0; min-height: 100dvh; display: flex; align-items: center; justify-content: center;
+      background: #18181b; color: #fafafa; font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      padding: 2rem; text-align: center; }
+    h1 { font-size: 1.25rem; margin: 0 0 0.5rem; }
+    p { color: #a1a1aa; margin: 0 0 1.5rem; max-width: 32ch; line-height: 1.5; }
+    .actions { display: flex; gap: 0.75rem; justify-content: center; flex-wrap: wrap; }
+    button { min-height: 44px; padding: 0 1.25rem; border-radius: 8px; border: 1px solid #3f3f46;
+      background: #27272a; color: #fafafa; font-size: 1rem; }
+    button.primary { background: #3f3f46; }
+  </style>
+</head>
+<body>
+  <div>
+    <h1>Seite nicht verfügbar</h1>
+    <p>Diese Adresse konnte nicht geladen werden. Ohne Verbindung zum Server
+      stehen nur bereits geladene Inhalte zur Verfügung.</p>
+    <div class="actions">
+      <button class="primary" onclick="location.href='/'">Zur Startseite</button>
+      <button onclick="location.reload()">Erneut versuchen</button>
+    </div>
+  </div>
+</body>
+</html>

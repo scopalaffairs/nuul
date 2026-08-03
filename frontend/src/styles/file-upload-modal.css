@@ -1,11 +1,16 @@
 /* File Upload Modal (fum-*) */
 
+/* --z-overlay, not --z-sheet: this is a full-screen dismissible modal
+   backdrop, the same thing .drawing-modal is (drawing-modal.css:11, migrated
+   onto the token in the same fix wave that missed this file). --z-sheet
+   belongs to the bottom-sheet layer in shell.css, which must be able to open
+   on top of a modal and stay reachable. */
 .fum-overlay {
   position: fixed;
   inset: 0;
-  z-index: 1000;
+  z-index: var(--z-overlay);
   background: rgba(0, 0, 0, 0.6);
-  backdrop-filter: blur(4px);
+  backdrop-filter: var(--blur-scrim);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -20,18 +25,37 @@
 .fum-dialog {
   background: var(--color-primary-medium, var(--primary-medium));
   border: 1px solid var(--color-border-subtle, rgba(var(--surface-rgb), 0.1));
-  border-radius: 16px;
-  width: min(520px, 95vw);
-  max-height: 85vh;
+  border-radius: 0;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: 100dvh;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+  box-shadow: none;
   transform: translateY(16px);
   transition: transform 0.2s ease;
+  padding-top: var(--safe-t);
+  padding-bottom: var(--safe-b);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .fum-overlay.fum-show .fum-dialog {
   transform: translateY(0);
+}
+
+/* Tablet and up: restore the centred dialog phone made full-screen above. */
+@media (min-width: 640px) {
+  .fum-dialog {
+    border-radius: 16px;
+    width: min(520px, 95vw);
+    height: auto;
+    max-height: 85vh;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+    padding-top: 0;
+    padding-bottom: 0;
+  }
 }
 
 /* Header */
@@ -52,7 +76,7 @@
   gap: 0.5rem;
 }
 
-.fum-title i {
+.fum-title .icon {
   color: var(--color-accent-blue, var(--accent-blue));
 }
 
@@ -67,10 +91,7 @@
   transition: color 0.15s, background 0.15s;
 }
 
-.fum-close:hover {
-  color: var(--color-text-primary, var(--text-primary));
-  background: rgba(var(--surface-rgb), 0.08);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 /* Drop Zone */
 .fum-dropzone {
@@ -78,13 +99,16 @@
   border: 2px dashed rgba(var(--surface-rgb), 0.15);
   border-radius: 12px;
   padding: 2rem 1.5rem;
+  min-height: 160px;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 0.5rem;
   text-align: center;
   transition: border-color 0.2s, background 0.2s;
-  cursor: default;
+  cursor: pointer;
+  touch-action: manipulation;
 }
 
 .fum-dropzone.fum-dragover {
@@ -92,8 +116,9 @@
   background: rgba(var(--accent-rgb), 0.08);
 }
 
+/* Sized at the call site (file-upload-modal.js passes size: 32) — an <svg>
+   ignores font-size, which is what this rule used to set. */
 .fum-drop-icon {
-  font-size: 2rem;
   color: var(--color-accent-blue, var(--accent-blue));
   opacity: 0.7;
 }
@@ -125,10 +150,7 @@
   transition: background 0.15s, border-color 0.15s;
 }
 
-.fum-pick-btn:hover {
-  background: rgba(var(--accent-rgb), 0.25);
-  border-color: rgba(var(--accent-rgb), 0.5);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 /* File List */
 .fum-file-list {
@@ -156,7 +178,6 @@
 
 .fum-file-icon {
   color: var(--accent-blue);
-  font-size: 0.85rem;
   flex-shrink: 0;
 }
 
@@ -187,10 +208,7 @@
   transition: color 0.15s, background 0.15s;
 }
 
-.fum-file-remove:hover {
-  color: var(--color-accent-red-light, #f87171);
-  background: rgba(239, 68, 68, 0.1);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 /* Footer */
 .fum-footer {
@@ -247,9 +265,7 @@
   color: var(--color-text-secondary, var(--text-secondary));
 }
 
-.fum-btn-cancel:hover:not(:disabled) {
-  background: rgba(var(--surface-rgb), 0.1);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 .fum-btn-upload {
   background: var(--color-accent-blue, var(--accent-blue));
@@ -257,6 +273,58 @@
   font-weight: 500;
 }
 
-.fum-btn-upload:hover:not(:disabled) {
+/* :hover moved to the trailing @media (hover: hover) block. */
+
+/* Hover styling only where a real pointer exists — otherwise a tap leaves a
+   sticky hover state on touch devices. This modal became a full-screen
+   touch-first surface, so its close/pick/remove/action buttons need this
+   guard. */
+@media (hover: hover) {
+  .fum-close:hover {
+    color: var(--color-text-primary, var(--text-primary));
+    background: rgba(var(--surface-rgb), 0.08);
+  }
+
+  .fum-pick-btn:hover {
+    background: rgba(var(--accent-rgb), 0.25);
+    border-color: rgba(var(--accent-rgb), 0.5);
+  }
+
+  .fum-file-remove:hover {
+    color: var(--color-accent-red-light, #f87171);
+    background: rgba(239, 68, 68, 0.1);
+  }
+
+  .fum-btn-cancel:hover:not(:disabled) {
+    background: rgba(var(--surface-rgb), 0.1);
+  }
+
+  .fum-btn-upload:hover:not(:disabled) {
+    background: var(--color-accent-blue-hover, var(--accent-blue-hover));
+  }
+}
+
+/* Touch feedback — :hover above is unreachable on touch, so :active is the
+   only press feedback a tap gets; it never gets "stuck" the way :hover does. */
+.fum-close:active {
+  color: var(--color-text-primary, var(--text-primary));
+  background: rgba(var(--surface-rgb), 0.12);
+}
+
+.fum-pick-btn:active {
+  background: rgba(var(--accent-rgb), 0.3);
+  border-color: rgba(var(--accent-rgb), 0.6);
+}
+
+.fum-file-remove:active {
+  color: var(--color-accent-red-light, #f87171);
+  background: rgba(239, 68, 68, 0.15);
+}
+
+.fum-btn-cancel:active:not(:disabled) {
+  background: rgba(var(--surface-rgb), 0.14);
+}
+
+.fum-btn-upload:active:not(:disabled) {
   background: var(--color-accent-blue-hover, var(--accent-blue-hover));
 }

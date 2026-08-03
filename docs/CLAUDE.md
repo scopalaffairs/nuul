@@ -80,13 +80,21 @@ Dependency Injector 4.48.1     # IoC container (boot config + qdrant_export)
 
 ```
 Vite 5.x                       # Fast build tool with HMR
-Vanilla JavaScript             # No framework overhead  
-D3.js 7.9.0                   # Data visualization and graphs
-Force-Graph 1.43.5             # Interactive graph visualization
-DOMPurify 3.2.6               # XSS protection for user content
-Marked 16.2.0                 # Markdown parsing
-Highlight.js 11.11.1          # Code syntax highlighting
+Vanilla JavaScript             # No framework overhead
+Tiptap 2.x + ProseMirror       # The editor (entry: frontend/src/main-focus.js)
+D3.js 7.9.0                    # Timeline histogram and the graph (hand-rolled SVG)
+Paper.js 0.12                  # Freehand drawing (lazy)
+KaTeX 0.16 / lowlight 3.1      # Formulas and code highlighting (lazy, desktop only)
+DOMPurify 3.2.6                # XSS protection for user content
+Marked 16.2.0                  # Markdown parsing (lazy)
+vite-plugin-pwa 0.20           # Installable PWA, precached shell, prompted updates
+Vitest 2.1 + jsdom             # ~270 tests, incl. the guard suite
 ```
+
+Force-Graph was removed in 2026-08 — nothing imported it. Font Awesome's CDN
+stylesheet is gone too; icons are a local SVG sprite (`src/assets/icons.js`).
+Detail lives in `frontend/CLAUDE.md`, which is guarded against drift by
+`frontend/src/styles/doc-truth.test.js`.
 
 ### Infrastructure & DevOps
 
@@ -205,12 +213,23 @@ curl -X POST http://localhost:8000/api/bulk-import/folder \
 - **Import Services**: Refactor bulk import and ChatGPT parser
 - **Route Modernization**: Incremental async migration (see "Phase numbering" below)
 
+### Mobile-First UI & PWA ✅ (Implemented 2026-08)
+
+The frontend is mobile-first: phone-first CSS with `min-width` restores at 640
+and 1024, a bottom nav and bottom sheets on touch, safe-area and software-
+keyboard tokens, an installable PWA with a precached shell and prompted
+updates, and no external origin on the boot path. The knowledge-graph UI ships
+as part of it (hand-rolled D3 SVG, not Force-Graph).
+
+- Design: `docs/superpowers/specs/2026-07-30-mobile-first-kb-upgrade-design.md`
+- Plans: `docs/superpowers/plans/2026-07-30-mobile-0{1,2,3}-*.md`
+- **Known limitations and the untested device matrix**:
+  `docs/superpowers/qa/2026-07-30-mobile-qa-report.md`
+
 ### Advanced Features ⏳ (Planned, unscheduled)
 
-- **Knowledge Graph UI**: Interactive D3.js graph visualization
 - **Connection Discovery**: AI-powered relationship suggestions with approval workflow
 - **Real-time Collaboration**: Multi-user support and sharing
-- **Mobile Interface**: PWA or React Native implementation
 
 ### Production Hardening 📅 (Future, unscheduled)
 

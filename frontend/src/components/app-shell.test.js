@@ -1,0 +1,147 @@
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { AppShell } from "./app-shell.js";
+
+beforeEach(() => {
+  document.body.innerHTML = `
+    <div class="app-container">
+      <header class="app-header" id="appHeader"></header>
+      <div class="editor-area"></div>
+      <nav class="bottom-nav" id="bottomNav"></nav>
+    </div>`;
+  document.documentElement.className = "";
+});
+
+describe("AppShell", () => {
+  it("renders one nav item per view", () => {
+    new AppShell({ onViewChange: () => {} });
+    const items = document.querySelectorAll("#bottomNav [data-view]");
+    expect([...items].map((i) => i.dataset.view)).toEqual(["editor", "graph", "timeline", "context"]);
+  });
+
+  it("marks the editor active by default", () => {
+    const shell = new AppShell({ onViewChange: () => {} });
+    expect(shell.view).toBe("editor");
+    expect(document.querySelector('#bottomNav [data-view="editor"]').getAttribute("aria-current")).toBe("page");
+  });
+
+  it("emits onViewChange when a nav item is tapped", () => {
+    const onViewChange = vi.fn();
+    new AppShell({ onViewChange });
+    document.querySelector('#bottomNav [data-view="graph"]').click();
+    expect(onViewChange).toHaveBeenCalledWith("graph");
+  });
+
+  it("moves aria-current with the active view", () => {
+    const shell = new AppShell({ onViewChange: () => {} });
+    shell.setView("timeline");
+    expect(document.querySelector('#bottomNav [data-view="editor"]').hasAttribute("aria-current")).toBe(false);
+    expect(document.querySelector('#bottomNav [data-view="timeline"]').getAttribute("aria-current")).toBe("page");
+  });
+
+  it("does not re-emit onViewChange for a programmatic setView", () => {
+    const onViewChange = vi.fn();
+    const shell = new AppShell({ onViewChange });
+    shell.setView("graph");
+    expect(onViewChange).not.toHaveBeenCalled();
+  });
+
+  it("shows a context badge only for a positive count", () => {
+    const shell = new AppShell({ onViewChange: () => {} });
+    const badge = () => document.querySelector('#bottomNav [data-view="context"] .nav-badge');
+    expect(badge().hidden).toBe(true);
+    shell.setContextBadge(3);
+    expect(badge().hidden).toBe(false);
+    expect(badge().textContent).toBe("3");
+    shell.setContextBadge(0);
+    expect(badge().hidden).toBe(true);
+  });
+
+  it("caps the badge at 99+", () => {
+    const shell = new AppShell({ onViewChange: () => {} });
+    shell.setContextBadge(140);
+    expect(document.querySelector(".nav-badge").textContent).toBe("99+");
+  });
+
+  it("hides the nav while the keyboard is open", () => {
+    const shell = new AppShell({ onViewChange: () => {} });
+    shell.handleKeyboard({ open: true, height: 300 });
+    expect(document.getElementById("bottomNav").classList.contains("nav-hidden")).toBe(true);
+    shell.handleKeyboard({ open: false, height: 0 });
+    expect(document.getElementById("bottomNav").classList.contains("nav-hidden")).toBe(false);
+  });
+
+  it("puts the note title in the top bar and falls back to the brand", () => {
+    const shell = new AppShell({ onViewChange: () => {} });
+    shell.setTitle("Meine Notiz");
+    expect(document.querySelector(".shell-title").textContent).toBe("Meine Notiz");
+    shell.setTitle("");
+    expect(document.querySelector(".shell-title").textContent).toBe("Nuul");
+  });
+
+  it("reflects save state on the status element", () => {
+    const shell = new AppShell({ onViewChange: () => {} });
+    shell.setSaveState("saving", "Speichert…");
+    const status = document.querySelector(".save-status");
+    expect(status.classList.contains("saving")).toBe(true);
+    expect(status.querySelector(".save-text").textContent).toBe("Speichert…");
+  });
+
+  describe("setEditorFocused", () => {
+    it("hides the nav while the editor is focused", () => {
+      const shell = new AppShell({ onViewChange: () => {} });
+      expect(document.getElementById("bottomNav").classList.contains("nav-hidden")).toBe(false);
+      shell.setEditorFocused(true);
+      expect(document.getElementById("bottomNav").classList.contains("nav-hidden")).toBe(true);
+    });
+
+    it("restores the nav once the editor blurs and the keyboard is closed", () => {
+      const shell = new AppShell({ onViewChange: () => {} });
+      shell.setEditorFocused(true);
+      shell.setEditorFocused(false);
+      expect(document.getElementById("bottomNav").classList.contains("nav-hidden")).toBe(false);
+    });
+
+    // This is the actual bug being fixed: the format bar (editor focus) and
+    // the bottom nav (keyboard-open) used to be driven by two independent
+    // events that each set nav-hidden directly, so whichever fired LAST won
+    // — e.g. the keyboard finishing its close animation after the editor
+    // blurred could stomp the "hidden" state back to "visible" even though
+    // the editor was still mid-transition. Nav visibility must instead be a
+    // function of BOTH signals: hidden if either is true, visible only when
+    // both are false — no ordering of the two calls may leave the nav
+    // visible while the editor is focused, or hidden forever after both
+    // clear.
+    it("never shows the nav while focused, regardless of call order with handleKeyboard", () => {
+      const shell = new AppShell({ onViewChange: () => {} });
+      const nav = document.getElementById("bottomNav");
+
+      // Keyboard opens (typing starts), then editor focus event arrives.
+      shell.handleKeyboard({ open: true });
+      shell.setEditorFocused(true);
+      expect(nav.classList.contains("nav-hidden")).toBe(true);
+
+      // Keyboard-close animation finishes AFTER the editor already blurred —
+      // a naive "last write wins" implementation would leave nav-hidden
+      // alone (already false) or, in the reverse order below, would let the
+      // keyboard's stale "closed" event re-show the nav while still focused.
+      shell.setEditorFocused(false);
+      shell.handleKeyboard({ open: false });
+      expect(nav.classList.contains("nav-hidden")).toBe(false);
+
+      // Reverse order: editor focused first, keyboard-open arrives after.
+      shell.setEditorFocused(true);
+      shell.handleKeyboard({ open: true });
+      expect(nav.classList.contains("nav-hidden")).toBe(true);
+
+      // Keyboard reports closed while focus is still held (e.g. external
+      // keyboard, or a transient visualViewport blip) — nav must stay
+      // hidden because the editor signal alone still demands it.
+      shell.handleKeyboard({ open: false });
+      expect(nav.classList.contains("nav-hidden")).toBe(true);
+
+      // Only once BOTH signals clear does the nav come back.
+      shell.setEditorFocused(false);
+      expect(nav.classList.contains("nav-hidden")).toBe(false);
+    });
+  });
+});

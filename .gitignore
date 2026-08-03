@@ -367,3 +367,6 @@ pyrightconfig.json
 
 # Superpowers subagent-driven-development scratch workspace (ledgers, briefs, review packages)
 .superpowers/
+
+# vite-plugin-pwa's dev-mode service worker output
+frontend/dev-dist/

@@ -4,6 +4,31 @@
  * Modern, non-blocking notifications for user feedback
  */
 
+import { icon } from "../assets/icons.js";
+
+/**
+ * Toast type → sprite name. These were Font Awesome class fragments until the
+ * CDN stylesheet was dropped; they are bare sprite names now, and `loading`
+ * carries the spin as a class because the sprite has no animated variant.
+ *
+ * Shared by show() and action(), which previously kept two copies that had to
+ * agree.
+ */
+const ICON_FOR_TYPE = {
+  success: { name: 'circle-check' },
+  error: { name: 'circle-xmark' },
+  warning: { name: 'triangle-exclamation' },
+  info: { name: 'circle-info' },
+  loading: { name: 'spinner', className: 'icon-spin' },
+};
+
+/** 20px on every viewport, pinned: toast icons carried 1.25rem from toast.css
+ *  under Font Awesome, and an SVG ignores font-size. */
+function typeIcon(type) {
+  const { name, className = '' } = ICON_FOR_TYPE[type] || ICON_FOR_TYPE.info;
+  return icon(name, { size: 20, className });
+}
+
 class Toast {
   constructor() {
     this.container = null;
@@ -21,16 +46,8 @@ class Toast {
     const toast = document.createElement('div');
     toast.className = `toast toast-${type}`;
 
-    const iconMap = {
-      success: 'fa-circle-check',
-      error: 'fa-circle-xmark',
-      warning: 'fa-triangle-exclamation',
-      info: 'fa-circle-info',
-      loading: 'fa-spinner fa-spin'
-    };
-
     toast.innerHTML = `
-      <i class="fa-solid ${iconMap[type] || iconMap.info}"></i>
+      ${typeIcon(type)}
       <span class="toast-message">${message}</span>
     `;
 
@@ -54,10 +71,12 @@ class Toast {
       },
       update: (newMessage, newType) => {
         const messageEl = toast.querySelector('.toast-message');
-        const icon = toast.querySelector('i');
+        // Swapping the whole element, not its class: the icon is an <svg> with
+        // baked-in path data now, so re-typing it means re-rendering it.
+        const iconEl = toast.querySelector('.icon');
         if (messageEl) messageEl.textContent = newMessage;
-        if (icon && newType) {
-          icon.className = `fa-solid ${iconMap[newType] || iconMap.info}`;
+        if (iconEl && newType) {
+          iconEl.outerHTML = typeIcon(newType);
         }
         if (newType) {
           toast.className = `toast toast-${newType} toast-show`;
@@ -75,16 +94,18 @@ class Toast {
    */
   action(message, options = {}) {
     const { type = 'info', title = null, actions = [], duration = 0 } = options;
-    const iconMap = {
-      success: 'fa-circle-check', error: 'fa-circle-xmark',
-      warning: 'fa-triangle-exclamation', info: 'fa-circle-info', loading: 'fa-spinner fa-spin'
-    };
 
     const toast = document.createElement('div');
     toast.className = `toast toast-${type} toast-rich`;
 
-    const icon = document.createElement('i');
-    icon.className = `fa-solid ${options.icon || iconMap[type] || iconMap.info}`;
+    // `options.icon` is a sprite name now, not a Font Awesome class. Redefining
+    // it was safe: at the time of the swap the only caller (context-panel.js)
+    // did not pass it.
+    const iconEl = document.createElement('span');
+    iconEl.className = 'toast-icon';
+    iconEl.innerHTML = options.icon
+      ? icon(options.icon, { size: 20 })
+      : typeIcon(type);
 
     const body = document.createElement('div');
     body.className = 'toast-body';
@@ -100,6 +121,12 @@ class Toast {
     body.appendChild(msg);
 
     const handle = {
+      // The element itself, so a caller can tell a toast it is still showing
+      // from one the user closed with the ✕ — the close button calls remove()
+      // directly and there is no callback for it. sw-register.js needs that
+      // distinction: it shows at most one update prompt, and must be able to
+      // offer a new one after the old was dismissed.
+      el: toast,
       remove: () => {
         toast.classList.remove('toast-show');
         setTimeout(() => toast.remove(), 300);
@@ -125,10 +152,10 @@ class Toast {
     const close = document.createElement('button');
     close.className = 'toast-close';
     close.setAttribute('aria-label', 'Schließen');
-    close.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+    close.innerHTML = icon('xmark', { size: 14 });
     close.addEventListener('click', () => handle.remove());
 
-    toast.appendChild(icon);
+    toast.appendChild(iconEl);
     toast.appendChild(body);
     toast.appendChild(close);
     this.container.appendChild(toast);
@@ -169,7 +196,7 @@ class Toast {
           <div class="toast-prompt-header">
             <span class="toast-prompt-title">${message}</span>
             <button class="toast-prompt-close" aria-label="Schließen">
-              <i class="fa-solid fa-xmark"></i>
+              ${icon("xmark")}
             </button>
           </div>
           <div class="toast-prompt-body">

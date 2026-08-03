@@ -4,6 +4,8 @@
  */
 
 import paper from "paper";
+import { confirmAction } from "../utils/confirm.js";
+import { icon } from "../assets/icons.js";
 
 export class DrawingModal {
   constructor(options = {}) {
@@ -25,22 +27,22 @@ export class DrawingModal {
       <div class="drawing-modal-overlay"></div>
       <div class="drawing-modal-content">
         <div class="drawing-header">
-          <h3><i class="fa-solid fa-pencil"></i> Zeichnen</h3>
-          <button class="close-btn" id="closeDrawing">
-            <i class="fa-solid fa-times"></i>
+          <h3>${icon("pencil")} Zeichnen</h3>
+          <button class="close-btn" id="closeDrawing" aria-label="Schließen">
+            ${icon("times")}
           </button>
         </div>
 
         <div class="drawing-toolbar">
           <div class="tool-group">
-            <button class="tool-btn active" data-tool="pen" title="Stift">
-              <i class="fa-solid fa-pen"></i>
+            <button class="tool-btn active" data-tool="pen" title="Stift" aria-label="Stift">
+              ${icon("pen")}
             </button>
-            <button class="tool-btn" data-tool="eraser" title="Radierer">
-              <i class="fa-solid fa-eraser"></i>
+            <button class="tool-btn" data-tool="eraser" title="Radierer" aria-label="Radierer">
+              ${icon("eraser")}
             </button>
-            <button class="tool-btn" data-tool="clear" title="Alles löschen">
-              <i class="fa-solid fa-trash"></i>
+            <button class="tool-btn" data-tool="clear" title="Alles löschen" aria-label="Alles löschen">
+              ${icon("trash")}
             </button>
           </div>
 
@@ -65,7 +67,7 @@ export class DrawingModal {
             Abbrechen
           </button>
           <button class="modal-btn primary" id="saveDrawing">
-            <i class="fa-solid fa-check"></i> Einfügen
+            ${icon("check")} Einfügen
           </button>
         </div>
       </div>
@@ -160,11 +162,15 @@ export class DrawingModal {
   setupEventListeners() {
     // Tool buttons
     document.querySelectorAll("[data-tool]").forEach((btn) => {
-      btn.addEventListener("click", (e) => {
+      btn.addEventListener("click", async (e) => {
         const tool = e.currentTarget.dataset.tool;
 
         if (tool === "clear") {
-          if (confirm("Alle Zeichnungen löschen?")) {
+          if (await confirmAction({
+            title: "Zeichnung löschen?",
+            message: "Alle Zeichnungen werden entfernt.",
+            confirmLabel: "Löschen",
+          })) {
             // Keep white background, remove everything else
             const items = paper.project.activeLayer.children;
             for (let i = items.length - 1; i >= 0; i--) {

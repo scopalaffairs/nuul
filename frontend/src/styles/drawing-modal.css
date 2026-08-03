@@ -8,7 +8,7 @@
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 10000;
+  z-index: var(--z-overlay);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -29,19 +29,36 @@
   right: 0;
   bottom: 0;
   background: rgba(0, 0, 0, 0.7);
-  backdrop-filter: blur(4px);
+  backdrop-filter: var(--blur-scrim);
 }
 
 .drawing-modal-content {
   position: relative;
   background: var(--primary-dark);
   border: 1px solid rgba(var(--surface-rgb), 0.1);
-  border-radius: 12px;
-  max-width: 90vw;
-  max-height: 90vh;
+  border-radius: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: 100vw;
+  max-height: 100dvh;
   display: flex;
   flex-direction: column;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+  padding-top: var(--safe-t);
+  padding-bottom: var(--safe-b);
+}
+
+/* Tablet and up: restore the centred dialog phone made full-screen above. */
+@media (min-width: 640px) {
+  .drawing-modal-content {
+    border-radius: 12px;
+    width: auto;
+    height: auto;
+    max-width: 90vw;
+    max-height: 90vh;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
 }
 
 .drawing-header {
@@ -72,10 +89,7 @@
   transition: all 0.2s ease;
 }
 
-.close-btn:hover {
-  background: rgba(var(--surface-rgb), 0.1);
-  color: var(--text-primary);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 /* Drawing Toolbar */
 .drawing-toolbar {
@@ -84,8 +98,16 @@
   padding: 1rem 1.5rem;
   background: rgba(var(--surface-rgb), 0.02);
   border-bottom: 1px solid rgba(var(--surface-rgb), 0.1);
-  align-items: center;
+  align-items: flex-start;
+  flex-direction: column;
   flex-wrap: wrap;
+}
+
+@media (min-width: 640px) {
+  .drawing-toolbar {
+    flex-direction: row;
+    align-items: center;
+  }
 }
 
 .tool-group {
@@ -109,12 +131,19 @@
   cursor: pointer;
   transition: all 0.2s ease;
   font-size: 1rem;
+  min-width: var(--touch-min);
+  min-height: var(--touch-min);
+  touch-action: manipulation;
 }
 
-.tool-btn:hover {
-  background: rgba(var(--surface-rgb), 0.1);
-  color: var(--text-primary);
+@media (min-width: 640px) {
+  .tool-btn {
+    min-width: auto;
+    min-height: auto;
+  }
 }
+
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 .tool-btn.active {
   background: var(--accent-blue);
@@ -122,13 +151,22 @@
   color: white;
 }
 
+/* Mobile-first: the native colour swatch is itself the tap target (no
+   surrounding hit-area padding on iOS/Android), so it needs --touch-min on
+   phone like .tool-btn above; tablet/desktop restore the compact 35px. */
 #colorPicker {
   width: 50px;
-  height: 35px;
+  height: var(--touch-min);
   border: 1px solid rgba(var(--surface-rgb), 0.2);
   border-radius: 6px;
   cursor: pointer;
   background: transparent;
+}
+
+@media (min-width: 640px) {
+  #colorPicker {
+    height: 35px;
+  }
 }
 
 #widthSlider {
@@ -159,9 +197,17 @@
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
   cursor: crosshair;
   display: block;
-  /* Important: no max-width/max-height that could scale the canvas */
+  /* touch-action: none is what lets paper.js receive the stroke instead of
+     the page scrolling underneath a finger. */
+  touch-action: none;
+  /* Internal drawing surface stays 800x600 (see drawing-modal.js), but the
+     CSS box now scales down to fit a phone viewport instead of forcing a
+     fixed 800px width that would overflow it — width is capped, height
+     follows via the intrinsic 4:3 ratio so nothing is cropped or distorted. */
   width: 800px;
-  height: 600px;
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
 }
 
 /* Footer */
@@ -190,35 +236,63 @@
   color: white;
 }
 
-.modal-btn.primary:hover {
-  background: var(--accent-blue-hover);
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(var(--accent-rgb), 0.3);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 .modal-btn.secondary {
   background: rgba(var(--surface-rgb), 0.1);
   color: var(--text-primary);
 }
 
-.modal-btn.secondary:hover {
-  background: rgba(var(--surface-rgb), 0.15);
+/* :hover moved to the trailing @media (hover: hover) block. */
+
+/* Phone-first responsive rules for .drawing-modal-content, .drawing-toolbar
+   and #drawingCanvas now live with their base declarations above, restored
+   to desktop density via `@media (min-width: 640px)` — mobile-first only,
+   per this project's convention (see touch-contract.test.js). The old
+   `@media (max-width: 768px)` desktop-first overrides they replaced are
+   gone; min-width is used everywhere in this stylesheet now. */
+
+/* Hover styling only where a real pointer exists — otherwise a tap leaves a
+   sticky hover state on touch devices. This modal became a full-screen
+   touch-first surface, so its close/tool/action buttons need this guard. */
+@media (hover: hover) {
+  .close-btn:hover {
+    background: rgba(var(--surface-rgb), 0.1);
+    color: var(--text-primary);
+  }
+
+  .tool-btn:hover {
+    background: rgba(var(--surface-rgb), 0.1);
+    color: var(--text-primary);
+  }
+
+  .modal-btn.primary:hover {
+    background: var(--accent-blue-hover);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(var(--accent-rgb), 0.3);
+  }
+
+  .modal-btn.secondary:hover {
+    background: rgba(var(--surface-rgb), 0.15);
+  }
 }
 
-/* Responsive */
-@media (max-width: 768px) {
-  .drawing-modal-content {
-    max-width: 95vw;
-    max-height: 95vh;
-  }
+/* Touch feedback — :hover above is unreachable on touch, so :active is the
+   only press feedback a tap gets; it never gets "stuck" the way :hover does. */
+.close-btn:active {
+  background: rgba(var(--surface-rgb), 0.15);
+  color: var(--text-primary);
+}
 
-  .drawing-toolbar {
-    flex-direction: column;
-    align-items: flex-start;
-  }
+.tool-btn:active {
+  background: rgba(var(--surface-rgb), 0.15);
+  color: var(--text-primary);
+}
 
-  #drawingCanvas {
-    max-width: 100%;
-    height: auto;
-  }
+.modal-btn.primary:active {
+  background: var(--accent-blue-hover);
+}
+
+.modal-btn.secondary:active {
+  background: rgba(var(--surface-rgb), 0.2);
 }

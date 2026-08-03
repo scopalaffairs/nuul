@@ -11,11 +11,19 @@
  *
  * Unlike NodeHoverCard this card is interactive (buttons, links) and stays
  * open until dismissed (Esc, ✕, outside click).
+ *
+ * On phone a pointer-anchored popover has no meaning (no pointer, and the
+ * anchor rect is usually a text selection under the software keyboard), so
+ * the same lookup flow renders as a sheet instead — see `_showSheet()`. Both
+ * paths share the same markup builders (`_loadingHtml` / `_cardHtml`) so the
+ * two never drift apart.
  */
 
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 import toast from "../utils/toast.js";
+import viewport from "../services/viewport.js";
+import { openSheet } from "./sheet.js";
 import { ensureGlassStyles } from "./node-hover-card.js";
 
 const API_BASE =
@@ -28,7 +36,7 @@ function injectLookupStyles() {
   if (lkcStylesInjected) return;
   lkcStylesInjected = true;
   const css = `
-  .lkc-card{position:fixed;z-index:10060;width:380px;max-width:calc(100vw - 32px);
+  .lkc-card{position:fixed;z-index:var(--z-overlay);width:380px;max-width:calc(100vw - 32px);
     pointer-events:auto;opacity:0;transform:translateY(4px);
     transition:opacity .14s ease,transform .14s ease}
   .lkc-card.lkc-on{opacity:1;transform:translateY(0)}
@@ -39,9 +47,10 @@ function injectLookupStyles() {
     border:1px solid var(--border-subtle);padding:1px 7px;border-radius:99px;white-space:nowrap}
   .lkc-kind.web{color:#fbbf24;border-color:rgba(251,191,36,.4)}
   .lkc-kind.llm_only{color:#f87171;border-color:rgba(248,113,113,.4)}
-  .lkc-close{width:24px;height:24px;border-radius:6px;background:transparent;flex-shrink:0;
+  .lkc-close{width:var(--touch-min);height:var(--touch-min);border-radius:6px;background:transparent;flex-shrink:0;
     border:1px solid var(--border-subtle);color:var(--text-muted);font-size:12px;cursor:pointer;line-height:1}
-  .lkc-close:hover{color:var(--text-primary);background:rgba(var(--surface-rgb),.08)}
+  @media (hover:hover){.lkc-close:hover{color:var(--text-primary);background:rgba(var(--surface-rgb),.08)}}
+  .lkc-close:active{color:var(--text-primary);background:rgba(var(--surface-rgb),.08)}
   .lkc-body{font-size:12.5px;color:var(--text-secondary);line-height:1.55;max-height:300px;overflow-y:auto}
   .lkc-body p{margin:0 0 8px}
   .lkc-body ul,.lkc-body ol{margin:0 0 8px;padding-left:18px}
@@ -55,17 +64,24 @@ function injectLookupStyles() {
   .lkc-sources{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
   .lkc-src{font-size:10.5px;color:var(--accent-blue-light);text-decoration:none;background:rgba(var(--accent-rgb),.12);
     padding:1px 8px;border-radius:99px;white-space:nowrap}
-  .lkc-src:hover{background:rgba(var(--accent-rgb),.25)}
+  @media (hover:hover){.lkc-src:hover{background:rgba(var(--accent-rgb),.25)}}
+  .lkc-src:active{background:rgba(var(--accent-rgb),.25)}
   .lkc-actions{display:flex;gap:8px;margin-top:10px;padding-top:10px;
     border-top:1px solid var(--border-subtle)}
   .lkc-btn{flex:1;padding:6px 10px;border-radius:8px;font-size:12px;cursor:pointer;
     background:rgba(var(--surface-rgb),.06);border:1px solid var(--border-subtle);color:var(--text-secondary);
-    transition:all .15s}
-  .lkc-btn:hover{background:rgba(var(--surface-rgb),.12)}
+    transition:all .15s;min-height:var(--touch-min)}
+  @media (hover:hover){.lkc-btn:hover{background:rgba(var(--surface-rgb),.12)}}
+  .lkc-btn:active{background:rgba(var(--surface-rgb),.12)}
   .lkc-btn.primary{background:rgba(var(--accent-rgb),.2);border-color:rgba(var(--accent-rgb),.45);color:var(--accent-blue-light)}
-  .lkc-btn.primary:hover{background:rgba(var(--accent-rgb),.35)}
+  @media (hover:hover){.lkc-btn.primary:hover{background:rgba(var(--accent-rgb),.35)}}
+  .lkc-btn.primary:active{background:rgba(var(--accent-rgb),.35)}
   .lkc-btn:disabled{opacity:.5;cursor:default}
-  .lkc-saved{font-size:11px;color:#22c55e;margin-top:8px}`;
+  .lkc-saved{font-size:11px;color:#22c55e;margin-top:8px}
+  @media (min-width:640px){
+    .lkc-btn{min-height:auto}
+    .lkc-close{width:24px;height:24px}
+  }`;
   const el = document.createElement("style");
   el.textContent = css;
   document.head.appendChild(el);
@@ -78,6 +94,7 @@ export class LookupCard {
     this.onSavedToKb = onSavedToKb;
     this.current = null; // last lookup payload
     this._hoverTimer = null;
+    this._sheetRoot = null; // the sheet's content element while one is open on phone
 
     this.el = document.createElement("div");
     this.el.className = "nhc-card lkc-card";
@@ -109,34 +126,69 @@ export class LookupCard {
 
   isKnown(term) { return this.knownTerms.has(norm(term)); }
 
-  /** Main entry: look up a term next to an anchor rect. */
+  /**
+   * Main entry: look up a term. On desktop it appears next to `anchorRect` as
+   * a floating popover; on phone (read at call time, not once at
+   * construction — the device class can change between calls) a pointer
+   * anchor has no meaning, so it opens as a sheet instead.
+   */
   async show(term, { anchorRect = null, context = "" } = {}) {
     term = String(term || "").trim();
     if (term.length < 2) return;
     this.current = null;
 
-    this.el.innerHTML = `
-      <div class="lkc-head">
-        <span class="lkc-term">${this._esc(term)}</span>
-        <button class="lkc-close" aria-label="Schließen">✕</button>
-      </div>
-      <div class="lkc-loading"><span class="lkc-spin"></span>Schlage nach…</div>`;
-    this._wireClose();
+    if (viewport.isPhone()) {
+      return this._showSheet(term, context);
+    }
+
+    this.el.innerHTML = this._loadingHtml(term);
+    this._wireRoot(this.el);
     this._position(anchorRect);
 
     try {
-      const params = new URLSearchParams({ term, context });
-      const res = await fetch(`${API_BASE}/api/lookup?${params}`);
-      if (!res.ok) throw new Error(`API ${res.status}`);
-      const data = await res.json();
+      const data = await this._fetchLookup(term, context);
       this.current = { ...data, context };
       this.knownTerms.add(norm(term));
-      this._render(data);
+      this._render(data, this.el);
       this._position(anchorRect); // re-clamp with real height
     } catch (err) {
       this.el.querySelector(".lkc-loading").outerHTML =
         `<p class="lkc-body" style="color:#f87171">Nachschlagen fehlgeschlagen: ${this._esc(err.message)}</p>`;
     }
+  }
+
+  /** Phone path — same fetch/markup as `show()`, presented as a sheet. */
+  async _showSheet(term, context) {
+    const body = document.createElement("div");
+    body.innerHTML = this._loadingHtml(term, { sheet: true });
+    this._sheetRoot = body;
+    this._wireRoot(body, { sheet: true });
+
+    openSheet({ content: body, items: [] }).then(() => {
+      if (this._sheetRoot === body) this._sheetRoot = null;
+    });
+
+    try {
+      const data = await this._fetchLookup(term, context);
+      this.current = { ...data, context };
+      this.knownTerms.add(norm(term));
+      if (this._sheetRoot === body) this._render(data, body);
+    } catch (err) {
+      if (this._sheetRoot !== body) return; // sheet already dismissed
+      const loading = body.querySelector(".lkc-loading");
+      if (loading) {
+        loading.outerHTML =
+          `<p class="lkc-body" style="color:#f87171">Nachschlagen fehlgeschlagen: ${this._esc(err.message)}</p>`;
+      }
+    }
+  }
+
+  async _fetchLookup(term, context, { refresh = false } = {}) {
+    const params = new URLSearchParams({ term, context: context || "" });
+    if (refresh) params.set("refresh", "true");
+    const res = await fetch(`${API_BASE}/api/lookup?${params}`);
+    if (!res.ok) throw new Error(`API ${res.status}`);
+    return res.json();
   }
 
   /** Debounced hover variant — only fires for already-cached terms. */
@@ -148,6 +200,9 @@ export class LookupCard {
 
   cancelHover() { clearTimeout(this._hoverTimer); }
 
+  /** Hides the desktop floating card. The phone sheet dismisses itself via
+   *  its own backdrop/Escape/`[data-sheet-item]` handling — see `_loadingHtml`
+   *  / `_cardHtml`'s sheet variant of the close button. */
   hide() {
     clearTimeout(this._hoverTimer);
     this.el.classList.remove("lkc-on");
@@ -162,7 +217,25 @@ export class LookupCard {
 
   // ------------------------------------------------------------ internals --
 
-  _render(data) {
+  /** Loading placeholder shown immediately, before the lookup resolves.
+   *  Shared by the float and sheet paths — see the class docstring. */
+  _loadingHtml(term, { sheet = false } = {}) {
+    const closeAttrs = sheet
+      ? 'data-sheet-item="dismiss" aria-label="Schließen"'
+      : 'aria-label="Schließen"';
+    return `
+      <div class="lkc-head">
+        <span class="lkc-term">${this._esc(term)}</span>
+        <button class="lkc-close" ${closeAttrs}>✕</button>
+      </div>
+      <div class="lkc-loading"><span class="lkc-spin"></span>Schlage nach…</div>`;
+  }
+
+  /** Loaded-card markup. Shared by the float and sheet paths — see the class
+   *  docstring. In sheet mode the close button carries `data-sheet-item`
+   *  instead of relying on a click listener: sheet.js already resolves the
+   *  sheet for any `[data-sheet-item]` button inside it. */
+  _cardHtml(data, { sheet = false } = {}) {
     const kindLabel = { dictionary: "Wörterbuch", web: "Web", llm_only: "nur LLM" }[data.source_kind] || data.source_kind;
     const html = DOMPurify.sanitize(marked.parse(data.summary_md || ""));
     const sources = (data.sources || [])
@@ -170,12 +243,15 @@ export class LookupCard {
       .map((s) => `<a class="lkc-src" href="${this._esc(s.url)}" target="_blank" rel="noopener">${this._esc(s.title || s.kind)}</a>`)
       .join("");
     const alreadySaved = !!data.kb_message_id;
+    const closeAttrs = sheet
+      ? 'data-sheet-item="dismiss" aria-label="Schließen"'
+      : 'aria-label="Schließen"';
 
-    this.el.innerHTML = `
+    return `
       <div class="lkc-head">
         <span class="lkc-term">${this._esc(data.term)}</span>
         <span class="lkc-kind ${this._esc(data.source_kind)}">${this._esc(kindLabel)}</span>
-        <button class="lkc-close" aria-label="Schließen">✕</button>
+        <button class="lkc-close" ${closeAttrs}>✕</button>
       </div>
       <div class="lkc-body">${html}</div>
       ${sources ? `<div class="lkc-sources">${sources}</div>` : ""}
@@ -183,31 +259,29 @@ export class LookupCard {
         <button class="lkc-btn primary" id="lkcSaveKb" ${alreadySaved ? "disabled" : ""}>
           ${alreadySaved ? "✓ In KB" : "⊕ In KB übernehmen"}
         </button>
-        <button class="lkc-btn" id="lkcRefresh" title="Cache umgehen, neu nachschlagen">↻</button>
+        <button class="lkc-btn" id="lkcRefresh" title="Cache umgehen, neu nachschlagen" aria-label="Cache umgehen, neu nachschlagen">↻</button>
       </div>
       ${alreadySaved ? `<p class="lkc-saved">Bereits als Lexikon-Notiz gespeichert.</p>` : ""}`;
-    this._wireClose();
-
-    this.el.querySelector("#lkcSaveKb")?.addEventListener("click", () => this._saveToKb());
-    this.el.querySelector("#lkcRefresh")?.addEventListener("click", () => {
-      const rect = this.el.getBoundingClientRect();
-      this._refresh(rect);
-    });
   }
 
-  async _refresh(anchorRect) {
+  _render(data, root = this.el) {
+    const sheet = root !== this.el;
+    root.innerHTML = this._cardHtml(data, { sheet });
+    this._wireRoot(root, { sheet });
+  }
+
+  async _refresh(anchorRect, root = this.el) {
     if (!this.current) return;
     const { term, context } = this.current;
-    this.el.querySelector(".lkc-body").innerHTML =
-      `<div class="lkc-loading"><span class="lkc-spin"></span>Schlage neu nach…</div>`;
+    const bodyEl = root.querySelector(".lkc-body");
+    if (bodyEl) {
+      bodyEl.innerHTML = `<div class="lkc-loading"><span class="lkc-spin"></span>Schlage neu nach…</div>`;
+    }
     try {
-      const params = new URLSearchParams({ term, context: context || "", refresh: "true" });
-      const res = await fetch(`${API_BASE}/api/lookup?${params}`);
-      if (!res.ok) throw new Error(`API ${res.status}`);
-      const data = await res.json();
+      const data = await this._fetchLookup(term, context, { refresh: true });
       this.current = { ...data, context };
-      this._render(data);
-      this._position(anchorRect);
+      this._render(data, root);
+      if (root === this.el) this._position(anchorRect);
     } catch (err) {
       toast.error(`Neu nachschlagen fehlgeschlagen: ${err.message}`);
     }
@@ -217,9 +291,9 @@ export class LookupCard {
    * Save the lookup as a lexicon note. POST /api/messages auto-embeds and
    * auto-builds KB edges server-side — that is what makes the term searchable.
    */
-  async _saveToKb() {
+  async _saveToKb(root = this.el) {
     if (!this.current) return;
-    const btn = this.el.querySelector("#lkcSaveKb");
+    const btn = root.querySelector("#lkcSaveKb");
     if (btn) { btn.disabled = true; btn.textContent = "Speichere…"; }
 
     const { term, summary_md, sources } = this.current;
@@ -285,8 +359,20 @@ export class LookupCard {
     });
   }
 
-  _wireClose() {
-    this.el.querySelector(".lkc-close")?.addEventListener("click", () => this.hide());
+  /** Wires the close/save/refresh buttons for whichever root currently holds
+   *  the card markup — `this.el` in float mode, or the sheet's content
+   *  element in sheet mode. In sheet mode the close button is NOT wired here:
+   *  it carries `data-sheet-item`, which sheet.js's own delegated listener
+   *  already resolves. */
+  _wireRoot(root, { sheet = false } = {}) {
+    if (!sheet) {
+      root.querySelector(".lkc-close")?.addEventListener("click", () => this.hide());
+    }
+    root.querySelector("#lkcSaveKb")?.addEventListener("click", () => this._saveToKb(root));
+    root.querySelector("#lkcRefresh")?.addEventListener("click", () => {
+      const rect = root.getBoundingClientRect();
+      this._refresh(rect, root);
+    });
   }
 
   _esc(s) {

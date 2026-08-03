@@ -41,14 +41,10 @@
   display: flex;
   align-items: center;
   gap: 0.25rem;
-  min-width: 36px;
+  /* min-width is set responsively below (touch-min on phone, 36px from
+     640px up) — no unguarded base value here, it would just be dead
+     weight under the phone/tablet overrides further down the file. */
   justify-content: center;
-}
-
-.toolbar-btn:hover {
-  background: rgba(var(--surface-rgb), 0.05);
-  border-color: rgba(var(--surface-rgb), 0.2);
-  transform: translateY(-1px);
 }
 
 .toolbar-btn.is-active {
@@ -64,19 +60,7 @@
   font-weight: 500;
 }
 
-.toolbar-btn.primary:hover {
-  background: var(--accent-blue-hover);
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(var(--accent-rgb), 0.3);
-}
-
 .toolbar-btn.danger {
-  color: #f87171;
-}
-
-.toolbar-btn.danger:hover {
-  background: rgba(239, 68, 68, 0.16);
-  border-color: rgba(239, 68, 68, 0.4);
   color: #f87171;
 }
 
@@ -230,10 +214,7 @@
   transition: all 0.2s ease;
 }
 
-.focus-writer-editor a:hover {
-  text-decoration-color: rgba(var(--accent-rgb), 0.8);
-  color: var(--accent-cyan);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 /* Lists */
 .focus-writer-editor ul,
@@ -323,9 +304,7 @@
   border-radius: 4px;
 }
 
-.editor-content::-webkit-scrollbar-thumb:hover {
-  background: rgba(var(--surface-rgb), 0.2);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 /* Toolbar Dropdowns */
 .toolbar-dropdown {
@@ -333,7 +312,6 @@
 }
 
 .dropdown-toggle .dropdown-icon {
-  font-size: 0.7em;
   margin-left: 0.2rem;
 }
 
@@ -348,8 +326,12 @@
   padding: 0.5rem;
   min-width: 180px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-  z-index: 1000;
-  backdrop-filter: blur(20px);
+  /* --z-overlay per tokens.css's --z-prompt rationale: this is an anchored
+     popup hanging off its toolbar button, not a full-screen blocking dialog.
+     It was a raw 1000 (exactly --z-sheet), which claimed the bottom-sheet
+     layer for a toolbar menu. */
+  z-index: var(--z-overlay);
+  backdrop-filter: var(--blur-glass);
 }
 
 .dropdown-menu.show {
@@ -384,10 +366,7 @@
   gap: 0.5rem;
 }
 
-.dropdown-menu button:hover {
-  background: rgba(var(--surface-rgb), 0.05);
-  color: var(--text-primary);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 .dropdown-menu button.is-active {
   background: rgba(var(--accent-rgb), 0.2);
@@ -418,15 +397,12 @@
   font-size: 0.85rem;
   cursor: pointer;
   z-index: 10;
-  backdrop-filter: blur(10px);
+  backdrop-filter: var(--blur-panel);
   transition: all 0.2s ease;
   outline: none;
 }
 
-.code-block-language-selector:hover {
-  background: rgba(var(--surface-rgb), 0.15);
-  border-color: rgba(var(--accent-rgb), 0.5);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 .code-block-language-selector:focus {
   background: rgba(var(--surface-rgb), 0.2);
@@ -476,14 +452,10 @@
   justify-content: center;
 }
 
-.color-btn:hover {
-  transform: scale(1.1);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
-.color-btn i {
+.color-btn .icon {
   color: var(--text-muted);
-  font-size: 0.9rem;
 }
 
 .dropdown-item {
@@ -502,10 +474,7 @@
   gap: 0.5rem;
 }
 
-.dropdown-item:hover {
-  background: rgba(var(--surface-rgb), 0.05);
-  color: var(--text-primary);
-}
+/* :hover moved to the trailing @media (hover: hover) block. */
 
 /* Bubble Menu */
 .bubble-menu {
@@ -517,7 +486,7 @@
   border-radius: 8px;
   padding: 0.5rem;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-  backdrop-filter: blur(20px);
+  backdrop-filter: var(--blur-glass);
 }
 
 .bubble-btn {
@@ -529,16 +498,11 @@
   cursor: pointer;
   font-size: 0.85rem;
   transition: all 0.2s ease;
-  min-width: 32px;
+  /* min-width is set responsively below (touch-min on phone, 32px from
+     640px up) — see .toolbar-btn above for why no unguarded value lives here. */
   display: flex;
   align-items: center;
   justify-content: center;
-}
-
-.bubble-btn:hover {
-  background: rgba(var(--surface-rgb), 0.05);
-  border-color: rgba(var(--surface-rgb), 0.2);
-  transform: translateY(-1px);
 }
 
 .bubble-divider {
@@ -555,7 +519,7 @@
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 9999;
+  z-index: var(--z-overlay);
   background: var(--primary-dark);
 }
 
@@ -595,57 +559,286 @@
   border-radius: 3px;
 }
 
-/* Responsive */
-@media (max-width: 768px) {
-  .editor-content {
-    padding: 1rem;
-  }
+/* Responsive — mobile-first (min-width). Phone (<640px) rules apply by
+   default; tablet/desktop are additive overrides at min-width: 640px. Phone
+   toolbar: six primary actions plus the overflow button. Everything else
+   stays in the DOM (hidden) — the overflow sheet reaches it through the same
+   handleToolbarAction() delegation, so behaviour never drifts. */
+.editor-toolbar {
+  padding: 0.5rem 0.75rem;
+  gap: 0.25rem;
+}
 
-  .focus-writer-editor {
-    font-size: 1rem;
-  }
+.toolbar-btn {
+  min-width: var(--touch-min);
+  min-height: var(--touch-min);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
 
+.toolbar-divider {
+  display: none;
+}
+
+/* The heading/color/insert dropdown TOGGLE buttons carry no [data-action] of
+   their own (only the items inside their .dropdown-menu do), so they would
+   otherwise survive a [data-action]-only hide. Their contents (paragraph,
+   heading-1..3, highlight, link, image, video, audio, pdf, drawing,
+   code-block, table, math) are all overflow-only or reachable via the sheet
+   regardless — the dropdown itself has no reason to render on phone. */
+.editor-toolbar .toolbar-dropdown {
+  display: none;
+}
+
+/* Scoped to DIRECT children of .toolbar-left/.toolbar-right on purpose: every
+   primary/overflow action with its own standalone button lives there. The
+   dropdown-menu items (two levels deep, inside .toolbar-dropdown) also carry
+   [data-action] but must NOT be matched here — .dropdown-menu button and
+   .dropdown-item already give them `display: flex` for their vertical list
+   layout, and a broader `.editor-toolbar [data-action]` selector would outrank
+   those (higher specificity) and flatten that layout the moment the dropdown
+   is visible again at >= 640px. Scoping by direct-child combinator sidesteps
+   that fight entirely — this rule simply never matches them. */
+.toolbar-left > [data-action],
+.toolbar-right > [data-action] {
+  display: none;
+}
+
+.toolbar-left > [data-action="undo"],
+.toolbar-left > [data-action="redo"],
+.toolbar-left > [data-action="bold"],
+.toolbar-left > [data-action="italic"],
+.toolbar-left > [data-action="bullet-list"],
+.toolbar-right > [data-action="save"],
+.toolbar-right > [data-action="overflow"] {
+  display: inline-flex;
+}
+
+.editor-content {
+  padding: 1rem;
+}
+
+.focus-writer-editor {
+  font-size: var(--text-body);
+}
+
+/* Dropdown position, retained for when a dropdown is reachable again (>= 640px). */
+.dropdown-menu {
+  right: 0;
+  left: auto;
+  min-width: 160px;
+}
+
+/* Smaller bubble menu on phone */
+.bubble-menu {
+  padding: 0.35rem;
+  gap: 0.15rem;
+}
+
+.bubble-btn {
+  min-width: var(--touch-min);
+  min-height: var(--touch-min);
+  padding: 0.35rem 0.5rem;
+  font-size: 0.8rem;
+}
+
+/* Phone: the bubble menu becomes a bar docked above the software keyboard.
+   --kb-height is published by services/viewport.js; it is 0 when the keyboard
+   is closed, which parks the bar just above the bottom nav. */
+.bubble-menu.format-bar {
+  position: fixed;
+  left: 0; right: 0;
+  bottom: calc(var(--kb-height) + var(--safe-b));
+  z-index: var(--z-nav);
+  display: flex;
+  gap: 4px;
+  padding: 6px calc(8px + var(--safe-r)) 6px calc(8px + var(--safe-l));
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  background: rgba(var(--panel-rgb), 0.98);
+  border-top: 1px solid var(--border-subtle);
+  transform: none;
+}
+.bubble-menu.format-bar .bubble-btn {
+  min-width: var(--touch-min);
+  min-height: var(--touch-min);
+  flex-shrink: 0;
+  touch-action: manipulation;
+}
+/* Only while the editor has focus — otherwise it covers the bottom nav. */
+.bubble-menu.format-bar:not(.format-bar-on) { display: none; }
+
+/* Fullscreen adjustments */
+.focus-writer.fullscreen .editor-content {
+  padding: 1.5rem 1rem;
+}
+
+/* Tablet and up (>= 640px): today's desktop toolbar, unchanged. */
+@media (min-width: 640px) {
   .editor-toolbar {
-    padding: 0.5rem;
-    overflow-x: auto;
+    padding: 0.75rem 1rem;
+    gap: 0.5rem;
   }
 
   .toolbar-left,
   .toolbar-right {
-    gap: 0.25rem;
+    gap: 0.5rem;
   }
 
   .toolbar-btn {
-    padding: 0.4rem 0.6rem;
-    font-size: 0.85rem;
-    min-width: 32px;
+    min-width: 36px;
+    min-height: 0;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.9rem;
   }
 
   .toolbar-divider {
+    display: block;
+  }
+
+  .editor-toolbar .toolbar-dropdown {
+    display: block;
+  }
+
+  .toolbar-left > [data-action],
+  .toolbar-right > [data-action] {
+    display: inline-flex;
+  }
+
+  .toolbar-right > [data-action="overflow"] {
     display: none;
   }
 
-  /* Stack dropdowns on mobile */
-  .dropdown-menu {
-    right: 0;
-    left: auto;
-    min-width: 160px;
+  .editor-content {
+    padding: 2rem;
   }
 
-  /* Smaller bubble menu on mobile */
+  .focus-writer-editor {
+    font-size: 1.1rem;
+  }
+
+  .dropdown-menu {
+    right: auto;
+    left: 0;
+    min-width: 180px;
+  }
+
   .bubble-menu {
-    padding: 0.35rem;
-    gap: 0.15rem;
+    padding: 0.5rem;
+    gap: 0.25rem;
   }
 
   .bubble-btn {
-    padding: 0.35rem 0.5rem;
-    font-size: 0.8rem;
-    min-width: 28px;
+    min-width: 32px;
+    min-height: 0;
+    padding: 0.4rem 0.6rem;
+    font-size: 0.85rem;
   }
 
-  /* Fullscreen adjustments */
   .focus-writer.fullscreen .editor-content {
-    padding: 1.5rem 1rem;
+    padding: 3rem 2rem;
   }
+}
+
+/* Fine pointers only — avoid sticky :hover states and lift-on-hover
+   transforms on touch, where the first tap would otherwise "hover". */
+@media (hover: hover) {
+  .toolbar-btn:hover {
+    background: rgba(var(--surface-rgb), 0.05);
+    border-color: rgba(var(--surface-rgb), 0.2);
+    transform: translateY(-1px);
+  }
+
+  .toolbar-btn.primary:hover {
+    background: var(--accent-blue-hover);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(var(--accent-rgb), 0.3);
+  }
+
+  .toolbar-btn.danger:hover {
+    background: rgba(239, 68, 68, 0.16);
+    border-color: rgba(239, 68, 68, 0.4);
+    color: #f87171;
+  }
+
+  .bubble-btn:hover {
+    background: rgba(var(--surface-rgb), 0.05);
+    border-color: rgba(var(--surface-rgb), 0.2);
+    transform: translateY(-1px);
+  }
+
+  /* Rules gathered here from elsewhere in this file — each left a
+     "moved to the trailing @media (hover: hover) block" marker behind. */
+  .focus-writer-editor a:hover {
+    text-decoration-color: rgba(var(--accent-rgb), 0.8);
+    color: var(--accent-cyan);
+  }
+
+  .editor-content::-webkit-scrollbar-thumb:hover {
+    background: rgba(var(--surface-rgb), 0.2);
+  }
+
+  .dropdown-menu button:hover {
+    background: rgba(var(--surface-rgb), 0.05);
+    color: var(--text-primary);
+  }
+
+  .code-block-language-selector:hover {
+    background: rgba(var(--surface-rgb), 0.15);
+    border-color: rgba(var(--accent-rgb), 0.5);
+  }
+
+  .color-btn:hover {
+    transform: scale(1.1);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  }
+
+  .dropdown-item:hover {
+    background: rgba(var(--surface-rgb), 0.05);
+    color: var(--text-primary);
+  }
+}
+
+/* Touch feedback — :hover above is unreachable on touch, so :active is the
+   only press feedback a tap gets. No media guard needed: :active never gets
+   "stuck" the way :hover does after a tap. */
+.toolbar-btn:active {
+  background: rgba(var(--surface-rgb), 0.12);
+}
+
+.toolbar-btn.primary:active {
+  background: var(--accent-blue-hover);
+}
+
+.toolbar-btn.danger:active {
+  background: rgba(239, 68, 68, 0.22);
+  color: #f87171;
+}
+
+.bubble-btn:active {
+  background: rgba(var(--surface-rgb), 0.12);
+}
+
+.focus-writer-editor a:active {
+  text-decoration-color: rgba(var(--accent-rgb), 0.8);
+  color: var(--accent-cyan);
+}
+
+.dropdown-menu button:active {
+  background: rgba(var(--surface-rgb), 0.1);
+  color: var(--text-primary);
+}
+
+.code-block-language-selector:active {
+  background: rgba(var(--surface-rgb), 0.2);
+  border-color: rgba(var(--accent-rgb), 0.5);
+}
+
+.color-btn:active {
+  transform: scale(0.95);
+}
+
+.dropdown-item:active {
+  background: rgba(var(--surface-rgb), 0.1);
+  color: var(--text-primary);
 }

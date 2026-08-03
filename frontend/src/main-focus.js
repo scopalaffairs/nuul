@@ -8,16 +8,17 @@ import { FocusWriter } from './components/focus-writer.js';
 import { ContextPanel } from './components/context-panel.js';
 import wsService from './services/ws-service.js';
 import { CommandPalette } from './components/command-palette.js';
-import { GraphView } from './components/graph-view.js';
-import { TimelineView } from './components/timeline-view.js';
 import toast from './utils/toast.js';
 import { NoteHistory } from './services/note-history.js';
+import viewport from './services/viewport.js';
+import { confirmAction } from './utils/confirm.js';
+import { AppShell } from './components/app-shell.js';
+import { registerServiceWorker } from './utils/sw-register.js';
 
 class FocusWriterApp {
   constructor() {
     this.editor = null;
     this.contextPanel = null;
-    this.searchInput = null;
     this.currentEditingNoteId = null; // Track which note we're editing
     this._history = new NoteHistory(null); // Back/forward stack for note navigation
 
@@ -25,6 +26,7 @@ class FocusWriterApp {
   }
 
   async init() {
+    viewport.start();
     console.log('🚀 Initializing Focus Writer App...');
 
     // Initialize Focus Writer
@@ -50,12 +52,6 @@ class FocusWriterApp {
       }
     });
 
-    // Setup global search
-    this.setupGlobalSearch();
-
-    // Setup new note button
-    this.setupNewNoteButton();
-
     // Setup keyboard shortcuts
     this.setupKeyboardShortcuts();
 
@@ -67,36 +63,28 @@ class FocusWriterApp {
     });
     window.commandPalette = this.commandPalette;
 
-    // Header toggle for the context side-rail (collapse to free editor focus)
-    document.getElementById('toggleRail')?.addEventListener('click', () => {
-      this.contextPanel?.toggleCollapse();
-    });
+    // The graph and timeline views are built on first use — see
+    // _loadGraphView() / _loadTimelineView(). Both drag d3 in, and neither is
+    // on the writing path, so they stay out of the entry chunk.
 
-    // Big graph view (force-graph) + top-bar view switcher
-    this.graphView = new GraphView({
-      apiBase: this._apiBase(),
-      onOpenNote: (id) => this.loadNote(id),
+    this.shell = new AppShell({
+      onViewChange: (view) => this._setView(view),
+      onCommand: (id) => this._runShellCommand(id),
     });
-    this.graphView.onClose = () => this._setView('editor');
-    window.graphView = this.graphView;
+    window.appShell = this.shell;
 
-    // Timeline view (browse notes by date, zoomable ranges + filters)
-    this.timelineView = new TimelineView({
-      apiBase: this._apiBase(),
-      onOpenNote: (id) => {
-        this.loadNote(id);
-        this._setView('editor');
-      },
-    });
-    this.timelineView.onClose = () => this._setView('editor');
-    window.timelineView = this.timelineView;
-
-    this._setupTopbar();
+    document.getElementById('cmdPill')?.addEventListener('click', () => this.commandPalette?.open());
+    document.getElementById('toggleRail')?.addEventListener('click', () => this.contextPanel?.toggleCollapse());
+    this._setupThemeSwitch();
 
     // Expose to window for debugging
     window.focusWriter = this.editor;
     window.contextPanel = this.contextPanel;
     window.app = this;
+
+    // Last, and after the UI exists: the update toast needs a toast container
+    // to land in, and a failed registration must not delay anything above it.
+    registerServiceWorker();
 
     console.log('✅ Focus Writer App ready!');
     console.log('💡 Keyboard shortcuts:');
@@ -192,6 +180,7 @@ class FocusWriterApp {
 
       // Load context
       await this.contextPanel.loadContext(noteId);
+      this.shell.setContextBadge(this.contextPanel.itemCount());
 
       return noteId;
 
@@ -230,7 +219,10 @@ class FocusWriterApp {
       toast.warning('Keine Notiz geöffnet — nichts zu löschen.');
       return;
     }
-    if (!confirm('Notiz endgültig löschen? Das kann nicht rückgängig gemacht werden.')) return;
+    if (!(await confirmAction({
+      title: 'Notiz löschen?',
+      message: 'Notiz endgültig löschen? Das kann nicht rückgängig gemacht werden.',
+    }))) return;
 
     const id = this.currentEditingNoteId;
     try {
@@ -272,7 +264,7 @@ class FocusWriterApp {
       this._noteDates = null;
       this.currentEditingNoteId = null;
       this.updateEditIndicator();
-      this._updateNavButtons();
+      this.shell.setContextBadge(0);
       return;
     }
 
@@ -297,10 +289,15 @@ class FocusWriterApp {
       this.currentEditingNoteId = noteId;
       this.updateEditIndicator();
 
-      // Load context
-      this.contextPanel.loadContext(noteId);
-
-      this._updateNavButtons();
+      // Load context. Deliberately not awaited (matches the pre-existing
+      // fire-and-forget behavior — note content should render without
+      // waiting on the slower related-content fetch); the badge update is
+      // chained onto the same promise instead of placed synchronously after
+      // this call so it reads this note's contextData once loadContext
+      // actually resolves, not the previous note's stale data.
+      this.contextPanel.loadContext(noteId).then(() => {
+        this.shell.setContextBadge(this.contextPanel.itemCount());
+      });
 
       console.log(`📝 Loaded note ${noteId} for editing`);
 
@@ -321,48 +318,8 @@ class FocusWriterApp {
     await this._applyNote(noteId);
   }
 
-  _updateNavButtons() {
-    const back = document.getElementById('navBack');
-    const forward = document.getElementById('navForward');
-    if (back) back.disabled = !this._history.canGoBack();
-    if (forward) forward.disabled = !this._history.canGoForward();
-  }
-
   async searchByTag(tag) {
-    this.searchInput.value = `#${tag}`;
     this.performSearch(`#${tag}`);
-  }
-
-  setupGlobalSearch() {
-    this.searchInput = document.getElementById('globalSearch');
-    if (!this.searchInput) return;
-
-    // Search on Enter
-    this.searchInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        const query = this.searchInput.value.trim();
-        if (query) {
-          this.performSearch(query);
-        }
-      }
-    });
-
-    // Clear on Escape
-    this.searchInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        this.searchInput.value = '';
-        this.searchInput.blur();
-      }
-    });
-  }
-
-  setupNewNoteButton() {
-    const newNoteBtn = document.getElementById('newNoteBtn');
-    if (!newNoteBtn) return;
-
-    newNoteBtn.addEventListener('click', () => {
-      this.newNote();
-    });
   }
 
   async performSearch(query) {
@@ -425,17 +382,7 @@ class FocusWriterApp {
   updateEditIndicator() {
     const deleteBtn = document.querySelector('[data-action="delete"]');
     if (deleteBtn) deleteBtn.disabled = !this.currentEditingNoteId;
-
-    const title = document.querySelector('.app-title');
-    if (!title) return;
-
-    if (this.currentEditingNoteId) {
-      // Editing mode
-      title.innerHTML = `Nuul <span style="font-size: 0.7em; opacity: 0.7;">✏️ Bearbeite Notiz</span>`;
-    } else {
-      // New note mode
-      title.innerHTML = 'Nuul';
-    }
+    this.shell.setTitle(this.currentEditingNoteId ? '✏️ Notiz' : '');
   }
 
   // Public API
@@ -455,18 +402,20 @@ class FocusWriterApp {
   }
 
   focusSearch() {
-    this.searchInput?.focus();
+    this.commandPalette?.open();
   }
 
-  _setupTopbar() {
-    document.getElementById('cmdPill')?.addEventListener('click', () => this.commandPalette?.open());
-    const seg = document.getElementById('viewSeg');
-    seg?.querySelectorAll('button').forEach((b) =>
-      b.addEventListener('click', () => this._setView(b.dataset.view))
-    );
-    document.getElementById('navBack')?.addEventListener('click', () => this._goBack());
-    document.getElementById('navForward')?.addEventListener('click', () => this._goForward());
-    this._setupThemeSwitch();
+  _runShellCommand(id) {
+    switch (id) {
+      case 'theme-light': return this._applyTheme('light');
+      case 'theme-system': return this._applyTheme('system');
+      case 'theme-dark': return this._applyTheme('dark');
+      case 'back': return this._goBack();
+      case 'forward': return this._goForward();
+      case 'new-session': return this.editor.newSession();
+      case 'import': return this.editor.openFileUpload();
+      case 'delete': return this.deleteCurrentNote();
+    }
   }
 
   // Theme: 'light' | 'dark' | 'system' (system = follow OS via prefers-color-scheme).
@@ -474,27 +423,19 @@ class FocusWriterApp {
   // <head> script in index.html so the correct theme paints on first load (no flash).
   // Dispatches 'agentic:themechange' on window for surfaces that can't just react to
   // CSS variables (e.g. the 3D graph's WebGL canvas background is a one-time JS call).
+  _applyTheme(mode) {
+    if (mode === 'light' || mode === 'dark') {
+      document.documentElement.setAttribute('data-theme', mode);
+      localStorage.setItem('agentic_theme', mode);
+    } else {
+      document.documentElement.removeAttribute('data-theme');
+      localStorage.removeItem('agentic_theme');
+    }
+    window.dispatchEvent(new CustomEvent('agentic:themechange', { detail: { mode } }));
+  }
+
   _setupThemeSwitch() {
-    const themeSeg = document.getElementById('themeSeg');
-    if (!themeSeg) return;
-    const applyTheme = (mode) => {
-      if (mode === 'light' || mode === 'dark') {
-        document.documentElement.setAttribute('data-theme', mode);
-        localStorage.setItem('agentic_theme', mode);
-      } else {
-        document.documentElement.removeAttribute('data-theme');
-        localStorage.removeItem('agentic_theme');
-      }
-      themeSeg.querySelectorAll('button').forEach((b) =>
-        b.classList.toggle('theme-on', b.dataset.themeChoice === mode)
-      );
-      window.dispatchEvent(new CustomEvent('agentic:themechange', { detail: { mode } }));
-    };
-    const current = localStorage.getItem('agentic_theme') || 'system';
-    applyTheme(current);
-    themeSeg.querySelectorAll('button').forEach((b) =>
-      b.addEventListener('click', () => applyTheme(b.dataset.themeChoice))
-    );
+    this._applyTheme(localStorage.getItem('agentic_theme') || 'system');
     // Live-follow the OS while in 'system' mode (data-theme attribute stays unset).
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
       if (!document.documentElement.hasAttribute('data-theme')) {
@@ -503,15 +444,70 @@ class FocusWriterApp {
     });
   }
 
-  _setView(view) {
-    const seg = document.getElementById('viewSeg');
-    if (seg) seg.querySelectorAll('button').forEach((b) => b.classList.toggle('seg-on', b.dataset.view === view));
+  /**
+   * Build the graph view on first use. The module (and its d3 dependency) is a
+   * separate chunk, so the promise is memoized: the second switch to the graph
+   * resolves from cache and fetches nothing.
+   */
+  async _loadGraphView() {
+    if (!this._graphViewPromise) {
+      this._graphViewPromise = import('./components/graph-view.js').then(({ GraphView }) => {
+        const view = new GraphView({
+          apiBase: this._apiBase(),
+          onOpenNote: (id) => this.loadNote(id),
+        });
+        view.onClose = () => this._setView('editor');
+        this.graphView = view;
+        window.graphView = view;
+        return view;
+      });
+    }
+    return this._graphViewPromise;
+  }
+
+  /** Same deal for the timeline — see _loadGraphView(). */
+  async _loadTimelineView() {
+    if (!this._timelineViewPromise) {
+      this._timelineViewPromise = import('./components/timeline-view.js').then(({ TimelineView }) => {
+        const view = new TimelineView({
+          apiBase: this._apiBase(),
+          onOpenNote: (id) => {
+            this.loadNote(id);
+            this._setView('editor');
+          },
+        });
+        view.onClose = () => this._setView('editor');
+        this.timelineView = view;
+        window.timelineView = view;
+        return view;
+      });
+    }
+    return this._timelineViewPromise;
+  }
+
+  // Async because the graph and timeline are loaded on demand. Every caller
+  // fires and forgets; nothing reads the returned promise.
+  async _setView(view) {
+    this.shell.setView(view);
+    document.querySelector('.app-container')?.setAttribute('data-view-active', view);
+    // Guards the await below: switching away while a chunk is still in flight
+    // must not pop the surface open on top of the view the user chose instead.
+    this._activeView = view;
+
     if (view === 'graph') {
       this.timelineView?.hide();
-      this.graphView?.show(this.currentEditingNoteId);
+      const graph = await this._loadGraphView();
+      if (this._activeView !== 'graph') return;
+      graph.show(this.currentEditingNoteId);
     } else if (view === 'timeline') {
       this.graphView?.hide();
-      this.timelineView?.show();
+      const timeline = await this._loadTimelineView();
+      if (this._activeView !== 'timeline') return;
+      timeline.show();
+    } else if (view === 'context') {
+      this.graphView?.hide();
+      this.timelineView?.hide();
+      this.contextPanel?.expand();
     } else {
       this.graphView?.hide();
       this.timelineView?.hide();
@@ -520,26 +516,36 @@ class FocusWriterApp {
   }
 
   _setSave(state) {
-    const el = document.getElementById('saveStatus');
-    if (!el) return;
-    el.classList.remove('saving', 'dirty');
-    const txt = el.querySelector('.save-text');
     if (state === 'saving') {
-      el.classList.add('saving');
-      if (txt) txt.textContent = 'Speichert…';
+      this.shell.setSaveState('saving', 'Speichert…');
     } else if (state === 'dirty') {
-      el.classList.add('dirty');
-      if (txt) txt.textContent = 'Ungespeichert';
+      this.shell.setSaveState('dirty', 'Ungespeichert');
     } else {
       this._savedAt = Date.now();
-      if (txt) txt.textContent = 'Gespeichert · gerade eben';
+      this.shell.setSaveState('saved', 'Gespeichert · gerade eben');
       this._tickSave();
     }
   }
 
+  /**
+   * Keeps "Gespeichert · vor 20s" counting up.
+   *
+   * The interval is cleared while the tab is hidden. It only repaints a label
+   * nobody can see, and a 5-second wakeup that never stops is a real cost on a
+   * phone — the tab can sit backgrounded for hours. On the way back the label
+   * is recomputed immediately rather than after the next tick, so it never
+   * shows a stale age; `_savedAt` is a timestamp, so the count survives the
+   * gap without the interval having run.
+   *
+   * The visibility listener is bound once, not once per save: _tickSave() runs
+   * on every successful save, and re-binding here would stack a listener each
+   * time, so a long session would end up clearing and restarting the interval
+   * dozens of times per visibility change.
+   */
   _tickSave() {
     clearInterval(this._saveTick);
-    this._saveTick = setInterval(() => {
+
+    const tick = () => {
       const el = document.getElementById('saveStatus');
       if (!el || el.classList.contains('saving') || el.classList.contains('dirty') || !this._savedAt) return;
       const txt = el.querySelector('.save-text');
@@ -547,7 +553,20 @@ class FocusWriterApp {
       const s = Math.floor((Date.now() - this._savedAt) / 1000);
       txt.textContent =
         s < 5 ? 'Gespeichert · gerade eben' : s < 60 ? `Gespeichert · vor ${s}s` : `Gespeichert · vor ${Math.floor(s / 60)}m`;
-    }, 5000);
+    };
+
+    this._saveTick = setInterval(tick, 5000);
+
+    if (!this._visibilityBound) {
+      this._visibilityBound = true;
+      document.addEventListener('visibilitychange', () => {
+        clearInterval(this._saveTick);
+        if (!document.hidden && this._savedAt) {
+          tick();
+          this._saveTick = setInterval(tick, 5000);
+        }
+      });
+    }
   }
 
   _apiBase() {
