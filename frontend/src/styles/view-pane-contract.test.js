@@ -6,13 +6,13 @@ import { resolve } from "node:path";
  * Two properties that are invisible until a human looks at the running page,
  * and that both regressed once already:
  *
- * 1. Graph and Timeline are PANES, not overlays. They used to be
- *    `position: fixed; inset: 0; z-index: var(--z-overlay)` roots appended to
- *    document.body, which covered the header's view tabs and the phone bottom
- *    nav — so each needed its own ✕ to get out of, and the tabs could not
- *    switch between them. Nothing in the app errors if one of them drifts back
- *    to document.body or to position: fixed; it just silently swallows the
- *    shell again.
+ * 1. Graph and Timeline are PANES inside #workspace-host, not overlays. They
+ *    used to be `position: fixed; inset: 0; z-index: var(--z-overlay)` roots
+ *    appended to document.body, which covered the header's view tabs and the
+ *    phone bottom nav — so each needed its own ✕ to get out of, and the tabs
+ *    could not switch between them. Nothing in the app errors if one of them
+ *    drifts back to document.body or to position: fixed; it just silently
+ *    swallows the shell again.
  *
  * 2. The phone docked format bar is hidden from 640px up. editor-phone-config
  *    decides ONCE per Editor whether #bubbleMenu becomes that bar, so a session
@@ -44,36 +44,36 @@ function mediaBlock(css, minWidth) {
 }
 
 describe("the view pane hosts Graph and Timeline instead of an overlay", () => {
-  it("index.html provides #view-container inside .editor-area", () => {
-    expect(indexHtml).toMatch(/id="view-container"/);
+  it("index.html provides #workspace-host inside .editor-area", () => {
+    expect(indexHtml).toMatch(/id="workspace-host"/);
     // Order matters only in that it must be a sibling inside the editor area,
     // which is what makes it share the pane's box with the editor.
     const area = /<div class="editor-area">([\s\S]*?)<\/div>\s*<nav/.exec(indexHtml);
     expect(area, "could not find .editor-area's children in index.html").not.toBeNull();
-    expect(area[1]).toMatch(/id="view-container"/);
+    expect(area[1]).toMatch(/id="workspace-host"/);
   });
 
-  it("shell.css gives #view-container a containing block for its absolute children", () => {
-    const rule = /#view-container\s*\{([^}]*)\}/.exec(shellCss);
-    expect(rule, "shell.css has no #view-container rule").not.toBeNull();
+  it("shell.css gives #workspace-host a containing block for its absolute children", () => {
+    const rule = /#workspace-host\s*\{([^}]*)\}/.exec(shellCss);
+    expect(rule, "shell.css has no #workspace-host rule").not.toBeNull();
     expect(
       rule[1],
-      "#view-container must be position: relative — both views position their root " +
+      "#workspace-host must be position: relative — both views position their root " +
         "absolute; inset: 0 and would otherwise resolve against the viewport, i.e. go " +
         "full-screen again"
     ).toMatch(/position:\s*relative/);
   });
 
-  it("shell.css swaps the editor out for the pane on both view tabs", () => {
-    for (const view of ["graph", "timeline"]) {
+  it("shows workspaces by class, with no per-id rule", () => {
+    expect(shellCss).toMatch(/#workspace-host\s*>\s*\.workspace\s*\{[^}]*display:\s*none/);
+    expect(shellCss).toMatch(/#workspace-host\s*>\s*\.workspace\.is-active\s*\{[^}]*display:\s*flex/);
+    for (const id of ["editor", "graph", "timeline"]) {
       expect(
         shellCss,
-        `no rule shows #view-container for [data-view-active="${view}"]`
-      ).toMatch(new RegExp(`\\[data-view-active="${view}"\\][^{]*#view-container`));
-      expect(
-        shellCss,
-        `no rule hides #focus-writer-container for [data-view-active="${view}"]`
-      ).toMatch(new RegExp(`\\[data-view-active="${view}"\\][^{]*#focus-writer-container`));
+        `shell.css still has a [data-view-active="${id}"] rule — visibility is the ` +
+          `is-active class's job, and a per-id rule is what a new workspace would ` +
+          `have to remember to add`
+      ).not.toMatch(new RegExp(`\\[data-view-active="${id}"\\]`));
     }
   });
 

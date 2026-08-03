@@ -55,7 +55,7 @@ import { icon } from "../assets/icons.js";
 
 export class FocusWriter {
   constructor(options = {}) {
-    this.containerId = options.containerId || "focus-writer-container";
+    this.containerId = options.containerId || "ws-editor";
     this.onSave = options.onSave || null;
     this.onDelete = options.onDelete || null;
     this.onContentChange = options.onContentChange || null;

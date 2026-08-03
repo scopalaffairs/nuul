@@ -50,11 +50,15 @@
     <header class="app-header" id="appHeader"></header>
 
     <div class="editor-area">
-      <div id="focus-writer-container"></div>
-      <!-- Graph and Timeline mount here instead of covering the screen, so the
-           header's view tabs (and the phone bottom nav) stay reachable and a
-           view is left by picking another tab, not by a close button. -->
-      <div id="view-container"></div>
+      <!-- Every workspace mounts into this one host and is shown by the
+           `is-active` class. There is no per-workspace container and no
+           per-id CSS rule, which is what lets a new workspace be a registry
+           descriptor plus a class and nothing else. -->
+      <div id="workspace-host">
+        <div class="workspace is-active" id="ws-editor"></div>
+      </div>
+      <!-- Kontext is a panel, not a workspace: an instrument that lies over
+           whichever workspace is current, driven by data-panel-open. -->
       <div id="context-panel-container"></div>
     </div>
 

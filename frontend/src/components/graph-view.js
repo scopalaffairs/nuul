@@ -7,7 +7,7 @@
  * idea as the mini ego-graph under Kontext > "Nachbarschaft dieser Notiz" — this
  * view is effectively that widget's physics-driven big sibling.
  *
- * It fills the shell's view pane (#view-container), not the screen: the header
+ * It fills the shell's view pane (#workspace-host), not the screen: the header
  * stays visible and the Graph tab is how you arrive and leave, so there is no
  * close button.
  *
@@ -45,19 +45,30 @@ const hexToRgba = (hex, a) => {
 const idOf = (x) => (typeof x === "object" && x !== null ? x.id : x);
 
 export class GraphView {
-  /** `host` is the element the view mounts into — #view-container in the app
-   *  shell, which is position: relative and sized to the editor pane. It is
-   *  not document.body: this view is a pane inside the shell, not a layer
-   *  over it, so the header's view tabs stay visible and reachable while it
-   *  is up. */
-  constructor({ apiBase = "", onOpenNote = null, host = document.body } = {}) {
+  /** `onLeave` is accepted for uniformity with the other workspaces and is
+   *  never called: clicking a node re-centres the ego graph on it, so leaving
+   *  would destroy the thing the user is looking at. See _onNode(). */
+  constructor({ apiBase = "", onOpenNote = null, onLeave = null } = {}) {
     this.apiBase = apiBase;
     this.onOpenNote = onOpenNote;
-    this.host = host;
+    this.onLeave = onLeave;
     this.centerId = null;
     this._typeFilter = null;
     this._maxW = 1;
     this._sim = null;
+    this.host = null;
+  }
+
+  /** Workspace contract: build DOM once and append it to `host`.
+   *  Split out of the constructor so construction is cheap and the contract
+   *  is a method the guard can assert on.
+   *
+   *  `host` is #workspace-host in the app shell, which is position: relative
+   *  and sized to the editor pane. It is not document.body: this view is a
+   *  pane inside the shell, not a layer over it, so the header's view tabs
+   *  stay visible and reachable while it is up. */
+  mount(host) {
+    this.host = host;
     this._injectStyles();
     this._build();
   }
@@ -66,7 +77,7 @@ export class GraphView {
     if (stylesInjected) return;
     stylesInjected = true;
     const css = `
-    /* Absolute inside #view-container (the shell's view pane), not fixed over
+    /* Absolute inside #workspace-host (the shell's workspace pane), not fixed over
        the document: the shell chrome must stay on top of nothing and visible
        around it. No z-index for the same reason — there is no layer to win,
        only the pane it fills. --safe-t is gone with the fixed positioning:
@@ -74,7 +85,7 @@ export class GraphView {
     .gv-overlay{position:absolute;inset:0;display:none;flex-direction:column;
       background:radial-gradient(1100px 700px at 70% -10%,rgba(var(--accent-rgb),.10),transparent 60%),
                  radial-gradient(900px 600px at 8% 112%,rgba(var(--accent-rgb),.08),transparent 55%),var(--primary-dark)}
-    .gv-overlay.gv-on{display:flex}
+    .gv-overlay.is-active{display:flex}
     .gv-head{display:flex;align-items:center;justify-content:space-between;
       padding:14px calc(18px + var(--safe-r)) 14px calc(18px + var(--safe-l));
       border-bottom:1px solid var(--border-subtle);flex-shrink:0;gap:14px}
@@ -119,7 +130,7 @@ export class GraphView {
 
   _build() {
     this.overlay = document.createElement("div");
-    this.overlay.className = "gv-overlay";
+    this.overlay.className = "gv-overlay workspace";
     this.overlay.innerHTML = `
       <div class="gv-head">
         <div class="gv-title">⟢ Knowledge Graph <span class="gv-sub" id="gvSub"></span></div>
@@ -157,13 +168,13 @@ export class GraphView {
   _resize() {
     // SVG scales via CSS (width/height:100%); the simulation's center force
     // keeps using the size captured at load time. Unchanged by the move into
-    // #view-container: the layout is off-centre after a resize either way, and
+    // #workspace-host: the layout is off-centre after a resize either way, and
     // re-seeding the simulation would throw away the settled layout the user
     // is looking at.
   }
 
   async show(noteId) {
-    this.overlay.classList.add("gv-on");
+    this.overlay.classList.add("is-active");
     if (!noteId) {
       this._showHint("Keine Notiz geöffnet — öffne oder speichere zuerst eine Notiz.");
       this._hidePanels();
@@ -173,7 +184,7 @@ export class GraphView {
   }
 
   hide() {
-    this.overlay.classList.remove("gv-on");
+    this.overlay.classList.remove("is-active");
     if (this._sim) this._sim.stop();
   }
 

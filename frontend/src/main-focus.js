@@ -14,6 +14,8 @@ import viewport from './services/viewport.js';
 import { confirmAction } from './utils/confirm.js';
 import { AppShell } from './components/app-shell.js';
 import { registerServiceWorker } from './utils/sw-register.js';
+import { WORKSPACES, workspaceById } from './workspaces/registry.js';
+import { EditorWorkspace } from './workspaces/editor-workspace.js';
 
 class FocusWriterApp {
   constructor() {
@@ -21,6 +23,10 @@ class FocusWriterApp {
     this.contextPanel = null;
     this.currentEditingNoteId = null; // Track which note we're editing
     this._history = new NoteHistory(null); // Back/forward stack for note navigation
+    this._live = new Map();      // id -> workspace instance
+    this._mounting = new Map();  // id -> Promise<instance>
+    this._activeView = 'editor';
+    this.root = document.querySelector('.app-container');
 
     this.init();
   }
@@ -31,7 +37,7 @@ class FocusWriterApp {
 
     // Initialize Focus Writer
     this.editor = new FocusWriter({
-      containerId: 'focus-writer-container',
+      containerId: 'ws-editor',
       autosaveDelay: 3000, // 3 seconds
       onSave: async (content, plainText) => {
         return await this.handleSave(content, plainText);
@@ -63,18 +69,22 @@ class FocusWriterApp {
     });
     window.commandPalette = this.commandPalette;
 
-    // The graph and timeline views are built on first use — see
-    // _loadGraphView() / _loadTimelineView(). Both drag d3 in, and neither is
-    // on the writing path, so they stay out of the entry chunk.
+    // Graph and Timeline are built on first switch — see _mount(). Both drag
+    // d3 in, and neither is on the writing path, so they stay out of the entry
+    // chunk; only their registry descriptors are statically reachable.
 
     this.shell = new AppShell({
       onViewChange: (view) => this._setView(view),
+      onPanelToggle: (id) => this._togglePanel(id),
       onCommand: (id) => this._runShellCommand(id),
     });
     window.appShell = this.shell;
 
+    // #ws-editor is a live workspace from boot, not from the first switch.
+    this._mount('editor');
+
     document.getElementById('cmdPill')?.addEventListener('click', () => this.commandPalette?.open());
-    document.getElementById('toggleRail')?.addEventListener('click', () => this.contextPanel?.toggleCollapse());
+    document.getElementById('toggleRail')?.addEventListener('click', () => this._togglePanel('context'));
     this._setupThemeSwitch();
 
     // Expose to window for debugging
@@ -444,85 +454,100 @@ class FocusWriterApp {
     });
   }
 
-  /** The pane both lazy views mount into. #view-container is shown and hidden
-   *  by [data-view-active] in shell.css, so neither view has to cover the
-   *  shell, and neither needs a close button — the view tabs switch between
-   *  them the same way they switch to the editor. */
-  _viewHost() {
-    return document.getElementById('view-container') || document.body;
+  /** The one host every workspace mounts into. */
+  _workspaceHost() {
+    return document.getElementById('workspace-host');
   }
 
   /**
-   * Build the graph view on first use. The module (and its d3 dependency) is a
-   * separate chunk, so the promise is memoized: the second switch to the graph
-   * resolves from cache and fetches nothing.
+   * Build a workspace on first use, then hand back the same instance forever.
+   * The promise — not the instance — is memoized, so two switches racing each
+   * other during the import share one construction.
+   *
+   * Nothing here knows which workspace it is building. That is the point: a new
+   * one is a registry descriptor plus a class, and this method does not change.
    */
-  async _loadGraphView() {
-    if (!this._graphViewPromise) {
-      this._graphViewPromise = import('./components/graph-view.js').then(({ GraphView }) => {
-        const view = new GraphView({
-          apiBase: this._apiBase(),
-          onOpenNote: (id) => this.loadNote(id),
-          host: this._viewHost(),
-        });
-        this.graphView = view;
-        window.graphView = view;
-        return view;
-      });
-    }
-    return this._graphViewPromise;
-  }
+  async _mount(id) {
+    if (this._mounting.has(id)) return this._mounting.get(id);
 
-  /** Same deal for the timeline — see _loadGraphView(). */
-  async _loadTimelineView() {
-    if (!this._timelineViewPromise) {
-      this._timelineViewPromise = import('./components/timeline-view.js').then(({ TimelineView }) => {
-        const view = new TimelineView({
+    const descriptor = workspaceById(id);
+    if (!descriptor) return null;
+
+    const promise = (async () => {
+      let instance;
+      if (id === 'editor') {
+        instance = new EditorWorkspace({ editor: this.editor });
+      } else {
+        const Workspace = await descriptor.load();
+        instance = new Workspace({
           apiBase: this._apiBase(),
-          onOpenNote: (id) => {
-            this.loadNote(id);
-            this._setView('editor');
+          // Both callbacks are the same for every workspace; each one decides
+          // for itself what it wants. Timeline opens a note and leaves; Graph
+          // opens one and stays, because clicking a node re-centres the ego
+          // graph rather than navigating away. Encoding that difference here
+          // would mean branching on the id.
+          onOpenNote: (noteId, { leave = false } = {}) => {
+            this.loadNote(noteId);
+            if (leave) this._setView('editor');
           },
-          host: this._viewHost(),
+          onLeave: () => this._setView('editor'),
         });
-        // Escape only; there is no close button any more (see TimelineView).
-        view.onClose = () => this._setView('editor');
-        this.timelineView = view;
-        window.timelineView = view;
-        return view;
-      });
-    }
-    return this._timelineViewPromise;
+      }
+      instance.mount(this._workspaceHost());
+      this._live.set(id, instance);
+      window[`${id}Workspace`] = instance; // debug handle, not a state store
+      return instance;
+    })();
+
+    this._mounting.set(id, promise);
+    return promise;
   }
 
-  // Async because the graph and timeline are loaded on demand. Every caller
-  // fires and forgets; nothing reads the returned promise.
-  async _setView(view) {
-    this.shell.setView(view);
-    document.querySelector('.app-container')?.setAttribute('data-view-active', view);
-    // Guards the await below: switching away while a chunk is still in flight
-    // must not pop the surface open on top of the view the user chose instead.
-    this._activeView = view;
+  /**
+   * Switch workspaces. Async only because a workspace may still be importing;
+   * every caller fires and forgets.
+   *
+   * There is no branch on `id` here, and there must never be one. Passing an id
+   * as a value is navigation; comparing it against a literal is coupling, and
+   * workspace-contract.test.js fails on the second.
+   */
+  async _setView(id) {
+    this._activeView = id;
+    this.shell.setView(id);
+    this.root.setAttribute('data-view-active', id);
+    this.root.removeAttribute('data-panel-open');
 
-    if (view === 'graph') {
-      this.timelineView?.hide();
-      const graph = await this._loadGraphView();
-      if (this._activeView !== 'graph') return;
-      graph.show(this.currentEditingNoteId);
-    } else if (view === 'timeline') {
-      this.graphView?.hide();
-      const timeline = await this._loadTimelineView();
-      if (this._activeView !== 'timeline') return;
-      timeline.show();
-    } else if (view === 'context') {
-      this.graphView?.hide();
-      this.timelineView?.hide();
-      this.contextPanel?.expand();
-    } else {
-      this.graphView?.hide();
-      this.timelineView?.hide();
-      this.focusEditor();
-    }
+    for (const w of WORKSPACES) if (w.id !== id) this._live.get(w.id)?.hide();
+
+    const ws = await this._mount(id);
+    // Guards the await: switching away while a chunk is still in flight must
+    // not pop that workspace open on top of the one the user chose instead.
+    if (this._activeView !== id) return;
+    // Every workspace is shown the same way and handed the same argument — the
+    // note the user is on. Graph centres its ego graph on it; the editor and
+    // the timeline ignore it. Same principle as _mount's two callbacks: hand
+    // everyone the same thing rather than branch on which one this is.
+    ws?.show(this.currentEditingNoteId);
+  }
+
+  /**
+   * Panels lie over the current workspace and never replace it.
+   *
+   * What "open" means differs by device class, and reading only the attribute
+   * got it wrong from 640px up. There the rail is beside the workspace, it
+   * restores its own collapsed state from localStorage at boot, and _setView
+   * clears data-panel-open on every workspace switch while the rail correctly
+   * stays open next to the new workspace. So the attribute was absent while the
+   * rail was visible, and the first Kontext click wrote the state the panel was
+   * already in — the button did nothing. On phone the panel has no existence
+   * apart from the attribute, so there the attribute is the truth.
+   */
+  _togglePanel(id) {
+    const open = viewport.isPhone()
+      ? this.root.getAttribute('data-panel-open') === id
+      : this.contextPanel?.isCollapsed === false;
+    if (open) { this.root.removeAttribute('data-panel-open'); this.contextPanel?.collapse(); }
+    else { this.root.setAttribute('data-panel-open', id); this.contextPanel?.expand(); }
   }
 
   _setSave(state) {

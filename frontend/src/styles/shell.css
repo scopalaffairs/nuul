@@ -46,28 +46,33 @@ html, body { overflow-x: hidden; }
 }
 .header-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 
-/* ---------- View area ---------- */
+/* ---------- Workspace host ---------- */
+/* Every workspace lives here and is shown by `is-active`. Two rules, no ids:
+   a new workspace is a registry descriptor plus a class that implements
+   mount/show/hide, and nothing in this file changes.
+
+   position: relative is load-bearing. Graph and Timeline position their roots
+   `absolute; inset: 0`, and without a containing block here they would resolve
+   against the viewport — i.e. go full-screen again, which is the exact overlay
+   pattern this architecture removed.
+
+   height: 100% on the active workspace is load-bearing too, and less obvious.
+   The host is a block box, so a workspace that only says `display: flex` is
+   content-sized — the editor came out 423px tall inside a 723px host, with
+   .focus-writer's own `height: 100%` resolving against an auto parent. Graph
+   and Timeline hid the bug because they position themselves absolutely and
+   fill the host regardless. */
 .editor-area { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-#focus-writer-container { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+#workspace-host { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+#workspace-host > .workspace { display: none; }
+#workspace-host > .workspace.is-active { display: flex; flex-direction: column; min-height: 0; height: 100%; }
 
-/* Phone: Kontext is a view, shown only when its tab is active. */
+/* Phone: Kontext is a full-bleed panel over the current workspace. Because it
+   keys on data-panel-open rather than the active workspace, it now opens over
+   Graph and Timeline too, not only over the editor. */
 #context-panel-container { display: none; flex: 1; min-height: 0; overflow: hidden; }
-[data-view-active="context"] #context-panel-container { display: block; }
-[data-view-active="context"] #focus-writer-container { display: none; }
-
-/* Graph and Timeline mount into this host (graph-view.js / timeline-view.js
-   position their root absolutely inside it) rather than into a full-screen
-   overlay over document.body. They therefore occupy exactly the pane the
-   editor occupies — starting where the Tiptap toolbar starts — and the shell
-   chrome above and below stays visible, which is what makes switching by tab
-   possible and a close button unnecessary.
-   position: relative is load-bearing: it is the containing block those
-   absolutely-positioned roots resolve against. */
-#view-container { display: none; position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
-[data-view-active="graph"] #view-container,
-[data-view-active="timeline"] #view-container { display: block; }
-[data-view-active="graph"] #focus-writer-container,
-[data-view-active="timeline"] #focus-writer-container { display: none; }
+[data-panel-open="context"] #context-panel-container { display: block; }
+[data-panel-open="context"] #workspace-host { display: none; }
 
 /* ---------- Bottom nav ---------- */
 /* The z-index below is load-bearing despite there being no `position` here,
@@ -163,7 +168,8 @@ body.sheet-open { overflow: hidden; }
     width: 320px; z-index: var(--z-rail); transform: translateX(100%);
     transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1); background: var(--primary-dark); }
   #context-panel-container:not(.collapsed) { transform: translateX(0); }
-  [data-view-active="context"] #focus-writer-container { display: flex; }
+  /* From tablet up Kontext is a rail beside the workspace, not instead of it. */
+  [data-panel-open="context"] #workspace-host { display: block; }
 }
 
 /* ---------- Desktop: today's layout ---------- */

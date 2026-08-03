@@ -163,16 +163,12 @@ export function rowHtml(r, dt, showDelete) {
 }
 
 export class TimelineView {
-  /** `host` is the element the view mounts into — #view-container in the app
-   *  shell, sized to the editor pane, not document.body. See GraphView's
-   *  constructor for why these two stopped being full-screen overlays. */
-  constructor({ apiBase = "", onOpenNote = null, host = document.body } = {}) {
+  constructor({ apiBase = "", onOpenNote = null, onLeave = null } = {}) {
     this.apiBase = apiBase;
     this.onOpenNote = onOpenNote;
-    this.host = host;
     /** Called when Escape leaves the view. Not a close button — the view is
      *  left by picking another tab; Escape is a shortcut for that. */
-    this.onClose = null;
+    this.onClose = onLeave;
 
     // Filters (sent to the API); start/end live in _brushRange / zoom state.
     this.state = { q: "", tag: "", intent: "", dateField: "created" };
@@ -189,6 +185,18 @@ export class TimelineView {
     this._listSeq = 0;
     this._loadedOnce = false;
 
+    this.host = null;
+  }
+
+  /** Workspace contract: build DOM once and append it to `host`.
+   *  Split out of the constructor so construction is cheap and the contract
+   *  is a method the guard can assert on.
+   *
+   *  `host` is #workspace-host in the app shell, sized to the editor pane, not
+   *  document.body. See GraphView's mount() for why these two stopped being
+   *  full-screen overlays. */
+  mount(host) {
+    this.host = host;
     this._injectStyles();
     this._build();
   }
@@ -199,13 +207,13 @@ export class TimelineView {
     if (stylesInjected) return;
     stylesInjected = true;
     const css = `
-    /* Absolute inside #view-container, not fixed over the document — see the
+    /* Absolute inside #workspace-host, not fixed over the document — see the
        matching comment in graph-view.js. --safe-t goes with it: the app header
        owns the top inset now. */
     .tl-overlay{position:absolute;inset:0;display:none;flex-direction:column;color:var(--text-primary);
       background:radial-gradient(1100px 700px at 70% -10%,rgba(var(--accent-rgb),.12),transparent 60%),
                  radial-gradient(900px 600px at 8% 112%,rgba(var(--accent-rgb),.10),transparent 55%),var(--primary-dark)}
-    .tl-overlay.tl-on{display:flex}
+    .tl-overlay.is-active{display:flex}
     .tl-head{display:flex;align-items:center;justify-content:space-between;
       padding:14px calc(18px + var(--safe-r)) 14px calc(18px + var(--safe-l));
       border-bottom:1px solid var(--border-subtle);flex-shrink:0;gap:14px}
@@ -302,7 +310,7 @@ export class TimelineView {
 
   _build() {
     this.overlay = document.createElement("div");
-    this.overlay.className = "tl-overlay";
+    this.overlay.className = "tl-overlay workspace";
     this.overlay.innerHTML = `
       <div class="tl-head">
         <div class="tl-title">▤ Timeline <span class="tl-sub" id="tlCount"></span></div>
@@ -392,7 +400,7 @@ export class TimelineView {
         return;
       }
       const item = e.target.closest(".tl-item[data-id]");
-      if (item) this.onOpenNote?.(item.dataset.id);
+      if (item) this.onOpenNote?.(item.dataset.id, { leave: true });
       const more = e.target.closest(".tl-more");
       if (more) this._loadList(false);
     });
@@ -449,15 +457,15 @@ export class TimelineView {
       if (e.key !== "Escape") return;
       const t = e.target;
       if (t && (t.tagName === "INPUT" || t.tagName === "SELECT")) { t.blur(); return; }
-      this.hide(); this.onClose?.();
+      this.onClose?.();
     };
     this._resizeHandler = () => {
-      if (!this.overlay.classList.contains("tl-on") || !this._domain) return;
+      if (!this.overlay.classList.contains("is-active") || !this._domain) return;
       clearTimeout(this._rzTimer);
       this._rzTimer = setTimeout(() => { this._buildChart(); this._redraw(); }, 150);
     };
     // The pane this view lives in can change width without the window doing
-    // so — collapsing the Kontext rail resizes #view-container in place — and
+    // so — collapsing the Kontext rail resizes #workspace-host in place — and
     // _buildChart() reads chartEl.clientWidth. A window-resize listener alone
     // never fires for that, leaving bars and brush drawn to a stale width.
     // Guarded because jsdom (the test environment) has no ResizeObserver.
@@ -468,7 +476,7 @@ export class TimelineView {
   // ------------------------------------------------------------- show/hide
 
   async show() {
-    this.overlay.classList.add("tl-on");
+    this.overlay.classList.add("is-active");
     document.addEventListener("keydown", this._escHandler);
     window.addEventListener("resize", this._resizeHandler);
     this._paneObserver?.observe(this.chartEl);
@@ -482,7 +490,7 @@ export class TimelineView {
   }
 
   hide() {
-    this.overlay.classList.remove("tl-on");
+    this.overlay.classList.remove("is-active");
     document.removeEventListener("keydown", this._escHandler);
     window.removeEventListener("resize", this._resizeHandler);
     this._paneObserver?.disconnect();
@@ -916,7 +924,7 @@ export class TimelineView {
         { id: "delete", icon: "🗑", label: "Notiz löschen", danger: true },
       ],
     });
-    if (choice === "open") this.onOpenNote?.(id);
+    if (choice === "open") this.onOpenNote?.(id, { leave: true });
     if (choice === "delete") await this._deleteItem(id);
   }
 
