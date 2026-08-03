@@ -76,7 +76,7 @@
   gap: 0.5rem;
 }
 
-.fum-title i {
+.fum-title .icon {
   color: var(--color-accent-blue, var(--accent-blue));
 }
 
@@ -116,8 +116,9 @@
   background: rgba(var(--accent-rgb), 0.08);
 }
 
+/* Sized at the call site (file-upload-modal.js passes size: 32) — an <svg>
+   ignores font-size, which is what this rule used to set. */
 .fum-drop-icon {
-  font-size: 2rem;
   color: var(--color-accent-blue, var(--accent-blue));
   opacity: 0.7;
 }
@@ -177,7 +178,6 @@
 
 .fum-file-icon {
   color: var(--accent-blue);
-  font-size: 0.85rem;
   flex-shrink: 0;
 }
 

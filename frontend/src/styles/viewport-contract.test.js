@@ -34,9 +34,17 @@ describe("viewport contract", () => {
   it("shell.css breakpoints match viewport.js BREAKPOINTS", () => {
     const css = read("src/styles/shell.css");
     const minWidths = [...css.matchAll(/@media\s*\(min-width:\s*(\d+)px\)/g)]
-      .map((m) => Number(m[1]))
-      .sort((a, b) => a - b);
-    expect(minWidths).toEqual([BREAKPOINTS.tablet, BREAKPOINTS.desktop]);
+      .map((m) => Number(m[1]));
+    // A set, not a list. The contract is which breakpoints exist, not how many
+    // blocks use each: the desktop query is written twice on purpose — once for
+    // layout, once for icon sizing next to the sprite rules it belongs with —
+    // and merging them to satisfy a length check would scatter the reasoning.
+    // Every distinct value must still be one viewport.js knows.
+    expect([...new Set(minWidths)].sort((a, b) => a - b)).toEqual([
+      BREAKPOINTS.tablet,
+      BREAKPOINTS.desktop,
+    ]);
+    expect(minWidths.length, "expected at least one query per breakpoint").toBeGreaterThanOrEqual(2);
   });
 
   // The check above only ever read shell.css, so the rest of the live CSS

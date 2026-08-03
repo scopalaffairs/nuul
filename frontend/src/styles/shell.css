@@ -181,3 +181,33 @@ body.sheet-open { overflow: hidden; }
 .nav-item:active { opacity: 0.7; }
 .sheet-item:active { background: rgba(var(--surface-rgb), 0.12); }
 .view-seg button:not(.seg-on):active { color: var(--text-primary); background: rgba(var(--surface-rgb), 0.08); }
+
+/* ── Icon sprite ────────────────────────────────────────────────────────────
+   Icons are inline <svg> from src/assets/icons.js, not a webfont, so nothing
+   here can size them with font-size. `icon()` writes width/height attributes,
+   which CSS outranks — that is what lets the desktop rule below shrink the
+   whole app's icons from one place, per the spec's 20px-phone / 16px-desktop
+   sizing.
+
+   A caller that passes an explicit `size` gets an inline style instead, which
+   this rule cannot override. That is deliberate: the upload modal's 2rem drop
+   icon and the toolbar's 10px dropdown caret are not 16px icons on a wide
+   screen. Sites that used to set font-size in CSS carry their intent at the
+   call site now. */
+.icon { display: inline-block; vertical-align: -0.15em; flex-shrink: 0; }
+
+/* Height only, width auto: Font Awesome's glyphs are a uniform 512 tall but
+   six different widths, so pinning both would squash the narrow ones. The
+   viewBox gives the browser the aspect ratio to derive width from. */
+@media (min-width: 1024px) {
+  .icon { height: 16px; width: auto; }
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Replaces Font Awesome's `fa-spin`. Opt-in via prefers-reduced-motion rather
+   than opt-out: a spinner is decoration on top of a state the text already
+   states ("Lädt hoch…"), so losing it costs nothing. */
+@media (prefers-reduced-motion: no-preference) {
+  .icon-spin { animation: spin 1s linear infinite; }
+}

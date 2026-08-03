@@ -32,7 +32,9 @@ import TextStyle from "@tiptap/extension-text-style";
 import Highlight from "@tiptap/extension-highlight";
 import { BubbleMenu } from "@tiptap/extension-bubble-menu";
 import { Markdown } from "tiptap-markdown";
-import { marked } from "marked";
+// `marked` is NOT imported here on purpose — see setContent(), which reaches
+// it through import(). It is 38 kB of the entry chunk and is only ever used
+// to open an *existing* note, a path that already waits on a fetch.
 import { Video } from "./tiptap-video-extension.js";
 import { Iframe } from "./tiptap-iframe-extension.js";
 import { Audio } from "./tiptap-audio-extension.js";
@@ -49,6 +51,7 @@ import { openSheet } from "./sheet.js";
 import { OVERFLOW_ACTIONS } from "./toolbar-actions.js";
 import viewport from "../services/viewport.js";
 import { buildEditorPhoneConfig } from "./editor-phone-config.js";
+import { icon } from "../assets/icons.js";
 
 export class FocusWriter {
   constructor(options = {}) {
@@ -106,33 +109,33 @@ export class FocusWriter {
           <div class="toolbar-left">
             <!-- History Controls -->
             <button class="toolbar-btn" data-action="undo" aria-label="Rückgängig (Ctrl+Z)" title="Rückgängig (Ctrl+Z)">
-              <i class="fa-solid fa-rotate-left"></i>
+              ${icon("rotate-left")}
             </button>
             <button class="toolbar-btn" data-action="redo" aria-label="Wiederholen (Ctrl+Y)" title="Wiederholen (Ctrl+Y)">
-              <i class="fa-solid fa-rotate-right"></i>
+              ${icon("rotate-right")}
             </button>
 
             <span class="toolbar-divider"></span>
 
             <!-- Text Formatting -->
             <button class="toolbar-btn" data-action="bold" aria-label="Fett (Ctrl+B)" title="Fett (Ctrl+B)">
-              <i class="fa-solid fa-bold"></i>
+              ${icon("bold")}
             </button>
             <button class="toolbar-btn" data-action="italic" aria-label="Kursiv (Ctrl+I)" title="Kursiv (Ctrl+I)">
-              <i class="fa-solid fa-italic"></i>
+              ${icon("italic")}
             </button>
             <button class="toolbar-btn" data-action="underline" aria-label="Unterstrichen (Ctrl+U)" title="Unterstrichen (Ctrl+U)">
-              <i class="fa-solid fa-underline"></i>
+              ${icon("underline")}
             </button>
             <button class="toolbar-btn" data-action="strike" aria-label="Durchgestrichen" title="Durchgestrichen">
-              <i class="fa-solid fa-strikethrough"></i>
+              ${icon("strikethrough")}
             </button>
 
             <!-- Heading Dropdown -->
             <div class="toolbar-dropdown" data-dropdown="heading">
               <button class="toolbar-btn dropdown-toggle" aria-label="Überschrift" title="Überschrift">
-                <i class="fa-solid fa-heading"></i>
-                <i class="fa-solid fa-caret-down dropdown-icon"></i>
+                ${icon("heading")}
+                ${icon("caret-down", { size: 10, className: "dropdown-icon" })}
               </button>
               <div class="dropdown-menu">
                 <button data-action="paragraph">Normal</button>
@@ -146,26 +149,26 @@ export class FocusWriter {
 
             <!-- Lists -->
             <button class="toolbar-btn" data-action="bullet-list" aria-label="Aufzählung" title="Aufzählung">
-              <i class="fa-solid fa-list-ul"></i>
+              ${icon("list-ul")}
             </button>
             <button class="toolbar-btn" data-action="ordered-list" aria-label="Nummerierte Liste" title="Nummerierte Liste">
-              <i class="fa-solid fa-list-ol"></i>
+              ${icon("list-ol")}
             </button>
             <button class="toolbar-btn" data-action="task-list" aria-label="Aufgabenliste" title="Aufgabenliste">
-              <i class="fa-solid fa-list-check"></i>
+              ${icon("list-check")}
             </button>
 
             <span class="toolbar-divider"></span>
 
             <!-- Text Alignment -->
             <button class="toolbar-btn" data-action="align-left" aria-label="Linksbündig" title="Linksbündig">
-              <i class="fa-solid fa-align-left"></i>
+              ${icon("align-left")}
             </button>
             <button class="toolbar-btn" data-action="align-center" aria-label="Zentriert" title="Zentriert">
-              <i class="fa-solid fa-align-center"></i>
+              ${icon("align-center")}
             </button>
             <button class="toolbar-btn" data-action="align-right" aria-label="Rechtsbündig" title="Rechtsbündig">
-              <i class="fa-solid fa-align-right"></i>
+              ${icon("align-right")}
             </button>
 
             <span class="toolbar-divider"></span>
@@ -173,13 +176,13 @@ export class FocusWriter {
             <!-- Color & Highlight -->
             <div class="toolbar-dropdown" data-dropdown="color">
               <button class="toolbar-btn dropdown-toggle" aria-label="Textfarbe" title="Textfarbe">
-                <i class="fa-solid fa-palette"></i>
-                <i class="fa-solid fa-caret-down dropdown-icon"></i>
+                ${icon("palette")}
+                ${icon("caret-down", { size: 10, className: "dropdown-icon" })}
               </button>
               <div class="dropdown-menu color-picker">
                 <div class="color-grid">
                   <button class="color-btn" data-color="" aria-label="Standard" title="Standard" style="background: transparent; border: 2px solid #64748b;">
-                    <i class="fa-solid fa-xmark"></i>
+                    ${icon("xmark", { size: 14 })}
                   </button>
                   <button class="color-btn" data-color="#ef4444" aria-label="Rot" title="Rot" style="background: #ef4444;"></button>
                   <button class="color-btn" data-color="#f59e0b" aria-label="Orange" title="Orange" style="background: #f59e0b;"></button>
@@ -190,7 +193,7 @@ export class FocusWriter {
                 </div>
                 <div class="dropdown-divider"></div>
                 <button class="dropdown-item" data-action="highlight">
-                  <i class="fa-solid fa-highlighter"></i> Markieren
+                  ${icon("highlighter")} Markieren
                 </button>
               </div>
             </div>
@@ -198,37 +201,37 @@ export class FocusWriter {
             <!-- Insert Dropdown -->
             <div class="toolbar-dropdown" data-dropdown="insert">
               <button class="toolbar-btn dropdown-toggle" aria-label="Einfügen" title="Einfügen">
-                <i class="fa-solid fa-plus"></i>
-                <i class="fa-solid fa-caret-down dropdown-icon"></i>
+                ${icon("plus")}
+                ${icon("caret-down", { size: 10, className: "dropdown-icon" })}
               </button>
               <div class="dropdown-menu">
                 <button data-action="link">
-                  <i class="fa-solid fa-link"></i> Link
+                  ${icon("link")} Link
                 </button>
                 <button data-action="image">
-                  <i class="fa-solid fa-image"></i> Bild
+                  ${icon("image")} Bild
                 </button>
                 <button data-action="video">
-                  <i class="fa-solid fa-video"></i> Video
+                  ${icon("video")} Video
                 </button>
                 <button data-action="audio">
-                  <i class="fa-solid fa-music"></i> Audio
+                  ${icon("music")} Audio
                 </button>
                 <button data-action="pdf">
-                  <i class="fa-solid fa-file-pdf"></i> PDF
+                  ${icon("file-pdf")} PDF
                 </button>
                 <button data-action="drawing">
-                  <i class="fa-solid fa-pencil"></i> Zeichnung
+                  ${icon("pencil")} Zeichnung
                 </button>
                 <div class="dropdown-divider"></div>
                 <button data-action="code-block">
-                  <i class="fa-solid fa-code"></i> Code Block
+                  ${icon("code")} Code Block
                 </button>
                 <button data-action="table">
-                  <i class="fa-solid fa-table"></i> Tabelle
+                  ${icon("table")} Tabelle
                 </button>
                 <button data-action="math">
-                  <i class="fa-solid fa-square-root-variable"></i> Formel
+                  ${icon("square-root-variable")} Formel
                 </button>
               </div>
             </div>
@@ -236,23 +239,23 @@ export class FocusWriter {
 
           <div class="toolbar-right">
             <button class="toolbar-btn" data-action="upload-files" aria-label="Dateien importieren (MD, TXT, JSON)" title="Dateien importieren (MD, TXT, JSON)">
-              <i class="fa-solid fa-file-arrow-up"></i>
+              ${icon("file-arrow-up")}
             </button>
             <button class="toolbar-btn" data-action="new-session" aria-label="Neue Session" title="Neue Session">
-              <i class="fa-solid fa-file-circle-plus"></i>
+              ${icon("file-circle-plus")}
             </button>
             <span class="toolbar-divider"></span>
             <button class="toolbar-btn" data-action="fullscreen" aria-label="Vollbild (F11)" title="Vollbild (F11)">
-              <i class="fa-solid fa-expand"></i>
+              ${icon("expand")}
             </button>
             <button class="toolbar-btn danger" data-action="delete" aria-label="Notiz löschen" title="Notiz löschen" disabled>
-              <i class="fa-solid fa-trash"></i>
+              ${icon("trash")}
             </button>
             <button class="toolbar-btn primary" data-action="save" aria-label="Speichern (Ctrl+S)" title="Speichern (Ctrl+S)">
-              <i class="fa-solid fa-floppy-disk"></i>
+              ${icon("floppy-disk")}
             </button>
             <button class="toolbar-btn toolbar-overflow" data-action="overflow" aria-label="Weitere Werkzeuge" title="Weitere Werkzeuge">
-              <i class="fa-solid fa-ellipsis"></i>
+              ${icon("ellipsis")}
             </button>
           </div>
         </div>
@@ -260,27 +263,27 @@ export class FocusWriter {
         <!-- Bubble Menu for text selection -->
         <div class="bubble-menu" id="bubbleMenu">
           <button class="bubble-btn" data-action="bold" aria-label="Fett" title="Fett">
-            <i class="fa-solid fa-bold"></i>
+            ${icon("bold")}
           </button>
           <button class="bubble-btn" data-action="italic" aria-label="Kursiv" title="Kursiv">
-            <i class="fa-solid fa-italic"></i>
+            ${icon("italic")}
           </button>
           <button class="bubble-btn" data-action="underline" aria-label="Unterstrichen" title="Unterstrichen">
-            <i class="fa-solid fa-underline"></i>
+            ${icon("underline")}
           </button>
           <button class="bubble-btn" data-action="strike" aria-label="Durchgestrichen" title="Durchgestrichen">
-            <i class="fa-solid fa-strikethrough"></i>
+            ${icon("strikethrough")}
           </button>
           <span class="bubble-divider"></span>
           <button class="bubble-btn" data-action="link" aria-label="Link" title="Link">
-            <i class="fa-solid fa-link"></i>
+            ${icon("link")}
           </button>
           <button class="bubble-btn" data-action="highlight" aria-label="Markieren" title="Markieren">
-            <i class="fa-solid fa-highlighter"></i>
+            ${icon("highlighter")}
           </button>
           <span class="bubble-divider"></span>
           <button class="bubble-btn" data-action="lookup" aria-label="Nachschlagen (Wörterbuch/Web)" title="Nachschlagen (Wörterbuch/Web)">
-            <i class="fa-solid fa-book-open"></i>
+            ${icon("book-open")}
           </button>
         </div>
 
@@ -457,14 +460,7 @@ export class FocusWriter {
    */
   async _buildExtensions() {
     const mathematics = this._phoneConfig.loadMathematics
-      ? [
-          (await import("@tiptap/extension-mathematics")).default.configure({
-            katexOptions: {
-              throwOnError: false,
-              displayMode: false,
-            },
-          }),
-        ]
+      ? [(await import("./mathematics-extension.js")).createMathematics()]
       : [];
 
     /**
@@ -1727,16 +1723,24 @@ export class FocusWriter {
     return this.editor.storage.markdown.getMarkdown();
   }
 
+  /**
+   * Markdown in, editor content out.
+   *
+   * `marked` arrives through `import()` rather than a static import. It is
+   * ~38 kB of the entry chunk, and nothing on the boot path calls this: a new
+   * note starts empty, and the only caller (main-focus.js) is opening an
+   * existing note, which is already waiting on `GET /api/messages/{id}`. The
+   * chunk fetch overlaps that round trip. This method was already async and
+   * already awaited editor readiness, so no caller changes.
+   *
+   * Tiptap's setContent expects HTML, not markdown — the Markdown extension is
+   * for OUTPUT (getMarkdown), not input. Hence the conversion.
+   */
   async setContent(content) {
     if (!(await this._whenReady())) return;
 
-    // Set content from markdown
-    // Convert markdown to HTML using marked, then set as HTML
-    // This is necessary because Tiptap's setContent expects HTML, not Markdown
-    // The Markdown extension is for OUTPUT (getMarkdown), not INPUT
-
     try {
-      // Convert markdown to HTML
+      const { marked } = await import("marked");
       const html = marked.parse(content || "");
 
       // Set the HTML content

@@ -312,7 +312,6 @@
 }
 
 .dropdown-toggle .dropdown-icon {
-  font-size: 0.7em;
   margin-left: 0.2rem;
 }
 
@@ -455,9 +454,8 @@
 
 /* :hover moved to the trailing @media (hover: hover) block. */
 
-.color-btn i {
+.color-btn .icon {
   color: var(--text-muted);
-  font-size: 0.9rem;
 }
 
 .dropdown-item {

@@ -10,6 +10,7 @@ import { NodeHoverCard, shortLabel } from "./node-hover-card.js";
 import { humanizeType } from "./graph-semantics.js";
 import { clusterColor } from "./cluster-colors.js";
 import { onLongPress } from "../utils/long-press.js";
+import { icon } from "../assets/icons.js";
 import viewport from "../services/viewport.js";
 import { openSheet } from "./sheet.js";
 
@@ -54,10 +55,10 @@ export class ContextPanel {
           <h3>Context & Assoziationen</h3>
           <div style="display: flex; gap: 0.5rem; align-items: center;">
             <button class="refresh-btn deep-analyze-btn" id="triggerDeepAnalysis" title="Layer-2 Tiefenanalyse starten" aria-label="Layer-2 Tiefenanalyse starten" style="display:none;">
-              <i class="fa-solid fa-brain"></i>
+              ${icon("brain")}
             </button>
             <button class="refresh-btn" id="refreshContext" title="Context aktualisieren" aria-label="Context aktualisieren">
-              <i class="fa-solid fa-sync"></i>
+              ${icon("sync")}
             </button>
           </div>
         </div>
@@ -397,7 +398,7 @@ export class ContextPanel {
     if (btn) {
       btn.disabled = true;
       btn.title = "Analyse läuft...";
-      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+      btn.innerHTML = icon("spinner", { className: "icon-spin" });
     }
 
     try {
@@ -450,7 +451,7 @@ export class ContextPanel {
     } finally {
       if (btn) {
         btn.disabled = false;
-        btn.innerHTML = '<i class="fa-solid fa-brain"></i>';
+        btn.innerHTML = icon("brain");
         btn.title = "Layer-2 Tiefenanalyse starten";
       }
     }
@@ -493,11 +494,11 @@ export class ContextPanel {
 
     if (deepStatus?.is_analyzed) {
       btn.title = "Tiefenanalyse aktualisieren";
-      btn.innerHTML = '<i class="fa-solid fa-brain"></i>';
+      btn.innerHTML = icon("brain");
       btn.classList.add("analyzed");
     } else {
       btn.title = "Layer-2 Tiefenanalyse starten";
-      btn.innerHTML = '<i class="fa-solid fa-brain"></i>';
+      btn.innerHTML = icon("brain");
       btn.classList.remove("analyzed");
     }
   }
@@ -736,7 +737,7 @@ export class ContextPanel {
     return `
       <div class="context-section deep-connections-section">
         ${this._sectionHead(
-          `<i class="fa-solid fa-brain" style="margin-right:0.4rem;color:var(--accent-purple)"></i>
+          `<span style="margin-right:0.4rem;color:var(--accent-purple)">${icon("brain")}</span>
           Tiefe Verbindungen
           <span class="deep-count-badge">${deepConnections.length}</span>`,
           "deep"
@@ -1138,12 +1139,12 @@ export class ContextPanel {
     return messages
       .map((msg) => {
         const isActive = msg.id === highlightMessageId;
-        const roleIcon = msg.role === "user" ? "fa-user" : "fa-robot";
+        const roleIcon = msg.role === "user" ? "user" : "robot";
         return `
           <button class="toc-entry ${
             isActive ? "toc-entry-active" : ""
           }" data-message-id="${msg.id}">
-            <span class="toc-role"><i class="fa-solid ${roleIcon}"></i></span>
+            <span class="toc-role">${icon(roleIcon)}</span>
             <span class="toc-preview">${this.escapeHtml(
               previewText(msg.content || "")
             )}</span>
@@ -1158,7 +1159,7 @@ export class ContextPanel {
 
   renderConversationMessage(msg, highlightMessageId, index) {
     const isHighlighted = msg.id === highlightMessageId;
-    const roleIcon = msg.role === "user" ? "fa-user" : "fa-robot";
+    const roleIcon = msg.role === "user" ? "user" : "robot";
     const timestamp = msg.created_at
       ? new Date(msg.created_at).toLocaleString("de-DE")
       : "";
@@ -1168,7 +1169,7 @@ export class ContextPanel {
         isHighlighted ? "message-highlighted" : ""
       }" data-message-id="${msg.id}">
         <div class="message-header">
-          <span class="message-role"><i class="fa-solid ${roleIcon}"></i> ${msg.role}</span>
+          <span class="message-role">${icon(roleIcon)} ${msg.role}</span>
           <span class="message-index">#${index + 1}</span>
           <span class="message-timestamp">${timestamp}</span>
         </div>

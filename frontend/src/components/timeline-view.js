@@ -18,6 +18,7 @@
  */
 import * as d3 from "d3";
 import toast from "../utils/toast.js";
+import { icon } from "../assets/icons.js";
 import { confirmAction } from "../utils/confirm.js";
 import viewport from "../services/viewport.js";
 import { onLongPress } from "../utils/long-press.js";
@@ -156,7 +157,7 @@ export function rowHtml(r, dt, showDelete) {
             ${chips.length ? `<div class="tl-item-meta">${chips.join("")}</div>` : ""}
           </div>
           ${showDelete ? `<button class="tl-item-del" data-del-id="${esc(r.message_id)}" aria-label="Notiz löschen" title="Notiz löschen">
-            <i class="fa-solid fa-trash"></i>
+            ${icon("trash")}
           </button>` : ""}
         </div>`;
 }

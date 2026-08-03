@@ -5,6 +5,7 @@
 
 import paper from "paper";
 import { confirmAction } from "../utils/confirm.js";
+import { icon } from "../assets/icons.js";
 
 export class DrawingModal {
   constructor(options = {}) {
@@ -26,22 +27,22 @@ export class DrawingModal {
       <div class="drawing-modal-overlay"></div>
       <div class="drawing-modal-content">
         <div class="drawing-header">
-          <h3><i class="fa-solid fa-pencil"></i> Zeichnen</h3>
+          <h3>${icon("pencil")} Zeichnen</h3>
           <button class="close-btn" id="closeDrawing" aria-label="Schließen">
-            <i class="fa-solid fa-times"></i>
+            ${icon("times")}
           </button>
         </div>
 
         <div class="drawing-toolbar">
           <div class="tool-group">
             <button class="tool-btn active" data-tool="pen" title="Stift" aria-label="Stift">
-              <i class="fa-solid fa-pen"></i>
+              ${icon("pen")}
             </button>
             <button class="tool-btn" data-tool="eraser" title="Radierer" aria-label="Radierer">
-              <i class="fa-solid fa-eraser"></i>
+              ${icon("eraser")}
             </button>
             <button class="tool-btn" data-tool="clear" title="Alles löschen" aria-label="Alles löschen">
-              <i class="fa-solid fa-trash"></i>
+              ${icon("trash")}
             </button>
           </div>
 
@@ -66,7 +67,7 @@ export class DrawingModal {
             Abbrechen
           </button>
           <button class="modal-btn primary" id="saveDrawing">
-            <i class="fa-solid fa-check"></i> Einfügen
+            ${icon("check")} Einfügen
           </button>
         </div>
       </div>

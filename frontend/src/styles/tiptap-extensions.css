@@ -3,9 +3,18 @@
  * KaTeX, Code Blocks, Tables, Task Lists
  */
 
-/* Import external CSS - MUST be at the top */
-@import "https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css";
-@import "https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/atom-one-dark.min.css";
+/* katex's stylesheet and highlight.js's atom-one-dark theme were remote
+   @imports here. Both are gone: this file is <link>ed from index.html, so a
+   remote @import is render-blocking on every viewport — including phones,
+   which load neither katex nor lowlight — and vite cannot bundle it, so on a
+   network with no route to the public internet maths rendered unstyled and
+   code blocks lost their theme.
+
+   Each now travels with the JS it belongs to, in the lazily-imported module
+   that owns it: mathematics-extension.js and lowlight-code-block.js. A plain
+   local @import here would have fixed the offline half while putting ~23 kB of
+   katex CSS back on the phone boot path. The rules below still live here
+   because they are our overrides, not the vendored themes. */
 
 /* ============================================
    KaTeX Mathematics

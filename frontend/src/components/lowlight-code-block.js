@@ -22,6 +22,12 @@
 
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
 import { createLowlight } from "lowlight";
+// The theme travels with the highlighter. It was a remote @import at the top
+// of tiptap-extensions.css — render-blocking on every viewport, including
+// phones that never load lowlight, and unreachable with no route to the
+// public internet. Here it lands in this chunk's own stylesheet, which vite
+// injects when the chunk loads.
+import "highlight.js/styles/atom-one-dark.min.css";
 
 import javascript from "highlight.js/lib/languages/javascript";
 import python from "highlight.js/lib/languages/python";

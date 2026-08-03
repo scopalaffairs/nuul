@@ -279,13 +279,56 @@ describe("katex stays off the boot path", () => {
    */
   it("is deferred rather than deleted — the entry still import()s the extension", () => {
     requireDist();
+    // The entry's dynamic edge points at our own wrapper module, which exists
+    // so katex's *stylesheet* can be deferred alongside its JavaScript (Task 3
+    // — it used to be a render-blocking remote @import). The wrapper is what
+    // statically imports vendor-mathematics, so the check is two hops: the
+    // entry defers the wrapper, and the wrapper still reaches katex.
+    const wrapper = chunkMatching(/^mathematics-extension-.*\.js$/);
     const mathematics = chunkMatching(/^vendor-mathematics-.*\.js$/);
     expect(
-      chunkText(entryChunkName()).includes(`import("./${mathematics}")`),
-      `the entry chunk has no import("./${mathematics}"). The Mathematics ` +
+      chunkText(entryChunkName()).includes(`import("./${wrapper}")`),
+      `the entry chunk has no import("./${wrapper}"). The Mathematics ` +
         `extension is either gone — desktop silently loses formula rendering — ` +
         `or it moved onto the static path, which the assertions above report.`
     ).toBe(true);
+    expect(
+      staticClosure(wrapper).has(mathematics),
+      `${wrapper} no longer reaches ${mathematics}, so the chunk the entry ` +
+        `defers to does not actually carry the extension any more.`
+    ).toBe(true);
+  });
+
+  /**
+   * The stylesheet half of the same trade. katex's CSS was a remote @import in
+   * tiptap-extensions.css, which index.html <link>s — so it was render-blocking
+   * on every viewport including phones, and simply absent on a network with no
+   * route to the public internet, leaving desktop maths rendering unstyled.
+   *
+   * Vite emits a lazy chunk's CSS as a separate file injected when the chunk
+   * loads, so the guard is that katex's rules exist in the build but not in the
+   * stylesheet index.html links.
+   */
+  it("ships katex's stylesheet with the lazy chunk, not with the shell", () => {
+    requireDist();
+    const cssFiles = readdirSync(distAssets).filter((f) => f.endsWith(".css"));
+    const withKatexFonts = cssFiles.filter((f) =>
+      readFileSync(resolve(distAssets, f), "utf8").includes("KaTeX_Main")
+    );
+    expect(
+      withKatexFonts,
+      `expected exactly one stylesheet to carry katex's rules, found: ` +
+        `${withKatexFonts.join(", ") || "none"} — none at all means the CDN ` +
+        `@import was dropped without a local replacement, and formulas render ` +
+        `unstyled.`
+    ).toHaveLength(1);
+
+    const html = readFileSync(resolve(process.cwd(), "dist/index.html"), "utf8");
+    expect(
+      html.includes(withKatexFonts[0]),
+      `index.html links ${withKatexFonts[0]}, so ~29 kB of katex CSS is ` +
+        `render-blocking again — on phones too, which never load katex's JS.`
+    ).toBe(false);
   });
 });
 

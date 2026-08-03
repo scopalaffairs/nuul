@@ -8,6 +8,7 @@
 import toast from "../utils/toast.js";
 import { AppConfig } from "../config/app-config.js";
 import viewport from "../services/viewport.js";
+import { icon } from "../assets/icons.js";
 
 const API_BASE = AppConfig.api.baseUrl;
 const ACCEPTED_EXTENSIONS = [".md", ".txt", ".json"];
@@ -57,19 +58,19 @@ export class FileUploadModal {
       <div class="fum-dialog" role="dialog" aria-modal="true" aria-label="Dateien hochladen">
         <div class="fum-header">
           <span class="fum-title">
-            <i class="fa-solid fa-file-arrow-up"></i> Dateien importieren
+            ${icon("file-arrow-up")} Dateien importieren
           </span>
           <button class="fum-close" aria-label="Schließen">
-            <i class="fa-solid fa-xmark"></i>
+            ${icon("xmark")}
           </button>
         </div>
 
         <div class="fum-dropzone" id="fumDropzone">
-          <i class="fa-solid fa-cloud-arrow-up fum-drop-icon"></i>
+          ${icon("cloud-arrow-up", { size: 32, className: "fum-drop-icon" })}
           <p class="fum-drop-text">${viewport.isPhone() ? "Tippen, um Dateien auszuwählen" : "Dateien hier ablegen"}</p>
           <p class="fum-drop-hint">.md · .txt · .json — ChatGPT- &amp; Claude-Exporte (conversations.json) werden automatisch erkannt</p>
           <button class="fum-pick-btn" id="fumPickBtn">
-            <i class="fa-solid fa-folder-open"></i> Dateien wählen
+            ${icon("folder-open")} Dateien wählen
           </button>
           <input type="file" id="fumFileInput" multiple
             accept=".md,.txt,.json,text/markdown,text/plain,application/json"
@@ -90,7 +91,7 @@ export class FileUploadModal {
           <div class="fum-footer-actions">
             <button class="fum-btn fum-btn-cancel" id="fumCancel">Abbrechen</button>
             <button class="fum-btn fum-btn-upload" id="fumUpload" disabled>
-              <i class="fa-solid fa-upload"></i> Hochladen
+              ${icon("upload")} Hochladen
             </button>
           </div>
         </div>
@@ -196,8 +197,11 @@ export class FileUploadModal {
     list.innerHTML = this.pendingFiles
       .map((f) => {
         const ext = f.name.split(".").pop().toLowerCase();
-        const iconMap = { md: "fa-file-lines", txt: "fa-file-alt", json: "fa-file-code" };
-        const icon = iconMap[ext] || "fa-file";
+        // Bare sprite names, not Font Awesome classes — and named fileIcon, since
+        // `icon` is now the imported renderer and shadowing it here would break
+        // every other call in this module.
+        const iconMap = { md: "file-lines", txt: "file-alt", json: "file-code" };
+        const fileIcon = iconMap[ext] || "file";
         const size = f.size < 1024
           ? `${f.size} B`
           : f.size < 1024 * 1024
@@ -205,11 +209,11 @@ export class FileUploadModal {
           : `${(f.size / 1024 / 1024).toFixed(1)} MB`;
         return `
           <div class="fum-file-item" data-name="${f.name}">
-            <i class="fa-solid ${icon} fum-file-icon"></i>
+            ${icon(fileIcon, { size: 14, className: "fum-file-icon" })}
             <span class="fum-file-name" title="${f.name}">${f.name}</span>
             <span class="fum-file-size">${size}</span>
             <button class="fum-file-remove" data-remove="${f.name}" aria-label="Entfernen">
-              <i class="fa-solid fa-xmark"></i>
+              ${icon("xmark")}
             </button>
           </div>
         `;
@@ -235,7 +239,7 @@ export class FileUploadModal {
     // Disable UI
     const uploadBtn = this.modal.querySelector("#fumUpload");
     uploadBtn.disabled = true;
-    uploadBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Lädt hoch…';
+    uploadBtn.innerHTML = `${icon("spinner", { className: "icon-spin" })} Lädt hoch…`;
 
     const formData = new FormData();
     this.pendingFiles.forEach((f) => formData.append("files", f));
@@ -272,7 +276,7 @@ export class FileUploadModal {
       loadingToast.remove();
       toast.error(`Upload fehlgeschlagen: ${err.message}`);
       uploadBtn.disabled = false;
-      uploadBtn.innerHTML = '<i class="fa-solid fa-upload"></i> Hochladen';
+      uploadBtn.innerHTML = `${icon("upload")} Hochladen`;
     }
   }
 

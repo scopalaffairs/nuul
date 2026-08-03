@@ -17,8 +17,10 @@
   <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
   <link rel="manifest" href="/site.webmanifest">
 
-  <!-- Font Awesome -->
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <!-- Icons are a local SVG sprite (src/assets/icons.js), not a CDN stylesheet.
+       The Font Awesome <link> that stood here was render-blocking, unreachable
+       on a Tailscale network with no internet route, and unfetchable from a
+       precached offline shell. -->
 
   <!-- Styles -->
   <link rel="stylesheet" href="./src/styles/tokens.css">
