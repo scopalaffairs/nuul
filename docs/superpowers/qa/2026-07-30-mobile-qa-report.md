@@ -240,6 +240,8 @@ than expectations:
 | `.context-panel` kept a `collapsed` class from initial render that `applyRailState()` never removes — latent clipping bug | Task 4 | `3ddb011` |
 | Toast controls at 29px/18px on phone, below the touch minimum | Task 6 sweep | `c138b3e` |
 | `external-origins` `@import` guard used `\s+`, so it passed against a build that really did carry a remote `@import` | Task 3, falsification | `3933e14` |
+| The origin guard never read `sw.js` or `workbox-*.js` — emitted to the dist root, not `dist/assets` | Task 7, running the plan's own criterion | `c875994` |
+| The plan's completion-criteria grep filters whole *lines*, so on minified JS it hid Pyodide's CDN URL behind an unrelated `localhost` on the same line | Task 7 | `c875994` |
 
 ---
 
