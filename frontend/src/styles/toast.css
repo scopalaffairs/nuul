@@ -277,7 +277,14 @@
   flex-wrap: wrap;
 }
 
+/* A toast action is a real tap target, and one of them — sw-register.js's
+   "Neu laden" — is the only way the installed PWA ever takes an update. Both
+   controls here were sized purely by padding, so they computed to 29px and
+   18px on a phone: under the 44px minimum, and invisible to the sweep in
+   touch-contract.test.js, which reads declared px sizes and finds none here.
+   Compact sizing is restored at desktop width below. */
 .toast-action-btn {
+  min-height: var(--touch-min);
   padding: 0.4rem 0.8rem;
   border-radius: 6px;
   font-size: 0.8rem;
@@ -300,6 +307,11 @@
 /* :hover moved to the trailing @media (hover: hover) block. */
 
 .toast-close {
+  min-width: var(--touch-min);
+  min-height: var(--touch-min);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   background: transparent;
   border: none;
   color: var(--text-muted);
@@ -383,4 +395,12 @@
 
 .toast-close:active {
   color: var(--text-primary);
+}
+
+/* Desktop restore: pointer targets do not need the 44px floor, and a toast is
+   a small surface where it reads as padding rather than as a button. Matches
+   the pre-mobile sizing exactly — both controls were padding-sized. */
+@media (min-width: 1024px) {
+  .toast-action-btn { min-height: 0; }
+  .toast-close { min-width: 0; min-height: 0; display: inline; }
 }
