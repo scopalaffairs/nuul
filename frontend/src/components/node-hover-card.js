@@ -56,12 +56,23 @@ export function ensureGlassStyles() { injectStyles(); }
 function injectStyles() {
   if (stylesInjected) return;
   stylesInjected = true;
+  // .nhc-card's background is near-opaque by default and translucent only
+  // where the blur actually runs. --blur-card resolves to none below 1024px
+  // (tokens.css: backdrop blur is expensive on mid-range Android GPUs), and
+  // 0.7 alpha with nothing blurred behind it means graph nodes read straight
+  // through the card's text.
+  //
+  // The @supports block covers the other way to end up without a blur — a
+  // browser that does not implement the property at all — and must stay AFTER
+  // the min-width rule: the two have equal specificity, so source order is
+  // what lets the fallback win on such a browser at desktop width.
   const css = `
   .nhc-card{width:340px;max-width:calc(100vw - 32px);border-radius:14px;padding:14px 16px;
-    background:rgba(var(--panel-rgb),0.7);-webkit-backdrop-filter:blur(14px) saturate(1.2);
-    backdrop-filter:blur(14px) saturate(1.2);border:1px solid var(--border-subtle);
+    background:rgba(var(--panel-rgb),0.94);-webkit-backdrop-filter:var(--blur-card);
+    backdrop-filter:var(--blur-card);border:1px solid var(--border-subtle);
     box-shadow:0 12px 40px rgba(0,0,0,0.35);color:var(--text-primary);font-size:13px;line-height:1.5;
     text-align:left}
+  @media (min-width:1024px){.nhc-card{background:rgba(var(--panel-rgb),0.7)}}
   @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
     .nhc-card{background:rgba(var(--panel-rgb),0.94)}}
   .nhc-float{position:fixed;z-index:var(--z-overlay);pointer-events:none;opacity:0;

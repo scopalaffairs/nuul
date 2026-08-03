@@ -8,14 +8,25 @@
   padding: 1.5rem;
   max-height: 60vh;
   overflow-y: auto;
-  transition: max-height 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* Collapsed state: Match header height (~120px) */
-.context-panel.collapsed {
-  max-height: 4.5rem;
-  overflow: hidden;
-}
+/* There was a `.context-panel.collapsed { max-height: 4.5rem }` here, animated
+   by `transition: max-height 0.3s` on the rule above — the only transition on a
+   layout property left in the live stylesheets.
+ 
+   Both were dead. Collapsing is driven at the *container*: shell.css slides
+   #context-panel-container with a transform below 1024px and collapses its
+   flex-basis above, and applyRailState() toggles `collapsed` on the container
+   alone. The inner .context-panel only ever received that class from the
+   initial render — never added, never removed afterwards — and even then
+   `#context-panel-container .context-panel { max-height: none }` further down
+   this file out-specifies it (1,1,0 against 0,2,0), so the height never changed
+   and the transition never ran.
+ 
+   The stale class was also a latent clipping bug: boot with the rail remembered
+   as collapsed and the class stuck to the panel for the rest of the session,
+   waiting for any future rule specific enough to act on it. context-panel.js no
+   longer emits it. */
 
 .context-header {
   display: flex;

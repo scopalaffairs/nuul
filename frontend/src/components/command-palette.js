@@ -80,7 +80,7 @@ export class CommandPalette {
     if (stylesInjected) return;
     stylesInjected = true;
     const css = `
-    .cmdp-scrim{position:fixed;inset:0;background:rgba(0,0,0,.5);backdrop-filter:blur(3px);
+    .cmdp-scrim{position:fixed;inset:0;background:rgba(0,0,0,.5);backdrop-filter:var(--blur-scrim-sm);
       z-index:var(--z-overlay);display:none;align-items:flex-start;justify-content:center}
     .cmdp-scrim.cmdp-on{display:flex;animation:cmdpFade .15s ease}
     .cmdp{margin-top:0;width:100%;height:100dvh;max-height:100dvh;background:rgba(var(--panel-rgb),.98);

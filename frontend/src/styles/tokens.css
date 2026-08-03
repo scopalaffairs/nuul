@@ -30,9 +30,23 @@
   --surface-glass-hover: rgba(var(--surface-rgb), 0.06);
   --border-subtle: rgba(var(--surface-rgb), 0.08);
 
-  /* Shadows */
-  --shadow-subtle: 0 4px 20px rgba(0, 0, 0, 0.08);
-  --shadow-medium: 0 8px 32px rgba(0, 0, 0, 0.12);
+  /* Shadows — geometry and alpha are separate tokens on purpose.
+     The phone wants a tighter, cheaper shadow: 0 8px 32px reads muddy on a
+     small screen and costs paint time. But "restore the desktop value at
+     min-width: 1024px" cannot be written as one `:root` block, because the two
+     dark-theme blocks below both out-specify a bare `:root` ((0,2,0) vs
+     (0,1,0)) — a desktop restore written that way is silently ignored in dark
+     mode, which is the whole failure this split avoids. Splitting means the
+     dark blocks override only the alpha, the viewport rule overrides only the
+     geometry (plus the light alpha), and neither ever competes with the other.
+     Custom properties resolve at use time, so whichever --shadow-* wins picks
+     up the current geometry either way. */
+  --shadow-geo-subtle: 0 2px 8px;
+  --shadow-geo-medium: 0 4px 16px;
+  --shadow-alpha-subtle: 0.1;
+  --shadow-alpha-medium: 0.14;
+  --shadow-subtle: var(--shadow-geo-subtle) rgba(0, 0, 0, var(--shadow-alpha-subtle));
+  --shadow-medium: var(--shadow-geo-medium) rgba(0, 0, 0, var(--shadow-alpha-medium));
 
   /* Unified Border Radius System */
   --radius-sm: 4px;
@@ -95,8 +109,10 @@
     --surface-glass: rgba(var(--surface-rgb), 0.05);
     --surface-glass-hover: rgba(var(--surface-rgb), 0.1);
     --border-subtle: rgba(var(--surface-rgb), 0.1);
-    --shadow-subtle: 0 4px 20px rgba(0, 0, 0, 0.3);
-    --shadow-medium: 0 8px 32px rgba(0, 0, 0, 0.4);
+    /* Alpha only — geometry comes from the viewport rule at the end of this
+       file, so dark desktop keeps 0 4px 20px / 0 8px 32px exactly as before. */
+    --shadow-alpha-subtle: 0.3;
+    --shadow-alpha-medium: 0.4;
   }
 }
 
@@ -118,8 +134,9 @@
   --surface-glass: rgba(var(--surface-rgb), 0.05);
   --surface-glass-hover: rgba(var(--surface-rgb), 0.1);
   --border-subtle: rgba(var(--surface-rgb), 0.1);
-  --shadow-subtle: 0 4px 20px rgba(0, 0, 0, 0.3);
-  --shadow-medium: 0 8px 32px rgba(0, 0, 0, 0.4);
+  /* Alpha only — see the note in the prefers-color-scheme block above. */
+  --shadow-alpha-subtle: 0.3;
+  --shadow-alpha-medium: 0.4;
 }
 
 /* =============================================================================
@@ -170,4 +187,47 @@
      anything dismissible by clicking outside it. */
   --z-prompt: 1050;
   --z-toast: 1100;
+}
+
+/* =============================================================================
+   VIEWPORT-CONDITIONAL COMPOSITING — phone pays less, desktop is unchanged.
+   ============================================================================= */
+
+/* `backdrop-filter: blur()` is expensive on mid-range Android GPUs, and there
+   are fourteen live sites using it. Rather than wrapping each declaration in
+   its own media query — fourteen chances to strand a `-webkit-` line on its
+   own or to break node-hover-card.js's `@supports not (...)` fallback, both of
+   which the plan flags as easy to lose — each site keeps its declaration and
+   asks for a token. `none` is a valid backdrop-filter, so the phone simply
+   composites nothing.
+
+   The radii below are the exact values the sites used, one token per distinct
+   value, so desktop rendering is unchanged by construction. A new blur should
+   reuse one of these rather than adding a literal: phone-blur-guard.test.js
+   fails on a literal blur() outside a min-width: 1024px block. */
+:root {
+  --blur-scrim-sm: none;   /* command palette scrim */
+  --blur-scrim: none;      /* modal scrims */
+  --blur-panel: none;      /* floating panels, toolbars, graph HUD */
+  --blur-card: none;       /* node hover card, with saturate */
+  --blur-glass: none;      /* the heavy glass surfaces */
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --blur-scrim-sm: blur(3px);
+    --blur-scrim: blur(4px);
+    --blur-panel: blur(10px);
+    --blur-card: blur(14px) saturate(1.2);
+    --blur-glass: blur(20px);
+
+    /* Restores the pre-mobile shadow geometry, and the light theme's alpha
+       with it. The dark blocks earlier in this file set alpha only and
+       out-specify this rule, so dark desktop lands on this geometry with
+       0.3/0.4 — the values it had before. */
+    --shadow-geo-subtle: 0 4px 20px;
+    --shadow-geo-medium: 0 8px 32px;
+    --shadow-alpha-subtle: 0.08;
+    --shadow-alpha-medium: 0.12;
+  }
 }

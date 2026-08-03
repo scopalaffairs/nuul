@@ -49,8 +49,13 @@ export class ContextPanel {
 
     this._injectContextStyles();
 
+    // No "collapsed" class on .context-panel: the rail collapses at container
+    // level (applyRailState toggles it on #context-panel-container, which
+    // shell.css slides by transform below 1024px and collapses by flex-basis
+    // above). Emitting it here set a class that nothing ever removed, since
+    // applyRailState never touches this element.
     container.innerHTML = `
-      <div class="context-panel ${this.isCollapsed ? "collapsed" : ""}">
+      <div class="context-panel">
         <div class="context-header">
           <h3>Context & Assoziationen</h3>
           <div style="display: flex; gap: 0.5rem; align-items: center;">

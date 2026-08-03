@@ -809,12 +809,16 @@ export class FocusWriter {
       st.id = "fw-link-styles";
       st.textContent = `
         .fw-mod-held a { cursor: pointer !important; }
+        /* Near-opaque by default, translucent only where --blur-panel is a real
+           blur (>= 1024px). At 0.7 with no blur the editor text underneath
+           reads straight through the chip. */
         .fw-link-chip{position:fixed;z-index:var(--z-overlay);pointer-events:none;
-          background:rgba(17,19,26,0.7);-webkit-backdrop-filter:blur(10px);
-          backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.14);
+          background:rgba(17,19,26,0.94);-webkit-backdrop-filter:var(--blur-panel);
+          backdrop-filter:var(--blur-panel);border:1px solid rgba(255,255,255,0.14);
           border-radius:8px;padding:4px 10px;font-size:11px;color:#cbd5e1;
           max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
           box-shadow:0 6px 20px rgba(0,0,0,.4);opacity:0;transition:opacity .12s}
+        @media (min-width:1024px){.fw-link-chip{background:rgba(17,19,26,0.7)}}
         .fw-link-chip.on{opacity:1}
         .fw-link-chip .hk{color:#94a3b8;margin-left:6px}`;
       document.head.appendChild(st);

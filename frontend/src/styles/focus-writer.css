@@ -331,7 +331,7 @@
      It was a raw 1000 (exactly --z-sheet), which claimed the bottom-sheet
      layer for a toolbar menu. */
   z-index: var(--z-overlay);
-  backdrop-filter: blur(20px);
+  backdrop-filter: var(--blur-glass);
 }
 
 .dropdown-menu.show {
@@ -397,7 +397,7 @@
   font-size: 0.85rem;
   cursor: pointer;
   z-index: 10;
-  backdrop-filter: blur(10px);
+  backdrop-filter: var(--blur-panel);
   transition: all 0.2s ease;
   outline: none;
 }
@@ -486,7 +486,7 @@
   border-radius: 8px;
   padding: 0.5rem;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-  backdrop-filter: blur(20px);
+  backdrop-filter: var(--blur-glass);
 }
 
 .bubble-btn {

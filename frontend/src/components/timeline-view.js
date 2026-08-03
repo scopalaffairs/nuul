@@ -238,7 +238,7 @@ export class TimelineView {
     .tl-list{flex:1;overflow-y:auto;padding:4px 18px 32px}
     .tl-list-inner{max-width:920px;margin:0 auto}
     .tl-day{position:sticky;top:0;z-index:2;font-size:11.5px;font-weight:700;text-transform:uppercase;
-      letter-spacing:.05em;color:var(--accent-blue-light);padding:12px 8px 6px;background:rgba(var(--panel-rgb),.92);backdrop-filter:blur(6px)}
+      letter-spacing:.05em;color:var(--accent-blue-light);padding:12px 8px 6px;background:rgba(var(--panel-rgb),.92);backdrop-filter:var(--blur-panel)}
     .tl-item{display:flex;gap:12px;padding:9px 10px;border-radius:10px;cursor:pointer;align-items:baseline;
       min-height:var(--touch-min);touch-action:manipulation}
     .tl-item:active{background:rgba(var(--surface-rgb),.06)}

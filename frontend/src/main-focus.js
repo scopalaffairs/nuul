@@ -522,9 +522,25 @@ class FocusWriterApp {
     }
   }
 
+  /**
+   * Keeps "Gespeichert · vor 20s" counting up.
+   *
+   * The interval is cleared while the tab is hidden. It only repaints a label
+   * nobody can see, and a 5-second wakeup that never stops is a real cost on a
+   * phone — the tab can sit backgrounded for hours. On the way back the label
+   * is recomputed immediately rather than after the next tick, so it never
+   * shows a stale age; `_savedAt` is a timestamp, so the count survives the
+   * gap without the interval having run.
+   *
+   * The visibility listener is bound once, not once per save: _tickSave() runs
+   * on every successful save, and re-binding here would stack a listener each
+   * time, so a long session would end up clearing and restarting the interval
+   * dozens of times per visibility change.
+   */
   _tickSave() {
     clearInterval(this._saveTick);
-    this._saveTick = setInterval(() => {
+
+    const tick = () => {
       const el = document.getElementById('saveStatus');
       if (!el || el.classList.contains('saving') || el.classList.contains('dirty') || !this._savedAt) return;
       const txt = el.querySelector('.save-text');
@@ -532,7 +548,20 @@ class FocusWriterApp {
       const s = Math.floor((Date.now() - this._savedAt) / 1000);
       txt.textContent =
         s < 5 ? 'Gespeichert · gerade eben' : s < 60 ? `Gespeichert · vor ${s}s` : `Gespeichert · vor ${Math.floor(s / 60)}m`;
-    }, 5000);
+    };
+
+    this._saveTick = setInterval(tick, 5000);
+
+    if (!this._visibilityBound) {
+      this._visibilityBound = true;
+      document.addEventListener('visibilitychange', () => {
+        clearInterval(this._saveTick);
+        if (!document.hidden && this._savedAt) {
+          tick();
+          this._saveTick = setInterval(tick, 5000);
+        }
+      });
+    }
   }
 
   _apiBase() {
