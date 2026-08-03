@@ -1,0 +1,45 @@
+/**
+ * The workspace registry — pure data.
+ *
+ * A WORKSPACE is a place: Write, Graph, Timeline, and later Canvas, PDF,
+ * Audio, Kanban, Diff. You can *be* there.
+ *
+ * A PANEL is an instrument that lies over a place: Kontext, and later
+ * Inspector, Metadata. You cannot be in it; you use it while you are
+ * somewhere. When unsure which you are building, ask: can a user *be* there?
+ *
+ * These descriptors carry identity only — id, label, icon, and how to load the
+ * module. They must never grow behaviour fields. The moment a descriptor says
+ * *what a workspace does*, the shell has to learn what that field means, and
+ * the coupling this module exists to remove is back. Behaviour belongs in the
+ * workspace class, which implements exactly three methods:
+ *
+ *   mount(host)  build DOM once, append it to host. Called at most once.
+ *   show()       add "is-active" to the root, SYNCHRONOUSLY, before any await.
+ *   hide()       remove it; release listeners. Never destroy DOM or state.
+ *
+ * `load` absent means the workspace is on the boot path. Everything else stays
+ * behind import() — see the bundle budget in CLAUDE.md.
+ */
+
+export const WORKSPACES = [
+  { id: "editor", label: "Schreiben", icon: "✎" },
+  {
+    id: "graph",
+    label: "Graph",
+    icon: "⟢",
+    load: () => import("../components/graph-view.js").then((m) => m.GraphView),
+  },
+  {
+    id: "timeline",
+    label: "Timeline",
+    icon: "▤",
+    load: () => import("../components/timeline-view.js").then((m) => m.TimelineView),
+  },
+];
+
+export const PANELS = [{ id: "context", label: "Kontext", icon: "⊟" }];
+
+export function workspaceById(id) {
+  return WORKSPACES.find((w) => w.id === id);
+}
