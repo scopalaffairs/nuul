@@ -66,7 +66,6 @@ export class FocusWriter {
     this.autosaveTimer = null;
     this.currentNoteId = null;
     this.isDirty = false;
-    this.isFullscreen = false;
 
     /**
      * Resolves once init() has finished — i.e. once `this.editor` exists.
@@ -245,9 +244,6 @@ export class FocusWriter {
               ${icon("file-circle-plus")}
             </button>
             <span class="toolbar-divider"></span>
-            <button class="toolbar-btn" data-action="fullscreen" aria-label="Vollbild (F11)" title="Vollbild (F11)">
-              ${icon("expand")}
-            </button>
             <button class="toolbar-btn danger" data-action="delete" aria-label="Notiz löschen" title="Notiz löschen" disabled>
               ${icon("trash")}
             </button>
@@ -667,11 +663,6 @@ export class FocusWriter {
         break;
       case "drawing":
         this.openDrawing();
-        break;
-
-      // Fullscreen
-      case "fullscreen":
-        this.toggleFullscreen();
         break;
 
       // File upload
@@ -1187,26 +1178,6 @@ export class FocusWriter {
       }
     };
     input.click();
-  }
-
-  toggleFullscreen() {
-    const writer = document.querySelector(".focus-writer");
-    const fullscreenBtn = document.querySelector('[data-action="fullscreen"]');
-    const icon = fullscreenBtn.querySelector("i");
-
-    this.isFullscreen = !this.isFullscreen;
-
-    if (this.isFullscreen) {
-      writer.classList.add("fullscreen");
-      icon.classList.remove("fa-expand");
-      icon.classList.add("fa-compress");
-      fullscreenBtn.title = "Vollbild verlassen (F11)";
-    } else {
-      writer.classList.remove("fullscreen");
-      icon.classList.remove("fa-compress");
-      icon.classList.add("fa-expand");
-      fullscreenBtn.title = "Vollbild (F11)";
-    }
   }
 
   insertCodeBlock() {

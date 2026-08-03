@@ -512,25 +512,6 @@
   margin: 0 0.25rem;
 }
 
-/* Fullscreen Mode */
-.focus-writer.fullscreen {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: var(--z-overlay);
-  background: var(--primary-dark);
-}
-
-.focus-writer.fullscreen .editor-content {
-  padding: 3rem 2rem;
-}
-
-.focus-writer.fullscreen .focus-writer-editor {
-  max-width: 1000px;
-}
-
 /* Text Alignment */
 .focus-writer-editor [style*="text-align: center"] {
   text-align: center;
@@ -668,11 +649,6 @@
 /* Only while the editor has focus — otherwise it covers the bottom nav. */
 .bubble-menu.format-bar:not(.format-bar-on) { display: none; }
 
-/* Fullscreen adjustments */
-.focus-writer.fullscreen .editor-content {
-  padding: 1.5rem 1rem;
-}
-
 /* Tablet and up (>= 640px): today's desktop toolbar, unchanged. */
 @media (min-width: 640px) {
   /* The docked format bar is a phone affordance, and 640px is where the bottom
@@ -748,10 +724,6 @@
     min-height: 0;
     padding: 0.4rem 0.6rem;
     font-size: 0.85rem;
-  }
-
-  .focus-writer.fullscreen .editor-content {
-    padding: 3rem 2rem;
   }
 }
 
