@@ -121,6 +121,12 @@ class Toast {
     body.appendChild(msg);
 
     const handle = {
+      // The element itself, so a caller can tell a toast it is still showing
+      // from one the user closed with the ✕ — the close button calls remove()
+      // directly and there is no callback for it. sw-register.js needs that
+      // distinction: it shows at most one update prompt, and must be able to
+      // offer a new one after the old was dismissed.
+      el: toast,
       remove: () => {
         toast.classList.remove('toast-show');
         setTimeout(() => toast.remove(), 300);

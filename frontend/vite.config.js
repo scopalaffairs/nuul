@@ -1,6 +1,62 @@
 import { defineConfig } from "vite";
+import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig({
+  plugins: [
+    VitePWA({
+      // "prompt", not "autoUpdate": a knowledge base that silently swaps its
+      // shell under an open editor is worse than one that asks. The toast in
+      // src/utils/sw-register.js is the only path to activating a new version.
+      registerType: "prompt",
+      // We register by hand, so the update toast is ours to control.
+      injectRegister: null,
+      // site.webmanifest is hand-maintained and <link>ed from index.html.
+      manifest: false,
+      workbox: {
+        // woff2 is in the list on purpose. The rest of katex's font formats
+        // (.ttf, .woff — 800 kB between them) are not: every browser that can
+        // run this app reads woff2, and precaching all three would cost more
+        // than the whole rest of the shell. Without any of them the offline
+        // build still renders formulas, but with fallback metrics — working
+        // badly and silently, which is the worst of the options.
+        globPatterns: ["**/*.{js,css,html,svg,png,ico,webmanifest,woff2}"],
+
+        // Serves a navigation request that matches nothing in the precache.
+        //
+        // It is NOT what makes "/" work offline, which is the surprising part:
+        // workbox matches routes in registration order, precacheAndRoute comes
+        // first, and "/" resolves to the precached index.html — so the shell
+        // loads offline without this line ever running. Verified against a
+        // real activated worker: "/" renders the app, "/anything-else" renders
+        // offline.html, online and offline alike.
+        //
+        // Which means this catches exactly one case: a path this SPA does not
+        // have. offline.html says so without claiming to know why.
+        navigateFallback: "/offline.html",
+        // API routes are never navigations, but an unmatched /api/ request
+        // must fail as a request rather than resolve to an HTML document.
+        navigateFallbackDenylist: [/^\/api\//],
+
+        runtimeCaching: [
+          {
+            // Notes and search results: always try the network first, fall back
+            // to the last response only when the network is unreachable. The
+            // method check keeps writes off this route entirely — workbox does
+            // not cache non-GET, and saying so here means a POST that fails
+            // fails loudly instead of looking like it worked.
+            urlPattern: ({ url, request }) =>
+              url.pathname.startsWith("/api/") && request.method === "GET",
+            handler: "NetworkFirst",
+            options: {
+              cacheName: "api-get",
+              networkTimeoutSeconds: 3,
+              expiration: { maxEntries: 100, maxAgeSeconds: 60 * 60 * 24 },
+            },
+          },
+        ],
+      },
+    }),
+  ],
   server: {
     host: "0.0.0.0",
     port: 5173,

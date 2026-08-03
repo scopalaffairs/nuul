@@ -13,6 +13,7 @@ import { NoteHistory } from './services/note-history.js';
 import viewport from './services/viewport.js';
 import { confirmAction } from './utils/confirm.js';
 import { AppShell } from './components/app-shell.js';
+import { registerServiceWorker } from './utils/sw-register.js';
 
 class FocusWriterApp {
   constructor() {
@@ -80,6 +81,10 @@ class FocusWriterApp {
     window.focusWriter = this.editor;
     window.contextPanel = this.contextPanel;
     window.app = this;
+
+    // Last, and after the UI exists: the update toast needs a toast container
+    // to land in, and a failed registration must not delay anything above it.
+    registerServiceWorker();
 
     console.log('✅ Focus Writer App ready!');
     console.log('💡 Keyboard shortcuts:');

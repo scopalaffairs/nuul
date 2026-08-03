@@ -17,6 +17,16 @@
   <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
   <link rel="manifest" href="/site.webmanifest">
 
+  <!-- Installed-app metadata. iOS ignores the manifest's display/theme fields,
+       so the same intent has to be stated twice. "black-translucent" lets the
+       app paint under the status bar, which only looks right because the
+       safe-area insets are already in place (tokens.css: --safe-t/r/b/l). -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Nuul">
+  <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#18181b" media="(prefers-color-scheme: dark)">
+
   <!-- Icons are a local SVG sprite (src/assets/icons.js), not a CDN stylesheet.
        The Font Awesome <link> that stood here was render-blocking, unreachable
        on a Tailscale network with no internet route, and unfetchable from a
