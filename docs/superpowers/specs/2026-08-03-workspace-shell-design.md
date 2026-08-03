@@ -40,7 +40,9 @@ because they are the same subject:
   added on line 1200, i.e. *before* the throw, so `.focus-writer.fullscreen`
   (`position: fixed; inset: 0`) does take effect — covering the header tabs and
   the bottom nav — and toggling back throws at the same line. The user is stuck
-  in a full-screen overlay. Reachable from the toolbar `⛶` button and F11.
+  in a full-screen overlay. Reachable from the toolbar `⛶` button — whose
+  `aria-label` and `title` both promise "(F11)", but no F11 key handler exists
+  anywhere in the codebase, so the tooltip has always been a lie.
 - **A palette command points at deleted code.** `main-focus.js:595` calls
   `window.knowledgeGraphExplorer`, removed in `f634c7a`. It has been falling
   through to a "not available in this view" toast ever since.
@@ -322,8 +324,9 @@ abandoned, which is still the reason these tests exist.
 
 ## 9. Intended behaviour changes
 
-1. **Editor fullscreen (Vollbild) is removed.** The toolbar `⛶` button, the F11
-   handler, `toggleFullscreen()`, the `toolbar-actions.js:52` entry and the five
+1. **Editor fullscreen (Vollbild) is removed.** The toolbar `⛶` button, its
+   `case "fullscreen"` dispatch, `toggleFullscreen()`, the `isFullscreen` flag,
+   the `toolbar-actions.js:52` entry and the five
    `.focus-writer.fullscreen` CSS rules (`focus-writer.css:516,526,530,672,753`)
    all go. It has been throwing since the icon migration, so no working
    behaviour is lost. Under the workspace model, "distraction-free" is a
