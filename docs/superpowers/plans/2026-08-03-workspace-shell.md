@@ -1640,11 +1640,11 @@ function methodBody(src, name) {
 describe("the workspace contract", () => {
   it("gives every workspace class mount, show and hide", async () => {
     for (const w of WORKSPACES) {
-      const file =
-        w.id === "editor" ? "./editor-workspace.js" : `../components/${w.id}-view.js`;
-      const mod = await import(file);
-      const Cls = Object.values(mod).find((v) => typeof v === "function");
-      expect(Cls, `${w.id} exports no class`).toBeTruthy();
+      // Resolve through the descriptor's own load(), never by rebuilding a
+      // path from the id — a convention the registry does not enforce would
+      // make this guard pass or fail for the wrong reason.
+      const Cls = w.load ? await w.load() : (await import("./editor-workspace.js")).EditorWorkspace;
+      expect(Cls, `${w.id} resolves to no class`).toBeTruthy();
       for (const method of ["mount", "show", "hide"]) {
         expect(
           typeof Cls.prototype[method],
