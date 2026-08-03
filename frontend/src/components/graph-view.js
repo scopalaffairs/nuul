@@ -5,7 +5,11 @@
  * by cluster, edges by semantic connection_type. Clicking a node recenters and
  * loads that note. Every node carries a floating caption (short excerpt), same
  * idea as the mini ego-graph under Kontext > "Nachbarschaft dieser Notiz" — this
- * view is effectively that widget's full-screen, physics-driven big sibling.
+ * view is effectively that widget's physics-driven big sibling.
+ *
+ * It fills the shell's view pane (#view-container), not the screen: the header
+ * stays visible and the Graph tab is how you arrive and leave, so there is no
+ * close button.
  *
  * Replaced an earlier 3d-force-graph/Three.js/UnrealBloom version: the bloom
  * pass made captions and mid-bright colors blow out into unreadable glowing
@@ -41,10 +45,15 @@ const hexToRgba = (hex, a) => {
 const idOf = (x) => (typeof x === "object" && x !== null ? x.id : x);
 
 export class GraphView {
-  constructor({ apiBase = "", onOpenNote = null } = {}) {
+  /** `host` is the element the view mounts into — #view-container in the app
+   *  shell, which is position: relative and sized to the editor pane. It is
+   *  not document.body: this view is a pane inside the shell, not a layer
+   *  over it, so the header's view tabs stay visible and reachable while it
+   *  is up. */
+  constructor({ apiBase = "", onOpenNote = null, host = document.body } = {}) {
     this.apiBase = apiBase;
     this.onOpenNote = onOpenNote;
-    this.onClose = null;
+    this.host = host;
     this.centerId = null;
     this._typeFilter = null;
     this._maxW = 1;
@@ -57,18 +66,20 @@ export class GraphView {
     if (stylesInjected) return;
     stylesInjected = true;
     const css = `
-    .gv-overlay{position:fixed;inset:0;z-index:var(--z-overlay);display:none;flex-direction:column;
+    /* Absolute inside #view-container (the shell's view pane), not fixed over
+       the document: the shell chrome must stay on top of nothing and visible
+       around it. No z-index for the same reason — there is no layer to win,
+       only the pane it fills. --safe-t is gone with the fixed positioning:
+       this box no longer touches the top of the screen, the app header does. */
+    .gv-overlay{position:absolute;inset:0;display:none;flex-direction:column;
       background:radial-gradient(1100px 700px at 70% -10%,rgba(var(--accent-rgb),.10),transparent 60%),
                  radial-gradient(900px 600px at 8% 112%,rgba(var(--accent-rgb),.08),transparent 55%),var(--primary-dark)}
     .gv-overlay.gv-on{display:flex}
     .gv-head{display:flex;align-items:center;justify-content:space-between;
-      padding:calc(14px + var(--safe-t)) calc(18px + var(--safe-r)) 14px calc(18px + var(--safe-l));
+      padding:14px calc(18px + var(--safe-r)) 14px calc(18px + var(--safe-l));
       border-bottom:1px solid var(--border-subtle);flex-shrink:0;gap:14px}
     .gv-title{font-size:1.05rem;font-weight:700;color:var(--text-primary);white-space:nowrap}
     .gv-sub{font-size:12px;color:var(--text-muted);margin-left:10px;font-weight:400}
-    .gv-close{width:var(--touch-min);height:var(--touch-min);flex-shrink:0;border-radius:8px;background:var(--surface-glass-hover);
-      border:1px solid var(--border-subtle);color:var(--text-secondary);font-size:15px;cursor:pointer}
-    @media (hover:hover){.gv-close:hover{background:rgba(var(--surface-rgb),.12);color:var(--text-primary)}}
     .gv-canvas{flex:1;position:relative;min-height:0}
     .gv-svg{width:100%;height:100%;display:block;cursor:grab;touch-action:none}
     .gv-svg:active{cursor:grabbing}
@@ -112,7 +123,6 @@ export class GraphView {
     this.overlay.innerHTML = `
       <div class="gv-head">
         <div class="gv-title">⟢ Knowledge Graph <span class="gv-sub" id="gvSub"></span></div>
-        <button class="gv-close" id="gvClose" aria-label="Schließen">✕</button>
       </div>
       <div class="gv-canvas" id="gvCanvas">
         <div class="gv-hint" id="gvHint">Öffne oder speichere eine Notiz (und baue KB-Edges), um den Graphen zu sehen.</div>
@@ -120,7 +130,7 @@ export class GraphView {
         <div class="gv-panel gv-legend" id="gvLegend" style="display:none"></div>
         <button class="gv-chip" id="gvChip" aria-label="Legende und Statistik">⊙ Legende</button>
       </div>`;
-    document.body.appendChild(this.overlay);
+    this.host.appendChild(this.overlay);
     this.canvasEl = this.overlay.querySelector("#gvCanvas");
     this.hintEl = this.overlay.querySelector("#gvHint");
     this.subEl = this.overlay.querySelector("#gvSub");
@@ -141,16 +151,15 @@ export class GraphView {
     // hovered item so the panel stays calm while the layout settles.
     this.hud = new NodeHoverCard({ mode: "dock", host: this.canvasEl, hint: "Klick öffnet die Notiz" });
     this.hud.clear();
-    this.overlay.querySelector("#gvClose").addEventListener("click", () => {
-      this.hide();
-      if (this.onClose) this.onClose();
-    });
     window.addEventListener("resize", () => this._resize());
   }
 
   _resize() {
     // SVG scales via CSS (width/height:100%); the simulation's center force
-    // keeps using the size captured at load time, which is fine for a modal view.
+    // keeps using the size captured at load time. Unchanged by the move into
+    // #view-container: the layout is off-centre after a resize either way, and
+    // re-seeding the simulation would throw away the settled layout the user
+    // is looking at.
   }
 
   async show(noteId) {

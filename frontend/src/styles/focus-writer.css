@@ -675,6 +675,21 @@
 
 /* Tablet and up (>= 640px): today's desktop toolbar, unchanged. */
 @media (min-width: 640px) {
+  /* The docked format bar is a phone affordance, and 640px is where the bottom
+     nav it docks above already disappears.
+     This has to be a viewport rule, not a boot-time one: Tiptap fixes an
+     Editor's extension list at construction, so editor-phone-config.js decides
+     ONCE whether #bubbleMenu becomes this docked bar or a floating popover
+     (see the "Phone-conditional editor" section of CLAUDE.md). A session that
+     booted at phone width and was then widened keeps the .format-bar class it
+     booted with, and the bar stayed pinned across the bottom of the desktop
+     window for the rest of the session — full-bleed, over the editor, with no
+     way to dismiss it. CSS is the only signal here that tracks the CURRENT
+     width. Consequence, accepted: such a session has no bubble menu at all
+     until it is reloaded, because the BubbleMenu extension was never
+     registered for it. */
+  .bubble-menu.format-bar { display: none; }
+
   .editor-toolbar {
     padding: 0.75rem 1rem;
     gap: 0.5rem;

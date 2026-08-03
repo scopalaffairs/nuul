@@ -163,9 +163,15 @@ export function rowHtml(r, dt, showDelete) {
 }
 
 export class TimelineView {
-  constructor({ apiBase = "", onOpenNote = null } = {}) {
+  /** `host` is the element the view mounts into — #view-container in the app
+   *  shell, sized to the editor pane, not document.body. See GraphView's
+   *  constructor for why these two stopped being full-screen overlays. */
+  constructor({ apiBase = "", onOpenNote = null, host = document.body } = {}) {
     this.apiBase = apiBase;
     this.onOpenNote = onOpenNote;
+    this.host = host;
+    /** Called when Escape leaves the view. Not a close button — the view is
+     *  left by picking another tab; Escape is a shortcut for that. */
     this.onClose = null;
 
     // Filters (sent to the API); start/end live in _brushRange / zoom state.
@@ -193,18 +199,18 @@ export class TimelineView {
     if (stylesInjected) return;
     stylesInjected = true;
     const css = `
-    .tl-overlay{position:fixed;inset:0;z-index:var(--z-overlay);display:none;flex-direction:column;color:var(--text-primary);
+    /* Absolute inside #view-container, not fixed over the document — see the
+       matching comment in graph-view.js. --safe-t goes with it: the app header
+       owns the top inset now. */
+    .tl-overlay{position:absolute;inset:0;display:none;flex-direction:column;color:var(--text-primary);
       background:radial-gradient(1100px 700px at 70% -10%,rgba(var(--accent-rgb),.12),transparent 60%),
                  radial-gradient(900px 600px at 8% 112%,rgba(var(--accent-rgb),.10),transparent 55%),var(--primary-dark)}
     .tl-overlay.tl-on{display:flex}
     .tl-head{display:flex;align-items:center;justify-content:space-between;
-      padding:calc(14px + var(--safe-t)) calc(18px + var(--safe-r)) 14px calc(18px + var(--safe-l));
+      padding:14px calc(18px + var(--safe-r)) 14px calc(18px + var(--safe-l));
       border-bottom:1px solid var(--border-subtle);flex-shrink:0;gap:14px}
     .tl-title{font-size:1.05rem;font-weight:700;color:var(--text-primary);white-space:nowrap}
     .tl-sub{font-size:12px;color:var(--text-muted);margin-left:10px;font-weight:400}
-    .tl-close{width:var(--touch-min);height:var(--touch-min);border-radius:8px;background:var(--surface-glass-hover);
-      border:1px solid var(--border-subtle);color:var(--text-secondary);font-size:15px;cursor:pointer;flex-shrink:0}
-    .tl-close:active{background:rgba(var(--surface-rgb),.12);color:var(--text-primary)}
     .tl-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:10px 18px;
       border-bottom:1px solid rgba(var(--surface-rgb),.06);flex-shrink:0}
     .tl-toolbar label{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--text-muted)}
@@ -271,7 +277,6 @@ export class TimelineView {
        leave "stuck" on a touch device, so these are pointer-only enhancements
        layered on top of the :active feedback above (which touch does get). */
     @media (hover:hover){
-      .tl-close:hover{background:rgba(var(--surface-rgb),.12);color:var(--text-primary)}
       .tl-seg button:not(.on):hover{background:rgba(var(--surface-rgb),.07);color:var(--text-secondary)}
       .tl-presets button:hover{background:rgba(var(--accent-rgb),.22);border-color:rgba(var(--accent-rgb),.45);color:var(--text-primary)}
       .tl-reset:hover{background:rgba(var(--accent-rgb),.22);border-color:rgba(var(--accent-rgb),.45);color:var(--text-primary)}
@@ -288,7 +293,6 @@ export class TimelineView {
     @media (min-width:1024px){
       .tl-item-del{width:26px;height:26px}
       .tl-seg button,.tl-presets button,.tl-reset{min-height:auto}
-      .tl-close{width:34px;height:34px}
       .tl-toolbar input[type=search]{height:auto;font-size:12.5px}
     }`;
     const el = document.createElement("style");
@@ -302,7 +306,6 @@ export class TimelineView {
     this.overlay.innerHTML = `
       <div class="tl-head">
         <div class="tl-title">▤ Timeline <span class="tl-sub" id="tlCount"></span></div>
-        <button class="tl-close" id="tlClose" title="Schließen (Esc)" aria-label="Schließen">✕</button>
       </div>
       <div class="tl-toolbar">
         <div class="tl-presets" id="tlPresets">
@@ -331,7 +334,7 @@ export class TimelineView {
       </div>
       <div class="tl-hint">Scrollen = Zoom · Ziehen = Bereich wählen · Auswahl ziehen = verschieben · Doppelklick = Alles</div>
       <div class="tl-list" id="tlList"><div class="tl-list-inner" id="tlListInner"></div></div>`;
-    document.body.appendChild(this.overlay);
+    this.host.appendChild(this.overlay);
 
     const $ = (id) => this.overlay.querySelector("#" + id);
     this.chartEl = $("tlChart");
@@ -347,7 +350,6 @@ export class TimelineView {
     this.tagSel = $("tlTag");
     this.intentSel = $("tlIntent");
 
-    $("tlClose").addEventListener("click", () => { this.hide(); this.onClose?.(); });
     $("tlReset").addEventListener("click", () => this._applyPreset("all"));
 
     $("tlPresets").addEventListener("click", (e) => {
@@ -454,6 +456,13 @@ export class TimelineView {
       clearTimeout(this._rzTimer);
       this._rzTimer = setTimeout(() => { this._buildChart(); this._redraw(); }, 150);
     };
+    // The pane this view lives in can change width without the window doing
+    // so — collapsing the Kontext rail resizes #view-container in place — and
+    // _buildChart() reads chartEl.clientWidth. A window-resize listener alone
+    // never fires for that, leaving bars and brush drawn to a stale width.
+    // Guarded because jsdom (the test environment) has no ResizeObserver.
+    this._paneObserver =
+      typeof ResizeObserver === "function" ? new ResizeObserver(() => this._resizeHandler()) : null;
   }
 
   // ------------------------------------------------------------- show/hide
@@ -462,6 +471,7 @@ export class TimelineView {
     this.overlay.classList.add("tl-on");
     document.addEventListener("keydown", this._escHandler);
     window.addEventListener("resize", this._resizeHandler);
+    this._paneObserver?.observe(this.chartEl);
     if (!this._loadedOnce) {
       this._loadedOnce = true;
       this._loadFacets(); // fire-and-forget; selects fill when ready
@@ -475,6 +485,7 @@ export class TimelineView {
     this.overlay.classList.remove("tl-on");
     document.removeEventListener("keydown", this._escHandler);
     window.removeEventListener("resize", this._resizeHandler);
+    this._paneObserver?.disconnect();
   }
 
   // ------------------------------------------------------------------ data

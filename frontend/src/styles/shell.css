@@ -55,6 +55,20 @@ html, body { overflow-x: hidden; }
 [data-view-active="context"] #context-panel-container { display: block; }
 [data-view-active="context"] #focus-writer-container { display: none; }
 
+/* Graph and Timeline mount into this host (graph-view.js / timeline-view.js
+   position their root absolutely inside it) rather than into a full-screen
+   overlay over document.body. They therefore occupy exactly the pane the
+   editor occupies — starting where the Tiptap toolbar starts — and the shell
+   chrome above and below stays visible, which is what makes switching by tab
+   possible and a close button unnecessary.
+   position: relative is load-bearing: it is the containing block those
+   absolutely-positioned roots resolve against. */
+#view-container { display: none; position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+[data-view-active="graph"] #view-container,
+[data-view-active="timeline"] #view-container { display: block; }
+[data-view-active="graph"] #focus-writer-container,
+[data-view-active="timeline"] #focus-writer-container { display: none; }
+
 /* ---------- Bottom nav ---------- */
 /* The z-index below is load-bearing despite there being no `position` here,
    and must not be "cleaned up" as inert. .bottom-nav is a direct child of
@@ -126,9 +140,15 @@ body.sheet-open { overflow: hidden; }
 /* ---------- Tablet ---------- */
 @media (min-width: 640px) {
   .bottom-nav { display: none; }
+  /* No padding and no border on the track: the segmented control's height must
+     equal its buttons' height, so it lines up with .cmd-pill and .header-btn
+     instead of standing 8px taller than both (3px padding + 1px border on each
+     side). The segmented look survives as the track's background showing
+     through the 2px gaps; buttons therefore share the track's radius rather
+     than sitting inset with a smaller one. */
   .view-seg { display: flex; background: rgba(var(--surface-rgb), 0.05);
-    border: 1px solid rgba(var(--surface-rgb), 0.1); border-radius: 9px; padding: 3px; gap: 2px; }
-  .view-seg button { min-height: var(--touch-min); padding: 0 12px; border-radius: 7px;
+    border-radius: 9px; padding: 0; gap: 2px; }
+  .view-seg button { min-height: var(--touch-min); padding: 0 12px; border-radius: 9px;
     font-size: var(--text-ui); font-weight: 600; color: var(--text-muted);
     background: transparent; border: none; cursor: pointer; }
   .view-seg button.seg-on { background: var(--accent-blue); color: #fff; }
@@ -150,6 +170,12 @@ body.sheet-open { overflow: hidden; }
   .app-header { padding: 1rem 1.5rem; gap: 1rem; }
   .shell-title { font-size: 1.15rem; max-width: none; }
   .cmd-pill { max-width: 520px; height: 40px; }
+  /* Every header control is one height at desktop density. .cmd-pill drops to
+     40px above, so the tabs and the Kontext/⋯ buttons follow it down from the
+     44px touch minimum — a mouse does not need a 44px target, and a row of
+     controls that disagree on height by 4-12px is what this fixes. */
+  .view-seg button { min-height: 40px; }
+  .header-btn { min-width: 40px; min-height: 40px; }
   .app-header-right { display: flex; align-items: center; gap: 12px; }
   .app-header-right .save-status { display: flex; align-items: center; gap: 7px;
     font-size: 0.8rem; color: var(--text-muted); white-space: nowrap; }

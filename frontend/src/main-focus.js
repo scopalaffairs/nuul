@@ -444,6 +444,14 @@ class FocusWriterApp {
     });
   }
 
+  /** The pane both lazy views mount into. #view-container is shown and hidden
+   *  by [data-view-active] in shell.css, so neither view has to cover the
+   *  shell, and neither needs a close button — the view tabs switch between
+   *  them the same way they switch to the editor. */
+  _viewHost() {
+    return document.getElementById('view-container') || document.body;
+  }
+
   /**
    * Build the graph view on first use. The module (and its d3 dependency) is a
    * separate chunk, so the promise is memoized: the second switch to the graph
@@ -455,8 +463,8 @@ class FocusWriterApp {
         const view = new GraphView({
           apiBase: this._apiBase(),
           onOpenNote: (id) => this.loadNote(id),
+          host: this._viewHost(),
         });
-        view.onClose = () => this._setView('editor');
         this.graphView = view;
         window.graphView = view;
         return view;
@@ -475,7 +483,9 @@ class FocusWriterApp {
             this.loadNote(id);
             this._setView('editor');
           },
+          host: this._viewHost(),
         });
+        // Escape only; there is no close button any more (see TimelineView).
         view.onClose = () => this._setView('editor');
         this.timelineView = view;
         window.timelineView = view;

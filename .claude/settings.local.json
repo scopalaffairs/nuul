@@ -59,8 +59,23 @@
       "Bash(/Users/mother/.claude/plugins/cache/claude-plugins-official/superpowers/6.2.0/skills/subagent-driven-development/scripts/task-brief *)",
       "Bash(/Users/mother/.claude/plugins/cache/claude-plugins-official/superpowers/6.2.0/skills/subagent-driven-development/scripts/review-package docs/superpowers/plans/2026-07-28-cluster-view-removal.md da15434 0f64e2e)",
       "Bash(/Users/mother/.claude/plugins/cache/claude-plugins-official/superpowers/6.2.0/skills/subagent-driven-development/scripts/review-package *)",
-      "Bash(npm run *)"
-      "Bash(docker cp *)"
+      "Bash(npm run *)",
+      "Bash(docker cp *)",
+      "Bash(lsof -ti:5173 -sTCP:LISTEN)",
+      "Bash(nohup npm run dev)",
+      "Bash(disown)",
+      "Bash(timeout 30 bash -c 'until curl -sf http://localhost:5173 >/dev/null; do sleep 1; done')",
+      "Bash(npm test *)",
+      "Bash(npm install *)",
+      "Bash(cp src/styles/bundle-budget.test.js /private/tmp/claude-501/-Users-mother-projects-apps-agentic/6d959b02-f6cf-4a2b-a8d2-b8b5e34e3435/scratchpad/bb.bak)",
+      "Bash(perl -pi -e 's/^const PAYLOAD_CEILING = PAYLOAD_TARGET;/const PAYLOAD_CEILING = 690 * 1024;/' src/styles/bundle-budget.test.js)",
+      "Bash(cp /private/tmp/claude-501/-Users-mother-projects-apps-agentic/6d959b02-f6cf-4a2b-a8d2-b8b5e34e3435/scratchpad/bb.bak src/styles/bundle-budget.test.js)",
+      "Bash(cp src/components/focus-writer.js /private/tmp/claude-501/-Users-mother-projects-apps-agentic/6d959b02-f6cf-4a2b-a8d2-b8b5e34e3435/scratchpad/fw.bak)",
+      "Bash(perl -0pi -e 's{import CodeBlock from \"\\\\@tiptap/extension-code-block\";}{import CodeBlock from \"\\\\@tiptap/extension-code-block\";\\\\nimport \\\\{ createLowlightCodeBlock as FALSIFY \\\\} from \"./lowlight-code-block.js\";}' src/components/focus-writer.js)",
+      "Bash(perl -0pi -e 's{\\\\? \\\\\\(await import\\\\\\(\"\\\\./lowlight-code-block\\\\.js\"\\\\\\)\\\\\\)\\\\.createLowlightCodeBlock\\\\\\(\\\\n          createCodeBlockNodeView\\\\n        \\\\\\)}{? FALSIFY\\(createCodeBlockNodeView\\)}' src/components/focus-writer.js)",
+      "Bash(tee /private/tmp/claude-501/-Users-mother-projects-apps-agentic/6d959b02-f6cf-4a2b-a8d2-b8b5e34e3435/scratchpad/icon-names.txt)",
+      "Bash(sed -e 's|readFileSync\\(process.argv\\\\[2\\\\], \"utf8\"\\)|readFileSync\\(\"scripts/icon-names.txt\", \"utf8\"\\)|' -e 's|writeFileSync\\(process.argv\\\\[3\\\\], header\\);|writeFileSync\\(\"src/assets/icons.js\", header\\);|' /private/tmp/claude-501/-Users-mother-projects-apps-agentic/6d959b02-f6cf-4a2b-a8d2-b8b5e34e3435/scratchpad/gen-icons.mjs)",
+      "Bash(sed -i '' 's/^fa-//' scripts/icon-names.txt)"
     ],
     "deny": [],
     "ask": []

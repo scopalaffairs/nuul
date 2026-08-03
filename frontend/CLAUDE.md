@@ -74,8 +74,8 @@ import { walkLiveSources } from './src/styles/live-sources.js';
 
 | Module | Role |
 |---|---|
-| `src/components/graph-view.js` | d3 SVG force graph — pinch/pan/tap on touch, node sheet, collapsed HUD. |
-| `src/components/timeline-view.js` | d3 histogram + brush, windowed note list, row action sheet. |
+| `src/components/graph-view.js` | d3 SVG force graph — pinch/pan/tap on touch, node sheet, collapsed HUD. Mounts into `#view-container` (see "The view pane"). |
+| `src/components/timeline-view.js` | d3 histogram + brush, windowed note list, row action sheet. Mounts into `#view-container` (see "The view pane"). |
 | `src/components/drawing-modal.js` | Paper.js freehand drawing. |
 | `src/components/file-upload-modal.js` | File import. |
 | `src/components/graph-semantics.js` | Edge/type labelling shared by graph and panels. |
@@ -186,6 +186,31 @@ breakpoints are asserted to agree with it. What differs by class:
 | Icons | 20px | 20px | 16px |
 | Blur | none | none | full |
 | Editor | no katex, no lowlight, no table resize | full | full |
+| Header controls | in bottom nav / ⋯ sheet | all 44px | all 40px |
+
+### The view pane
+
+`.editor-area` holds three siblings: `#focus-writer-container`,
+`#view-container` and `#context-panel-container`. `#view-container` is where
+**Graph and Timeline mount** — `shell.css` shows it for
+`[data-view-active="graph"|"timeline"]` and hides the editor for the same two,
+and both views position their root `absolute; inset: 0` inside it (hence its
+`position: relative`).
+
+They used to be `position: fixed; inset: 0; z-index: var(--z-overlay)` roots
+appended to `document.body`, which covered the header's view tabs and the phone
+bottom nav — so each needed its own ✕ to get back, and the tabs could not
+switch *between* them. Docking them removes both the close buttons and the
+`--z-overlay` layer: a view is left by picking another tab. Consequences worth
+knowing:
+
+- The pane's width changes without the window resizing (collapsing the Kontext
+  rail). `TimelineView` watches for that with a `ResizeObserver` because its
+  chart scales are built from `clientWidth`; `GraphView` does not re-seed its
+  simulation, same as it never did on a window resize.
+- Neither root carries `--safe-t` any more. The app header owns the top inset;
+  `--safe-r`/`--safe-l` stay, the pane is still full-bleed horizontally.
+- `TimelineView.onClose` survives for the Escape shortcut only.
 
 ### Phone-conditional editor
 
@@ -196,6 +221,16 @@ what it booted with. Two features are dropped on phone — katex and lowlight �
 because each costs more than a phone keyboard is likely to use. Consequences,
 recorded in the QA report: `$…$` stays literal and code blocks are
 uncoloured on phone. Both still save correctly.
+
+The third decision is `#bubbleMenu`: docked format bar on phone
+(`.format-bar`), floating Tiptap popover above it. "Keeps what it booted with"
+is visible here — a phone-width boot that is then widened still carries
+`.format-bar`, and the bar used to stay pinned across the bottom of the desktop
+window for the rest of the session. `focus-writer.css` therefore hides
+`.bubble-menu.format-bar` from 640px up: CSS is the only signal that tracks the
+*current* width. Such a session has no bubble menu at all until it reloads,
+because the extension was never registered for it — accepted, and preferable to
+an undismissable bar over the editor.
 
 ---
 
@@ -287,6 +322,7 @@ regressed:
 | `phone-compositing.test.js` | No literal `blur()`, no layout-property transitions, no shadow geometry in theme blocks. |
 | `z-order-guard.test.js` | Tokenised layering; raw z-index values. |
 | `main-css-liveness.test.js` | That the CSS a component needs is actually `<link>`ed. |
+| `view-pane-contract.test.js` | That Graph/Timeline stay panes inside `#view-container` (no `document.body`, no `position: fixed`, no close button), and that the phone format bar is hidden ≥640px. |
 | `doc-truth.test.js` | That this file's module table matches reachability. |
 | `icons.test.js` | Every `icon("…")` name resolves; no `fa-` class returns. |
 | `pwa-manifest.test.js` | Manifest correctness, against `dist`. |
