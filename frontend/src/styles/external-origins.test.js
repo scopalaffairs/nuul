@@ -51,6 +51,7 @@ const INERT_ORIGINS = new Map([
   ["https://puckey.studio", "author URL in a vendored comment"],
   ["https://example.com", "placeholder in a link-parsing fixture"],
   ["http://localhost", "the dev API base, chosen at runtime by hostname check"],
+  ["https://bit.ly", "a docs link inside a workbox console.warn message"],
 ]);
 
 /**
@@ -70,11 +71,22 @@ const ALLOWED_FETCHES = new Map([
   ],
 ]);
 
+/**
+ * Everything shipped, not only dist/assets.
+ *
+ * The service worker and its workbox runtime are emitted to the dist *root*,
+ * so an assets-only scan never saw them — and they are the files where an
+ * unexpected origin matters most: a service worker's fetches do not appear in
+ * the page's own network panel and outlive the tab that registered it.
+ */
 function builtFiles() {
-  const files = readdirSync(distAssets)
+  const rootFiles = readdirSync(dist).filter(
+    (f) => f.endsWith(".js") || f.endsWith(".css") || f.endsWith(".html")
+  );
+  const assetFiles = readdirSync(distAssets)
     .filter((f) => f.endsWith(".js") || f.endsWith(".css"))
     .map((f) => `assets/${f}`);
-  return ["index.html", ...files];
+  return [...rootFiles, ...assetFiles];
 }
 
 function originsIn(text) {
@@ -103,6 +115,31 @@ describe("the built app makes no unintended external request", () => {
         `this guard exists because three render-blocking CDN links lived here for ` +
         `months without anyone noticing.`
     ).toEqual([]);
+  });
+
+  /**
+   * The plan's completion criterion was a shell grep:
+   *
+   *   grep -rn 'https\?://' dist/ | grep -v -E 'schema|w3\.org|localhost'
+   *
+   * That filters whole *lines*, and minified JS is close to one line per file.
+   * The chunk carrying Pyodide's CDN URL also contains the `hostname ===
+   * "localhost"` API-base check, so the exclusion swallowed the entire chunk
+   * and the grep reported a clean build while a real CDN reference sat in it.
+   * This asserts the scan is per-URL, by proving it still finds that one.
+   */
+  it("finds a known origin that a line-based grep hides", () => {
+    requireDist();
+    const found = builtFiles().some((f) =>
+      originsIn(readFileSync(resolve(dist, f), "utf8")).includes("https://cdn.jsdelivr.net")
+    );
+    expect(
+      found,
+      `the scan no longer finds Pyodide's CDN URL. Either code-runner.js stopped ` +
+        `referencing it — in which case drop it from ALLOWED_FETCHES — or this ` +
+        `scan regressed to matching lines instead of URLs, which is how the ` +
+        `original shell-grep criterion passed on a build that had it.`
+    ).toBe(true);
   });
 
   /**
