@@ -15,10 +15,10 @@ const read = (repoPath) => readFileSync(resolve(ROOT, repoPath), "utf8");
  *
  * "Live" = reachable from index.html -> src/main-focus.js, per the shared
  * walk in live-sources.js (the same derivation main-css-liveness.test.js
- * uses). Dead modules are deliberately out of scope: they still carry the
- * ad-hoc raw z-index values (9999, 10000, 30000, ...) that predate the
- * --z-* scale and are not this guard's concern until/unless they are wired
- * back into the live app.
+ * uses). The one dead module left in the tree, wellness-dashboard.js, is
+ * deliberately out of scope: it still carries the ad-hoc raw z-index values
+ * (9999, 10000, ...) that predate the --z-* scale and is not this guard's
+ * concern until/unless it is wired back into the live app.
  */
 
 /** The token scale's *names*, in the order tokens.css's own comment declares

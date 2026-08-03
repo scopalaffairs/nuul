@@ -18,9 +18,13 @@ import { walkLiveSources } from "./live-sources.js";
  * by silence, and one that lists a dead module sends a reader to code that
  * cannot run.
  *
- * Dead modules are deliberately NOT deleted from the repo; that is a
- * refactor-track concern with its own risk profile. They are documented as
- * dead instead, in a section this guard does not read.
+ * The dead modules this guard originally described were removed from the
+ * repo on 2026-08-03 (see
+ * docs/superpowers/specs/2026-08-03-frontend-dead-code-removal-design.md).
+ * Two files remain unreachable by decision — `live-sources.js` is the walk
+ * itself, `wellness-dashboard.js` is kept for possible revival — and are
+ * documented as such, in a section this guard does not read: now a two-row
+ * table, not a list of 39.
  */
 
 /** Modules listed between the BEGIN/END markers in frontend/CLAUDE.md. */

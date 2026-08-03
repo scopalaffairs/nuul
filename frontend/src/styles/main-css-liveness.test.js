@@ -33,7 +33,7 @@ describe("main.css liveness reachability walk", () => {
   });
 
   it("does not resolve a known-dead, unreachable module", () => {
-    expect(LIVE_SOURCES).not.toContain("src/components/sidebar-panel.js");
+    expect(LIVE_SOURCES).not.toContain("src/wellness-dashboard.js");
   });
 });
 
