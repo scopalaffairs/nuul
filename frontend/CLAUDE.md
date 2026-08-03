@@ -12,9 +12,9 @@ is plain CSS files `<link>`ed from `index.html`, driven by tokens in
 `styles/tokens.css`. There is no router, no state container and no build-time
 framework — the shell swaps views by class and `data-view-active`.
 
-**Half of `src/` is unreachable.** 39 modules are live; 39 more are dead code
-left in place deliberately. See "Unreachable legacy modules" before assuming a
-file you found is wired to anything.
+**Nearly all of `src/` is live.** 39 modules are live; 2 more are unreachable
+on purpose. See "Unreachable legacy modules" before assuming a file you found
+is wired to anything.
 
 ---
 
@@ -108,35 +108,17 @@ import { walkLiveSources } from './src/styles/live-sources.js';
 
 ### Unreachable legacy modules
 
-These are **not** imported from `index.html`, directly or transitively. Editing
-them changes nothing that runs. They are left in the tree on purpose —
-removing them is refactor-track work with its own risk profile, not a
-documentation change — but nothing here should be treated as a starting point:
+Two files remain in the tree without being reachable from `index.html`. Both
+are deliberate; everything else unreachable was removed on 2026-08-03 (see
+`docs/superpowers/specs/2026-08-03-frontend-dead-code-removal-design.md`).
 
-`src/app.js` · `src/main.js` · `src/dashboard.js` · `src/wellness-dashboard.js` ·
-`src/cluster-explorer.js` · `src/ai-connection-service.js` · `src/kb-suggestions.js` ·
-`src/knowledge-graph.js` · `src/knowledge-graph-clean.js` ·
-`src/knowledge-graph-explorer.js` · `src/knowledge-graph-kb-integration.js` ·
-`src/router/url-router.js` · `src/lenses/analytics-lens.js` ·
-`src/views/message-view.js` · `src/views/tag-view.js` ·
-`src/views/memory-settings-view.js` · `src/services/api-service.js` ·
-`src/services/session-context.js` · `src/services/state-manager.js` ·
-`src/services/media.js` · `src/config/api-base.js` ·
-`src/components/sidebar-panel.js` · `src/components/search-panel.js` ·
-`src/components/lens-router.js` · `src/components/conversation-panel.js` ·
-`src/components/conversation-viewer.js` · `src/components/media-viewer.js` ·
-`src/components/presigned-image.js` · `src/components/related-content-widget.js` ·
-`src/components/rich-text-editor.js` · `src/components/tiptap-codeblock-component.js` ·
-`src/utils/markdownRenderer.js` · `src/utils/dom-utils.js` · `src/utils/logger.js` ·
-`src/utils/error-handler.js` · `src/utils/media-hook.js` ·
-`src/utils/tag-renderer.js` · `src/utils/token-renderer.js`
+| File | Why it stays |
+|---|---|
+| `src/styles/live-sources.js` | It **is** the reachability walk, imported by six guard suites. Unreachable from `index.html` by construction — deleting it would delete every guard that catches a mistake. |
+| `src/wellness-dashboard.js` | Kept for possible revival. It has **zero** importers — unwired, not half-wired. It also carries a Chart.js CDN reference that `external-origins.test.js` cannot see, because that guard reads `dist/` and this file never reaches `dist/`. Reviving it means dealing with the CDN first. |
 
-Two consequences worth knowing:
-
-- `src/dashboard.js` and `src/wellness-dashboard.js` still reference a Chart.js
-  CDN. They never load, which is why `external-origins.test.js` does not see it.
-- `src/styles/live-sources.js` is also unreachable from `index.html` — by
-  design. It is the reachability walk itself, used only by the guard tests.
+Anything else you find under `src/` is live. If that stops being true,
+`doc-truth.test.js` fails.
 
 ---
 
@@ -345,9 +327,10 @@ Session id is `localStorage.agentic_session_id`; theme is
 
 ### Common traps
 
-- **A component's CSS must be `<link>`ed from `index.html`.** The `@import`
-  chain in `styles.css` is dead — that file belongs to the unreachable
-  `main.js`. Symptom: correct DOM, no styling, "the button does nothing".
+- **A component's CSS must be `<link>`ed from `index.html`.** An `@import`
+  chain that never terminates in a sheet reachable from an `index.html`
+  `<link>` never reaches the browser. Symptom: correct DOM, no styling, "the
+  button does nothing".
 - **`.context-panel` is not what collapses.** `applyRailState()` toggles
   `collapsed` on `#context-panel-container`; the inner panel is unaffected.
 - **Don't add a blur or a raw z-index.** Use `--blur-*` and `--z-*`.

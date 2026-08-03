@@ -12,11 +12,13 @@ import { walkLiveSources, stylesheetsFromIndexHtml } from "./live-sources.js";
  * desktop the author is developing on, and nothing about a phone's dropped
  * frames shows up in a test run. Hence a source guard.
  *
- * Scoped to *live* sources deliberately. Most `backdrop-filter` hits under
- * src/styles/ are in dead stylesheets — styles.css, cluster-explorer.css,
- * dashboard-streamlined.css, knowledge-graph-explorer.css — which no longer
- * reach the browser and must not be edited to satisfy a guard about
- * performance they cannot affect.
+ * Scoped to *live* sources deliberately. That scoping used to matter a great
+ * deal: most `backdrop-filter` hits under src/styles/ were in dead stylesheets
+ * that could not affect anything, and editing them to satisfy this guard would
+ * have been pure noise. Those stylesheets were removed on 2026-08-03, so every
+ * sheet the walk now finds is one the browser actually loads. The scoping
+ * stays because it is the correct rule, not because there is currently
+ * anything for it to exclude.
  */
 
 const liveFiles = () => [...new Set([...stylesheetsFromIndexHtml(), ...walkLiveSources()])];
