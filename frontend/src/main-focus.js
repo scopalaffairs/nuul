@@ -14,7 +14,7 @@ import viewport from './services/viewport.js';
 import { confirmAction } from './utils/confirm.js';
 import { AppShell } from './components/app-shell.js';
 import { registerServiceWorker } from './utils/sw-register.js';
-import { WORKSPACES, workspaceById } from './workspaces/registry.js';
+import { WORKSPACES, PANELS, workspaceById } from './workspaces/registry.js';
 import { EditorWorkspace } from './workspaces/editor-workspace.js';
 
 class FocusWriterApp {
@@ -627,18 +627,21 @@ class FocusWriterApp {
     window.dispatchEvent(new CustomEvent(`agentic:${name}`));
   }
 
-  // Static commands for the palette, wired to real app actions.
+  // Static commands for the palette. Navigation is generated from the registry,
+  // so a new workspace gets its command the same way it gets its tab — by
+  // existing. The hand-written version's Graph entry pointed at a global that
+  // f634c7a deleted, and nothing noticed for months.
   _buildCommands() {
     return [
-      { group: 'Navigation', icon: '✎', title: 'Editor fokussieren', hint: 'schreiben', run: () => this.focusEditor() },
-      { group: 'Navigation', icon: '▤', title: 'Timeline — Notizen nach Datum browsen', run: () => this._setView('timeline') },
+      ...WORKSPACES.map((w) => ({
+        group: 'Navigation', icon: w.icon, title: w.label, run: () => this._setView(w.id),
+      })),
+      ...PANELS.map((p) => ({
+        group: 'Navigation', icon: p.icon, title: `${p.label} ein/aus`, run: () => this._togglePanel(p.id),
+      })),
       { group: 'Navigation', icon: '🔎', title: 'Suche fokussieren', run: () => this.focusSearch() },
-      { group: 'Navigation', icon: '⊟', title: 'Kontext-Leiste ein/aus', run: () => this.contextPanel?.toggleCollapse() },
       { group: 'Navigation', icon: '←', title: 'Zurück', run: () => this._goBack() },
       { group: 'Navigation', icon: '→', title: 'Vorwärts', run: () => this._goForward() },
-      { group: 'Navigation', icon: '⟢', title: 'Graph-Explorer öffnen', run: () =>
-          window.knowledgeGraphExplorer ? window.knowledgeGraphExplorer.show()
-            : toast.info('Graph-Explorer ist in dieser Ansicht nicht verfügbar') },
       { group: 'Aktionen', icon: '＋', title: 'Neue Notiz', hint: '⌘N', run: () => this.newNote() },
       { group: 'Aktionen', icon: '💾', title: 'Notiz speichern', hint: '⌘S', run: () => this.saveNote() },
       { group: 'Aktionen', icon: '🧩', title: 'KB-Edges für aktuelle Notiz bauen', run: () => this._buildEdgesForCurrent() },
