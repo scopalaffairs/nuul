@@ -14,7 +14,7 @@ from `index.html`, driven by tokens in `styles/tokens.css`. There is no router,
 no state container and no build-time framework — the shell swaps workspaces by
 toggling one class.
 
-**Nearly all of `src/` is live.** 41 modules are live; 2 more are unreachable
+**Nearly all of `src/` is live.** 42 modules are live; 2 more are unreachable
 on purpose. See "Unreachable legacy modules" before assuming a file you found
 is wired to anything.
 
@@ -85,6 +85,7 @@ import { walkLiveSources } from './src/styles/live-sources.js';
 |---|---|
 | `src/components/graph-view.js` | d3 SVG force graph — pinch/pan/tap on touch, node sheet, collapsed HUD. A workspace: mounts into `#workspace-host` (see "Workspaces and panels"). |
 | `src/components/timeline-view.js` | d3 histogram + brush, windowed note list, row action sheet. A workspace: mounts into `#workspace-host` (see "Workspaces and panels"). |
+| `src/components/canvas-view.js` | Spatial note board — d3 zoom plane, draggable cards. A workspace: mounts into `#workspace-host` (see "Workspaces and panels"). |
 | `src/components/drawing-modal.js` | Paper.js freehand drawing. |
 | `src/components/file-upload-modal.js` | File import. |
 | `src/components/graph-semantics.js` | Edge/type labelling shared by graph and panels. |

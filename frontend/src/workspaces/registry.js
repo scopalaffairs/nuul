@@ -1,7 +1,7 @@
 /**
  * The workspace registry — pure data.
  *
- * A WORKSPACE is a place: Write, Graph, Timeline, and later Canvas, PDF,
+ * A WORKSPACE is a place: Write, Graph, Timeline, Canvas, and later PDF,
  * Audio, Kanban, Diff. You can *be* there.
  *
  * A PANEL is an instrument that lies over a place: Kontext, and later
@@ -40,6 +40,12 @@ export const WORKSPACES = [
     label: "Timeline",
     icon: "▤",
     load: () => import("../components/timeline-view.js").then((m) => m.TimelineView),
+  },
+  {
+    id: "canvas",
+    label: "Canvas",
+    icon: "⬚",
+    load: () => import("../components/canvas-view.js").then((m) => m.CanvasView),
   },
 ];
 

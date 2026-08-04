@@ -14,11 +14,11 @@ beforeEach(() => {
 describe("AppShell", () => {
   it("renders one nav item per workspace, plus one per panel", () => {
     new AppShell({ onViewChange: () => {} });
-    // Four items as before — three workspaces and Kontext — but Kontext now
+    // Five items — four workspaces and Kontext — but Kontext now
     // carries data-panel, because it is an instrument over a place, not a place.
-    expect(document.querySelectorAll("#bottomNav .nav-item").length).toBe(4);
+    expect(document.querySelectorAll("#bottomNav .nav-item").length).toBe(5);
     expect([...document.querySelectorAll("#bottomNav [data-view]")].map((i) => i.dataset.view))
-      .toEqual(["editor", "graph", "timeline"]);
+      .toEqual(["editor", "graph", "timeline", "canvas"]);
     expect([...document.querySelectorAll("#bottomNav [data-panel]")].map((i) => i.dataset.panel))
       .toEqual(["context"]);
   });

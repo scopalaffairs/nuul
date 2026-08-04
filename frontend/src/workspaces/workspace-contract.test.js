@@ -59,6 +59,7 @@ describe("the workspace contract", () => {
     for (const [file, name] of [
       ["src/components/graph-view.js", "GraphView"],
       ["src/components/timeline-view.js", "TimelineView"],
+      ["src/components/canvas-view.js", "CanvasView"],
       ["src/workspaces/editor-workspace.js", "EditorWorkspace"],
     ]) {
       const body = methodBody(stripComments(read(file)), "hide");

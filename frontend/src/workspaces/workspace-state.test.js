@@ -35,6 +35,7 @@ function methodBody(src, name) {
 const VIEWS = [
   ["src/components/graph-view.js", "GraphView"],
   ["src/components/timeline-view.js", "TimelineView"],
+  ["src/components/canvas-view.js", "CanvasView"],
 ];
 
 describe("workspaces show instantly and keep their own state", () => {
@@ -104,6 +105,24 @@ describe("workspaces show instantly and keep their own state", () => {
       src,
       "_zoomT/_brushRange are loose fields; fold them into the existing this.state"
     ).not.toMatch(/this\._zoomT\b|this\._brushRange\b/);
+  });
+
+  it("CanvasView tracks camera and cards in the same state object", () => {
+    const src = read("src/components/canvas-view.js");
+    // The camera the user placed and the cards they arranged ARE the workspace.
+    // Anywhere other than this.state they die on the first switch — hide() is
+    // contractually forbidden from rebuilding them. Graph/Timeline are asserted
+    // by usage site (state.camera = …); Canvas is asserted at the one place
+    // both keys must exist from the skeleton on: the state object's literal.
+    // Non-vacuous — no state object is a thrown failure, a dropped key a red one.
+    const init = /this\.state\s*=\s*\{([^}]*)\}/.exec(src);
+    expect(init, "CanvasView has no this.state object at all").toBeTruthy();
+    for (const key of ["camera", "cards"]) {
+      expect(
+        new RegExp(`\\b${key}\\b`).test(init[1]),
+        `CanvasView.state has no ${key} key`
+      ).toBe(true);
+    }
   });
 
   it("main-focus dispatches both staleness events", () => {

@@ -33,6 +33,7 @@ const distAssets = resolve(process.cwd(), "dist/assets");
 const LAZY_MODULES = [
   "graph-view",
   "timeline-view",
+  "canvas-view",
   "drawing-modal",
   "file-upload-modal",
   "lookup-card",
