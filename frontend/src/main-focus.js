@@ -534,6 +534,13 @@ class FocusWriterApp {
   async _setView(id) {
     this._activeView = id;
     this.shell.setView(id);
+    // Write-only on purpose. Nothing reads this attribute — visibility is the
+    // is-active class's job — and view-pane-contract.test.js fails if a
+    // stylesheet starts selecting on it. It stays because it is the one place
+    // the active workspace is legible from outside the app: DevTools, a manual
+    // check, an end-to-end driver. It costs one generic line that never grows
+    // when a workspace is added, which is why it is not the coupling it looks
+    // like. See index.html for the same note at the seed value.
     this.root.setAttribute('data-view-active', id);
     // Only on phone. There a panel covers the workspace, so carrying
     // data-panel-open across a switch would show Kontext over a workspace the

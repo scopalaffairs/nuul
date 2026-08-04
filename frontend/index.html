@@ -46,6 +46,13 @@
 </head>
 
 <body>
+  <!-- data-view-active is a debug/test hook, not layout state: _setView writes
+       the active workspace id here and nothing — no CSS rule, no JS branch —
+       reads it back. It exists so the current workspace is legible in DevTools
+       and to an end-to-end driver without reaching into app internals.
+       Deliberately kept write-only; view-pane-contract.test.js fails if a
+       stylesheet starts selecting on it. The seed value below is the first
+       WORKSPACES entry, which is what AppShell defaults to. -->
   <div class="app-container" data-view-active="editor">
     <header class="app-header" id="appHeader"></header>
 

@@ -16,7 +16,12 @@ export class AppShell {
     this.onViewChange = onViewChange;
     this.onPanelToggle = onPanelToggle;
     this.onCommand = onCommand;
-    this._view = "editor";
+    // The default view is "whichever workspace the registry lists first", not a
+    // literal. A literal here is the same coupling the tabs and the bottom nav
+    // shed by rendering from WORKSPACES: one more place that has to be edited
+    // when the set of workspaces changes. workspace-contract.test.js fails on
+    // any workspace id appearing in this file.
+    this._view = WORKSPACES[0].id;
 
     this.header = document.getElementById("appHeader");
     this.nav = document.getElementById("bottomNav");

@@ -1,0 +1,120 @@
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { WORKSPACES } from "./registry.js";
+
+/**
+ * The architecture test. Everything else in this pass is in service of one
+ * claim: adding a workspace costs a registry descriptor and a class, and
+ * touches no shell file. Nothing errors when that stops being true — the shell
+ * just quietly grows a second place that has to know about workspaces, which is
+ * the state this refactor started from.
+ *
+ * The line this draws: IDs as data are fine. `setView("graph")` is navigation,
+ * `data-view-active="graph"` is state. What is not fine is `if (id === "graph")`
+ * in the shell — that is a behaviour branch, and every one of them is a place a
+ * new workspace has to be remembered.
+ */
+
+const read = (p) => readFileSync(resolve(process.cwd(), p), "utf8");
+const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+
+const mainFocus = stripComments(read("src/main-focus.js"));
+const appShell = stripComments(read("src/components/app-shell.js"));
+const shellCss = stripComments(read("src/styles/shell.css"));
+
+const WORKSPACE_IDS = WORKSPACES.map((w) => w.id);
+
+/** Body of `name`'s method declaration, braces counted. */
+function methodBody(src, name) {
+  const head = new RegExp(`(?:async\\s+)?\\b${name}\\s*\\([^)]*\\)\\s*\\{`).exec(src);
+  if (!head) throw new Error(`no ${name}() found`);
+  const open = src.indexOf("{", head.index);
+  let depth = 0;
+  for (let i = open; i < src.length; i++) {
+    if (src[i] === "{") depth++;
+    else if (src[i] === "}" && --depth === 0) return src.slice(open + 1, i);
+  }
+  throw new Error(`unbalanced braces in ${name}()`);
+}
+
+describe("the workspace contract", () => {
+  it("gives every workspace class mount, show and hide", async () => {
+    for (const w of WORKSPACES) {
+      // Resolve through the descriptor's own load(), never by rebuilding a
+      // path from the id — a convention the registry does not enforce would
+      // make this guard pass or fail for the wrong reason.
+      const Cls = w.load ? await w.load() : (await import("./editor-workspace.js")).EditorWorkspace;
+      expect(Cls, `${w.id} resolves to no class`).toBeTruthy();
+      for (const method of ["mount", "show", "hide"]) {
+        expect(
+          typeof Cls.prototype[method],
+          `${w.id} does not implement ${method}() — the contract is exactly these three`
+        ).toBe("function");
+      }
+    }
+  });
+
+  it("never destroys DOM or state in hide()", async () => {
+    for (const [file, name] of [
+      ["src/components/graph-view.js", "GraphView"],
+      ["src/components/timeline-view.js", "TimelineView"],
+      ["src/workspaces/editor-workspace.js", "EditorWorkspace"],
+    ]) {
+      const body = methodBody(stripComments(read(file)), "hide");
+      for (const forbidden of ["remove()", "innerHTML", "removeChild", "= null"]) {
+        expect(
+          body.includes(forbidden),
+          `${name}.hide() contains "${forbidden}". hide() means "not visible right now"; ` +
+            `tearing anything down is what made switching slow and lossy.`
+        ).toBe(false);
+      }
+    }
+  });
+});
+
+describe("the shell branches on no workspace id", () => {
+  it("_setView compares no id against a literal", () => {
+    const body = methodBody(mainFocus, "_setView");
+    for (const id of WORKSPACE_IDS) {
+      expect(
+        new RegExp(`===\\s*["']${id}["']|["']${id}["']\\s*===`).test(body),
+        `_setView compares against "${id}". Passing an id as a value is navigation; ` +
+          `comparing it is a behaviour branch, and every branch is a place the next ` +
+          `workspace has to be remembered. Dispatch over the registry instead.`
+      ).toBe(false);
+    }
+  });
+
+  it("app-shell.js names no workspace", () => {
+    for (const id of WORKSPACE_IDS) {
+      expect(
+        new RegExp(`["']${id}["']`).test(appShell),
+        `app-shell.js mentions "${id}" — it renders from WORKSPACES and needs no ` +
+          `knowledge of which workspaces exist`
+      ).toBe(false);
+    }
+  });
+
+  it("shell.css has no per-workspace rule", () => {
+    for (const id of WORKSPACE_IDS) {
+      expect(
+        shellCss.includes(`[data-view-active="${id}"]`),
+        `shell.css styles "${id}" specifically. Visibility belongs to .workspace/.is-active; ` +
+          `a per-id rule is a third place a new workspace has to be added.`
+      ).toBe(false);
+    }
+  });
+
+  /**
+   * Anti-vacuous. Every assertion above is a `.toBe(false)` over a list built
+   * from WORKSPACES, so an empty registry — or one whose descriptors lost their
+   * `id` — would make the whole suite pass having compared nothing at all.
+   */
+  it("is checking against a real workspace list", () => {
+    expect(
+      WORKSPACE_IDS.filter((id) => typeof id === "string" && id.length).length,
+      "WORKSPACES yielded no usable ids, so the branch checks above compared nothing"
+    ).toBeGreaterThan(2);
+  });
+});

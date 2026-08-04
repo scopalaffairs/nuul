@@ -6,13 +6,15 @@ A **mobile-first, writing-centred knowledge base**: Vite + vanilla JavaScript,
 no framework. `index.html` boots exactly one entry point, **`src/main-focus.js`**,
 which builds a Tiptap editor (`components/focus-writer.js`), a Kontext rail
 (`components/context-panel.js`) and an app shell with a bottom nav
-(`components/app-shell.js`). Graph, timeline, drawing, file import and the
-lookup card are reached through `import()` and are not on the boot path. Styling
-is plain CSS files `<link>`ed from `index.html`, driven by tokens in
-`styles/tokens.css`. There is no router, no state container and no build-time
-framework — the shell swaps views by class and `data-view-active`.
+(`components/app-shell.js`). The shell is a **workspace shell**: Write, Graph
+and Timeline are *places* listed in `workspaces/registry.js`, and Graph,
+Timeline, drawing, file import and the lookup card are reached through
+`import()` and are not on the boot path. Styling is plain CSS files `<link>`ed
+from `index.html`, driven by tokens in `styles/tokens.css`. There is no router,
+no state container and no build-time framework — the shell swaps workspaces by
+toggling one class.
 
-**Nearly all of `src/` is live.** 39 modules are live; 2 more are unreachable
+**Nearly all of `src/` is live.** 41 modules are live; 2 more are unreachable
 on purpose. See "Unreachable legacy modules" before assuming a file you found
 is wired to anything.
 
@@ -58,11 +60,18 @@ import { walkLiveSources } from './src/styles/live-sources.js';
 | `src/components/tiptap-pdf-extension.js` | PDF embeds. |
 | `src/components/tiptap-iframe-extension.js` | iframe embeds. |
 
+**Workspaces**
+
+| Module | Role |
+|---|---|
+| `src/workspaces/registry.js` | The workspace and panel lists. Pure data — identity only, never behaviour. |
+| `src/workspaces/editor-workspace.js` | Adapter making the boot-path editor satisfy the workspace contract. |
+
 **Shell and panels**
 
 | Module | Role |
 |---|---|
-| `src/components/app-shell.js` | Header, command pill, view segmented control, bottom nav, save state. |
+| `src/components/app-shell.js` | Header, command pill, workspace segmented control, bottom nav, save state. Renders both navigations from `WORKSPACES`/`PANELS` and names no workspace itself. |
 | `src/components/context-panel.js` | Kontext: related notes, search hits, ego-graph, backlinks, Vorschläge. The rail on desktop, a full-screen view on phone. |
 | `src/components/sheet.js` | The bottom-sheet primitive every phone menu and confirm uses. |
 | `src/components/command-palette.js` | ⌘K / Ctrl+K search and commands. Full-screen on phone. |
@@ -70,12 +79,12 @@ import { walkLiveSources } from './src/styles/live-sources.js';
 | `src/components/lookup-card.js` | Inline note preview card (lazy). |
 | `src/components/node-hover-card.js` | Graph node preview (lazy, via graph-view). |
 
-**Views (all lazy)**
+**Lazy surfaces**
 
 | Module | Role |
 |---|---|
-| `src/components/graph-view.js` | d3 SVG force graph — pinch/pan/tap on touch, node sheet, collapsed HUD. Mounts into `#view-container` (see "The view pane"). |
-| `src/components/timeline-view.js` | d3 histogram + brush, windowed note list, row action sheet. Mounts into `#view-container` (see "The view pane"). |
+| `src/components/graph-view.js` | d3 SVG force graph — pinch/pan/tap on touch, node sheet, collapsed HUD. A workspace: mounts into `#workspace-host` (see "Workspaces and panels"). |
+| `src/components/timeline-view.js` | d3 histogram + brush, windowed note list, row action sheet. A workspace: mounts into `#workspace-host` (see "Workspaces and panels"). |
 | `src/components/drawing-modal.js` | Paper.js freehand drawing. |
 | `src/components/file-upload-modal.js` | File import. |
 | `src/components/graph-semantics.js` | Edge/type labelling shared by graph and panels. |
@@ -136,6 +145,7 @@ this file. The token groups are:
 | Touch | `--touch-min` (44px), `--touch-nav` (48px), `--text-input-min` | |
 | Safe areas | `--safe-t/r/b/l` | `env(safe-area-inset-*)`; `0px` off-device. |
 | Keyboard | `--kb-height` | Published by `services/viewport.js` from the VisualViewport API. |
+| Header controls | `--header-control-height`, `--header-control-radius`, `--header-gap` | The one geometry every header control reads — `.cmd-pill`, `.view-seg` and its tabs, `.header-btn`. 44px on phone/tablet, 40px from 1024px up. `header-tokens.test.js` fails on a hard-coded height in the header. |
 | Layering | `--z-nav`, `--z-rail`, `--z-sheet`, `--z-overlay`, `--z-prompt`, `--z-toast` | Guarded by `z-order-guard.test.js`; raw z-index values are a test failure. |
 | Spacing / type / radius / motion | `--space-*`, `--text-*`, `--radius-*`, `--transition-*` | |
 
@@ -188,21 +198,74 @@ breakpoints are asserted to agree with it. What differs by class:
 | Editor | no katex, no lowlight, no table resize | full | full |
 | Header controls | in bottom nav / ⋯ sheet | all 44px | all 40px |
 
-### The view pane
+### Workspaces and panels
 
-`.editor-area` holds three siblings: `#focus-writer-container`,
-`#view-container` and `#context-panel-container`. `#view-container` is where
-**Graph and Timeline mount** — `shell.css` shows it for
-`[data-view-active="graph"|"timeline"]` and hides the editor for the same two,
-and both views position their root `absolute; inset: 0` inside it (hence its
-`position: relative`).
+Two kinds of surface, and the difference decides where your code goes.
 
-They used to be `position: fixed; inset: 0; z-index: var(--z-overlay)` roots
-appended to `document.body`, which covered the header's view tabs and the phone
-bottom nav — so each needed its own ✕ to get back, and the tabs could not
-switch *between* them. Docking them removes both the close buttons and the
-`--z-overlay` layer: a view is left by picking another tab. Consequences worth
-knowing:
+A **workspace** is a *place*: Write, Graph, Timeline, and later Canvas, PDF,
+Audio, Kanban, Diff. You can *be* there. A **panel** is an *instrument* that
+lies over a place: Kontext today, later Inspector or Metadata. You cannot be in
+it; you use it while you are somewhere. When you are unsure which you are
+building, ask whether a user can *be* there. Panels are driven by
+`data-panel-open` on `.app-container` and never replace the workspace under
+them — from 640px up Kontext is a rail *beside* it.
+
+Both lists live in **`src/workspaces/registry.js`** as pure data:
+`{ id, label, icon, load? }`. Descriptors carry identity only. The moment one
+grows a behaviour field the shell has to learn what that field means, and the
+coupling the registry exists to remove is back. `registry.test.js` fails on it.
+
+`.editor-area` holds two siblings: **`#workspace-host`** and
+`#context-panel-container`. Every workspace mounts into the host, and the
+visible one carries **`.is-active`** — two rules in `shell.css`, no ids:
+
+```css
+#workspace-host > .workspace            { display: none; }
+#workspace-host > .workspace.is-active  { display: flex; height: 100%; }
+```
+
+`#workspace-host` is `position: relative` because Graph and Timeline position
+their roots `absolute; inset: 0`; without a containing block they would resolve
+against the viewport, i.e. go full-screen again.
+
+**The contract is exactly three methods**, and a class that implements them is
+a workspace:
+
+| Method | Meaning |
+|---|---|
+| `mount(host)` | Build DOM once and append it to `host`. Called at most once. |
+| `show(noteId)` | Add `is-active` to the root **synchronously, before any `await`**. `noteId` is the note currently being edited, or null. |
+| `hide()` | Remove `is-active`; release listeners. **Never destroy DOM or state.** |
+
+The shell hands the *same* `noteId` to every workspace and each decides what it
+means — Graph centres its ego graph on it, the editor and the timeline ignore
+it. That is the pattern throughout: hand everyone the same thing rather than
+branch on which one this is. **State lives on the instance** (`this.state`:
+graph camera and selection, timeline zoom, brush and filters), which is what
+makes `hide()` cheap and a return trip lossless.
+
+Staleness is **two events**, not a shell call: `agentic:note-current` and
+`agentic:note-saved`, dispatched by `main-focus.js`'s `_signal()`. Each
+workspace subscribes to them itself and re-arms its own `_stale` flag — a
+failed load re-arms it too, so the next visit retries instead of showing an
+empty chart. Nothing in the shell knows who is listening, which is what keeps
+the registry data.
+
+**Adding a workspace is a descriptor plus a class.** No edit to `app-shell.js`,
+`shell.css`, `_setView`, `index.html` or `_buildCommands`: the tabs, the bottom
+nav and the palette's Navigation group all render from `WORKSPACES`, and
+visibility is the `is-active` class. `workspace-contract.test.js` is that claim
+written down — it fails if the shell compares a workspace id against a literal,
+or if `hide()` tears anything down.
+
+Graph and Timeline used to be `position: fixed; inset: 0;
+z-index: var(--z-overlay)` roots appended to `document.body`, which covered the
+header's tabs and the phone bottom nav — so each needed its own ✕ to get back,
+and the tabs could not switch *between* them. Docking them removes both the
+close buttons and the `--z-overlay` layer: a workspace is left by picking
+another tab. `overlay-policy.test.js` keeps `position: fixed` reserved for
+dialogs, anchored transients and notifications so none of them can drift back.
+Consequences worth knowing:
 
 - The pane's width changes without the window resizing (collapsing the Kontext
   rail). `TimelineView` watches for that with a `ResizeObserver` because its
@@ -211,6 +274,15 @@ knowing:
 - Neither root carries `--safe-t` any more. The app header owns the top inset;
   `--safe-r`/`--safe-l` stay, the pane is still full-bleed horizontally.
 - `TimelineView.onClose` survives for the Escape shortcut only.
+- The shell itself never scrolls — `.app-container` is `100dvh; overflow:
+  hidden` and only the active workspace scrolls inside its own pane
+  (`shell-scroll.test.js`).
+- `data-view-active` on `.app-container` is a **write-only debug/test hook**.
+  `_setView` writes the active id there; no CSS rule and no JS branch reads it
+  back. It stays because it is the one place the current workspace is legible
+  from DevTools or an end-to-end driver, and it costs one generic line that
+  never grows when a workspace is added. `view-pane-contract.test.js` fails if
+  a stylesheet starts selecting on it.
 
 ### Phone-conditional editor
 
@@ -322,7 +394,13 @@ regressed:
 | `phone-compositing.test.js` | No literal `blur()`, no layout-property transitions, no shadow geometry in theme blocks. |
 | `z-order-guard.test.js` | Tokenised layering; raw z-index values. |
 | `main-css-liveness.test.js` | That the CSS a component needs is actually `<link>`ed. |
-| `view-pane-contract.test.js` | That Graph/Timeline stay panes inside `#view-container` (no `document.body`, no `position: fixed`, no close button), and that the phone format bar is hidden ≥640px. |
+| `view-pane-contract.test.js` | That Graph/Timeline stay panes inside `#workspace-host` (no `document.body`, no `position: fixed`, no close button, no per-id CSS rule), and that the phone format bar is hidden ≥640px. |
+| `workspace-contract.test.js` | That the shell branches on no workspace id, and that `hide()` destroys nothing. The architecture claim itself. |
+| `overlay-policy.test.js` | That `position: fixed` stays reserved for dialogs, anchored transients and notifications. |
+| `shell-scroll.test.js` | That the shell chrome never scrolls. |
+| `header-tokens.test.js` | That header controls derive their geometry from the three tokens. |
+| `workspace-state.test.js` | That `show()` reveals before it awaits, and that user state lives on the instance. |
+| `registry.test.js` | That registry descriptors carry identity only. |
 | `doc-truth.test.js` | That this file's module table matches reachability. |
 | `icons.test.js` | Every `icon("…")` name resolves; no `fa-` class returns. |
 | `pwa-manifest.test.js` | Manifest correctness, against `dist`. |
@@ -355,7 +433,16 @@ window.focusWriter    // the editor
 window.contextPanel   // Kontext
 window.appShell       // shell
 window.commandPalette
+
+// One handle per mounted workspace, named `${id}Workspace` — so a workspace
+// that has never been visited simply is not there yet. A debug handle only;
+// state lives on the instance, not here.
+window.editorWorkspace, window.graphWorkspace, window.timelineWorkspace
 ```
+
+Which workspace is current also reads off the DOM:
+`document.querySelector(".app-container").dataset.viewActive`. That attribute
+exists for exactly this and is deliberately never read by the app itself.
 
 Session id is `localStorage.agentic_session_id`; theme is
 `localStorage.agentic_theme`; the Kontext rail's collapsed state is
@@ -371,6 +458,11 @@ Session id is `localStorage.agentic_session_id`; theme is
   `collapsed` on `#context-panel-container`; the inner panel is unaffected.
 - **Don't add a blur or a raw z-index.** Use `--blur-*` and `--z-*`.
 - **Don't animate width/height/max-height/top/left.** Use transform.
+- **Don't branch on a workspace id in the shell.** Passing one as a value is
+  navigation; comparing it against a literal is a place the next workspace has
+  to be remembered. `workspace-contract.test.js` fails on it.
+- **Don't reach for `position: fixed` for a view.** It is for dialogs, anchored
+  transients and notifications. A view goes inside `#workspace-host`.
 
 ---
 

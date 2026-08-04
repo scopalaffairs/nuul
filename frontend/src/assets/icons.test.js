@@ -1,16 +1,20 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { ICONS, icon, spriteMarkup } from "./icons.js";
+import { walkLiveSources } from "../styles/live-sources.js";
 
-const SOURCES = [
-  "src/main-focus.js",
-  "index.html",
-  ...readdirSync(resolve(process.cwd(), "src/components"))
-    .filter((f) => f.endsWith(".js") && !f.endsWith(".test.js"))
-    .map((f) => `src/components/${f}`),
-  "src/utils/toast.js",
-];
+/**
+ * Every live source, derived rather than listed. The previous version named
+ * `src/main-focus.js`, `index.html`, all of `src/components/` and exactly one
+ * file out of `src/utils/` — so an `icon("typo")` anywhere in `src/workspaces/`,
+ * `src/services/` or the rest of `src/utils/` was unchecked, and would have
+ * rendered as nothing with no test objecting. Nothing lived in those directories
+ * when the list was written; `src/workspaces/` did not exist yet. Using the
+ * shared reachability walk (the same one z-order-guard.test.js uses) means the
+ * scope grows with the app instead of needing to be remembered.
+ */
+const SOURCES = [...walkLiveSources()].filter((f) => /\.(js|html)$/.test(f));
 
 function readSource(file) {
   try {
