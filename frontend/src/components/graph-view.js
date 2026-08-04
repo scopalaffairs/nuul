@@ -112,6 +112,13 @@ export class GraphView {
     .gv-node{cursor:pointer}
     .gv-node .gv-hit{cursor:pointer}
     .gv-node .gv-node-label{font-size:10.5px;fill:var(--text-secondary);pointer-events:none;user-select:none}
+    /* The node the user picked. A CSS rule rather than another .attr() call in
+       _render: presentation attributes lose to stylesheets, so this overrides
+       the per-node stroke set there without _render needing to know about
+       selection at all. Reuses the centre node's own ring colour, one step
+       heavier, so the two read as the same visual language. */
+    .gv-node.is-selected .gv-node-circle{stroke:var(--accent-blue-light);stroke-width:3.5;stroke-opacity:.95}
+    .gv-node.is-selected .gv-node-label{fill:var(--text-primary);font-weight:700}
     .gv-chip{position:absolute;right:calc(12px + var(--safe-r));bottom:calc(12px + var(--safe-b));
       min-height:var(--touch-min);padding:0 14px;border-radius:99px;z-index:4;
       background:rgba(var(--panel-rgb),.92);border:1px solid var(--border-subtle);
@@ -207,9 +214,16 @@ export class GraphView {
     // read first.
     const sameNeighbourhood = this.centerId === noteId;
 
+    // Cleared BEFORE the load so an invalidation that arrives while it is in
+    // flight is not swallowed, and re-armed after it if the load reported
+    // failure. _loadEgo sets centerId and swallows its own errors, so without
+    // the second half a failed load would pin the user to an empty canvas: the
+    // early return above would match on every later visit. The unconditional
+    // refetch this replaced retried for free; this is that recovery, kept.
     this._stale = false;
-    await this._loadEgo(noteId);
-    if (sameNeighbourhood) this._restoreCamera();
+    const ok = await this._loadEgo(noteId);
+    if (!ok) this._stale = true;
+    else if (sameNeighbourhood) this._restoreCamera();
   }
 
   /** Put the user's camera back after a reload replaced the SVG contents.
@@ -239,14 +253,30 @@ export class GraphView {
     return n.isCenter ? 20 : 8 + Math.min(n.degree, 8) * 1.5;
   }
 
+  /**
+   * @returns {Promise<boolean>} whether this load actually produced a graph.
+   *   false means the fetch or the render failed — show() re-arms the stale
+   *   flag on that, so the next visit retries instead of leaving the user on
+   *   an empty canvas forever. A successful fetch that returns a note with no
+   *   edges is NOT a failure: retrying it would never produce anything new.
+   */
   async _loadEgo(noteId) {
     this.centerId = noteId;
     this.state.typeFilter = null;
-    let data = { nodes: [], edges: [] };
+    let data = null;
     try {
       const res = await fetch(`${this.apiBase}/api/kb/${noteId}/ego-graph`);
       if (res.ok) data = await res.json();
     } catch (_) { /* offline */ }
+
+    if (!data) {
+      this._showHint("Graph konnte nicht geladen werden — bitte später erneut versuchen.");
+      this._hidePanels();
+      if (this._sim) this._sim.stop();
+      this.nodeLayer.selectAll("*").remove();
+      this.linkLayer.selectAll("*").remove();
+      return false;
+    }
 
     let nodes = data.nodes || [];
     let edges = data.edges || [];
@@ -261,7 +291,7 @@ export class GraphView {
       if (this._sim) this._sim.stop();
       this.nodeLayer.selectAll("*").remove();
       this.linkLayer.selectAll("*").remove();
-      return;
+      return true;   // loaded fine, there is simply nothing to draw yet
     }
     this._hideHint();
 
@@ -328,7 +358,9 @@ export class GraphView {
     } catch (err) {
       console.error("GraphView render failed:", err);
       this._showHint("Graph konnte nicht gerendert werden.");
+      return false;
     }
+    return true;
   }
 
   _render(nodes, links) {
@@ -411,6 +443,7 @@ export class GraphView {
         .on("mouseleave", () => this._onHoverNode(null));
     }
 
+    this._refreshSelection();
     this._tick();
     this._fitView(nodes, width, height);
 
@@ -591,6 +624,16 @@ export class GraphView {
     this._refresh();
   }
 
+  /**
+   * The only place the selection ring is applied, so a tap and a re-render
+   * cannot disagree. Called from _render — which is what makes the preserved
+   * state visible again after a reload — and from both tap handlers.
+   */
+  _refreshSelection() {
+    if (!this._nodeEls) return;
+    this._nodeEls.classed("is-selected", (d) => d.id === this.state.selectedId);
+  }
+
   _refresh() {
     if (!this._linkEls) return;
     this._linkEls
@@ -603,6 +646,7 @@ export class GraphView {
    *  opening on a bare tap would be too destructive for exploration. */
   async _openNodeSheet(node) {
     this.state.selectedId = node.id;
+    this._refreshSelection();
     this._onHoverNode(node);
     const choice = await openSheet({
       title: deriveTitle(node.content) || "Notiz",
@@ -648,6 +692,7 @@ export class GraphView {
     // state.selectedId means "the node the user picked" on both devices
     // rather than only on phone.
     this.state.selectedId = n.id;
+    this._refreshSelection();
     if (this.onOpenNote) this.onOpenNote(n.id);
     if (n.id !== this.centerId) this._loadEgo(n.id);
   }

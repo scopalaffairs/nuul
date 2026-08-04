@@ -490,11 +490,17 @@ export class TimelineView {
     window.addEventListener("resize", this._resizeHandler);
     this._paneObserver?.observe(this.chartEl);
 
+    // Same rule in both branches, and the same one GraphView.show() uses: clear
+    // the flag BEFORE the load so an invalidation arriving mid-flight survives,
+    // and re-arm it after if the load reported failure. _reloadAll swallows its
+    // own errors into a "Fehler beim Laden" shell, so without the second half a
+    // single failed load would leave that message on screen permanently — the
+    // unconditional refetch this replaced retried on every visit.
     if (!this._loadedOnce) {
       this._loadedOnce = true;
       this._stale = false;
       this._loadFacets();                        // fire-and-forget
-      await this._reloadAll({ keepView: false });
+      if (!(await this._reloadAll({ keepView: false }))) this._stale = true;
       return;
     }
 
@@ -502,7 +508,7 @@ export class TimelineView {
     // brush the user left behind are still on screen.
     if (!this._stale) return;
     this._stale = false;
-    await this._reloadAll({ keepView: true });
+    if (!(await this._reloadAll({ keepView: true }))) this._stale = true;
   }
 
   hide() {
@@ -549,6 +555,13 @@ export class TimelineView {
     return this._buckets[granularity];
   }
 
+  /**
+   * @returns {Promise<boolean>} whether this reload actually produced a
+   *   timeline. false means the histogram probe or the list fetch failed and
+   *   the pane is showing an error shell; show() re-arms the stale flag on
+   *   that so the next visit retries. "No notes match the filters" is a
+   *   successful load of an empty range, not a failure.
+   */
   async _reloadAll({ keepView }) {
     try {
       this._buckets = {};
@@ -563,7 +576,7 @@ export class TimelineView {
         this._renderListShell(`<div class="tl-empty">Keine Notizen gefunden${this._filterActive() ? " (Filter aktiv)" : ""}.</div>`);
         this._total = 0;
         this._updateCount();
-        return;
+        return true;
       }
       this._domain = [d3.utcDay.offset(probe.min, -1), d3.utcDay.offset(probe.max, 2)];
       if (!keepView) { this.state.zoomT = d3.zoomIdentity; this.state.brushRange = null; }
@@ -574,10 +587,11 @@ export class TimelineView {
       this.granularity = gran;
       this._redraw();
       this._updateDateInputs();
-      await this._loadList(true);
+      return await this._loadList(true);
     } catch (err) {
       console.error("[Timeline] reload failed:", err);
       this._renderListShell(`<div class="tl-empty">Fehler beim Laden: ${esc(err.message)}</div>`);
+      return false;
     }
   }
 
@@ -809,6 +823,9 @@ export class TimelineView {
 
   // ------------------------------------------------------------------ list
 
+  /** @returns {Promise<boolean>} false only when THIS fetch failed. A response
+   *  that arrives after a newer request superseded it returns true: a retry is
+   *  already in flight and it, not this call, decides. */
   async _loadList(reset) {
     const seq = ++this._listSeq;
     if (reset) {
@@ -825,20 +842,23 @@ export class TimelineView {
       start: r ? toNaiveIso(r[0]) : null,
       end: r ? toNaiveIso(r[1]) : null,
     });
+    let ok = true;
     try {
       const res = await fetch(`${this.apiBase}/api/messages/by-date?${p}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      if (seq !== this._listSeq) return; // stale response
+      if (seq !== this._listSeq) return true; // stale response
       this._total = data.total || 0;
       this._results.push(...(data.results || []));
       this._renderList();
     } catch (err) {
-      if (seq !== this._listSeq) return;
+      if (seq !== this._listSeq) return true;
       console.error("[Timeline] list failed:", err);
       this._renderListShell(`<div class="tl-empty">Fehler beim Laden: ${esc(err.message)}</div>`);
+      ok = false;
     }
     this._updateCount();
+    return ok;
   }
 
   _itemDate(r) {
