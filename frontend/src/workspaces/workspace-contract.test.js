@@ -74,11 +74,28 @@ describe("the workspace contract", () => {
 });
 
 describe("the shell branches on no workspace id", () => {
+  /**
+   * Every shape a literal comparison takes, not just `===`. The first version
+   * of this guard matched `===` alone, which left `!==`, `==`, `!=` and
+   * `switch (id) { case "graph": }` free to reintroduce exactly the branch it
+   * bans — a guard that reads stricter than it is. `[!=]==?` covers all four
+   * operators; both operand orders are checked, since `"graph" === id` is the
+   * same coupling written backwards.
+   *
+   * Comparing an id against a *variable* stays legal and must not match:
+   * `_setView` legitimately contains `w.id !== id` and `this._activeView !== id`.
+   * Requiring a quoted literal on one side is what draws that line.
+   */
   it("_setView compares no id against a literal", () => {
     const body = methodBody(mainFocus, "_setView");
     for (const id of WORKSPACE_IDS) {
+      const compared = new RegExp(
+        `[!=]==?\\s*["']${id}["']` + // id === "graph", id !== "graph", id == / !=
+          `|["']${id}["']\\s*[!=]==?` + // "graph" === id, written the other way round
+          `|case\\s*["']${id}["']` // switch (id) { case "graph": ... }
+      );
       expect(
-        new RegExp(`===\\s*["']${id}["']|["']${id}["']\\s*===`).test(body),
+        compared.test(body),
         `_setView compares against "${id}". Passing an id as a value is navigation; ` +
           `comparing it is a behaviour branch, and every branch is a place the next ` +
           `workspace has to be remembered. Dispatch over the registry instead.`

@@ -51,8 +51,11 @@
        reads it back. It exists so the current workspace is legible in DevTools
        and to an end-to-end driver without reaching into app internals.
        Deliberately kept write-only; view-pane-contract.test.js fails if a
-       stylesheet starts selecting on it. The seed value below is the first
-       WORKSPACES entry, which is what AppShell defaults to. -->
+       stylesheet starts selecting on it. The seed value below duplicates
+       WORKSPACES[0].id — the one literal that could not be replaced with a
+       registry read the way AppShell's was, because HTML cannot import. It is
+       overwritten by the first _setView and is only ever read by a human, so
+       a stale value here misleads a reader rather than breaking the app. -->
   <div class="app-container" data-view-active="editor">
     <header class="app-header" id="appHeader"></header>
 

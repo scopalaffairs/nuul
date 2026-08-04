@@ -43,11 +43,16 @@ function fontAwesomeNames() {
  *  outlives the migration: once the `fa-` classes are gone the scan above has
  *  nothing left to find, while this one keeps growing with the app. `icon()`
  *  returns "" for an unknown name, so a typo is silent — no console error, no
- *  broken-image glyph, just a control with no icon. */
+ *  broken-image glyph, just a control with no icon.
+ *
+ *  Both quote styles. Matching only `"` missed `icon('xmark', …)` in
+ *  utils/toast.js, and would have kept missing single-quoted calls in the
+ *  directories the SOURCES walk above newly brought into scope — a widened
+ *  scope in front of a half-blind matcher is still blind. */
 function spriteCallNames() {
   const names = new Set();
   for (const file of SOURCES) {
-    for (const m of readSource(file).matchAll(/\bicon\(\s*"([a-z0-9-]+)"/g)) {
+    for (const m of readSource(file).matchAll(/\bicon\(\s*["']([a-z0-9-]+)["']/g)) {
       names.add(m[1]);
     }
   }
