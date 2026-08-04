@@ -17,6 +17,18 @@ import { registerServiceWorker } from './utils/sw-register.js';
 import { WORKSPACES, PANELS, workspaceById } from './workspaces/registry.js';
 import { EditorWorkspace } from './workspaces/editor-workspace.js';
 
+/**
+ * The workspace the app boots into: whichever one the registry lists first.
+ *
+ * Derived rather than written down, because app-shell.js already derives its
+ * initial nav highlight the same way (`WORKSPACES[0].id`). A literal here would
+ * be a second source of truth for one fact, and the failure is silent: reorder
+ * WORKSPACES and the nav highlights Graph while the editor is the thing
+ * mounted and shown. index.html seeds the same value a third time in markup —
+ * HTML cannot read a module, so that one is documented at the seed instead.
+ */
+const DEFAULT_WORKSPACE = WORKSPACES[0].id;
+
 class FocusWriterApp {
   constructor() {
     this.editor = null;
@@ -25,7 +37,7 @@ class FocusWriterApp {
     this._history = new NoteHistory(null); // Back/forward stack for note navigation
     this._live = new Map();      // id -> workspace instance
     this._mounting = new Map();  // id -> Promise<instance>
-    this._activeView = 'editor';
+    this._activeView = DEFAULT_WORKSPACE;
     this.root = document.querySelector('.app-container');
 
     this.init();
@@ -91,8 +103,8 @@ class FocusWriterApp {
     });
     window.appShell = this.shell;
 
-    // #ws-editor is a live workspace from boot, not from the first switch.
-    this._mount('editor');
+    // The boot workspace is live from boot, not from the first switch.
+    this._mount(DEFAULT_WORKSPACE);
 
     document.getElementById('cmdPill')?.addEventListener('click', () => this.commandPalette?.open());
     document.getElementById('toggleRail')?.addEventListener('click', () => this._togglePanel('context'));
@@ -506,6 +518,14 @@ class FocusWriterApp {
           // opens one and stays, because clicking a node re-centres the ego
           // graph rather than navigating away. Encoding that difference here
           // would mean branching on the id.
+          //
+          // The 'editor' below is a literal on purpose, and is NOT
+          // DEFAULT_WORKSPACE. Both callbacks mean "the note is now open in the
+          // editor, take me to it" — a statement about the *writing surface*,
+          // not about whichever workspace the registry happens to list first.
+          // Reordering WORKSPACES must not send "open this note" to the Graph.
+          // It is a value passed to _setView, never compared, so it is
+          // navigation rather than a behaviour branch.
           onOpenNote: (noteId, { leave = false } = {}) => {
             this.loadNote(noteId);
             if (leave) this._setView('editor');

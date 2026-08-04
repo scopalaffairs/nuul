@@ -135,3 +135,53 @@ describe("the shell branches on no workspace id", () => {
     ).toBeGreaterThan(2);
   });
 });
+
+describe("the boot workspace comes from the registry", () => {
+  /**
+   * The app boots into "whichever workspace the registry lists first". That
+   * fact has exactly one source of truth — WORKSPACES[0].id — and three
+   * readers: app-shell.js's initial nav highlight, main-focus.js's
+   * DEFAULT_WORKSPACE, and index.html's markup seeds, which cannot import.
+   * A literal at any of the first two reintroduces the silent desync this
+   * refactor exists to remove: reorder WORKSPACES and the nav highlights one
+   * workspace while another is mounted and shown.
+   */
+  const indexHtml = read("index.html");
+
+  it("main-focus.js derives the boot workspace, not writes it down", () => {
+    expect(
+      /WORKSPACES\[0\]\.id/.test(mainFocus),
+      "main-focus.js lost its WORKSPACES[0].id read — the boot workspace must be " +
+        "derived from the registry, or reordering WORKSPACES desyncs the mounted " +
+        "workspace from the nav highlight"
+    ).toBe(true);
+    for (const id of WORKSPACE_IDS) {
+      const bootLiteral = new RegExp(
+        `_activeView\\s*=\\s*["']${id}["']` + // this._activeView = "editor"
+          `|_mount\\(\\s*["']${id}["']` // this._mount("editor") at boot
+      );
+      expect(
+        bootLiteral.test(mainFocus),
+        `main-focus.js boots into "${id}" by literal. That is a second source of ` +
+          `truth for a fact the registry already states.`
+      ).toBe(false);
+    }
+  });
+
+  it("index.html's seeds name the registry's first workspace", () => {
+    const boot = WORKSPACES[0].id;
+    // HTML cannot import the registry, so these two literals are seeds, not
+    // reads — the exception to the one-source-of-truth rule, documented at the
+    // markup. What they must never do is drift from WORKSPACES[0].id quietly.
+    expect(
+      indexHtml.includes(`data-view-active="${boot}"`),
+      `index.html seeds data-view-active with something other than "${boot}" — ` +
+        `reorder WORKSPACES and this seed goes stale, and it only ever misleads a reader`
+    ).toBe(true);
+    expect(
+      new RegExp(`<div class="workspace is-active" id="ws-${boot}"`).test(indexHtml),
+      `index.html marks no #ws-${boot} pane is-active. The boot workspace's pane ` +
+        `must be visible before the first _setView runs.`
+    ).toBe(true);
+  });
+});
