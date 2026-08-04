@@ -158,6 +158,19 @@
   --touch-nav: 48px;
   --bottom-nav-h: 56px;
 
+  /* Header control geometry. Every control in .app-header — the command pill,
+     the segmented view tabs, the Kontext toggle and the ⋯ button — derives its
+     height, radius and spacing from these three, so a new control cannot
+     silently disagree with the row it joins.
+
+     The radius is deliberately off the --radius-* scale (4/8/12). The
+     segmented control's track and its buttons must share one radius (see the
+     comment on .view-seg in shell.css for why the track carries no padding),
+     and 9px is the value that relationship was tuned at. */
+  --header-control-height: var(--touch-min);
+  --header-control-radius: 9px;
+  --header-gap: var(--space-sm);
+
   /* Fluid typography. Editor body stays >= 17px on phones; every focusable
      input is >= 16px so iOS never zooms on focus. */
   --text-body: clamp(1.0625rem, 1rem + 0.3vw, 1.125rem);
@@ -229,5 +242,9 @@
     --shadow-geo-medium: 0 8px 32px;
     --shadow-alpha-subtle: 0.08;
     --shadow-alpha-medium: 0.12;
+
+    /* A mouse does not need a 44px target, and the desktop header is denser. */
+    --header-control-height: 40px;
+    --header-gap: var(--space-md);
   }
 }

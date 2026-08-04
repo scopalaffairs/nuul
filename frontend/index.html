@@ -46,15 +46,29 @@
 </head>
 
 <body>
+  <!-- data-view-active is a debug/test hook, not layout state: _setView writes
+       the active workspace id here and nothing — no CSS rule, no JS branch —
+       reads it back. It exists so the current workspace is legible in DevTools
+       and to an end-to-end driver without reaching into app internals.
+       Deliberately kept write-only; view-pane-contract.test.js fails if a
+       stylesheet starts selecting on it. The seed value below duplicates
+       WORKSPACES[0].id — the one literal that could not be replaced with a
+       registry read the way AppShell's was, because HTML cannot import. It is
+       overwritten by the first _setView and is only ever read by a human, so
+       a stale value here misleads a reader rather than breaking the app. -->
   <div class="app-container" data-view-active="editor">
     <header class="app-header" id="appHeader"></header>
 
     <div class="editor-area">
-      <div id="focus-writer-container"></div>
-      <!-- Graph and Timeline mount here instead of covering the screen, so the
-           header's view tabs (and the phone bottom nav) stay reachable and a
-           view is left by picking another tab, not by a close button. -->
-      <div id="view-container"></div>
+      <!-- Every workspace mounts into this one host and is shown by the
+           `is-active` class. There is no per-workspace container and no
+           per-id CSS rule, which is what lets a new workspace be a registry
+           descriptor plus a class and nothing else. -->
+      <div id="workspace-host">
+        <div class="workspace is-active" id="ws-editor"></div>
+      </div>
+      <!-- Kontext is a panel, not a workspace: an instrument that lies over
+           whichever workspace is current, driven by data-panel-open. -->
       <div id="context-panel-container"></div>
     </div>
 

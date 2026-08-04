@@ -9,8 +9,11 @@ import { resolve } from "node:path";
  * `flex-basis: 0%`. Flexbox sizing ignores the `width` property on a flex item
  * whenever `flex-basis` resolves to a definite value — so the desktop block's
  * `width: 380px` (and `.collapsed`'s `width: 0`) had zero effect: both
- * `#context-panel-container` and `#focus-writer-container` grew evenly and
- * split the available width ~50/50 regardless of collapsed state.
+ * `#context-panel-container` and the pane beside it grew evenly and split the
+ * available width ~50/50 regardless of collapsed state. (That sibling was
+ * `#focus-writer-container` when the bug was found; the workspace-shell refactor
+ * replaced it with `#workspace-host`, which carries the same `flex: 1` and so
+ * the same failure mode.)
  *
  * This test parses the *effective* flex-grow/flex-basis for
  * `#context-panel-container` at desktop width (>=1024px) by merging the base
@@ -142,7 +145,7 @@ describe("shell.css: #context-panel-container is width-governed at desktop, not 
     expect(
       eff.grow,
       `expected effective flex-grow to be "0" at desktop width so the panel doesn't ` +
-        `grow to share space 50/50 with #focus-writer-container (which also has ` +
+        `grow to share space 50/50 with #workspace-host (which also has ` +
         `flex-grow: 1); got "${eff.grow}". If this is "1", the base rule's ` +
         `unconditional "flex: 1" is winning over the desktop override again.`
     ).toBe("0");

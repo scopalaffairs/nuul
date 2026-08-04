@@ -7,7 +7,7 @@
  * idea as the mini ego-graph under Kontext > "Nachbarschaft dieser Notiz" — this
  * view is effectively that widget's physics-driven big sibling.
  *
- * It fills the shell's view pane (#view-container), not the screen: the header
+ * It fills the shell's view pane (#workspace-host), not the screen: the header
  * stays visible and the Graph tab is how you arrive and leave, so there is no
  * close button.
  *
@@ -45,19 +45,45 @@ const hexToRgba = (hex, a) => {
 const idOf = (x) => (typeof x === "object" && x !== null ? x.id : x);
 
 export class GraphView {
-  /** `host` is the element the view mounts into — #view-container in the app
-   *  shell, which is position: relative and sized to the editor pane. It is
-   *  not document.body: this view is a pane inside the shell, not a layer
-   *  over it, so the header's view tabs stay visible and reachable while it
-   *  is up. */
-  constructor({ apiBase = "", onOpenNote = null, host = document.body } = {}) {
+  /** `onLeave` is accepted for uniformity with the other workspaces and is
+   *  never called: clicking a node re-centres the ego graph on it, so leaving
+   *  would destroy the thing the user is looking at. See _onNode(). */
+  constructor({ apiBase = "", onOpenNote = null, onLeave = null } = {}) {
     this.apiBase = apiBase;
     this.onOpenNote = onOpenNote;
-    this.host = host;
+    this.onLeave = onLeave;
+    /** User state — the camera the user placed, the node they picked, the edge
+     *  type they filtered to. It survives every workspace switch, which is why
+     *  it lives on the instance and not in the DOM or a global. */
+    this.state = { camera: null, selectedId: null, typeFilter: null };
     this.centerId = null;
-    this._typeFilter = null;
+    this._stale = false;
+
+    // The ego graph is centred on the current note, so it goes stale both when
+    // that note changes and when anything is written. It subscribes itself:
+    // a dependsOn field in the registry would make the shell responsible for
+    // knowing what invalidates a graph. Written out rather than looped over an
+    // array so the event names stay greppable literals — workspace-state.test.js
+    // reads this file as text, and a loop variable tells it nothing.
+    const invalidate = () => { this._stale = true; };
+    window.addEventListener("agentic:note-current", invalidate);
+    window.addEventListener("agentic:note-saved", invalidate);
+
     this._maxW = 1;
     this._sim = null;
+    this.host = null;
+  }
+
+  /** Workspace contract: build DOM once and append it to `host`.
+   *  Split out of the constructor so construction is cheap and the contract
+   *  is a method the guard can assert on.
+   *
+   *  `host` is #workspace-host in the app shell, which is position: relative
+   *  and sized to the editor pane. It is not document.body: this view is a
+   *  pane inside the shell, not a layer over it, so the header's view tabs
+   *  stay visible and reachable while it is up. */
+  mount(host) {
+    this.host = host;
     this._injectStyles();
     this._build();
   }
@@ -66,7 +92,7 @@ export class GraphView {
     if (stylesInjected) return;
     stylesInjected = true;
     const css = `
-    /* Absolute inside #view-container (the shell's view pane), not fixed over
+    /* Absolute inside #workspace-host (the shell's workspace pane), not fixed over
        the document: the shell chrome must stay on top of nothing and visible
        around it. No z-index for the same reason — there is no layer to win,
        only the pane it fills. --safe-t is gone with the fixed positioning:
@@ -74,7 +100,7 @@ export class GraphView {
     .gv-overlay{position:absolute;inset:0;display:none;flex-direction:column;
       background:radial-gradient(1100px 700px at 70% -10%,rgba(var(--accent-rgb),.10),transparent 60%),
                  radial-gradient(900px 600px at 8% 112%,rgba(var(--accent-rgb),.08),transparent 55%),var(--primary-dark)}
-    .gv-overlay.gv-on{display:flex}
+    .gv-overlay.is-active{display:flex}
     .gv-head{display:flex;align-items:center;justify-content:space-between;
       padding:14px calc(18px + var(--safe-r)) 14px calc(18px + var(--safe-l));
       border-bottom:1px solid var(--border-subtle);flex-shrink:0;gap:14px}
@@ -86,6 +112,13 @@ export class GraphView {
     .gv-node{cursor:pointer}
     .gv-node .gv-hit{cursor:pointer}
     .gv-node .gv-node-label{font-size:10.5px;fill:var(--text-secondary);pointer-events:none;user-select:none}
+    /* The node the user picked. A CSS rule rather than another .attr() call in
+       _render: presentation attributes lose to stylesheets, so this overrides
+       the per-node stroke set there without _render needing to know about
+       selection at all. Reuses the centre node's own ring colour, one step
+       heavier, so the two read as the same visual language. */
+    .gv-node.is-selected .gv-node-circle{stroke:var(--accent-blue-light);stroke-width:3.5;stroke-opacity:.95}
+    .gv-node.is-selected .gv-node-label{fill:var(--text-primary);font-weight:700}
     .gv-chip{position:absolute;right:calc(12px + var(--safe-r));bottom:calc(12px + var(--safe-b));
       min-height:var(--touch-min);padding:0 14px;border-radius:99px;z-index:4;
       background:rgba(var(--panel-rgb),.92);border:1px solid var(--border-subtle);
@@ -119,7 +152,7 @@ export class GraphView {
 
   _build() {
     this.overlay = document.createElement("div");
-    this.overlay.className = "gv-overlay";
+    this.overlay.className = "gv-overlay workspace";
     this.overlay.innerHTML = `
       <div class="gv-head">
         <div class="gv-title">⟢ Knowledge Graph <span class="gv-sub" id="gvSub"></span></div>
@@ -144,6 +177,7 @@ export class GraphView {
     this.nodeLayer = this.viewport.append("g").attr("class", "gv-nodes");
     this.zoom = d3.zoom().scaleExtent([0.15, 4]).on("zoom", (ev) => {
       this.viewport.attr("transform", ev.transform);
+      this.state.camera = ev.transform;
     });
     this.svg.call(this.zoom).on("dblclick.zoom", null);
 
@@ -157,23 +191,53 @@ export class GraphView {
   _resize() {
     // SVG scales via CSS (width/height:100%); the simulation's center force
     // keeps using the size captured at load time. Unchanged by the move into
-    // #view-container: the layout is off-centre after a resize either way, and
+    // #workspace-host: the layout is off-centre after a resize either way, and
     // re-seeding the simulation would throw away the settled layout the user
     // is looking at.
   }
 
   async show(noteId) {
-    this.overlay.classList.add("gv-on");
+    this.overlay.classList.add("is-active");   // synchronous — this IS the switch
+
     if (!noteId) {
       this._showHint("Keine Notiz geöffnet — öffne oder speichere zuerst eine Notiz.");
       this._hidePanels();
       return;
     }
-    await this._loadEgo(noteId);
+
+    // Already showing this note's neighbourhood and nothing has invalidated it:
+    // no network, no re-layout, camera and selection exactly where they were.
+    if (this.centerId === noteId && !this._stale) return;
+
+    // Whether this is a refresh of the neighbourhood the user is looking at or
+    // a move to a different one. _loadEgo overwrites centerId, so it has to be
+    // read first.
+    const sameNeighbourhood = this.centerId === noteId;
+
+    // Cleared BEFORE the load so an invalidation that arrives while it is in
+    // flight is not swallowed, and re-armed after it if the load reported
+    // failure. _loadEgo sets centerId and swallows its own errors, so without
+    // the second half a failed load would pin the user to an empty canvas: the
+    // early return above would match on every later visit. The unconditional
+    // refetch this replaced retried for free; this is that recovery, kept.
+    this._stale = false;
+    const ok = await this._loadEgo(noteId);
+    if (!ok) this._stale = true;
+    else if (sameNeighbourhood) this._restoreCamera();
+  }
+
+  /** Put the user's camera back after a reload replaced the SVG contents.
+   *  A fresh graph with no camera yet keeps _loadEgo's own centering, and so
+   *  does a graph that just re-centred on a different note: the old camera
+   *  points at a region of a layout that no longer exists, so restoring it
+   *  there would park the user on empty canvas. */
+  _restoreCamera() {
+    if (!this.state.camera) return;
+    this.svg.call(this.zoom.transform, this.state.camera);
   }
 
   hide() {
-    this.overlay.classList.remove("gv-on");
+    this.overlay.classList.remove("is-active");
     if (this._sim) this._sim.stop();
   }
 
@@ -189,14 +253,30 @@ export class GraphView {
     return n.isCenter ? 20 : 8 + Math.min(n.degree, 8) * 1.5;
   }
 
+  /**
+   * @returns {Promise<boolean>} whether this load actually produced a graph.
+   *   false means the fetch or the render failed — show() re-arms the stale
+   *   flag on that, so the next visit retries instead of leaving the user on
+   *   an empty canvas forever. A successful fetch that returns a note with no
+   *   edges is NOT a failure: retrying it would never produce anything new.
+   */
   async _loadEgo(noteId) {
     this.centerId = noteId;
-    this._typeFilter = null;
-    let data = { nodes: [], edges: [] };
+    this.state.typeFilter = null;
+    let data = null;
     try {
       const res = await fetch(`${this.apiBase}/api/kb/${noteId}/ego-graph`);
       if (res.ok) data = await res.json();
     } catch (_) { /* offline */ }
+
+    if (!data) {
+      this._showHint("Graph konnte nicht geladen werden — bitte später erneut versuchen.");
+      this._hidePanels();
+      if (this._sim) this._sim.stop();
+      this.nodeLayer.selectAll("*").remove();
+      this.linkLayer.selectAll("*").remove();
+      return false;
+    }
 
     let nodes = data.nodes || [];
     let edges = data.edges || [];
@@ -211,7 +291,7 @@ export class GraphView {
       if (this._sim) this._sim.stop();
       this.nodeLayer.selectAll("*").remove();
       this.linkLayer.selectAll("*").remove();
-      return;
+      return true;   // loaded fine, there is simply nothing to draw yet
     }
     this._hideHint();
 
@@ -278,7 +358,9 @@ export class GraphView {
     } catch (err) {
       console.error("GraphView render failed:", err);
       this._showHint("Graph konnte nicht gerendert werden.");
+      return false;
     }
+    return true;
   }
 
   _render(nodes, links) {
@@ -361,6 +443,7 @@ export class GraphView {
         .on("mouseleave", () => this._onHoverNode(null));
     }
 
+    this._refreshSelection();
     this._tick();
     this._fitView(nodes, width, height);
 
@@ -416,14 +499,14 @@ export class GraphView {
 
   _linkColor(l) {
     if (l.origin === "manual") return "var(--accent-blue-light)";
-    if (this._typeFilter && l.type !== this._typeFilter) return "rgba(var(--surface-rgb),0.08)";
+    if (this.state.typeFilter && l.type !== this.state.typeFilter) return "rgba(var(--surface-rgb),0.08)";
     if (l.isSemantic) return hexToRgba(l.color, 0.75);
     return "rgba(var(--surface-rgb),0.25)";
   }
 
   _linkWidth(l) {
     if (l.origin === "manual") return 2.4;
-    if (this._typeFilter && l.type !== this._typeFilter) return 0.5;
+    if (this.state.typeFilter && l.type !== this.state.typeFilter) return 0.5;
     const base = l.isSemantic ? 1 : 0.6;
     return base + (l.w / this._maxW) * (l.isSemantic ? 2 : 1);
   }
@@ -489,7 +572,7 @@ export class GraphView {
     if (!this.legendEl) return;
     let html = `<h4>Verbindungstypen</h4>`;
     for (const row of legend) {
-      const on = this._typeFilter === row.type ? " on" : "";
+      const on = this.state.typeFilter === row.type ? " on" : "";
       html += `<div class="gv-legend-row${on}" data-type="${esc(row.type)}">
         <i style="background:${row.color}"></i>
         <span class="lbl">${esc(row.label)}</span>
@@ -524,13 +607,13 @@ export class GraphView {
       el.addEventListener("click", () => {
         const t = el.dataset.type;
         if (t === "__similarity__") return;
-        this._setTypeFilter(this._typeFilter === t ? null : t);
+        this._setTypeFilter(this.state.typeFilter === t ? null : t);
       });
     });
   }
 
   _setTypeFilter(type) {
-    this._typeFilter = type;
+    this.state.typeFilter = type;
     // Keep the docked legend AND the sheet's copy (if the sheet happens to
     // be open) visually in sync — both were bound by _bindLegendRows above.
     for (const root of [this.legendEl, this._hudSheetBody]) {
@@ -539,6 +622,16 @@ export class GraphView {
         el.classList.toggle("on", el.dataset.type === type));
     }
     this._refresh();
+  }
+
+  /**
+   * The only place the selection ring is applied, so a tap and a re-render
+   * cannot disagree. Called from _render — which is what makes the preserved
+   * state visible again after a reload — and from both tap handlers.
+   */
+  _refreshSelection() {
+    if (!this._nodeEls) return;
+    this._nodeEls.classed("is-selected", (d) => d.id === this.state.selectedId);
   }
 
   _refresh() {
@@ -552,6 +645,8 @@ export class GraphView {
    *  an explicit choice decide whether to open the note or just recenter —
    *  opening on a bare tap would be too destructive for exploration. */
   async _openNodeSheet(node) {
+    this.state.selectedId = node.id;
+    this._refreshSelection();
     this._onHoverNode(node);
     const choice = await openSheet({
       title: deriveTitle(node.content) || "Notiz",
@@ -593,6 +688,11 @@ export class GraphView {
 
   _onNode(n) {
     if (!n) return;
+    // The pointer path's counterpart to _openNodeSheet's first line, so
+    // state.selectedId means "the node the user picked" on both devices
+    // rather than only on phone.
+    this.state.selectedId = n.id;
+    this._refreshSelection();
     if (this.onOpenNote) this.onOpenNote(n.id);
     if (n.id !== this.centerId) this._loadEgo(n.id);
   }

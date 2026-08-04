@@ -7,21 +7,21 @@
  */
 import viewport from "../services/viewport.js";
 import { openSheet } from "./sheet.js";
-
-const VIEWS = [
-  { id: "editor", icon: "✎", label: "Schreiben" },
-  { id: "graph", icon: "⟢", label: "Graph" },
-  { id: "timeline", icon: "▤", label: "Timeline" },
-  { id: "context", icon: "⊟", label: "Kontext" },
-];
+import { WORKSPACES, PANELS } from "../workspaces/registry.js";
 
 const BRAND = "Nuul";
 
 export class AppShell {
-  constructor({ onViewChange = () => {}, onCommand = () => {} } = {}) {
+  constructor({ onViewChange = () => {}, onPanelToggle = () => {}, onCommand = () => {} } = {}) {
     this.onViewChange = onViewChange;
+    this.onPanelToggle = onPanelToggle;
     this.onCommand = onCommand;
-    this._view = "editor";
+    // The default view is "whichever workspace the registry lists first", not a
+    // literal. A literal here is the same coupling the tabs and the bottom nav
+    // shed by rendering from WORKSPACES: one more place that has to be edited
+    // when the set of workspaces changes. workspace-contract.test.js fails on
+    // any workspace id appearing in this file.
+    this._view = WORKSPACES[0].id;
 
     this.header = document.getElementById("appHeader");
     this.nav = document.getElementById("bottomNav");
@@ -60,9 +60,9 @@ export class AppShell {
         <kbd aria-hidden="true">⌘K</kbd>
       </button>
       <div class="view-seg" id="viewSeg" role="tablist">
-        ${VIEWS.filter((v) => v.id !== "context")
-          .map((v) => `<button role="tab" data-view="${v.id}" aria-label="${v.label}">${v.icon} ${v.label}</button>`)
-          .join("")}
+        ${WORKSPACES.map(
+          (w) => `<button role="tab" data-view="${w.id}" aria-label="${w.label}">${w.icon} ${w.label}</button>`
+        ).join("")}
       </div>
       <div class="app-header-right">
         <div class="save-status" id="saveStatus"><span class="save-dot"></span><span class="save-text">Bereit</span></div>
@@ -73,18 +73,21 @@ export class AppShell {
 
   _renderNav() {
     this.nav.setAttribute("aria-label", "Hauptnavigation");
-    this.nav.innerHTML = VIEWS.map(
-      (v) => `
-      <button class="nav-item" data-view="${v.id}"${v.id === this._view ? ' aria-current="page"' : ""}>
-        <span class="nav-icon" aria-hidden="true">${v.icon}</span>
-        <span class="nav-label">${v.label}</span>
-        ${v.id === "context" ? '<span class="nav-badge" hidden>0</span>' : ""}
-      </button>`
-    ).join("");
+    const item = (e, attr) => `
+      <button class="nav-item" ${attr}="${e.id}"${e.id === this._view ? ' aria-current="page"' : ""}>
+        <span class="nav-icon" aria-hidden="true">${e.icon}</span>
+        <span class="nav-label">${e.label}</span>
+        ${attr === "data-panel" ? '<span class="nav-badge" hidden>0</span>' : ""}
+      </button>`;
+    this.nav.innerHTML =
+      WORKSPACES.map((w) => item(w, "data-view")).join("") +
+      PANELS.map((p) => item(p, "data-panel")).join("");
   }
 
   _attach() {
     const activate = (e) => {
+      const panelBtn = e.target.closest("[data-panel]");
+      if (panelBtn) { this.onPanelToggle(panelBtn.dataset.panel); return; }
       const btn = e.target.closest("[data-view]");
       if (!btn) return;
       const view = btn.dataset.view;
@@ -127,7 +130,7 @@ export class AppShell {
   }
 
   setContextBadge(count) {
-    const badge = this.nav.querySelector('[data-view="context"] .nav-badge');
+    const badge = this.nav.querySelector('[data-panel="context"] .nav-badge');
     if (!badge) return;
     badge.hidden = !count;
     badge.textContent = count > 99 ? "99+" : String(count);

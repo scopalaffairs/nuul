@@ -163,32 +163,49 @@ export function rowHtml(r, dt, showDelete) {
 }
 
 export class TimelineView {
-  /** `host` is the element the view mounts into — #view-container in the app
-   *  shell, sized to the editor pane, not document.body. See GraphView's
-   *  constructor for why these two stopped being full-screen overlays. */
-  constructor({ apiBase = "", onOpenNote = null, host = document.body } = {}) {
+  constructor({ apiBase = "", onOpenNote = null, onLeave = null } = {}) {
     this.apiBase = apiBase;
     this.onOpenNote = onOpenNote;
-    this.host = host;
     /** Called when Escape leaves the view. Not a close button — the view is
      *  left by picking another tab; Escape is a shortcut for that. */
-    this.onClose = null;
+    this.onClose = onLeave;
 
-    // Filters (sent to the API); start/end live in _brushRange / zoom state.
-    this.state = { q: "", tag: "", intent: "", dateField: "created" };
+    // Filters, plus the two view fields that used to be loose (_zoomT,
+    // _brushRange). All of it is user state: it survives every workspace
+    // switch, so it lives in one named object on the instance.
+    this.state = {
+      q: "", tag: "", intent: "", dateField: "created",
+      zoomT: d3.zoomIdentity,
+      brushRange: null,   // [Date, Date] explicit selection, or null
+    };
+    this._stale = false;
+
+    // The timeline lists notes by date, so a write invalidates it. Which note
+    // is being edited does not.
+    window.addEventListener("agentic:note-saved", () => { this._stale = true; });
 
     this.granularity = "day";
     this._buckets = {};          // granularity -> [{date: Date, count}]
     this._bucketMaps = {};       // granularity -> Map(+date -> count), for tooltips
     this._domain = null;         // [Date, Date] full zoomable domain (padded)
-    this._brushRange = null;     // [Date, Date] explicit selection, or null
-    this._zoomT = d3.zoomIdentity;
 
     this._results = [];
     this._total = 0;
     this._listSeq = 0;
     this._loadedOnce = false;
 
+    this.host = null;
+  }
+
+  /** Workspace contract: build DOM once and append it to `host`.
+   *  Split out of the constructor so construction is cheap and the contract
+   *  is a method the guard can assert on.
+   *
+   *  `host` is #workspace-host in the app shell, sized to the editor pane, not
+   *  document.body. See GraphView's mount() for why these two stopped being
+   *  full-screen overlays. */
+  mount(host) {
+    this.host = host;
     this._injectStyles();
     this._build();
   }
@@ -199,13 +216,13 @@ export class TimelineView {
     if (stylesInjected) return;
     stylesInjected = true;
     const css = `
-    /* Absolute inside #view-container, not fixed over the document — see the
+    /* Absolute inside #workspace-host, not fixed over the document — see the
        matching comment in graph-view.js. --safe-t goes with it: the app header
        owns the top inset now. */
     .tl-overlay{position:absolute;inset:0;display:none;flex-direction:column;color:var(--text-primary);
       background:radial-gradient(1100px 700px at 70% -10%,rgba(var(--accent-rgb),.12),transparent 60%),
                  radial-gradient(900px 600px at 8% 112%,rgba(var(--accent-rgb),.10),transparent 55%),var(--primary-dark)}
-    .tl-overlay.tl-on{display:flex}
+    .tl-overlay.is-active{display:flex}
     .tl-head{display:flex;align-items:center;justify-content:space-between;
       padding:14px calc(18px + var(--safe-r)) 14px calc(18px + var(--safe-l));
       border-bottom:1px solid var(--border-subtle);flex-shrink:0;gap:14px}
@@ -302,7 +319,7 @@ export class TimelineView {
 
   _build() {
     this.overlay = document.createElement("div");
-    this.overlay.className = "tl-overlay";
+    this.overlay.className = "tl-overlay workspace";
     this.overlay.innerHTML = `
       <div class="tl-head">
         <div class="tl-title">▤ Timeline <span class="tl-sub" id="tlCount"></span></div>
@@ -392,7 +409,7 @@ export class TimelineView {
         return;
       }
       const item = e.target.closest(".tl-item[data-id]");
-      if (item) this.onOpenNote?.(item.dataset.id);
+      if (item) this.onOpenNote?.(item.dataset.id, { leave: true });
       const more = e.target.closest(".tl-more");
       if (more) this._loadList(false);
     });
@@ -449,15 +466,15 @@ export class TimelineView {
       if (e.key !== "Escape") return;
       const t = e.target;
       if (t && (t.tagName === "INPUT" || t.tagName === "SELECT")) { t.blur(); return; }
-      this.hide(); this.onClose?.();
+      this.onClose?.();
     };
     this._resizeHandler = () => {
-      if (!this.overlay.classList.contains("tl-on") || !this._domain) return;
+      if (!this.overlay.classList.contains("is-active") || !this._domain) return;
       clearTimeout(this._rzTimer);
       this._rzTimer = setTimeout(() => { this._buildChart(); this._redraw(); }, 150);
     };
     // The pane this view lives in can change width without the window doing
-    // so — collapsing the Kontext rail resizes #view-container in place — and
+    // so — collapsing the Kontext rail resizes #workspace-host in place — and
     // _buildChart() reads chartEl.clientWidth. A window-resize listener alone
     // never fires for that, leaving bars and brush drawn to a stale width.
     // Guarded because jsdom (the test environment) has no ResizeObserver.
@@ -468,21 +485,34 @@ export class TimelineView {
   // ------------------------------------------------------------- show/hide
 
   async show() {
-    this.overlay.classList.add("tl-on");
+    this.overlay.classList.add("is-active");   // synchronous — this IS the switch
     document.addEventListener("keydown", this._escHandler);
     window.addEventListener("resize", this._resizeHandler);
     this._paneObserver?.observe(this.chartEl);
+
+    // Same rule in both branches, and the same one GraphView.show() uses: clear
+    // the flag BEFORE the load so an invalidation arriving mid-flight survives,
+    // and re-arm it after if the load reported failure. _reloadAll swallows its
+    // own errors into a "Fehler beim Laden" shell, so without the second half a
+    // single failed load would leave that message on screen permanently — the
+    // unconditional refetch this replaced retried on every visit.
     if (!this._loadedOnce) {
       this._loadedOnce = true;
-      this._loadFacets(); // fire-and-forget; selects fill when ready
-      await this._reloadAll({ keepView: false });
-    } else {
-      await this._reloadAll({ keepView: true }); // pick up notes saved meanwhile
+      this._stale = false;
+      this._loadFacets();                        // fire-and-forget
+      if (!(await this._reloadAll({ keepView: false }))) this._stale = true;
+      return;
     }
+
+    // Nothing was written while we were away: no round trip, and the zoom and
+    // brush the user left behind are still on screen.
+    if (!this._stale) return;
+    this._stale = false;
+    if (!(await this._reloadAll({ keepView: true }))) this._stale = true;
   }
 
   hide() {
-    this.overlay.classList.remove("tl-on");
+    this.overlay.classList.remove("is-active");
     document.removeEventListener("keydown", this._escHandler);
     window.removeEventListener("resize", this._resizeHandler);
     this._paneObserver?.disconnect();
@@ -525,6 +555,13 @@ export class TimelineView {
     return this._buckets[granularity];
   }
 
+  /**
+   * @returns {Promise<boolean>} whether this reload actually produced a
+   *   timeline. false means the histogram probe or the list fetch failed and
+   *   the pane is showing an error shell; show() re-arms the stale flag on
+   *   that so the next visit retries. "No notes match the filters" is a
+   *   successful load of an empty range, not a failure.
+   */
   async _reloadAll({ keepView }) {
     try {
       this._buckets = {};
@@ -539,10 +576,10 @@ export class TimelineView {
         this._renderListShell(`<div class="tl-empty">Keine Notizen gefunden${this._filterActive() ? " (Filter aktiv)" : ""}.</div>`);
         this._total = 0;
         this._updateCount();
-        return;
+        return true;
       }
       this._domain = [d3.utcDay.offset(probe.min, -1), d3.utcDay.offset(probe.max, 2)];
-      if (!keepView) { this._zoomT = d3.zoomIdentity; this._brushRange = null; }
+      if (!keepView) { this.state.zoomT = d3.zoomIdentity; this.state.brushRange = null; }
 
       this._buildChart();
       const gran = idealGranularity(this._visibleSpanMs());
@@ -550,10 +587,11 @@ export class TimelineView {
       this.granularity = gran;
       this._redraw();
       this._updateDateInputs();
-      await this._loadList(true);
+      return await this._loadList(true);
     } catch (err) {
       console.error("[Timeline] reload failed:", err);
       this._renderListShell(`<div class="tl-empty">Fehler beim Laden: ${esc(err.message)}</div>`);
+      return false;
     }
   }
 
@@ -598,7 +636,7 @@ export class TimelineView {
       .on("end", (e) => {
         if (!e.sourceEvent) return; // ignore programmatic moves
         const x = this._x();
-        this._brushRange = e.selection
+        this.state.brushRange = e.selection
           ? [x.invert(e.selection[0]), x.invert(e.selection[1])]
           : null;
         this._updateDateInputs();
@@ -625,17 +663,17 @@ export class TimelineView {
       .translateExtent([[this._m.left, -Infinity], [width - this._m.right, Infinity]])
       .filter((e) => e.type === "wheel")
       .on("zoom", (e) => {
-        this._zoomT = e.transform;
+        this.state.zoomT = e.transform;
         this._redraw();
         clearTimeout(this._zoomTimer);
         this._zoomTimer = setTimeout(() => this._onViewSettled(), 250);
       });
     svg.call(this.zoom).on("dblclick.zoom", null);
     svg.on("dblclick", () => this._applyPreset("all"));
-    svg.call(this.zoom.transform, this._zoomT); // restore/clamp previous view
+    svg.call(this.zoom.transform, this.state.zoomT); // restore/clamp previous view
   }
 
-  _x() { return this._zoomT.rescaleX(this._x0); }
+  _x() { return this.state.zoomT.rescaleX(this._x0); }
 
   _visibleSpanMs() {
     const [a, b] = this._x().domain();
@@ -648,12 +686,12 @@ export class TimelineView {
   }
 
   _isIdentity() {
-    return Math.abs(this._zoomT.k - 1) < 1e-6 && Math.abs(this._zoomT.x) < 0.5;
+    return Math.abs(this.state.zoomT.k - 1) < 1e-6 && Math.abs(this.state.zoomT.x) < 0.5;
   }
 
   /** Active range for the list: explicit brush > zoomed viewport > everything. */
   _activeRange() {
-    if (this._brushRange) return this._brushRange;
+    if (this.state.brushRange) return this.state.brushRange;
     if (!this._isIdentity()) return this._visibleRange();
     return null;
   }
@@ -667,7 +705,7 @@ export class TimelineView {
         this._redraw();
       } catch (err) { console.error("[Timeline] bucket switch failed:", err); }
     }
-    if (!this._brushRange) { // viewport is the range
+    if (!this.state.brushRange) { // viewport is the range
       this._updateDateInputs();
       this._loadList(true);
     }
@@ -699,9 +737,9 @@ export class TimelineView {
     this._gY.call(d3.axisLeft(this._y).ticks(Math.min(4, yMax)).tickFormat(d3.format("d")));
 
     // Keep the brush glued to its dates while zooming/panning
-    if (this._brushRange) {
+    if (this.state.brushRange) {
       const left = this._m.left, right = this._w - this._m.right;
-      let p0 = x(this._brushRange[0]), p1 = x(this._brushRange[1]);
+      let p0 = x(this.state.brushRange[0]), p1 = x(this.state.brushRange[1]);
       if (p1 <= left || p0 >= right) {
         this._gBrush.call(this.brush.move, null);
       } else {
@@ -741,7 +779,7 @@ export class TimelineView {
   _applyPreset(v) {
     if (!this._domain) return;
     if (v === "all") {
-      this._brushRange = null;
+      this.state.brushRange = null;
       d3.select(this.svgEl).call(this.zoom.transform, d3.zoomIdentity);
       clearTimeout(this._zoomTimer);
       this._onViewSettled();
@@ -750,7 +788,7 @@ export class TimelineView {
     const days = Number(v);
     const end = new Date(Math.min(Date.now() + DAY_MS, +this._domain[1]));
     const start = new Date(+end - days * DAY_MS);
-    this._brushRange = [start, end];
+    this.state.brushRange = [start, end];
     this._zoomToRange(start, end);
   }
 
@@ -760,7 +798,7 @@ export class TimelineView {
     let e = this.endInput.value ? new Date(this.endInput.value + "T00:00:00Z") : this._domain[1];
     e = d3.utcDay.offset(e, 1); // "Bis" is inclusive
     if (+e <= +s) return;
-    this._brushRange = [s, e];
+    this.state.brushRange = [s, e];
     this._zoomToRange(s, e);
   }
 
@@ -785,6 +823,9 @@ export class TimelineView {
 
   // ------------------------------------------------------------------ list
 
+  /** @returns {Promise<boolean>} false only when THIS fetch failed. A response
+   *  that arrives after a newer request superseded it returns true: a retry is
+   *  already in flight and it, not this call, decides. */
   async _loadList(reset) {
     const seq = ++this._listSeq;
     if (reset) {
@@ -801,20 +842,23 @@ export class TimelineView {
       start: r ? toNaiveIso(r[0]) : null,
       end: r ? toNaiveIso(r[1]) : null,
     });
+    let ok = true;
     try {
       const res = await fetch(`${this.apiBase}/api/messages/by-date?${p}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      if (seq !== this._listSeq) return; // stale response
+      if (seq !== this._listSeq) return true; // stale response
       this._total = data.total || 0;
       this._results.push(...(data.results || []));
       this._renderList();
     } catch (err) {
-      if (seq !== this._listSeq) return;
+      if (seq !== this._listSeq) return true;
       console.error("[Timeline] list failed:", err);
       this._renderListShell(`<div class="tl-empty">Fehler beim Laden: ${esc(err.message)}</div>`);
+      ok = false;
     }
     this._updateCount();
+    return ok;
   }
 
   _itemDate(r) {
@@ -916,7 +960,7 @@ export class TimelineView {
         { id: "delete", icon: "🗑", label: "Notiz löschen", danger: true },
       ],
     });
-    if (choice === "open") this.onOpenNote?.(id);
+    if (choice === "open") this.onOpenNote?.(id, { leave: true });
     if (choice === "delete") await this._deleteItem(id);
   }
 
