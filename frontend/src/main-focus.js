@@ -179,10 +179,12 @@ class FocusWriterApp {
 
       // Update edit state
       this.currentEditingNoteId = noteId;
+      this._signal('note-current');
       this._history.setCurrent(noteId); // keep history in sync even when creating a brand-new note
       this.updateEditIndicator();
       this.editor.setNoteDates(this._noteDates);
       this._setSave('saved');
+      this._signal('note-saved');
 
       await this._syncManualLinks(noteId, content);
 
@@ -250,6 +252,11 @@ class FocusWriterApp {
       const response = await fetch(`${this._apiBase()}/api/messages/${id}`, { method: 'DELETE' });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       toast.success('Notiz gelöscht');
+      // A delete is a write like any other. Without this the timeline — which
+      // only listens for note-saved — would keep listing the deleted note until
+      // something else happened to invalidate it, a regression the old
+      // refetch-on-every-show behaviour hid.
+      this._signal('note-saved');
       this.newNote();
     } catch (error) {
       console.error('❌ Delete failed:', error);
@@ -284,6 +291,7 @@ class FocusWriterApp {
       this.contextPanel.clear();
       this._noteDates = null;
       this.currentEditingNoteId = null;
+      this._signal('note-current');
       this.updateEditIndicator();
       this.shell.setContextBadge(0);
       return;
@@ -308,6 +316,7 @@ class FocusWriterApp {
 
       // Set edit mode
       this.currentEditingNoteId = noteId;
+      this._signal('note-current');
       this.updateEditIndicator();
 
       // Load context. Deliberately not awaited (matches the pre-existing
@@ -610,6 +619,12 @@ class FocusWriterApp {
 
   _apiBase() {
     return window.location.hostname === 'localhost' ? 'http://localhost:8000' : '';
+  }
+
+  /** Staleness signals. Workspaces subscribe to these themselves; nothing here
+   *  knows or cares who is listening, which is what keeps the registry data. */
+  _signal(name) {
+    window.dispatchEvent(new CustomEvent(`agentic:${name}`));
   }
 
   // Static commands for the palette, wired to real app actions.

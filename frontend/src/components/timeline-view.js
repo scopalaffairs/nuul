@@ -170,15 +170,24 @@ export class TimelineView {
      *  left by picking another tab; Escape is a shortcut for that. */
     this.onClose = onLeave;
 
-    // Filters (sent to the API); start/end live in _brushRange / zoom state.
-    this.state = { q: "", tag: "", intent: "", dateField: "created" };
+    // Filters, plus the two view fields that used to be loose (_zoomT,
+    // _brushRange). All of it is user state: it survives every workspace
+    // switch, so it lives in one named object on the instance.
+    this.state = {
+      q: "", tag: "", intent: "", dateField: "created",
+      zoomT: d3.zoomIdentity,
+      brushRange: null,   // [Date, Date] explicit selection, or null
+    };
+    this._stale = false;
+
+    // The timeline lists notes by date, so a write invalidates it. Which note
+    // is being edited does not.
+    window.addEventListener("agentic:note-saved", () => { this._stale = true; });
 
     this.granularity = "day";
     this._buckets = {};          // granularity -> [{date: Date, count}]
     this._bucketMaps = {};       // granularity -> Map(+date -> count), for tooltips
     this._domain = null;         // [Date, Date] full zoomable domain (padded)
-    this._brushRange = null;     // [Date, Date] explicit selection, or null
-    this._zoomT = d3.zoomIdentity;
 
     this._results = [];
     this._total = 0;
@@ -476,17 +485,24 @@ export class TimelineView {
   // ------------------------------------------------------------- show/hide
 
   async show() {
-    this.overlay.classList.add("is-active");
+    this.overlay.classList.add("is-active");   // synchronous — this IS the switch
     document.addEventListener("keydown", this._escHandler);
     window.addEventListener("resize", this._resizeHandler);
     this._paneObserver?.observe(this.chartEl);
+
     if (!this._loadedOnce) {
       this._loadedOnce = true;
-      this._loadFacets(); // fire-and-forget; selects fill when ready
+      this._stale = false;
+      this._loadFacets();                        // fire-and-forget
       await this._reloadAll({ keepView: false });
-    } else {
-      await this._reloadAll({ keepView: true }); // pick up notes saved meanwhile
+      return;
     }
+
+    // Nothing was written while we were away: no round trip, and the zoom and
+    // brush the user left behind are still on screen.
+    if (!this._stale) return;
+    this._stale = false;
+    await this._reloadAll({ keepView: true });
   }
 
   hide() {
@@ -550,7 +566,7 @@ export class TimelineView {
         return;
       }
       this._domain = [d3.utcDay.offset(probe.min, -1), d3.utcDay.offset(probe.max, 2)];
-      if (!keepView) { this._zoomT = d3.zoomIdentity; this._brushRange = null; }
+      if (!keepView) { this.state.zoomT = d3.zoomIdentity; this.state.brushRange = null; }
 
       this._buildChart();
       const gran = idealGranularity(this._visibleSpanMs());
@@ -606,7 +622,7 @@ export class TimelineView {
       .on("end", (e) => {
         if (!e.sourceEvent) return; // ignore programmatic moves
         const x = this._x();
-        this._brushRange = e.selection
+        this.state.brushRange = e.selection
           ? [x.invert(e.selection[0]), x.invert(e.selection[1])]
           : null;
         this._updateDateInputs();
@@ -633,17 +649,17 @@ export class TimelineView {
       .translateExtent([[this._m.left, -Infinity], [width - this._m.right, Infinity]])
       .filter((e) => e.type === "wheel")
       .on("zoom", (e) => {
-        this._zoomT = e.transform;
+        this.state.zoomT = e.transform;
         this._redraw();
         clearTimeout(this._zoomTimer);
         this._zoomTimer = setTimeout(() => this._onViewSettled(), 250);
       });
     svg.call(this.zoom).on("dblclick.zoom", null);
     svg.on("dblclick", () => this._applyPreset("all"));
-    svg.call(this.zoom.transform, this._zoomT); // restore/clamp previous view
+    svg.call(this.zoom.transform, this.state.zoomT); // restore/clamp previous view
   }
 
-  _x() { return this._zoomT.rescaleX(this._x0); }
+  _x() { return this.state.zoomT.rescaleX(this._x0); }
 
   _visibleSpanMs() {
     const [a, b] = this._x().domain();
@@ -656,12 +672,12 @@ export class TimelineView {
   }
 
   _isIdentity() {
-    return Math.abs(this._zoomT.k - 1) < 1e-6 && Math.abs(this._zoomT.x) < 0.5;
+    return Math.abs(this.state.zoomT.k - 1) < 1e-6 && Math.abs(this.state.zoomT.x) < 0.5;
   }
 
   /** Active range for the list: explicit brush > zoomed viewport > everything. */
   _activeRange() {
-    if (this._brushRange) return this._brushRange;
+    if (this.state.brushRange) return this.state.brushRange;
     if (!this._isIdentity()) return this._visibleRange();
     return null;
   }
@@ -675,7 +691,7 @@ export class TimelineView {
         this._redraw();
       } catch (err) { console.error("[Timeline] bucket switch failed:", err); }
     }
-    if (!this._brushRange) { // viewport is the range
+    if (!this.state.brushRange) { // viewport is the range
       this._updateDateInputs();
       this._loadList(true);
     }
@@ -707,9 +723,9 @@ export class TimelineView {
     this._gY.call(d3.axisLeft(this._y).ticks(Math.min(4, yMax)).tickFormat(d3.format("d")));
 
     // Keep the brush glued to its dates while zooming/panning
-    if (this._brushRange) {
+    if (this.state.brushRange) {
       const left = this._m.left, right = this._w - this._m.right;
-      let p0 = x(this._brushRange[0]), p1 = x(this._brushRange[1]);
+      let p0 = x(this.state.brushRange[0]), p1 = x(this.state.brushRange[1]);
       if (p1 <= left || p0 >= right) {
         this._gBrush.call(this.brush.move, null);
       } else {
@@ -749,7 +765,7 @@ export class TimelineView {
   _applyPreset(v) {
     if (!this._domain) return;
     if (v === "all") {
-      this._brushRange = null;
+      this.state.brushRange = null;
       d3.select(this.svgEl).call(this.zoom.transform, d3.zoomIdentity);
       clearTimeout(this._zoomTimer);
       this._onViewSettled();
@@ -758,7 +774,7 @@ export class TimelineView {
     const days = Number(v);
     const end = new Date(Math.min(Date.now() + DAY_MS, +this._domain[1]));
     const start = new Date(+end - days * DAY_MS);
-    this._brushRange = [start, end];
+    this.state.brushRange = [start, end];
     this._zoomToRange(start, end);
   }
 
@@ -768,7 +784,7 @@ export class TimelineView {
     let e = this.endInput.value ? new Date(this.endInput.value + "T00:00:00Z") : this._domain[1];
     e = d3.utcDay.offset(e, 1); // "Bis" is inclusive
     if (+e <= +s) return;
-    this._brushRange = [s, e];
+    this.state.brushRange = [s, e];
     this._zoomToRange(s, e);
   }
 

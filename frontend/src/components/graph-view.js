@@ -52,8 +52,23 @@ export class GraphView {
     this.apiBase = apiBase;
     this.onOpenNote = onOpenNote;
     this.onLeave = onLeave;
+    /** User state — the camera the user placed, the node they picked, the edge
+     *  type they filtered to. It survives every workspace switch, which is why
+     *  it lives on the instance and not in the DOM or a global. */
+    this.state = { camera: null, selectedId: null, typeFilter: null };
     this.centerId = null;
-    this._typeFilter = null;
+    this._stale = false;
+
+    // The ego graph is centred on the current note, so it goes stale both when
+    // that note changes and when anything is written. It subscribes itself:
+    // a dependsOn field in the registry would make the shell responsible for
+    // knowing what invalidates a graph. Written out rather than looped over an
+    // array so the event names stay greppable literals — workspace-state.test.js
+    // reads this file as text, and a loop variable tells it nothing.
+    const invalidate = () => { this._stale = true; };
+    window.addEventListener("agentic:note-current", invalidate);
+    window.addEventListener("agentic:note-saved", invalidate);
+
     this._maxW = 1;
     this._sim = null;
     this.host = null;
@@ -155,6 +170,7 @@ export class GraphView {
     this.nodeLayer = this.viewport.append("g").attr("class", "gv-nodes");
     this.zoom = d3.zoom().scaleExtent([0.15, 4]).on("zoom", (ev) => {
       this.viewport.attr("transform", ev.transform);
+      this.state.camera = ev.transform;
     });
     this.svg.call(this.zoom).on("dblclick.zoom", null);
 
@@ -174,13 +190,36 @@ export class GraphView {
   }
 
   async show(noteId) {
-    this.overlay.classList.add("is-active");
+    this.overlay.classList.add("is-active");   // synchronous — this IS the switch
+
     if (!noteId) {
       this._showHint("Keine Notiz geöffnet — öffne oder speichere zuerst eine Notiz.");
       this._hidePanels();
       return;
     }
+
+    // Already showing this note's neighbourhood and nothing has invalidated it:
+    // no network, no re-layout, camera and selection exactly where they were.
+    if (this.centerId === noteId && !this._stale) return;
+
+    // Whether this is a refresh of the neighbourhood the user is looking at or
+    // a move to a different one. _loadEgo overwrites centerId, so it has to be
+    // read first.
+    const sameNeighbourhood = this.centerId === noteId;
+
+    this._stale = false;
     await this._loadEgo(noteId);
+    if (sameNeighbourhood) this._restoreCamera();
+  }
+
+  /** Put the user's camera back after a reload replaced the SVG contents.
+   *  A fresh graph with no camera yet keeps _loadEgo's own centering, and so
+   *  does a graph that just re-centred on a different note: the old camera
+   *  points at a region of a layout that no longer exists, so restoring it
+   *  there would park the user on empty canvas. */
+  _restoreCamera() {
+    if (!this.state.camera) return;
+    this.svg.call(this.zoom.transform, this.state.camera);
   }
 
   hide() {
@@ -202,7 +241,7 @@ export class GraphView {
 
   async _loadEgo(noteId) {
     this.centerId = noteId;
-    this._typeFilter = null;
+    this.state.typeFilter = null;
     let data = { nodes: [], edges: [] };
     try {
       const res = await fetch(`${this.apiBase}/api/kb/${noteId}/ego-graph`);
@@ -427,14 +466,14 @@ export class GraphView {
 
   _linkColor(l) {
     if (l.origin === "manual") return "var(--accent-blue-light)";
-    if (this._typeFilter && l.type !== this._typeFilter) return "rgba(var(--surface-rgb),0.08)";
+    if (this.state.typeFilter && l.type !== this.state.typeFilter) return "rgba(var(--surface-rgb),0.08)";
     if (l.isSemantic) return hexToRgba(l.color, 0.75);
     return "rgba(var(--surface-rgb),0.25)";
   }
 
   _linkWidth(l) {
     if (l.origin === "manual") return 2.4;
-    if (this._typeFilter && l.type !== this._typeFilter) return 0.5;
+    if (this.state.typeFilter && l.type !== this.state.typeFilter) return 0.5;
     const base = l.isSemantic ? 1 : 0.6;
     return base + (l.w / this._maxW) * (l.isSemantic ? 2 : 1);
   }
@@ -500,7 +539,7 @@ export class GraphView {
     if (!this.legendEl) return;
     let html = `<h4>Verbindungstypen</h4>`;
     for (const row of legend) {
-      const on = this._typeFilter === row.type ? " on" : "";
+      const on = this.state.typeFilter === row.type ? " on" : "";
       html += `<div class="gv-legend-row${on}" data-type="${esc(row.type)}">
         <i style="background:${row.color}"></i>
         <span class="lbl">${esc(row.label)}</span>
@@ -535,13 +574,13 @@ export class GraphView {
       el.addEventListener("click", () => {
         const t = el.dataset.type;
         if (t === "__similarity__") return;
-        this._setTypeFilter(this._typeFilter === t ? null : t);
+        this._setTypeFilter(this.state.typeFilter === t ? null : t);
       });
     });
   }
 
   _setTypeFilter(type) {
-    this._typeFilter = type;
+    this.state.typeFilter = type;
     // Keep the docked legend AND the sheet's copy (if the sheet happens to
     // be open) visually in sync — both were bound by _bindLegendRows above.
     for (const root of [this.legendEl, this._hudSheetBody]) {
@@ -563,6 +602,7 @@ export class GraphView {
    *  an explicit choice decide whether to open the note or just recenter —
    *  opening on a bare tap would be too destructive for exploration. */
   async _openNodeSheet(node) {
+    this.state.selectedId = node.id;
     this._onHoverNode(node);
     const choice = await openSheet({
       title: deriveTitle(node.content) || "Notiz",
@@ -604,6 +644,10 @@ export class GraphView {
 
   _onNode(n) {
     if (!n) return;
+    // The pointer path's counterpart to _openNodeSheet's first line, so
+    // state.selectedId means "the node the user picked" on both devices
+    // rather than only on phone.
+    this.state.selectedId = n.id;
     if (this.onOpenNote) this.onOpenNote(n.id);
     if (n.id !== this.centerId) this._loadEgo(n.id);
   }
