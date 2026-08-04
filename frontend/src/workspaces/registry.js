@@ -14,9 +14,14 @@
  * the coupling this module exists to remove is back. Behaviour belongs in the
  * workspace class, which implements exactly three methods:
  *
- *   mount(host)  build DOM once, append it to host. Called at most once.
- *   show()       add "is-active" to the root, SYNCHRONOUSLY, before any await.
- *   hide()       remove it; release listeners. Never destroy DOM or state.
+ *   mount(host)     build DOM once, append it to host. Called at most once.
+ *   show(noteId)    add "is-active" to the root, SYNCHRONOUSLY, before any
+ *                   await. `noteId` is the note currently being edited, or
+ *                   null. The shell hands the same argument to every workspace
+ *                   and each decides what it means: Graph centres its ego graph
+ *                   on it, the editor and the timeline ignore it. A workspace
+ *                   that does not care simply declares show() and drops it.
+ *   hide()          remove it; release listeners. Never destroy DOM or state.
  *
  * `load` absent means the workspace is on the boot path. Everything else stays
  * behind import() — see the bundle budget in CLAUDE.md.

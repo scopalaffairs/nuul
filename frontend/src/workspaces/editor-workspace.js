@@ -23,6 +23,9 @@ export class EditorWorkspace {
     if (!this.root) throw new Error("EditorWorkspace: #ws-editor not found in the workspace host");
   }
 
+  /** The shell passes the current note id to every workspace; the editor does
+   *  not need it — the FocusWriter already holds that note — so it is dropped
+   *  here rather than declared and ignored. See registry.js for the contract. */
   show() {
     this.root.classList.add("is-active");
     this.editor?.focus?.();

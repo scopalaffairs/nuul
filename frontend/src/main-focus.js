@@ -58,6 +58,17 @@ class FocusWriterApp {
       }
     });
 
+    // Boot is the second place data-panel-open and the rail can disagree (the
+    // first is a workspace switch — see _setView). ContextPanel restores its
+    // collapsed state from localStorage while the attribute starts absent, so
+    // from 640px up an already-open rail has to be announced here; otherwise
+    // the first Kontext click writes the state the panel is already in and the
+    // button does nothing. On phone the panel exists only as an overlay, and
+    // booting into it would hide the workspace, so an absent attribute is right.
+    if (!viewport.isPhone() && !this.contextPanel.isCollapsed) {
+      this.root.setAttribute('data-panel-open', 'context');
+    }
+
     // Setup keyboard shortcuts
     this.setupKeyboardShortcuts();
 
@@ -515,7 +526,13 @@ class FocusWriterApp {
     this._activeView = id;
     this.shell.setView(id);
     this.root.setAttribute('data-view-active', id);
-    this.root.removeAttribute('data-panel-open');
+    // Only on phone. There a panel covers the workspace, so carrying
+    // data-panel-open across a switch would show Kontext over a workspace the
+    // user cannot see. From 640px up the panel sits *beside* the workspace and
+    // correctly stays open across a switch — clearing the attribute there left
+    // it absent while the rail was still visible, and the next Kontext click
+    // then wrote the state the panel was already in, so the button did nothing.
+    if (viewport.isPhone()) this.root.removeAttribute('data-panel-open');
 
     for (const w of WORKSPACES) if (w.id !== id) this._live.get(w.id)?.hide();
 
@@ -530,22 +547,9 @@ class FocusWriterApp {
     ws?.show(this.currentEditingNoteId);
   }
 
-  /**
-   * Panels lie over the current workspace and never replace it.
-   *
-   * What "open" means differs by device class, and reading only the attribute
-   * got it wrong from 640px up. There the rail is beside the workspace, it
-   * restores its own collapsed state from localStorage at boot, and _setView
-   * clears data-panel-open on every workspace switch while the rail correctly
-   * stays open next to the new workspace. So the attribute was absent while the
-   * rail was visible, and the first Kontext click wrote the state the panel was
-   * already in — the button did nothing. On phone the panel has no existence
-   * apart from the attribute, so there the attribute is the truth.
-   */
+  /** Panels lie over the current workspace and never replace it. */
   _togglePanel(id) {
-    const open = viewport.isPhone()
-      ? this.root.getAttribute('data-panel-open') === id
-      : this.contextPanel?.isCollapsed === false;
+    const open = this.root.getAttribute('data-panel-open') === id;
     if (open) { this.root.removeAttribute('data-panel-open'); this.contextPanel?.collapse(); }
     else { this.root.setAttribute('data-panel-open', id); this.contextPanel?.expand(); }
   }
