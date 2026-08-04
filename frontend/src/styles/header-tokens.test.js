@@ -67,7 +67,14 @@ describe("header control tokens", () => {
 
   it("gives every header control its radius from the token", () => {
     for (const sel of HEADER_CONTROLS) {
-      const radii = blocksFor(shell, sel).join("\n").match(/border-radius\s*:\s*([^;]+)/g) || [];
+      const blocks = blocksFor(shell, sel);
+      expect(blocks.length, `shell.css has no rule for ${sel}`).toBeGreaterThan(0);
+      const radii = blocks.join("\n").match(/border-radius\s*:\s*([^;]+)/g) || [];
+      // Without this the loop below is vacuous: a control that declares no
+      // border-radius at all iterates zero times and passes. Deleting
+      // .cmd-pill's radius used to leave this guard green — the same defect the
+      // sibling height check three lines up already guards against.
+      expect(radii.length, `${sel} declares no border-radius at all`).toBeGreaterThan(0);
       for (const decl of radii) {
         expect(
           decl,
