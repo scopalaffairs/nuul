@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { CanvasView } from "./canvas-view.js";
 import { saveLayout } from "./canvas-store.js";
 
@@ -15,7 +15,9 @@ import { saveLayout } from "./canvas-store.js";
  * driven through state, the way show() drives it.
  */
 
+let originalFetch;
 beforeEach(() => {
+  originalFetch = globalThis.fetch;
   localStorage.clear();
   document.body.innerHTML = `<div id="host"></div>`;
 });
@@ -83,5 +85,117 @@ describe("CanvasView plane and camera", () => {
     view.hide();
     expect(JSON.parse(localStorage.getItem("agentic_canvas_layout")).camera)
       .toEqual({ x: 1, y: 2, k: 1 });
+  });
+});
+
+/**
+ * Cards. Same rationale as the camera tests above: these run the real class
+ * with a mocked fetch, because a card that silently never appears — or a tap
+ * that drags — has no error to read, only a user who stops trusting the board.
+ * Pointer handlers are called directly with stand-in events: the gesture
+ * plumbing (threshold, tap-vs-drag) is the logic under test, not jsdom's
+ * event dispatch.
+ */
+describe("CanvasView cards", () => {
+  const okJson = (body) => Promise.resolve({ ok: true, json: () => Promise.resolve(body) });
+  const NOTE = { id: "n1", content: "# Erster Titel\n\nEtwas Fließtext zum Andenken." };
+
+  function viewWithFetch(fetchImpl, extra = {}) {
+    globalThis.fetch = vi.fn(fetchImpl);
+    const view = new CanvasView({ onOpenNote: vi.fn(), ...extra });
+    view.mount(host());
+    return view;
+  }
+
+  afterEach(() => { globalThis.fetch = originalFetch; });
+
+  it("adding a note puts a card in state and in the DOM", async () => {
+    const view = viewWithFetch(() => okJson(NOTE));
+    await view._addNote("n1");
+
+    const card = view.state.cards.get("n1");
+    expect(card, "no card in state").toBeTruthy();
+    expect(card.title).toBe("Erster Titel");
+    expect(card.snippet).toContain("Fließtext");
+    expect(Number.isFinite(card.x) && Number.isFinite(card.y)).toBe(true);
+
+    const el = view.worldEl.querySelector('.cv-card[data-id="n1"]');
+    expect(el, "no card element in the world").toBeTruthy();
+    expect(el.textContent).toContain("Erster Titel");
+  });
+
+  it("persists a new card's position", async () => {
+    const view = viewWithFetch(() => okJson(NOTE));
+    await view._addNote("n1");
+    view._flushSave();
+    const stored = JSON.parse(localStorage.getItem("agentic_canvas_layout")).cards;
+    expect(stored.n1).toEqual({ x: view.state.cards.get("n1").x, y: view.state.cards.get("n1").y });
+  });
+
+  it("restores persisted cards on mount, content fetched in place", async () => {
+    saveLayout({ camera: null, cards: { n1: { x: 40, y: 50 } } });
+    const view = viewWithFetch(() => okJson(NOTE));
+    await view._hydration;
+
+    const el = view.worldEl.querySelector('.cv-card[data-id="n1"]');
+    expect(el, "persisted card was not rendered").toBeTruthy();
+    expect(el.textContent).toContain("Erster Titel");
+    expect(view.state.cards.get("n1")).toMatchObject({ x: 40, y: 50 });
+  });
+
+  it("removing a card keeps the note — no DELETE is ever issued", async () => {
+    const view = viewWithFetch(() => okJson(NOTE));
+    await view._addNote("n1");
+    view._removeCard("n1");
+
+    expect(view.state.cards.has("n1")).toBe(false);
+    expect(view.worldEl.querySelector('.cv-card[data-id="n1"]')).toBeNull();
+    for (const call of globalThis.fetch.mock.calls) {
+      expect(call[1]?.method ?? "GET", "a card removal hit the network with a write").toBe("GET");
+      expect(String(call[0]), "removal must not touch the note's URL").not.toMatch(/DELETE/);
+    }
+    view._flushSave();
+    expect(JSON.parse(localStorage.getItem("agentic_canvas_layout")).cards).toEqual({});
+  });
+
+  it("refuses to add a note that is already on the board", async () => {
+    const view = viewWithFetch(() => okJson(NOTE));
+    await view._addNote("n1");
+    const callsBefore = globalThis.fetch.mock.calls.length;
+    await view._addNote("n1");
+    expect(view.worldEl.querySelectorAll('.cv-card[data-id="n1"]').length).toBe(1);
+    expect(globalThis.fetch.mock.calls.length, "a duplicate add re-fetched the note").toBe(callsBefore);
+  });
+
+  it("filters board members out of picker candidates", async () => {
+    const view = viewWithFetch(() => okJson(NOTE));
+    await view._addNote("n1");
+    const candidates = view._available([
+      { message_id: "n1", content: "x" },
+      { message_id: "n2", content: "y" },
+    ]);
+    expect(candidates.map((n) => n.message_id)).toEqual(["n2"]);
+  });
+
+  it("a tap opens the note in the editor; a drag moves the card instead", async () => {
+    const view = viewWithFetch(() => okJson(NOTE));
+    await view._addNote("n1");
+    const before = { x: view.state.cards.get("n1").x, y: view.state.cards.get("n1").y };
+    const ev = (x, y) => ({ pointerId: 1, clientX: x, clientY: y, stopPropagation() {}, preventDefault() {} });
+
+    // Tap: press and release inside the threshold → open, position unchanged.
+    view._onCardPointerDown("n1", ev(100, 100));
+    view._onCardPointerUp("n1", ev(101, 102));
+    expect(view.onOpenNote).toHaveBeenCalledWith("n1", { leave: true });
+    expect(view.state.cards.get("n1")).toMatchObject(before);
+
+    // Drag: beyond the threshold → position changes, no open.
+    view.onOpenNote.mockClear();
+    view._onCardPointerDown("n1", ev(100, 100));
+    view._onCardPointerMove("n1", ev(160, 140));
+    view._onCardPointerUp("n1", ev(160, 140));
+    expect(view.onOpenNote, "a drag opened the note").not.toHaveBeenCalled();
+    expect(view.state.cards.get("n1").x).toBeGreaterThan(before.x);
+    expect(view.state.cards.get("n1").y).toBeGreaterThan(before.y);
   });
 });
