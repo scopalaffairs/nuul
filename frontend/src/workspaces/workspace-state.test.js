@@ -125,6 +125,14 @@ describe("workspaces show instantly and keep their own state", () => {
     }
   });
 
+  it("CanvasView restores the camera from state, not from the DOM", () => {
+    // The restore must read this.state — a restore that read the world
+    // element's style back would re-derive user state from the DOM, which is
+    // the coupling this.state exists to remove.
+    const body = methodBody(stripComments(read("src/components/canvas-view.js")), "_restoreCamera");
+    expect(body, "_restoreCamera does not read state.camera").toMatch(/this\.state\.camera/);
+  });
+
   it("main-focus dispatches both staleness events", () => {
     const src = read("src/main-focus.js");
     // _signal() owns the "agentic:" prefix, so no call site spells a full event

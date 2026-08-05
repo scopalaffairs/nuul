@@ -18,8 +18,13 @@
  * surface pattern) — no index.html edit, which is the whole point.
  */
 import * as d3 from "d3";
+import { loadLayout, saveLayout } from "./canvas-store.js";
 
 let stylesInjected = false;
+
+/** Camera/layout writes are debounced by this much — a pan gesture produces a
+ *  stream of zoom events, and localStorage.setItem is synchronous. */
+const SAVE_DEBOUNCE_MS = 300;
 
 export class CanvasView {
   /** Same constructor shape as GraphView/TimelineView so the shell's _mount
@@ -37,6 +42,7 @@ export class CanvasView {
     this.state = { camera: null, cards: new Map() };
     this._stale = false;
     this._currentNoteId = null;
+    this._saveTimer = 0;
 
     // Card content goes stale when anything is written; the current-note mark
     // when the open note changes. The view subscribes itself: a dependsOn
@@ -60,6 +66,13 @@ export class CanvasView {
     this.host = host;
     this._injectStyles();
     this._build();
+    // The persisted layout seeds user state once, at mount. camera comes back
+    // exactly as left; cards are rendered from their positions by the cards
+    // task. loadLayout never throws — a corrupt value starts an empty board,
+    // by design (see canvas-store.js).
+    const layout = loadLayout();
+    this.state.camera = layout.camera;
+    this._applyCamera();
   }
 
   _injectStyles() {
@@ -76,6 +89,12 @@ export class CanvasView {
       padding:14px calc(18px + var(--safe-r)) 14px calc(18px + var(--safe-l));
       border-bottom:1px solid var(--border-subtle);flex-shrink:0;gap:14px}
     .cv-title{font-size:1.05rem;font-weight:700;color:var(--text-primary);white-space:nowrap}
+    /* touch-action:none so wheel/pinch/drag reach d3.zoom instead of scrolling
+       the pane — the shell never scrolls, so there is nothing to lose here. */
+    .cv-viewport{flex:1;position:relative;min-height:0;overflow:hidden;touch-action:none}
+    /* The world moves by transform only — never top/left — so pans and zooms
+       stay on the compositor. */
+    .cv-world{position:absolute;transform-origin:0 0;will-change:transform}
     .cv-hint{color:var(--text-muted);font-size:14px;text-align:center;padding:24px;
       position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}`;
     const el = document.createElement("style");
@@ -91,11 +110,59 @@ export class CanvasView {
         <div class="cv-title">⬚ Canvas</div>
       </div>
       <div class="cv-viewport">
+        <div class="cv-world"></div>
         <div class="cv-hint">Füge Notizen hinzu, um das Board zu füllen.</div>
       </div>`;
     this.host.appendChild(this.root);
     this.viewportEl = this.root.querySelector(".cv-viewport");
+    this.worldEl = this.root.querySelector(".cv-world");
     this.hintEl = this.root.querySelector(".cv-hint");
+
+    // d3.zoom owns the gesture stream (wheel, drag-pan, pinch) and reports one
+    // transform; _setCamera is the single seam between d3 and state.
+    this.zoom = d3.zoom()
+      .scaleExtent([0.25, 2.5])
+      .on("zoom", (ev) => this._setCamera(ev.transform))
+      .on("end", () => this._scheduleSave());
+    d3.select(this.viewportEl).call(this.zoom).on("dblclick.zoom", null);
+  }
+
+  /** The one place a new camera enters: from the d3 zoom handler, from
+   *  _restoreCamera, or from a test driving the same seam. */
+  _setCamera(t) {
+    this.state.camera = { x: t.x, y: t.y, k: t.k };
+    this._applyCamera();
+  }
+
+  _applyCamera() {
+    const c = this.state.camera ?? { x: 0, y: 0, k: 1 };
+    this.worldEl.style.transform = `translate(${c.x}px, ${c.y}px) scale(${c.k})`;
+  }
+
+  /** Put the user's camera back when the workspace is shown. Reads
+   *  this.state — never the DOM — and drives the zoom behaviour so the next
+   *  wheel tick continues from the restored transform instead of jumping. */
+  _restoreCamera() {
+    if (!this.state.camera) return;
+    const { x, y, k } = this.state.camera;
+    d3.select(this.viewportEl).call(this.zoom.transform, d3.zoomIdentity.translate(x, y).scale(k));
+  }
+
+  _scheduleSave() {
+    clearTimeout(this._saveTimer);
+    this._saveTimer = setTimeout(() => this._flushSave(), SAVE_DEBOUNCE_MS);
+  }
+
+  /** Write state to the store now, cancelling any pending debounce. hide()
+   *  calls this so the last fraction of a gesture is not lost on a switch. */
+  _flushSave() {
+    clearTimeout(this._saveTimer);
+    saveLayout({
+      camera: this.state.camera,
+      cards: Object.fromEntries(
+        [...this.state.cards].map(([id, c]) => [id, { x: c.x, y: c.y }])
+      ),
+    });
   }
 
   /** Synchronous reveal first — that IS the switch. The stale gate is what
@@ -104,6 +171,7 @@ export class CanvasView {
   show(noteId) {
     this.root.classList.add("is-active");   // synchronous — before any await
     this._currentNoteId = noteId ?? null;
+    this._restoreCamera();
     if (this._stale) { this._stale = false; this._revalidate(); }
   }
 
@@ -113,6 +181,7 @@ export class CanvasView {
   }
 
   hide() {
+    this._flushSave();
     this.root.classList.remove("is-active");
   }
 }
