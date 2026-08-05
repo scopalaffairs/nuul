@@ -441,14 +441,15 @@ export class CanvasView {
   // ------------------------------------------------------------- contract
 
   /** Synchronous reveal first — that IS the switch. The stale gate is what
-   *  makes a revisit free: nothing invalidated, no work at all. _revalidate is
-   *  filled in by the staleness task; the gate is the contract the guard pins. */
+   *  makes a revisit free: nothing invalidated, no work at all. The returned
+   *  promise is for tests and fire-and-forget callers alike — the shell never
+   *  awaits it; the board updates underneath an already-visible pane. */
   show(noteId) {
     this.root.classList.add("is-active");   // synchronous — before any await
     this._currentNoteId = noteId ?? null;
     this._restoreCamera();
     this._markCurrent();
-    if (this._stale) { this._stale = false; this._revalidate(); }
+    if (this._stale) { this._stale = false; return this._revalidate(); }
   }
 
   /** The current note's card carries the mark; the camera never moves for it
@@ -461,9 +462,34 @@ export class CanvasView {
     if (this._currentNoteId) this._cardEl(this._currentNoteId)?.classList.add("is-current");
   }
 
-  _revalidate() {
-    // Stub: content revalidation lands in the staleness task. What matters
-    // here is the gate in show(), not the body — see workspace-state.test.js.
+  /** Refetch the content of the cards on the board and update titles and
+   *  snippets in place. Positions are never touched — the arrangement is user
+   *  state, not refetchable data. If EVERY refetch failed the flag is
+   *  re-armed, so the next visit retries instead of trusting content a failed
+   *  run left behind (see workspace-revalidation.test.js). A save landing
+   *  mid-flight is never swallowed: this method only ever sets _stale, and
+   *  only on total failure. */
+  async _revalidate() {
+    const results = await Promise.allSettled(
+      [...this.state.cards.keys()].map(async (noteId) => {
+        const res = await fetch(`${this.apiBase}/api/messages/${noteId}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const note = await res.json();
+        const card = this.state.cards.get(noteId);
+        if (!card) return;   // removed while the fetch was in flight
+        const { title, snippet } = firstLine(note.content);
+        card.title = title;
+        card.snippet = snippet;
+        const el = this._cardEl(noteId);
+        if (el) {
+          el.querySelector(".cv-card-title").textContent = title || "Ohne Titel";
+          el.querySelector(".cv-card-snippet").textContent = snippet;
+        }
+      })
+    );
+    if (results.length && results.every((r) => r.status === "rejected")) {
+      this._stale = true;
+    }
   }
 
   hide() {

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { GraphView } from "../components/graph-view.js";
 import { TimelineView } from "../components/timeline-view.js";
+import { CanvasView } from "../components/canvas-view.js";
 
 /**
  * The stale flag on the ERROR path.
@@ -207,8 +208,96 @@ describe("a failed load leaves the workspace willing to retry", () => {
   });
 });
 
-describe("GraphView renders the selection it preserves", () => {
-  it("applies is-selected to the picked node and to nothing else", () => {
+describe("CanvasView revalidates card content without touching positions", () => {
+  /**
+   * The board's revalidation has two properties the other views do not share:
+   * it must never move a card (positions are the user's arrangement, not
+   * refetchable data), and a total failure must re-arm the stale flag or the
+   * next visit shows content it believes is fresh. The fake carries the
+   * minimum the real methods touch; the methods under test are the real ones.
+   */
+  function fakeCanvas() {
+    const worldEl = document.createElement("div");
+    worldEl.innerHTML =
+      `<div class="cv-card" data-id="n1">` +
+      `<div class="cv-card-title">alt</div><div class="cv-card-snippet">alt</div></div>`;
+    return {
+      apiBase: "",
+      _stale: true,
+      state: { camera: null, cards: new Map([["n1", { x: 40, y: 50, title: "alt", snippet: "alt" }]]) },
+      worldEl,
+      root: { classList: { add() {}, remove() {} } },
+      _restoreCamera() {},
+      _markCurrent() {},
+      _cardEl: CanvasView.prototype._cardEl,
+      _revalidate: CanvasView.prototype._revalidate,
+      show: CanvasView.prototype.show,
+    };
+  }
+
+  const NOTE = { id: "n1", content: "# Neu\n\nNeuer Text." };
+
+  it("a failed revalidation re-arms the stale flag, and the next show() retries", async () => {
+    const c = fakeCanvas();
+    const fetchMock = vi.fn(() => Promise.reject(new Error("offline")));
+    globalThis.fetch = fetchMock;
+
+    await c._revalidate();
+    expect(
+      c._stale,
+      "all refetches failed but the stale flag stayed down — the board now " +
+        "shows content it believes is fresh, and nothing will ever refetch it"
+    ).toBe(true);
+
+    c.show("n1");
+    expect(fetchMock.mock.calls.length, "the retry did not happen on the next visit")
+      .toBeGreaterThan(1);
+  });
+
+  it("a successful revalidation updates titles in place and keeps positions", async () => {
+    const c = fakeCanvas();
+    globalThis.fetch = vi.fn(() => okJson(NOTE));
+
+    // Through show(), as in the app: show() clears the flag, revalidate runs
+    // underneath, and a successful run leaves it down.
+    await c.show("n1");
+    expect(c._stale).toBe(false);
+    const card = c.state.cards.get("n1");
+    expect(card.title).toBe("Neu");
+    expect(
+      { x: card.x, y: card.y },
+      "revalidation moved a card — the arrangement is user state, not data"
+    ).toEqual({ x: 40, y: 50 });
+    expect(c.worldEl.querySelector(".cv-card-title").textContent).toBe("Neu");
+  });
+
+  it("show() with nothing invalidated issues no fetch at all", async () => {
+    const c = fakeCanvas();
+    c._stale = false;
+    globalThis.fetch = vi.fn(() => okJson(NOTE));
+    c.show("n1");
+    expect(globalThis.fetch, "a clean revisit hit the network").not.toHaveBeenCalled();
+  });
+
+  it("keeps an invalidation that arrives while the refetch is in flight", async () => {
+    const c = fakeCanvas();
+    let release;
+    globalThis.fetch = vi.fn(() => new Promise((r) => { release = () => r({ ok: true, json: () => Promise.resolve(NOTE) }); }));
+
+    const pending = c.show("n1");   // clears the flag, starts the refetch
+    c._stale = true;                // a save lands mid-flight
+    release();
+    await pending;
+
+    expect(
+      c._stale,
+      "revalidation finished by clearing a flag that was set DURING its run — " +
+        "the save it raced is now invisible"
+    ).toBe(true);
+  });
+});
+
+describe("GraphView renders the selection it preserves", () => {  it("applies is-selected to the picked node and to nothing else", () => {
     const g = {
       state: { selectedId: "b" },
       _nodeEls: null,
