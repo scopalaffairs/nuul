@@ -6,9 +6,9 @@ A **mobile-first, writing-centred knowledge base**: Vite + vanilla JavaScript,
 no framework. `index.html` boots exactly one entry point, **`src/main-focus.js`**,
 which builds a Tiptap editor (`components/focus-writer.js`), a Kontext rail
 (`components/context-panel.js`) and an app shell with a bottom nav
-(`components/app-shell.js`). The shell is a **workspace shell**: Write, Graph
-and Timeline are *places* listed in `workspaces/registry.js`, and Graph,
-Timeline, drawing, file import and the lookup card are reached through
+(`components/app-shell.js`). The shell is a **workspace shell**: Write, Graph,
+Timeline and Canvas are *places* listed in `workspaces/registry.js`, and Graph,
+Timeline, Canvas, drawing, file import and the lookup card are reached through
 `import()` and are not on the boot path. Styling is plain CSS files `<link>`ed
 from `index.html`, driven by tokens in `styles/tokens.css`. There is no router,
 no state container and no build-time framework — the shell swaps workspaces by
@@ -204,7 +204,7 @@ breakpoints are asserted to agree with it. What differs by class:
 
 Two kinds of surface, and the difference decides where your code goes.
 
-A **workspace** is a *place*: Write, Graph, Timeline, and later Canvas, PDF,
+A **workspace** is a *place*: Write, Graph, Timeline, Canvas, and later PDF,
 Audio, Kanban, Diff. You can *be* there. A **panel** is an *instrument* that
 lies over a place: Kontext today, later Inspector or Metadata. You cannot be in
 it; you use it while you are somewhere. When you are unsure which you are
@@ -362,8 +362,8 @@ siblings that are still modulepreloaded. Current: 681.11 KiB.
 `bundle-budget.test.js` enforces it, cross-checks the walk against
 `index.html`'s modulepreloads, and asserts the boot path is exactly
 `main` + `vendor-tiptap`. Anything else on it is a deliberate decision, not an
-accident. Surfaces that must stay behind `import()`: graph, timeline, drawing,
-file upload, lookup card, katex, lowlight, marked.
+accident. Surfaces that must stay behind `import()`: graph, timeline, canvas,
+drawing, file upload, lookup card, katex, lowlight, marked.
 
 ---
 
@@ -439,7 +439,7 @@ window.commandPalette
 // One handle per mounted workspace, named `${id}Workspace` — so a workspace
 // that has never been visited simply is not there yet. A debug handle only;
 // state lives on the instance, not here.
-window.editorWorkspace, window.graphWorkspace, window.timelineWorkspace
+window.editorWorkspace, window.graphWorkspace, window.timelineWorkspace, window.canvasWorkspace
 ```
 
 Which workspace is current also reads off the DOM:
