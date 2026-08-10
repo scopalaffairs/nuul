@@ -285,3 +285,147 @@ def test_an_unknown_membership_is_refused(canvas_app, note):
 def test_a_bad_canvas_id_is_a_400_not_a_500(canvas_app):
     client, _Session, _models = canvas_app
     assert client.get("/api/canvas/not-a-uuid").status_code == 400
+
+
+# -------------------------------------------------------------- connections
+
+def _make_note(canvas_app):
+    """A second, third, … note. The `note` fixture is function-scoped and can
+    only hand out one; connections always need at least two."""
+    _client, Session, models = canvas_app
+    db = Session()
+    try:
+        conv = models.Conversation(session_id=f"src_{uuid.uuid4()}", title="Quelle", meta={})
+        db.add(conv)
+        db.flush()
+        msg = models.Message(conversation_id=conv.id, role="user", content=f"# {uuid.uuid4()}")
+        db.add(msg)
+        db.commit()
+        return str(msg.id)
+    finally:
+        db.close()
+
+
+def _conn(source, target, **over):
+    raw = {"id": str(uuid.uuid4()), "source_message_id": source,
+           "target_message_id": target, "relation": "relates", "label": ""}
+    raw.update(over)
+    return raw
+
+
+def _card_at(message_id, x, y, z=0):
+    return {"message_id": message_id, "x": x, "y": y, "z": z}
+
+
+class TestConnections:
+    """Connections over the wire, against a real Postgres.
+
+    The reason these are integration tests and not unit tests: meta is mapped
+    as JSON rather than JSONB, so SQLAlchemy does not track in-place mutation.
+    A connection added to an existing board is exactly the write that a
+    mutation-tracking bug would silently drop, and only a real database can
+    show it.
+    """
+
+    def test_connections_survive_a_save_and_reopen(self, canvas_app):
+        client, _Session, _models = canvas_app
+        a, b = _make_note(canvas_app), _make_note(canvas_app)
+        created = client.post("/api/canvas", json={
+            "title": "Board",
+            "cards": [_card_at(a, 0, 0, 0), _card_at(b, 300, 0, 1)],
+            "connections": [_conn(a, b, relation="leads_to",
+                                  label="vielleicht dieselbe Vermeidung?")],
+        }).json()
+
+        reopened = client.get(f"/api/canvas/{created['canvas_id']}").json()
+        assert len(reopened["connections"]) == 1
+        assert reopened["connections"][0]["relation"] == "leads_to"
+        assert reopened["connections"][0]["label"] == "vielleicht dieselbe Vermeidung?"
+        assert reopened["connections"][0]["source_message_id"] == a
+
+    def test_a_board_saved_without_connections_reports_an_empty_list(self, canvas_app):
+        client, _Session, _models = canvas_app
+        a = _make_note(canvas_app)
+        created = client.post("/api/canvas", json={
+            "title": "Board", "cards": [_card_at(a, 0, 0)],
+        }).json()
+        assert created["connections"] == []
+
+    def test_the_same_pair_may_carry_several_relations(self, canvas_app):
+        # The multigraph property, asserted end to end. A server that deduped
+        # by {source, target} would return one.
+        client, _Session, _models = canvas_app
+        a, b = _make_note(canvas_app), _make_note(canvas_app)
+        created = client.post("/api/canvas", json={
+            "title": "Board",
+            "cards": [_card_at(a, 0, 0, 0), _card_at(b, 300, 0, 1)],
+            "connections": [_conn(a, b, relation="supports"),
+                            _conn(a, b, relation="contrasts")],
+        }).json()
+        assert len(created["connections"]) == 2
+
+    def test_removing_a_card_prunes_its_connections(self, canvas_app):
+        client, _Session, _models = canvas_app
+        a, b = _make_note(canvas_app), _make_note(canvas_app)
+        created = client.post("/api/canvas", json={
+            "title": "Board",
+            "cards": [_card_at(a, 0, 0, 0), _card_at(b, 300, 0, 1)],
+            "connections": [_conn(a, b)],
+        }).json()
+
+        # B leaves the board; the client forgot to drop the edge.
+        updated = client.put(f"/api/canvas/{created['canvas_id']}", json={
+            "title": "Board",
+            "cards": [_card_at(a, 0, 0)],
+            "connections": created["connections"],
+        }).json()
+        assert updated["connections"] == []
+
+    def test_an_unknown_relation_is_refused(self, canvas_app):
+        client, _Session, _models = canvas_app
+        a, b = _make_note(canvas_app), _make_note(canvas_app)
+        res = client.post("/api/canvas", json={
+            "title": "Board",
+            "cards": [_card_at(a, 0, 0, 0), _card_at(b, 300, 0, 1)],
+            "connections": [_conn(a, b, relation="causes")],
+        })
+        assert res.status_code == 400
+        assert "causes" in res.json()["detail"]
+
+    def test_a_self_edge_is_refused(self, canvas_app):
+        client, _Session, _models = canvas_app
+        a = _make_note(canvas_app)
+        res = client.post("/api/canvas", json={
+            "title": "Board", "cards": [_card_at(a, 0, 0)],
+            "connections": [_conn(a, a)],
+        })
+        assert res.status_code == 400
+
+    def test_a_connection_is_never_a_kb_edge(self, canvas_app):
+        """The domain boundary, enforced rather than described: saving and
+        then deleting a board with connections writes nothing to kb_edge, and
+        the notes outlive the board."""
+        client, Session, models = canvas_app
+        a, b = _make_note(canvas_app), _make_note(canvas_app)
+        created = client.post("/api/canvas", json={
+            "title": "Board",
+            "cards": [_card_at(a, 0, 0, 0), _card_at(b, 300, 0, 1)],
+            "connections": [_conn(a, b, relation="supports", label="gehört zusammen")],
+        }).json()
+
+        db = Session()
+        try:
+            assert db.query(models.KBEdge).count() == 0
+        finally:
+            db.close()
+
+        client.delete(f"/api/canvas/{created['canvas_id']}")
+
+        db = Session()
+        try:
+            assert db.query(models.KBEdge).count() == 0
+            survivors = db.query(models.Message).filter(
+                models.Message.id.in_([uuid.UUID(a), uuid.UUID(b)])).count()
+            assert survivors == 2, "deleting a board must not delete the notes on it"
+        finally:
+            db.close()
