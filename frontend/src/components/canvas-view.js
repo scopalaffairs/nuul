@@ -28,6 +28,7 @@ import {
   RELATIONS,
   bowOffset,
   edgePath,
+  effectivelyIdentical,
   parallelIndex,
   relationOf,
 } from "./canvas-connections.js";
@@ -117,6 +118,7 @@ export class CanvasView {
     this._currentNoteId = null;
     this._saveTimer = 0;
     this._drag = null;
+    this._connect = null;
     this._pickToken = 0;
     this._hydration = Promise.resolve();
 
@@ -236,7 +238,29 @@ export class CanvasView {
     .cv-edge-text{font-size:11px;fill:var(--text-secondary);text-anchor:middle;
       paint-order:stroke;stroke:var(--primary-dark);stroke-width:4px;
       stroke-linejoin:round;pointer-events:none;user-select:none}
-    .cv-edge-arrow{fill:var(--text-muted)}`;
+    .cv-edge-arrow{fill:var(--text-muted)}
+    /* One handle per card, at the bottom-right corner: the remove button owns
+       the top-right, and the corner is the one place on a card where an 18px
+       overlap covers no text (the snippet is line-clamped above it). */
+    .cv-conn-handle{position:absolute;right:-26px;bottom:-26px;
+      min-width:var(--touch-min);min-height:var(--touch-min);
+      display:flex;align-items:center;justify-content:center;
+      border:0;background:transparent;padding:0;cursor:crosshair;
+      touch-action:none;opacity:.5}
+    .cv-conn-dot{width:10px;height:10px;border-radius:50%;
+      background:var(--accent-blue-light);box-shadow:0 0 0 3px rgba(var(--panel-rgb),.92)}
+    .cv-card.is-drop-target{border-color:var(--accent-blue-light)}
+    .cv-edge-preview{fill:none;stroke:var(--accent-blue-light);stroke-width:1.5px;
+      stroke-dasharray:4 4;vector-effect:non-scaling-stroke;opacity:.8}
+    /* Hidden only where a pointer can reveal it. On touch there is no hover,
+       so the handle stays visible rather than becoming unreachable — and the
+       touch contract requires every :hover to sit inside this guard. */
+    @media (hover:hover){
+      .cv-conn-handle{opacity:0;transition:opacity var(--transition-fast,.15s) ease}
+      .cv-card:hover .cv-conn-handle,
+      .cv-card:focus-within .cv-conn-handle,
+      .cv-card.is-connecting .cv-conn-handle{opacity:1}
+    }`;
     const el = document.createElement("style");
     el.textContent = css;
     document.head.appendChild(el);
@@ -302,11 +326,21 @@ export class CanvasView {
 
     // Drag tracking lives at window level because a pointer leaves the card
     // mid-drag; the listeners are inert unless _drag says a gesture is open.
+    // _drag and _connect are mutually exclusive by construction —
+    // _onCardPointerDown sets exactly one — so `else if` states that rather
+    // than relying on it.
     window.addEventListener("pointermove", (ev) => {
       if (this._drag) this._onCardPointerMove(this._drag.id, ev);
+      else if (this._connect) this._onConnectPointerMove(ev);
     });
     window.addEventListener("pointerup", (ev) => {
       if (this._drag) this._onCardPointerUp(this._drag.id, ev);
+      else if (this._connect) this._onConnectPointerUp(ev);
+    });
+    // A gesture in flight is the only thing Escape means here; edge selection
+    // handles its own keys (see _onKeydown).
+    window.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape" && this._connect) this._cancelConnect();
     });
   }
 
@@ -460,7 +494,9 @@ export class CanvasView {
     el.innerHTML = `
       <div class="cv-card-title">${esc(card.title || "Ohne Titel")}</div>
       <div class="cv-card-snippet">${esc(card.snippet)}</div>
-      <button class="cv-card-remove" aria-label="Vom Board entfernen">✕</button>`;
+      <button class="cv-card-remove" aria-label="Vom Board entfernen">✕</button>
+      <button class="cv-conn-handle" aria-label="Verbindung ziehen"
+        ><span class="cv-conn-dot" aria-hidden="true"></span></button>`;
     el.style.transform = `translate(${card.x}px, ${card.y}px)`;
     el.addEventListener("pointerdown", (ev) => this._onCardPointerDown(noteId, ev));
     // Nothing here has to fend off d3.zoom: the plane's filter() already
@@ -627,6 +663,15 @@ export class CanvasView {
     // d3.zoom does not listen to pointerdown. The plane's zoom.filter() is the
     // real guard, and nothing between a card and the viewport listens for
     // pointerdown — so a call here would only look reassuring.
+    //
+    // This is also the ONE place a press on a card is assigned an owner. The
+    // handle is a child of the card, so this is the only place that can tell
+    // the two gestures apart — and doing it here is why nothing below needs a
+    // stopPropagation to defend itself.
+    if (ev.target?.closest?.(".cv-conn-handle")) {
+      this._beginConnect(noteId, ev);
+      return;
+    }
     const card = this.state.cards.get(noteId);
     if (!card) return;
     this._drag = { id: noteId, sx: ev.clientX, sy: ev.clientY, ox: card.x, oy: card.y, moved: false };
@@ -656,6 +701,124 @@ export class CanvasView {
       // A tap: reading and writing happen in the editor, so the workspace is
       // left — the same choice Timeline makes for its rows.
       this.onOpenNote?.(noteId, { leave: true });
+    }
+  }
+
+  // -------------------------------------------------------- connect gesture
+
+  /** Screen point → world coordinates, inverting the camera. The world is the
+   *  coordinate system every card position and every edge path is written in. */
+  _worldPoint(clientX, clientY) {
+    const rect = this.viewportEl.getBoundingClientRect();
+    const c = this.state.camera ?? { x: 0, y: 0, k: 1 };
+    return {
+      x: (clientX - rect.left - c.x) / c.k,
+      y: (clientY - rect.top - c.y) / c.k,
+    };
+  }
+
+  /** Which card is under the pointer, if any. A method rather than an inline
+   *  elementFromPoint call so a test can answer it without a layout engine —
+   *  what it wraps is browser geometry, not this view's logic. The ghost card
+   *  has no data-id and is therefore never a drop target. */
+  _cardAtPoint(clientX, clientY) {
+    const el = document.elementFromPoint?.(clientX, clientY)?.closest?.(".cv-card");
+    const id = el?.dataset?.id;
+    return id && this.state.cards.has(id) ? id : null;
+  }
+
+  _beginConnect(noteId, ev) {
+    if (!this.state.cards.has(noteId)) return;
+    this._connect = { source: noteId, sx: ev.clientX, sy: ev.clientY, target: null };
+    this._cardEl(noteId)?.classList.add("is-connecting");
+  }
+
+  _onConnectPointerMove(ev) {
+    const c = this._connect;
+    if (!c) return;
+
+    const target = this._cardAtPoint(ev.clientX, ev.clientY);
+    if (target !== c.target) {
+      if (c.target) this._cardEl(c.target)?.classList.remove("is-drop-target");
+      if (target && target !== c.source) this._cardEl(target)?.classList.add("is-drop-target");
+      c.target = target;
+    }
+    this._drawPreview(this._worldPoint(ev.clientX, ev.clientY));
+  }
+
+  _onConnectPointerUp(ev) {
+    const c = this._connect;
+    if (!c) return;
+    const moved = Math.hypot(ev.clientX - c.sx, ev.clientY - c.sy) >= DRAG_THRESHOLD_PX;
+    const world = this._worldPoint(ev.clientX, ev.clientY);
+    const target = c.target;
+    this._cancelConnect();
+
+    if (target && target !== c.source) {
+      this._connectTo(c.source, target);
+      return;
+    }
+    // A tap on the handle is not a gesture; only a real drag into open space
+    // is an intent to put something there.
+    if (!moved) return;
+    this._openGhost?.(c.source, world);
+  }
+
+  _cancelConnect() {
+    const c = this._connect;
+    this._connect = null;
+    if (!c) return;
+    this._cardEl(c.source)?.classList.remove("is-connecting");
+    if (c.target) this._cardEl(c.target)?.classList.remove("is-drop-target");
+    this.edgesEl.querySelector(".cv-edge-preview")?.remove();
+  }
+
+  /** The provisional line from the source card to the pointer. Straight and
+   *  dashed: it is not an edge yet, and it should not look like one. */
+  _drawPreview(world) {
+    const from = this._cardRect(this._connect.source);
+    if (!from) return;
+    let path = this.edgesEl.querySelector(".cv-edge-preview");
+    if (!path) {
+      path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("class", "cv-edge-preview");
+      this.edgesEl.appendChild(path);
+    }
+    path.setAttribute("d", edgePath(from, { x: world.x, y: world.y, w: 0, h: 0 }, 0).d);
+  }
+
+  /**
+   * Create the connection a completed drag asks for — or, when that would be
+   * indistinguishable from one already on the board, select that one instead.
+   *
+   * THIS IS THE ONLY DUPLICATE CHECK IN THE SYSTEM, and it is about what a
+   * DRAG does, not about what may be stored. The model is a multigraph:
+   * storage, the wire format and the server all accept several connections
+   * between the same pair, and a typed or labelled edge never blocks a new
+   * one. See canvas-connections.js `effectivelyIdentical`.
+   */
+  _connectTo(source, target) {
+    if (!source || !target || source === target) return null;
+    const candidate = { source, target, relation: DEFAULT_RELATION, label: "" };
+    const existing = [...this.state.connections.values()]
+      .find((conn) => effectivelyIdentical(conn, candidate));
+    if (existing) {
+      this._selectEdge(existing.id);
+      return existing.id;
+    }
+    return this._addConnection(candidate);
+  }
+
+  /** The selected edge, or null. Selection is pure class shuffling — no
+   *  network, no state beyond the id. */
+  _selectEdge(id) {
+    this._selectedEdgeId = id ?? null;
+    for (const g of this.edgesEl.querySelectorAll(".cv-edge.is-selected")) {
+      g.classList.remove("is-selected");
+    }
+    if (id) {
+      this.edgesEl.querySelector(`.cv-edge[data-edge-id="${escSel(id)}"]`)
+        ?.classList.add("is-selected");
     }
   }
 
