@@ -33,7 +33,26 @@ function isValidCanvasRef(c) {
   return c == null || (typeof c === "object" && !Array.isArray(c) && typeof c.id === "string");
 }
 
-const EMPTY = () => ({ camera: null, cards: {}, canvas: null });
+/** Connections are a LIST, not a map keyed by id: the view holds them in a
+ *  Map whose insertion order is meaningful, and an object round-trip would
+ *  lose that for nothing.
+ *
+ *  Only the shape is checked, never the relation name. The store must not
+ *  learn the vocabulary — a value it does not recognise is the view's problem
+ *  to coerce (canvas-connections.js `relationOf`), and a store that rejected
+ *  an unknown relation would throw away a whole board written by a newer
+ *  build. */
+function isValidConnections(connections) {
+  if (connections === undefined) return true;   // written before connections existed
+  if (!Array.isArray(connections)) return false;
+  return connections.every((c) =>
+    c && typeof c === "object" && !Array.isArray(c)
+    && typeof c.id === "string"
+    && typeof c.source === "string"
+    && typeof c.target === "string");
+}
+
+const EMPTY = () => ({ camera: null, cards: {}, canvas: null, connections: [] });
 
 /** → { camera: {x,y,k} | null, cards: { [noteId]: {x,y} }, canvas: {id,title} | null }.
  *  Any problem — missing, corrupt, wrong shape, unknown version — returns an
@@ -44,7 +63,11 @@ const EMPTY = () => ({ camera: null, cards: {}, canvas: null });
  *  unsaved board and a payload carrying it is still readable by code that
  *  ignores it. Bumping the version would have been the expensive way to say
  *  the same thing — every existing board on every device would have been
- *  discarded as "unknown version" on the next load. */
+ *  discarded as "unknown version" on the next load.
+ *
+ *  `connections` was added the same way and for the same reason: the key is
+ *  optional in both directions, so a payload written before connections
+ *  existed reads as a board with none. */
 export function loadLayout() {
   try {
     const raw = localStorage.getItem(CANVAS_LAYOUT_KEY);
@@ -52,10 +75,15 @@ export function loadLayout() {
     const parsed = JSON.parse(raw);
     if (!parsed || parsed.v !== VERSION) return EMPTY();
     if (!isValidCamera(parsed.camera) || !isValidCards(parsed.cards)
-        || !isValidCanvasRef(parsed.canvas)) {
+        || !isValidCanvasRef(parsed.canvas) || !isValidConnections(parsed.connections)) {
       return EMPTY();
     }
-    return { camera: parsed.camera, cards: parsed.cards, canvas: parsed.canvas ?? null };
+    return {
+      camera: parsed.camera,
+      cards: parsed.cards,
+      canvas: parsed.canvas ?? null,
+      connections: parsed.connections ?? [],
+    };
   } catch {
     return EMPTY();
   }
@@ -73,6 +101,7 @@ export function saveLayout(layout) {
         camera: layout.camera ?? null,
         cards: layout.cards ?? {},
         canvas: layout.canvas ?? null,
+        connections: layout.connections ?? [],
       })
     );
   } catch (err) {
