@@ -2,10 +2,12 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { CanvasView } from "./canvas-view.js";
 import {
   fromWireCards,
+  fromWireConnections,
   listCanvases,
   loadCanvas,
   saveCanvas,
   toWireCards,
+  toWireConnections,
 } from "./canvas-conversation.js";
 
 /**
@@ -252,5 +254,119 @@ describe("CanvasView saving and reopening a board", () => {
 
     expect(view.state.canvas).toBeNull();
     expect([...view.state.cards.keys()], "deleting a board removed its cards").toEqual(["n1"]);
+  });
+});
+
+describe("connections on the wire", () => {
+  /**
+   * This module is the ONLY place that knows the wire calls an endpoint
+   * `source_message_id` while the view calls it `source` — the same
+   * translation it already performs for noteId <-> message_id. Keeping the
+   * two vocabularies apart is what lets the view stay readable and the API
+   * stay explicit.
+   */
+  const wireRow = (over = {}) => ({
+    id: "c1",
+    source_message_id: "note-a",
+    target_message_id: "note-b",
+    relation: "relates",
+    label: "",
+    created_at: "2026-08-10T00:00:00",
+    updated_at: "2026-08-10T00:00:00",
+    ...over,
+  });
+
+  it("toWireConnections renames the endpoints and keeps type and label", () => {
+    const [row] = toWireConnections([
+      { id: "c1", source: "note-a", target: "note-b", relation: "leads_to", label: "deshalb" },
+    ]);
+    expect(row.source_message_id).toBe("note-a");
+    expect(row.target_message_id).toBe("note-b");
+    expect(row.relation).toBe("leads_to");
+    expect(row.label).toBe("deshalb");
+    expect(row.source, "the view's vocabulary leaked onto the wire").toBeUndefined();
+  });
+
+  it("toWireConnections accepts the Map the view actually holds", () => {
+    const map = new Map([["c1", {
+      id: "c1", source: "note-a", target: "note-b", relation: "relates", label: "",
+    }]]);
+    expect(toWireConnections(map)).toHaveLength(1);
+  });
+
+  it("fromWireConnections renames back", () => {
+    const [conn] = fromWireConnections([wireRow({ relation: "contrasts", label: "aber" })]);
+    expect(conn.source).toBe("note-a");
+    expect(conn.target).toBe("note-b");
+    expect(conn.relation).toBe("contrasts");
+    expect(conn.label).toBe("aber");
+    expect(conn.createdAt).toBe("2026-08-10T00:00:00");
+  });
+
+  it("keeps two connections between the same pair", () => {
+    const rows = fromWireConnections([
+      wireRow({ id: "c1", relation: "supports" }),
+      wireRow({ id: "c2", relation: "contrasts" }),
+    ]);
+    expect(rows).toHaveLength(2);
+  });
+
+  it("drops an unreadable row rather than the whole board", () => {
+    expect(fromWireConnections([null, wireRow(), { id: "x" }, "nope"])).toHaveLength(1);
+  });
+
+  it("returns an empty list for a response with no connections key", () => {
+    expect(fromWireConnections(undefined)).toEqual([]);
+  });
+
+  it("defaults a missing relation to relates rather than dropping the edge", () => {
+    const [conn] = fromWireConnections([wireRow({ relation: undefined })]);
+    expect(conn.relation).toBe("relates");
+  });
+
+  it("saveCanvas sends connections in the body", async () => {
+    const fetchMock = vi.fn(() => Promise.resolve({
+      ok: true, status: 200,
+      json: () => Promise.resolve({ canvas_id: "cv1", title: "B", membership: "reference",
+                                    camera: null, cards: [], connections: [] }),
+    }));
+    globalThis.fetch = fetchMock;
+
+    await saveCanvas("", {
+      canvasId: null, title: "B", camera: null,
+      cards: new Map([["note-a", { x: 0, y: 0 }]]),
+      connections: new Map([["c1", {
+        id: "c1", source: "note-a", target: "note-b", relation: "relates", label: "",
+      }]]),
+    });
+
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.connections).toHaveLength(1);
+    expect(body.connections[0].source_message_id).toBe("note-a");
+  });
+
+  it("saveCanvas sends an empty list when the caller passes no connections", async () => {
+    const fetchMock = vi.fn(() => Promise.resolve({
+      ok: true, status: 200,
+      json: () => Promise.resolve({ canvas_id: "cv1", title: "B", membership: "reference",
+                                    camera: null, cards: [], connections: [] }),
+    }));
+    globalThis.fetch = fetchMock;
+    await saveCanvas("", { canvasId: null, title: "B", camera: null, cards: new Map() });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).connections).toEqual([]);
+  });
+
+  it("loadCanvas surfaces connections in the view's vocabulary", async () => {
+    globalThis.fetch = vi.fn(() => Promise.resolve({
+      ok: true, status: 200,
+      json: () => Promise.resolve({
+        canvas_id: "cv1", title: "B", membership: "reference", camera: null,
+        cards: [{ message_id: "note-a", x: 0, y: 0, z: 0 }],
+        connections: [wireRow()],
+      }),
+    }));
+    const board = await loadCanvas("", "cv1");
+    expect(board.connections).toHaveLength(1);
+    expect(board.connections[0].target).toBe("note-b");
   });
 });

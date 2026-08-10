@@ -17,6 +17,11 @@
  *
  * Card order is paint order — index 0 is furthest back — matching the order
  * CanvasView renders its cards in and the order the server stores them in.
+ *
+ * Connections travel the same way and for the same reason: ids, a relation
+ * name and a label, never note content. They are Canvas-LOCAL interpretations
+ * — the server stores them inside the board's own document and no code on
+ * either side turns them into knowledge-graph edges.
  */
 
 /** Everything here fails soft in the same way: the caller gets null (or an
@@ -59,6 +64,49 @@ export function fromWireCards(cards) {
     .sort((a, b) => a.z - b.z);
 }
 
+/** view connections -> wire connections. Accepts the Map the view holds or a
+ *  plain array, so a caller never has to spread one into the other.
+ *
+ *  The endpoint rename is the point of this function: the view says
+ *  `source`/`target`, the API says `source_message_id`/`target_message_id`,
+ *  and this module is the only place both vocabularies are in scope — exactly
+ *  as it already is for noteId <-> message_id. */
+export function toWireConnections(connections) {
+  const list = connections instanceof Map ? [...connections.values()] : (connections || []);
+  return list.map((c) => ({
+    id: c.id,
+    source_message_id: c.source,
+    target_message_id: c.target,
+    relation: c.relation || "relates",
+    label: c.label || "",
+    created_at: c.createdAt ?? null,
+    updated_at: c.updatedAt ?? null,
+  }));
+}
+
+/** wire -> the shape CanvasView holds. Unreadable rows are dropped rather
+ *  than allowed to throw: one bad connection must not cost the board, the
+ *  same policy fromWireCards already applies.
+ *
+ *  Order is NOT normalised and duplicates are NOT collapsed. Two connections
+ *  between the same pair are two connections — the model is a multigraph, and
+ *  the only place a duplicate is declined is at drag time in the view. */
+export function fromWireConnections(rows) {
+  return (Array.isArray(rows) ? rows : [])
+    .filter((c) => c && typeof c === "object"
+      && typeof c.source_message_id === "string"
+      && typeof c.target_message_id === "string")
+    .map((c) => ({
+      id: typeof c.id === "string" && c.id ? c.id : `${c.source_message_id}-${c.target_message_id}`,
+      source: c.source_message_id,
+      target: c.target_message_id,
+      relation: c.relation || "relates",
+      label: typeof c.label === "string" ? c.label : "",
+      createdAt: c.created_at || null,
+      updatedAt: c.updated_at || null,
+    }));
+}
+
 function toCanvas(body) {
   if (!body || typeof body !== "object") return null;
   return {
@@ -68,6 +116,7 @@ function toCanvas(body) {
     membership: body.membership || null,
     camera: body.camera ?? null,
     cards: fromWireCards(body.cards),
+    connections: fromWireConnections(body.connections),
   };
 }
 
@@ -95,11 +144,12 @@ export async function loadCanvas(apiBase, canvasId) {
  * default, so there is exactly one place the answer lives. The parameter
  * exists so that choosing per-board later needs no change here.
  */
-export async function saveCanvas(apiBase, { canvasId = null, title, camera, cards, membership }) {
+export async function saveCanvas(apiBase, { canvasId = null, title, camera, cards, connections, membership }) {
   const body = {
     title: title ?? null,
     camera: camera ?? null,
     cards: toWireCards(cards),
+    connections: toWireConnections(connections),
   };
   if (membership) body.membership = membership;
 
