@@ -120,6 +120,10 @@ export class CanvasView {
     this._saveTimer = 0;
     this._drag = null;
     this._connect = null;
+    this._ghost = null;
+    /** The in-flight ghost commit, so a test (and a later caller) can await
+     *  the note creation a keystroke started. */
+    this._ghostWork = Promise.resolve();
     this._pickToken = 0;
     this._hydration = Promise.resolve();
 
@@ -241,6 +245,13 @@ export class CanvasView {
       stroke-linejoin:round;pointer-events:none;user-select:none}
     .cv-edge-arrow{fill:var(--text-muted)}
     .cv-edge-delete{color:var(--error-color)}
+    /* A ghost is a card that does not exist yet: same box, no data-id, no
+       drag handler, and no note behind it until the user types one. */
+    .cv-card.is-ghost{cursor:text;display:flex;align-items:center;
+      border-style:dashed;border-color:var(--accent-blue-light)}
+    .cv-ghost-input{width:100%;min-height:var(--touch-min);border:0;padding:0;
+      background:transparent;color:var(--text-primary);
+      font-size:var(--text-input-min,16px);outline:none}
     /* One handle per card, at the bottom-right corner: the remove button owns
        the top-right, and the corner is the one place on a card where an 18px
        overlap covers no text (the snippet is line-clamped above it). */
@@ -846,7 +857,7 @@ export class CanvasView {
     // A tap on the handle is not a gesture; only a real drag into open space
     // is an intent to put something there.
     if (!moved) return;
-    this._openGhost?.(c.source, world);
+    this._openGhost(c.source, world);
   }
 
   _cancelConnect() {
@@ -905,6 +916,118 @@ export class CanvasView {
       this.edgesEl.querySelector(`.cv-edge[data-edge-id="${escSel(id)}"]`)
         ?.classList.add("is-selected");
     }
+  }
+
+  // ------------------------------------------------------------ ghost card
+
+  /** The editor's session, read the same way focus-writer reads it: a note
+   *  made here belongs to the user's current session exactly as one typed in
+   *  the editor does. */
+  _sessionId() {
+    let sessionId = localStorage.getItem("agentic_session_id");
+    if (!sessionId) {
+      sessionId = `focus_${Date.now()}`;
+      localStorage.setItem("agentic_session_id", sessionId);
+    }
+    return sessionId;
+  }
+
+  /**
+   * A card that does not exist yet, at the point the connector was released.
+   *
+   * NOTHING is created here. The note is written from what the user types,
+   * after they type it — see _commitGhost for why that ordering is not a
+   * stylistic choice.
+   */
+  _openGhost(sourceId, world) {
+    this._closeGhost();
+
+    const el = document.createElement("div");
+    el.className = "cv-card is-ghost";
+    el.style.transform = `translate(${Math.round(world.x)}px, ${Math.round(world.y)}px)`;
+    el.innerHTML = `<input class="cv-ghost-input" type="text" placeholder="Neue Notiz…"
+      aria-label="Titel der neuen Notiz">`;
+
+    // No data-id: _cardAtPoint checks state.cards, so a ghost is never a drop
+    // target and never a card the picker or the save path can see.
+    this.worldEl.appendChild(el);
+    this._ghost = {
+      el, source: sourceId, x: Math.round(world.x), y: Math.round(world.y), busy: false,
+    };
+    this._ghostWork = Promise.resolve();
+
+    const input = el.querySelector(".cv-ghost-input");
+    input.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        this._ghostWork = this._commitGhost();
+      } else if (ev.key === "Escape") {
+        ev.preventDefault();
+        this._closeGhost();
+      }
+      // Backspace must reach the input, not _onKeydown's edge delete. It does:
+      // that handler ignores any key whose target is a text field.
+    });
+    input.addEventListener("blur", () => { this._ghostWork = this._commitGhost(); });
+    input.focus();
+  }
+
+  /**
+   * Turn the ghost into a real note, then connect it.
+   *
+   * THE ORDER IS THE POINT. POST /api/messages collapses byte-identical
+   * content within one conversation and returns the EXISTING message_id
+   * (routes/messages.py's importer idempotency guard). Creating the note first
+   * with placeholder content would therefore hand the second ghost the first
+   * ghost's id: one card where the user made two, joined by a self-edge.
+   * Deriving the content from what was typed avoids that by construction.
+   *
+   * The guard can still fire on two genuinely identical titles, so the
+   * duplicate answer is handled rather than assumed away: the ghost is
+   * dropped and only the connection is drawn.
+   */
+  async _commitGhost() {
+    const ghost = this._ghost;
+    if (!ghost || ghost.busy) return;            // Enter then blur is one commit
+    const input = ghost.el.querySelector(".cv-ghost-input");
+    const content = input.value.trim();
+    if (!content) {
+      this._closeGhost();
+      return;
+    }
+    ghost.busy = true;
+
+    let noteId = null;
+    try {
+      const res = await fetch(`${this.apiBase}/api/messages`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: this._sessionId(), content, role: "user" }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      noteId = data.message_id || data.id;
+    } catch {
+      // The ghost stays, holding the text. Losing a sentence the user just
+      // typed because the network blinked is the one outcome worth avoiding.
+      toast.error("Notiz konnte nicht erstellt werden.");
+      ghost.busy = false;
+      return;
+    }
+
+    const { source, x, y } = ghost;
+    this._closeGhost();
+    if (!noteId) return;
+
+    const added = await this._addNote(noteId, { x, y });
+    if (!added && noteId === source) return;     // collapsed onto its own source
+    if (!added) toast.info("Diese Notiz liegt bereits auf dem Board.");
+    this._connectTo(source, noteId);
+  }
+
+  _closeGhost() {
+    this._ghost?.el.remove();
+    this._ghost = null;
   }
 
   // ---------------------------------------------------------------- picker
