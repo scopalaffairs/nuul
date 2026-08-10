@@ -25,6 +25,7 @@ import { loadLayout, saveLayout } from "./canvas-store.js";
 import { deleteCanvas, listCanvases, loadCanvas, saveCanvas } from "./canvas-conversation.js";
 import {
   DEFAULT_RELATION,
+  MAX_LABEL_LEN,
   RELATIONS,
   bowOffset,
   edgePath,
@@ -239,6 +240,7 @@ export class CanvasView {
       paint-order:stroke;stroke:var(--primary-dark);stroke-width:4px;
       stroke-linejoin:round;pointer-events:none;user-select:none}
     .cv-edge-arrow{fill:var(--text-muted)}
+    .cv-edge-delete{color:var(--error-color)}
     /* One handle per card, at the bottom-right corner: the remove button owns
        the top-right, and the corner is the one place on a card where an 18px
        overlap covers no text (the snippet is line-clamped above it). */
@@ -337,10 +339,28 @@ export class CanvasView {
       if (this._drag) this._onCardPointerUp(this._drag.id, ev);
       else if (this._connect) this._onConnectPointerUp(ev);
     });
-    // A gesture in flight is the only thing Escape means here; edge selection
-    // handles its own keys (see _onKeydown).
-    window.addEventListener("keydown", (ev) => {
-      if (ev.key === "Escape" && this._connect) this._cancelConnect();
+    window.addEventListener("keydown", (ev) => this._onKeydown(ev));
+
+    // Edge selection deliberately does NOT go through zoom.filter(): a press
+    // on a line still pans the plane, and the edge claims only a press that
+    // turned out to be a tap — the same threshold cards use for tap-vs-drag.
+    // Excluding edges from the filter would disable panning wherever a line
+    // crosses empty space.
+    this.worldEl.addEventListener("pointerdown", (ev) => {
+      const g = ev.target?.closest?.(".cv-edge");
+      this._edgePress = g ? { id: g.dataset.edgeId, x: ev.clientX, y: ev.clientY } : null;
+    });
+    this.worldEl.addEventListener("click", (ev) => {
+      const press = this._edgePress;
+      this._edgePress = null;
+      const g = ev.target?.closest?.(".cv-edge");
+      if (!g || !press || g.dataset.edgeId !== press.id) {
+        if (!g) this._selectEdge(null);
+        return;
+      }
+      if (Math.hypot(ev.clientX - press.x, ev.clientY - press.y) >= DRAG_THRESHOLD_PX) return;
+      this._selectEdge(press.id);
+      this._openEdgeSheet(press.id);
     });
   }
 
@@ -702,6 +722,71 @@ export class CanvasView {
       // left — the same choice Timeline makes for its rows.
       this.onOpenNote?.(noteId, { leave: true });
     }
+  }
+
+  /** Escape cancels a gesture in flight; Delete/Backspace removes the
+   *  selected edge. Both are guarded twice: the canvas must be the visible
+   *  workspace, and the key must not have been meant for a text field — a
+   *  Backspace inside the edge sheet's own label input would otherwise delete
+   *  the edge being labelled. */
+  _onKeydown(ev) {
+    if (ev.key === "Escape" && this._connect) {
+      this._cancelConnect();
+      return;
+    }
+    if (ev.key !== "Delete" && ev.key !== "Backspace") return;
+    if (!this._selectedEdgeId) return;
+    if (!this.root?.classList.contains("is-active")) return;
+    if (ev.target?.closest?.("input, textarea, [contenteditable=true]")) return;
+    ev.preventDefault();
+    this._deleteEdge(this._selectedEdgeId);
+  }
+
+  /** The edge's controls. A bottom sheet rather than a floating toolbar or an
+   *  inspector: it is the primitive every other menu in this app already uses,
+   *  it costs no permanent chrome on the plane, and it works the same on a
+   *  phone as on a desktop.
+   *
+   *  Everything is passed as `content` rather than `items` so the free-text
+   *  field can come first — the label matters more than the vocabulary. */
+  async _openEdgeSheet(edgeId) {
+    const conn = this.state.connections.get(edgeId);
+    if (!conn) return;
+
+    const content = document.createElement("div");
+    content.className = "cv-picker";
+    content.innerHTML = `
+      <input class="cv-pick-input cv-edge-label" type="text"
+        placeholder="Beziehung beschreiben…" aria-label="Freitext zur Verbindung"
+        maxlength="${MAX_LABEL_LEN}" value="${esc(conn.label)}">
+      <div class="cv-pick-results">
+        ${Object.entries(RELATIONS).map(([name, spec]) => `
+          <button class="cv-pick-row" data-sheet-item="rel:${esc(name)}">
+            <span aria-hidden="true">${esc(spec.mark)}</span> ${esc(spec.label)}
+            ${name === relationOf(conn.relation) ? "<small>aktuell</small>" : ""}
+          </button>`).join("")}
+      </div>
+      <button class="cv-pick-row cv-edge-delete" data-sheet-item="del">Verbindung löschen</button>`;
+
+    const input = content.querySelector(".cv-edge-label");
+    const picked = await openSheet({ title: "Verbindung", content });
+
+    // The element has left the DOM by now; the reference still holds what the
+    // user typed. Dismissing the sheet is not a cancel — it is how you leave
+    // after typing a label, which is the single most common thing to do here.
+    const label = input.value.trim().slice(0, MAX_LABEL_LEN);
+
+    // The edge can be gone: the board revalidates, and a card can be removed,
+    // while a sheet is open.
+    if (!this.state.connections.has(edgeId)) return;
+    if (picked === "del") {
+      this._deleteEdge(edgeId);
+      return;
+    }
+    this._updateEdge(edgeId, {
+      relation: picked?.startsWith("rel:") ? picked.slice(4) : conn.relation,
+      label,
+    });
   }
 
   // -------------------------------------------------------- connect gesture
