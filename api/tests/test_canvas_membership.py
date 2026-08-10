@@ -145,3 +145,86 @@ def test_copy_membership_refuses_loudly_rather_than_silently_referencing():
         CopyMembership().attach(None, None, [_card()])
     with pytest.raises(NotImplementedError):
         CopyMembership().detach(None, None, [str(uuid.uuid4())])
+
+
+class TestConnectionsInTheDocument:
+    """Connections ride in the same document as the arrangement, under the
+    SAME version. Bumping CANVAS_DOC_VERSION would make read_doc reject every
+    board that exists today — the field is optional in both directions
+    instead, exactly as canvas-store.js's `canvas` field already is."""
+
+    def _cards(self, *ids):
+        return [CanvasCard(message_id=i, x=0, y=0, z=n) for n, i in enumerate(ids)]
+
+    def _conn(self, source, target, **over):
+        from apps.canvas_connections import parse_connections
+        raw = {"id": str(uuid.uuid4()), "source_message_id": source,
+               "target_message_id": target, "relation": "relates", "label": ""}
+        raw.update(over)
+        return parse_connections([raw])[0]
+
+    def test_build_doc_still_accepts_three_arguments(self):
+        # Every existing caller predates connections and must keep working.
+        a = str(uuid.uuid4())
+        doc = build_doc(ReferenceMembership(), None, self._cards(a))
+        assert doc["canvas"]["connections"] == []
+
+    def test_version_is_unchanged(self):
+        assert CANVAS_DOC_VERSION == 1
+
+    def test_connections_round_trip_through_the_document(self):
+        a, b = str(uuid.uuid4()), str(uuid.uuid4())
+        doc = build_doc(
+            ReferenceMembership(), None, self._cards(a, b),
+            [self._conn(a, b, relation="leads_to", label="deshalb")],
+        )
+
+        class _Conv:
+            meta = doc
+
+        restored = read_doc(_Conv())
+        assert len(restored["connections"]) == 1
+        assert restored["connections"][0].relation == "leads_to"
+        assert restored["connections"][0].label == "deshalb"
+
+    def test_build_doc_prunes_a_connection_to_a_card_that_left(self):
+        a, b, gone = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
+        doc = build_doc(
+            ReferenceMembership(), None, self._cards(a, b),
+            [self._conn(a, b), self._conn(a, gone)],
+        )
+        assert len(doc["canvas"]["connections"]) == 1
+
+    def test_read_doc_prunes_defensively_too(self):
+        # A document written by an older build could carry a dangling edge.
+        # The view must never see one.
+        a, b, gone = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
+
+        class _Conv:
+            meta = {
+                "kind": CANVAS_KIND,
+                "canvas": {
+                    "v": CANVAS_DOC_VERSION, "membership": "reference", "camera": None,
+                    "cards": [{"message_id": a, "x": 0, "y": 0, "z": 0},
+                              {"message_id": b, "x": 1, "y": 1, "z": 1}],
+                    "connections": [
+                        {"id": str(uuid.uuid4()), "source_message_id": a,
+                         "target_message_id": gone, "relation": "relates", "label": ""},
+                    ],
+                },
+            }
+
+        assert read_doc(_Conv())["connections"] == []
+
+    def test_a_document_without_connections_reads_as_a_board_with_none(self):
+        a = str(uuid.uuid4())
+
+        class _Conv:
+            meta = {
+                "kind": CANVAS_KIND,
+                "canvas": {"v": CANVAS_DOC_VERSION, "membership": "reference",
+                           "camera": None,
+                           "cards": [{"message_id": a, "x": 0, "y": 0, "z": 0}]},
+            }
+
+        assert read_doc(_Conv())["connections"] == []
