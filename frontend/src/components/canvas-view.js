@@ -23,6 +23,14 @@ import { confirmAction } from "../utils/confirm.js";
 import { openSheet } from "./sheet.js";
 import { loadLayout, saveLayout } from "./canvas-store.js";
 import { deleteCanvas, listCanvases, loadCanvas, saveCanvas } from "./canvas-conversation.js";
+import {
+  DEFAULT_RELATION,
+  RELATIONS,
+  bowOffset,
+  edgePath,
+  parallelIndex,
+  relationOf,
+} from "./canvas-connections.js";
 
 let stylesInjected = false;
 
@@ -42,6 +50,12 @@ const CARD_W = 240;
  *  adds does not stack into one invisible pile. */
 const CASCADE_PX = 24;
 
+/** Cards are auto-height, so a rect is measured from the DOM. jsdom reports 0
+ *  for every offsetHeight, and an edge to a zero-height card would collapse
+ *  onto the card's top edge — this is the height used when measurement is
+ *  unavailable, not a layout constant. */
+const CARD_H_FALLBACK = 84;
+
 const esc = (s) => String(s == null ? "" : s)
   .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -49,6 +63,18 @@ const esc = (s) => String(s == null ? "" : s)
  *  selector must not break on a stray quote — and jsdom has no global CSS. */
 const escSel = (s) =>
   globalThis.CSS?.escape ? CSS.escape(s) : String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+
+/** crypto.randomUUID everywhere it exists (every browser this app targets and
+ *  Node's jsdom runner). The fallback keeps the uuid SHAPE because the server
+ *  re-mints an id it cannot parse as a uuid, which would silently rename the
+ *  connection between the save and the next load. */
+function newConnectionId() {
+  if (globalThis.crypto?.randomUUID) return crypto.randomUUID();
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
 
 /** Title = first content line, markdown stripped; snippet = the rest, one
  *  line. In the spirit of timeline-view's firstLine — a card and a timeline
@@ -79,9 +105,15 @@ export class CanvasView {
      *  `canvas` is the saved board this plane is currently showing — a
      *  conversation id, its title, and the membership rule the server wrote it
      *  under — or null while the board is unsaved. The Map's insertion order
-     *  is the paint order, and it is what gets persisted as z. */
-    this.state = { camera: null, cards: new Map(), canvas: null };
+     *  is the paint order, and it is what gets persisted as z.
+     *
+     *  connections: id → { id, source, target, relation, label, createdAt,
+     *  updatedAt } — the relations the user drew between cards on THIS board.
+     *  They are canvas-local interpretations, never knowledge-graph edges; see
+     *  canvas-connections.js and api/apps/canvas_connections.py. */
+    this.state = { camera: null, cards: new Map(), canvas: null, connections: new Map() };
     this._stale = false;
+    this._selectedEdgeId = null;
     this._currentNoteId = null;
     this._saveTimer = 0;
     this._drag = null;
@@ -121,7 +153,12 @@ export class CanvasView {
       : null;
     this._applyCamera();
     this._updateBoardName();
-    this._hydration = this._hydrate(layout.cards);
+    for (const conn of layout.connections || []) {
+      this.state.connections.set(conn.id, { ...conn });
+    }
+    // Edges are drawn after the cards exist: _layoutEdges needs a rect for
+    // both endpoints, and a card only has one once it is in the DOM.
+    this._hydration = this._hydrate(layout.cards).then(() => this._renderEdges());
   }
 
   _injectStyles() {
@@ -180,7 +217,26 @@ export class CanvasView {
     .cv-board-row{display:flex;align-items:center;gap:6px}
     .cv-board-row .cv-pick-row{flex:1;min-width:0}
     .cv-board-del{min-width:var(--touch-min);min-height:var(--touch-min);border:0;
-      background:transparent;color:var(--text-muted);font-size:13px;cursor:pointer;border-radius:8px}`;
+      background:transparent;color:var(--text-muted);font-size:13px;cursor:pointer;border-radius:8px}
+    /* The edge layer lives INSIDE .cv-world, so it inherits the camera
+       transform: a pan or a zoom moves cards and edges together with no
+       recomputation. 1x1 with overflow visible because the world is unbounded
+       — there is no viewport to size, only a coordinate origin. */
+    .cv-edges{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;
+      pointer-events:none}
+    /* Hit first, so the visible line paints over its own hitbox. */
+    .cv-edge-hit{fill:none;stroke:transparent;stroke-width:18px;pointer-events:stroke;
+      vector-effect:non-scaling-stroke;cursor:pointer}
+    /* non-scaling-stroke does double duty: the line stays 1.5px at k=0.25
+       instead of vanishing, and the hitbox stays a constant DEVICE width
+       instead of shrinking exactly when it is hardest to hit. */
+    .cv-edge-line{fill:none;stroke:var(--text-muted);stroke-width:1.5px;opacity:.6;
+      vector-effect:non-scaling-stroke}
+    .cv-edge.is-selected .cv-edge-line{stroke:var(--accent-blue-light);opacity:1}
+    .cv-edge-text{font-size:11px;fill:var(--text-secondary);text-anchor:middle;
+      paint-order:stroke;stroke:var(--primary-dark);stroke-width:4px;
+      stroke-linejoin:round;pointer-events:none;user-select:none}
+    .cv-edge-arrow{fill:var(--text-muted)}`;
     const el = document.createElement("style");
     el.textContent = css;
     document.head.appendChild(el);
@@ -207,6 +263,7 @@ export class CanvasView {
     this.worldEl = this.root.querySelector(".cv-world");
     this.hintEl = this.root.querySelector(".cv-hint");
     this.boardNameEl = this.root.querySelector(".cv-board-name");
+    this.edgesEl = this._buildEdgeLayer();
 
     const actions = { add: () => this._openPicker(), save: () => this._openSave(), boards: () => this._openBoards() };
     this.root.querySelector(".cv-actions").addEventListener("click", (ev) => {
@@ -253,6 +310,25 @@ export class CanvasView {
     });
   }
 
+  /** The SVG layer, inserted as the world's FIRST child so every card paints
+   *  over it — edges are subordinate to notes, and that is expressed by
+   *  document order rather than by a z-index nobody can find later. */
+  _buildEdgeLayer() {
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("class", "cv-edges");
+    svg.innerHTML = `
+      <defs>
+        <marker id="cv-arrow" viewBox="0 0 8 8" refX="7" refY="4"
+                markerWidth="7" markerHeight="7" orient="auto-start-reverse"
+                markerUnits="userSpaceOnUse">
+          <path class="cv-edge-arrow" d="M0,0 L8,4 L0,8 z"/>
+        </marker>
+      </defs>`;
+    this.worldEl.prepend(svg);
+    return svg;
+  }
+
   // ---------------------------------------------------------------- camera
 
   /** The one place a new camera enters: from the d3 zoom handler, from
@@ -292,6 +368,7 @@ export class CanvasView {
       cards: Object.fromEntries(
         [...this.state.cards].map(([id, c]) => [id, { x: c.x, y: c.y }])
       ),
+      connections: [...this.state.connections.values()],
       // Which saved board this plane is showing — so a reload comes back to
       // the same board, not to an anonymous copy of its contents. Only the
       // reference is local; the board itself lives on the server.
@@ -344,6 +421,13 @@ export class CanvasView {
     if (!this.state.cards.has(noteId)) return;
     this.state.cards.delete(noteId);
     this.worldEl.querySelector(`.cv-card[data-id="${escSel(noteId)}"]`)?.remove();
+    // A connection to a card that left the board is not a connection. The
+    // server prunes on write too; this is what makes the screen agree
+    // immediately instead of at the next save.
+    for (const [id, conn] of this.state.connections) {
+      if (conn.source === noteId || conn.target === noteId) this.state.connections.delete(id);
+    }
+    this._renderEdges();
     this._updateHint();
     this._scheduleSave();
   }
@@ -400,6 +484,141 @@ export class CanvasView {
     this.hintEl.style.display = this.state.cards.size ? "none" : "flex";
   }
 
+  // ----------------------------------------------------------------- edges
+
+  /** A card's box in world coordinates. Height is measured because cards are
+   *  auto-height; null when the note has no card, which is what lets
+   *  _layoutEdges skip a connection whose endpoint is not on the board. */
+  _cardRect(noteId) {
+    const card = this.state.cards.get(noteId);
+    if (!card) return null;
+    const el = this._cardEl(noteId);
+    return { x: card.x, y: card.y, w: CARD_W, h: el?.offsetHeight || CARD_H_FALLBACK };
+  }
+
+  /** Add a connection to the board. Returns its id.
+   *
+   *  This is the ONLY place a connection enters state, and it deliberately
+   *  performs no duplicate check: the model is a multigraph. Declining a
+   *  redundant DRAG is interaction policy and lives in _connectTo (see
+   *  canvas-connections.js `effectivelyIdentical`). */
+  _addConnection({ id, source, target, relation = DEFAULT_RELATION, label = "",
+                   createdAt = null, updatedAt = null } = {}) {
+    if (!source || !target || source === target) return null;
+    const now = new Date().toISOString();
+    const connectionId = id || newConnectionId();
+    this.state.connections.set(connectionId, {
+      id: connectionId,
+      source,
+      target,
+      relation: relationOf(relation),
+      label: String(label || ""),
+      createdAt: createdAt || now,
+      updatedAt: updatedAt || now,
+    });
+    this._renderEdges();
+    this._scheduleSave();
+    return connectionId;
+  }
+
+  _updateEdge(id, patch) {
+    const conn = this.state.connections.get(id);
+    if (!conn) return;
+    if (patch.relation !== undefined) conn.relation = relationOf(patch.relation);
+    if (patch.label !== undefined) conn.label = String(patch.label || "");
+    conn.updatedAt = new Date().toISOString();
+    this._renderEdges();
+    this._scheduleSave();
+  }
+
+  _deleteEdge(id) {
+    if (!this.state.connections.delete(id)) return;
+    if (this._selectedEdgeId === id) this._selectedEdgeId = null;
+    this._renderEdges();
+    this._scheduleSave();
+  }
+
+  /** Reconcile the DOM to state, then lay everything out. Called on any change
+   *  to the SET of edges; a mere move calls _layoutEdges instead. */
+  _renderEdges() {
+    const NS = "http://www.w3.org/2000/svg";
+    const wanted = new Set(this.state.connections.keys());
+
+    for (const g of [...this.edgesEl.querySelectorAll(".cv-edge")]) {
+      if (!wanted.has(g.dataset.edgeId)) g.remove();
+    }
+    for (const conn of this.state.connections.values()) {
+      if (this.edgesEl.querySelector(`.cv-edge[data-edge-id="${escSel(conn.id)}"]`)) continue;
+      const g = document.createElementNS(NS, "g");
+      g.setAttribute("class", "cv-edge");
+      g.dataset.edgeId = conn.id;
+      const hit = document.createElementNS(NS, "path");
+      hit.setAttribute("class", "cv-edge-hit");
+      const line = document.createElementNS(NS, "path");
+      line.setAttribute("class", "cv-edge-line");
+      g.append(hit, line);
+      this.edgesEl.appendChild(g);
+    }
+    this._layoutEdges();
+  }
+
+  /** Recompute geometry. With `onlyNoteId`, only the edges touching that card
+   *  are recomputed — a drag rewrites two or three path strings rather than
+   *  every one on the board.
+   *
+   *  Parallel-edge bowing is derived here, from the full connection list, and
+   *  is never persisted: `n` and `i` come from the stored set alone, so a
+   *  later routing change needs no migration. */
+  _layoutEdges(onlyNoteId = null) {
+    const NS = "http://www.w3.org/2000/svg";
+    const all = [...this.state.connections.values()];
+    const index = parallelIndex(all);
+
+    for (const conn of all) {
+      if (onlyNoteId && conn.source !== onlyNoteId && conn.target !== onlyNoteId) continue;
+      const g = this.edgesEl.querySelector(`.cv-edge[data-edge-id="${escSel(conn.id)}"]`);
+      if (!g) continue;
+
+      const from = this._cardRect(conn.source);
+      const to = this._cardRect(conn.target);
+      if (!from || !to) {
+        // An endpoint is not on the board. Leave the group empty rather than
+        // drawing to nowhere; the server prunes these on the next save.
+        g.querySelector(".cv-edge-hit").removeAttribute("d");
+        g.querySelector(".cv-edge-line").removeAttribute("d");
+        g.querySelector(".cv-edge-text")?.remove();
+        continue;
+      }
+
+      const { i, n } = index.get(conn.id) ?? { i: 0, n: 1 };
+      const { d, mid } = edgePath(from, to, bowOffset(i, n));
+      const spec = RELATIONS[relationOf(conn.relation)];
+
+      g.querySelector(".cv-edge-hit").setAttribute("d", d);
+      const line = g.querySelector(".cv-edge-line");
+      line.setAttribute("d", d);
+      if (spec.dash) line.setAttribute("stroke-dasharray", spec.dash);
+      else line.removeAttribute("stroke-dasharray");
+      if (spec.directed) line.setAttribute("marker-end", "url(#cv-arrow)");
+      else line.removeAttribute("marker-end");
+
+      const caption = [spec.glyph, conn.label].filter(Boolean).join(" ");
+      let text = g.querySelector(".cv-edge-text");
+      if (!caption) {
+        text?.remove();
+      } else {
+        if (!text) {
+          text = document.createElementNS(NS, "text");
+          text.setAttribute("class", "cv-edge-text");
+          g.appendChild(text);
+        }
+        text.setAttribute("x", mid.x);
+        text.setAttribute("y", mid.y - 6);
+        text.textContent = caption;
+      }
+    }
+  }
+
   // ------------------------------------------------------------- card drag
 
   _onCardPointerDown(noteId, ev) {
@@ -424,6 +643,7 @@ export class CanvasView {
     card.y = Math.round(d.oy + (ev.clientY - d.sy) / k);
     const el = this._cardEl(noteId);
     if (el) el.style.transform = `translate(${card.x}px, ${card.y}px)`;
+    this._layoutEdges(noteId);
   }
 
   _onCardPointerUp(noteId, ev) {
@@ -562,6 +782,7 @@ export class CanvasView {
         title: title || "Canvas",
         camera: this.state.camera,
         cards: this.state.cards,
+        connections: this.state.connections,
       });
       this.state.canvas = { id: saved.canvasId, title: saved.title, membership: saved.membership };
       this._updateBoardName();
@@ -652,13 +873,22 @@ export class CanvasView {
     for (const card of saved.cards) {
       await this._addNote(card.noteId, { x: card.x, y: card.y }, { fallback: true });
     }
+    for (const conn of saved.connections || []) {
+      this.state.connections.set(conn.id, { ...conn });
+    }
+    this._renderEdges();
     this._markCurrent();
     this._flushSave();
   }
 
   _clearBoard() {
     this.state.cards.clear();
-    this.worldEl.replaceChildren();
+    this.state.connections.clear();
+    this._selectedEdgeId = null;
+    // replaceChildren would take the edge layer with it; the layer is built
+    // once in _build and must outlive every board.
+    for (const el of [...this.worldEl.querySelectorAll(".cv-card")]) el.remove();
+    this._renderEdges();
     this._updateHint();
   }
 
