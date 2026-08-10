@@ -14,7 +14,7 @@ from `index.html`, driven by tokens in `styles/tokens.css`. There is no router,
 no state container and no build-time framework — the shell swaps workspaces by
 toggling one class.
 
-**Nearly all of `src/` is live.** 43 modules are live; 2 more are unreachable
+**Nearly all of `src/` is live.** 44 modules are live; 2 more are unreachable
 on purpose. See "Unreachable legacy modules" before assuming a file you found
 is wired to anything.
 
@@ -86,7 +86,8 @@ import { walkLiveSources } from './src/styles/live-sources.js';
 | `src/components/graph-view.js` | d3 SVG force graph — pinch/pan/tap on touch, node sheet, collapsed HUD. A workspace: mounts into `#workspace-host` (see "Workspaces and panels"). |
 | `src/components/timeline-view.js` | d3 histogram + brush, windowed note list, row action sheet. A workspace: mounts into `#workspace-host` (see "Workspaces and panels"). |
 | `src/components/canvas-view.js` | Spatial note board — d3 zoom plane, draggable cards. A workspace: mounts into `#workspace-host` (see "Workspaces and panels"). |
-| `src/components/canvas-store.js` | The only code touching the `agentic_canvas_layout` localStorage key; shape-validating, never throwing. The swap point for a later backend sync. |
+| `src/components/canvas-store.js` | The only code touching the `agentic_canvas_layout` localStorage key; shape-validating, never throwing. Holds the *working* board, plus a reference to the saved board it came from. |
+| `src/components/canvas-conversation.js` | The only code that knows a saved canvas is a conversation — owns the `/api/canvas` wire format. Cards cross as ids and geometry, never content; see "Canvas boards" below. |
 | `src/components/drawing-modal.js` | Paper.js freehand drawing. |
 | `src/components/file-upload-modal.js` | File import. |
 | `src/components/graph-semantics.js` | Edge/type labelling shared by graph and panels. |
@@ -286,6 +287,38 @@ Consequences worth knowing:
   never grows when a workspace is added. `view-pane-contract.test.js` fails if
   a stylesheet starts selecting on it.
 
+### Canvas boards, and the decision that is deliberately still open
+
+Canvas persists in two places, and they answer different questions.
+`canvas-store.js` holds the **working** board in localStorage — where the plane
+is right now, restored on reload, no server involved. `canvas-conversation.js`
+saves a board as a **conversation**: `session_id = "canvas_<uuid>"`, the name in
+`title`, and the arrangement in `conversations.meta`. No new table, no
+migration; a saved board therefore shows up in `/api/conversations` as a
+first-class thing rather than hiding in a private store.
+
+**Copy vs. membership is NOT decided.** Two readings are live: a card either
+*references* the user's note (edit it anywhere, it changes everywhere) or owns
+an independent *snapshot* of it. The whole subsystem is arranged so picking one
+later is a small change, and the rule is:
+
+> A card crosses the wire as **`{ message_id, x, y, z }`** and nothing else.
+
+Send note *content* with a card and the question is answered by accident —
+copies exist, and undoing that means a migration. The decision itself lives in
+**`api/apps/canvas_membership.py`** (`ReferenceMembership`, and `CopyMembership`
+sketched but disabled); every stored board records which rule wrote it, so the
+two can coexist. The frontend never assumes: it reads `membership` off the
+response and stores it. `d3`-side, nothing knows about this at all.
+
+One constraint is worth knowing because it looks like a free choice and is not:
+`messages.conversation_id` is a single scalar column with no link table, so a
+message belongs to exactly one conversation. Copy semantics are what the schema
+expresses natively; reference semantics *cannot* be expressed by that FK —
+re-pointing it would pull the note out of its own conversation — which is why
+reference membership lives beside it, in `meta`. That asymmetry is the reason
+the seam exists, and it is documented at length in the Python module.
+
 ### Phone-conditional editor
 
 Tiptap fixes an Editor's extension list at construction, so anything
@@ -448,7 +481,8 @@ exists for exactly this and is deliberately never read by the app itself.
 
 Session id is `localStorage.agentic_session_id`; theme is
 `localStorage.agentic_theme`; the Kontext rail's collapsed state is
-`localStorage.ctx_rail_collapsed`.
+`localStorage.ctx_rail_collapsed`; the Canvas working board is
+`localStorage.agentic_canvas_layout`.
 
 ### Common traps
 
@@ -480,6 +514,11 @@ Session id is `localStorage.agentic_session_id`; theme is
 | `PUT` | `/api/kb/{id}/manual-links` | Sync `#note/{uuid}` links to kb_edges |
 | `GET` | `/api/kb/{id}/backlinks`, `/related`, `/ego-graph` | Kontext |
 | `GET` | `/api/analytics/search?query=…&search_type=hybrid` | Search |
+| `POST` | `/api/canvas` | Save the board as a new conversation |
+| `GET` | `/api/canvas` | List saved boards |
+| `GET` | `/api/canvas/{id}` | Reopen a board (ids + layout; card content is fetched per note) |
+| `PUT` | `/api/canvas/{id}` | Replace a board's arrangement |
+| `DELETE` | `/api/canvas/{id}` | Delete a board — never the notes on it |
 | `POST` | `/api/media/upload` | File upload |
 
 Valid `search_type`: `hybrid`, `quick`, `lexical`, `qdrant`. Endpoints are

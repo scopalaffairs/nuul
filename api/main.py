@@ -114,6 +114,7 @@ _ROUTE_REGISTRY = [
     ("routes.analytics.analytics", "router", {"tags": ["Search & Analytics"]}, False),
     ("routes.bulk_import", "router", {"tags": ["Import & Export"]}, False),
     ("routes.conversations", "router", {"tags": ["Conversations"]}, False),
+    ("routes.canvas", "router", {"tags": ["Conversations"]}, False),
     ("routes.messages", "router", {"tags": ["Messages"]}, False),
     ("routes.analytics.qdrant_export", "router", {"prefix": "/api/analytics", "tags": ["Import & Export"]}, False),
     ("routes.media", "router", {"prefix": "/api/media", "tags": ["Media"]}, False),

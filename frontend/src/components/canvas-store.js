@@ -27,21 +27,37 @@ function isValidCards(cards) {
   return Object.values(cards).every((p) => p && isNum(p.x) && isNum(p.y));
 }
 
-/** → { camera: {x,y,k} | null, cards: { [noteId]: {x,y} } }.
+/** Which saved board (a conversation, see canvas-conversation.js) the working
+ *  plane is currently showing, or null for an unsaved board. */
+function isValidCanvasRef(c) {
+  return c == null || (typeof c === "object" && !Array.isArray(c) && typeof c.id === "string");
+}
+
+const EMPTY = () => ({ camera: null, cards: {}, canvas: null });
+
+/** → { camera: {x,y,k} | null, cards: { [noteId]: {x,y} }, canvas: {id,title} | null }.
  *  Any problem — missing, corrupt, wrong shape, unknown version — returns an
- *  empty layout. Never throws. */
+ *  empty layout. Never throws.
+ *
+ *  `canvas` was added after v1 shipped and VERSION deliberately stayed at 1:
+ *  the field is optional in both directions, so a v1 payload reads as an
+ *  unsaved board and a payload carrying it is still readable by code that
+ *  ignores it. Bumping the version would have been the expensive way to say
+ *  the same thing — every existing board on every device would have been
+ *  discarded as "unknown version" on the next load. */
 export function loadLayout() {
   try {
     const raw = localStorage.getItem(CANVAS_LAYOUT_KEY);
-    if (raw == null) return { camera: null, cards: {} };
+    if (raw == null) return EMPTY();
     const parsed = JSON.parse(raw);
-    if (!parsed || parsed.v !== VERSION) return { camera: null, cards: {} };
-    if (!isValidCamera(parsed.camera) || !isValidCards(parsed.cards)) {
-      return { camera: null, cards: {} };
+    if (!parsed || parsed.v !== VERSION) return EMPTY();
+    if (!isValidCamera(parsed.camera) || !isValidCards(parsed.cards)
+        || !isValidCanvasRef(parsed.canvas)) {
+      return EMPTY();
     }
-    return { camera: parsed.camera, cards: parsed.cards };
+    return { camera: parsed.camera, cards: parsed.cards, canvas: parsed.canvas ?? null };
   } catch {
-    return { camera: null, cards: {} };
+    return EMPTY();
   }
 }
 
@@ -52,7 +68,12 @@ export function saveLayout(layout) {
   try {
     localStorage.setItem(
       CANVAS_LAYOUT_KEY,
-      JSON.stringify({ v: VERSION, camera: layout.camera ?? null, cards: layout.cards ?? {} })
+      JSON.stringify({
+        v: VERSION,
+        camera: layout.camera ?? null,
+        cards: layout.cards ?? {},
+        canvas: layout.canvas ?? null,
+      })
     );
   } catch (err) {
     console.warn("canvas-store: could not persist layout", err);

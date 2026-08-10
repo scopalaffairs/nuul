@@ -20,7 +20,7 @@ beforeEach(() => {
   vi.restoreAllMocks();
 });
 
-const EMPTY = { camera: null, cards: {} };
+const EMPTY = { camera: null, cards: {}, canvas: null };
 
 describe("canvas layout store", () => {
   it("round-trips a layout with camera and cards", () => {
@@ -30,6 +30,7 @@ describe("canvas layout store", () => {
         "note-a": { x: 100, y: 200 },
         "note-b": { x: -56, y: 0 },
       },
+      canvas: null,
     };
     saveLayout(layout);
     expect(loadLayout()).toEqual(layout);
@@ -56,6 +57,8 @@ describe("canvas layout store", () => {
       JSON.stringify({ v: 1, cards: { a: { x: 10 } } }),           // missing coord
       JSON.stringify({ v: 99, cards: {} }),                        // unknown version
       JSON.stringify({ v: 1, camera: { x: "0", y: 0, k: 1 }, cards: {} }), // bad camera
+      JSON.stringify({ v: 1, cards: {}, canvas: { title: "no id" } }),     // bad canvas ref
+      JSON.stringify({ v: 1, cards: {}, canvas: "board-7" }),              // canvas not an object
     ]) {
       localStorage.setItem(CANVAS_LAYOUT_KEY, bad);
       expect(loadLayout(), `accepted wrong shape: ${bad}`).toEqual(EMPTY);
@@ -64,7 +67,28 @@ describe("canvas layout store", () => {
 
   it("accepts a null camera and drops no cards", () => {
     saveLayout({ camera: null, cards: { a: { x: 1, y: 2 } } });
-    expect(loadLayout()).toEqual({ camera: null, cards: { a: { x: 1, y: 2 } } });
+    expect(loadLayout()).toEqual({ camera: null, cards: { a: { x: 1, y: 2 } }, canvas: null });
+  });
+
+  it("remembers which saved board the plane is showing", () => {
+    const canvas = { id: "c-1", title: "Mein Board", membership: "reference" };
+    saveLayout({ camera: null, cards: {}, canvas });
+    expect(loadLayout().canvas).toEqual(canvas);
+  });
+
+  /**
+   * The `canvas` field was added without bumping VERSION, which is only safe
+   * if it is genuinely optional in both directions. A v1 payload written
+   * before the field existed must still load as a board — bumping instead
+   * would have silently discarded every existing board on every device.
+   */
+  it("reads a pre-existing v1 payload that predates the canvas field", () => {
+    localStorage.setItem(CANVAS_LAYOUT_KEY, JSON.stringify({
+      v: 1, camera: { x: 1, y: 2, k: 1 }, cards: { a: { x: 3, y: 4 } },
+    }));
+    expect(loadLayout()).toEqual({
+      camera: { x: 1, y: 2, k: 1 }, cards: { a: { x: 3, y: 4 } }, canvas: null,
+    });
   });
 
   it("saveLayout never throws — not even on unserializable input", () => {

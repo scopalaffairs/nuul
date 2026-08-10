@@ -19,8 +19,10 @@
  */
 import * as d3 from "d3";
 import toast from "../utils/toast.js";
+import { confirmAction } from "../utils/confirm.js";
 import { openSheet } from "./sheet.js";
 import { loadLayout, saveLayout } from "./canvas-store.js";
+import { deleteCanvas, listCanvases, loadCanvas, saveCanvas } from "./canvas-conversation.js";
 
 let stylesInjected = false;
 
@@ -72,8 +74,13 @@ export class CanvasView {
     /** User state — the camera the user placed and the cards they arranged.
      *  It survives every workspace switch, which is why it lives on the
      *  instance and not in the DOM or a global. cards: noteId → { x, y,
-     *  title, snippet }; camera: { x, y, k } | null. */
-    this.state = { camera: null, cards: new Map() };
+     *  title, snippet }; camera: { x, y, k } | null.
+     *
+     *  `canvas` is the saved board this plane is currently showing — a
+     *  conversation id, its title, and the membership rule the server wrote it
+     *  under — or null while the board is unsaved. The Map's insertion order
+     *  is the paint order, and it is what gets persisted as z. */
+    this.state = { camera: null, cards: new Map(), canvas: null };
     this._stale = false;
     this._currentNoteId = null;
     this._saveTimer = 0;
@@ -109,7 +116,11 @@ export class CanvasView {
     // corrupt value starts an empty board, by design (see canvas-store.js).
     const layout = loadLayout();
     this.state.camera = layout.camera;
+    this.state.canvas = layout.canvas
+      ? { id: layout.canvas.id, title: layout.canvas.title || "Canvas", membership: layout.canvas.membership || null }
+      : null;
     this._applyCamera();
+    this._updateBoardName();
     this._hydration = this._hydrate(layout.cards);
   }
 
@@ -126,8 +137,12 @@ export class CanvasView {
     .cv-head{display:flex;align-items:center;justify-content:space-between;
       padding:14px calc(18px + var(--safe-r)) 14px calc(18px + var(--safe-l));
       border-bottom:1px solid var(--border-subtle);flex-shrink:0;gap:14px}
-    .cv-title{font-size:1.05rem;font-weight:700;color:var(--text-primary);white-space:nowrap}
-    .cv-add{min-height:var(--touch-min);padding:0 16px;border-radius:99px;
+    /* The board name can be long and the actions must never be pushed off the
+       edge, so the title is the part that shrinks and ellipsises. */
+    .cv-title{font-size:1.05rem;font-weight:700;color:var(--text-primary);
+      white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+    .cv-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
+    .cv-btn{min-height:var(--touch-min);min-width:var(--touch-min);padding:0 16px;border-radius:99px;
       background:rgba(var(--panel-rgb),.92);border:1px solid var(--border-subtle);
       color:var(--text-secondary);font-size:13px;cursor:pointer;touch-action:manipulation}
     /* touch-action:none so wheel/pinch/drag reach d3.zoom instead of scrolling
@@ -159,7 +174,13 @@ export class CanvasView {
       padding:6px 10px;border:0;border-radius:8px;background:transparent;text-align:left;
       color:var(--text-secondary);font-size:14px;cursor:pointer}
     .cv-pick-row small{color:var(--text-muted)}
-    .cv-pick-empty{color:var(--text-muted);font-size:13px;padding:10px;text-align:center}`;
+    .cv-pick-empty{color:var(--text-muted);font-size:13px;padding:10px;text-align:center}
+    /* A saved board is one row with two targets: open it, or delete it. Both
+       are full touch targets rather than a row with a tiny corner ✕. */
+    .cv-board-row{display:flex;align-items:center;gap:6px}
+    .cv-board-row .cv-pick-row{flex:1;min-width:0}
+    .cv-board-del{min-width:var(--touch-min);min-height:var(--touch-min);border:0;
+      background:transparent;color:var(--text-muted);font-size:13px;cursor:pointer;border-radius:8px}`;
     const el = document.createElement("style");
     el.textContent = css;
     document.head.appendChild(el);
@@ -170,8 +191,12 @@ export class CanvasView {
     this.root.className = "cv-root workspace";
     this.root.innerHTML = `
       <div class="cv-head">
-        <div class="cv-title">⬚ Canvas</div>
-        <button class="cv-add" aria-label="Notiz hinzufügen">＋ Notiz</button>
+        <div class="cv-title">⬚ <span class="cv-board-name">Canvas</span></div>
+        <div class="cv-actions">
+          <button class="cv-btn" data-act="boards" aria-label="Gespeicherte Boards">🗂</button>
+          <button class="cv-btn" data-act="save" aria-label="Board speichern">💾</button>
+          <button class="cv-btn" data-act="add" aria-label="Notiz hinzufügen">＋ Notiz</button>
+        </div>
       </div>
       <div class="cv-viewport">
         <div class="cv-world"></div>
@@ -181,14 +206,39 @@ export class CanvasView {
     this.viewportEl = this.root.querySelector(".cv-viewport");
     this.worldEl = this.root.querySelector(".cv-world");
     this.hintEl = this.root.querySelector(".cv-hint");
-    this.root.querySelector(".cv-add").addEventListener("click", () => this._openPicker());
+    this.boardNameEl = this.root.querySelector(".cv-board-name");
+
+    const actions = { add: () => this._openPicker(), save: () => this._openSave(), boards: () => this._openBoards() };
+    this.root.querySelector(".cv-actions").addEventListener("click", (ev) => {
+      const btn = ev.target.closest(".cv-btn");
+      if (btn) actions[btn.dataset.act]?.();
+    });
 
     // d3.zoom owns the plane's gesture stream (wheel, drag-pan, pinch) and
     // reports one transform; _setCamera is the single seam between d3 and
-    // state. Card gestures stopPropagation on pointerdown so a card drag
-    // never pans the plane underneath it.
+    // state.
+    //
+    // filter() is how a card claims a gesture from the plane. d3.zoom binds
+    // wheel/mousedown/dblclick/touchstart (d3-zoom/src/zoom.js) — it never
+    // listens to pointerdown, so stopping the card's pointerdown did nothing
+    // to it: the mousedown from the same press still started a pan, the plane
+    // moved by the same delta the card did, and the card ran away at twice the
+    // cursor's speed. Every d3 handler consults this predicate first, so it is
+    // the one place that decides plane-or-card, for mouse and touch alike.
     this.zoom = d3.zoom()
       .scaleExtent([0.25, 2.5])
+      .filter((ev) => {
+        // d3's own default, kept: right-click opens the context menu, and
+        // ctrl+wheel is the pinch-zoom browsers synthesise.
+        if (ev.ctrlKey && ev.type !== "wheel") return false;
+        if (ev.button) return false;
+        // Zoom belongs to the plane wherever the pointer happens to rest —
+        // scrolling the wheel over a card is not a card gesture. Same for a
+        // second finger: a pinch is a plane gesture even if it starts on a card.
+        if (ev.type === "wheel" || ev.touches?.length > 1) return true;
+        // A press that starts on a card is that card's drag.
+        return !ev.target?.closest?.(".cv-card");
+      })
       .on("zoom", (ev) => this._setCamera(ev.transform))
       .on("end", () => this._scheduleSave());
     d3.select(this.viewportEl).call(this.zoom).on("dblclick.zoom", null);
@@ -242,6 +292,12 @@ export class CanvasView {
       cards: Object.fromEntries(
         [...this.state.cards].map(([id, c]) => [id, { x: c.x, y: c.y }])
       ),
+      // Which saved board this plane is showing — so a reload comes back to
+      // the same board, not to an anonymous copy of its contents. Only the
+      // reference is local; the board itself lives on the server.
+      canvas: this.state.canvas
+        ? { id: this.state.canvas.id, title: this.state.canvas.title, membership: this.state.canvas.membership }
+        : null,
     });
   }
 
@@ -323,6 +379,8 @@ export class CanvasView {
       <button class="cv-card-remove" aria-label="Vom Board entfernen">✕</button>`;
     el.style.transform = `translate(${card.x}px, ${card.y}px)`;
     el.addEventListener("pointerdown", (ev) => this._onCardPointerDown(noteId, ev));
+    // Nothing here has to fend off d3.zoom: the plane's filter() already
+    // declines any press that starts inside a .cv-card (see _build).
     // The remove button is inside the card's drag surface: its pointerdown
     // must not open a drag, and its click must not read as a tap-to-open.
     el.querySelector(".cv-card-remove").addEventListener("pointerdown", (ev) => ev.stopPropagation());
@@ -345,9 +403,11 @@ export class CanvasView {
   // ------------------------------------------------------------- card drag
 
   _onCardPointerDown(noteId, ev) {
-    // Keep d3.zoom out of this gesture: without stopPropagation the plane
-    // pans along underneath every card drag.
-    ev.stopPropagation();
+    // No stopPropagation here on purpose. It used to sit at the top of this
+    // method claiming to keep d3.zoom out of the gesture; it never did, because
+    // d3.zoom does not listen to pointerdown. The plane's zoom.filter() is the
+    // real guard, and nothing between a card and the viewport listens for
+    // pointerdown — so a call here would only look reassuring.
     const card = this.state.cards.get(noteId);
     if (!card) return;
     this._drag = { id: noteId, sx: ev.clientX, sy: ev.clientY, ox: card.x, oy: card.y, moved: false };
@@ -436,6 +496,170 @@ export class CanvasView {
     // Any answer still in flight belongs to a closed sheet.
     this._pickToken++;
     if (picked) await this._addNote(picked);
+  }
+
+  // ------------------------------------------------- board as conversation
+
+  /** The board's name in the header. A saved board says what it is; an unsaved
+   *  one keeps the generic label, which is the only cue that Speichern has not
+   *  happened yet. */
+  _updateBoardName() {
+    if (this.boardNameEl) this.boardNameEl.textContent = this.state.canvas?.title || "Canvas";
+  }
+
+  /** Save. An unsaved board asks for a name and becomes a new conversation; a
+   *  saved one offers both "update this board" and "save a copy", because
+   *  silently doing either is the wrong guess — one loses the old arrangement,
+   *  the other quietly breeds duplicate boards. */
+  async _openSave() {
+    if (!this.state.cards.size) {
+      toast.error("Das Board ist leer.");
+      return;
+    }
+    if (!this.state.canvas) {
+      await this._saveAsNew();
+      return;
+    }
+    const choice = await openSheet({
+      title: this.state.canvas.title,
+      items: [
+        { id: "update", label: "Board aktualisieren" },
+        { id: "new", label: "Als neues Board speichern" },
+      ],
+    });
+    if (choice === "update") await this._persist({ canvasId: this.state.canvas.id, title: this.state.canvas.title });
+    else if (choice === "new") await this._saveAsNew();
+  }
+
+  async _saveAsNew() {
+    const content = document.createElement("div");
+    content.className = "cv-picker";
+    content.innerHTML = `<input class="cv-pick-input" type="text" placeholder="Name des Boards"
+      aria-label="Name des Boards" value="${esc(this._suggestTitle())}">`;
+    const input = content.querySelector(".cv-pick-input");
+    const choice = await openSheet({
+      title: "Board speichern", content, items: [{ id: "save", label: "Speichern" }],
+    });
+    // The element is gone from the DOM by now; the reference still holds what
+    // the user typed, which is all this needs.
+    if (choice === "save") await this._persist({ canvasId: null, title: input.value.trim() });
+  }
+
+  /** A board's default name is its first card's title — the same summary a
+   *  card and a timeline row already show for a note. */
+  _suggestTitle() {
+    const first = [...this.state.cards.values()][0];
+    return first?.title ? `Board: ${first.title}`.slice(0, 80) : "Neues Board";
+  }
+
+  /** The one write path. Nothing here decides what a card MEANS — it hands ids
+   *  and geometry to canvas-conversation.js and records the membership the
+   *  server reports back. */
+  async _persist({ canvasId, title }) {
+    try {
+      const saved = await saveCanvas(this.apiBase, {
+        canvasId,
+        title: title || "Canvas",
+        camera: this.state.camera,
+        cards: this.state.cards,
+      });
+      this.state.canvas = { id: saved.canvasId, title: saved.title, membership: saved.membership };
+      this._updateBoardName();
+      this._flushSave();
+      toast.success(canvasId ? "Board aktualisiert." : "Board gespeichert.");
+    } catch {
+      toast.error("Board konnte nicht gespeichert werden.");
+    }
+  }
+
+  /** Saved boards: open one, or delete one. */
+  async _openBoards() {
+    let boards = [];
+    try {
+      boards = await listCanvases(this.apiBase);
+    } catch {
+      toast.error("Boards konnten nicht geladen werden.");
+      return;
+    }
+
+    const content = document.createElement("div");
+    content.className = "cv-picker";
+    content.innerHTML = boards.length
+      ? `<div class="cv-pick-results">${boards.map((b) => `
+          <div class="cv-board-row">
+            <button class="cv-pick-row" data-sheet-item="open:${esc(b.canvasId)}">
+              ${esc(b.title)} <small>${b.cardCount} Karten</small>
+            </button>
+            <button class="cv-board-del" data-sheet-item="del:${esc(b.canvasId)}"
+              aria-label="Board „${esc(b.title)}“ löschen">✕</button>
+          </div>`).join("")}</div>`
+      : `<div class="cv-pick-empty">Noch keine gespeicherten Boards.</div>`;
+
+    // Both buttons are [data-sheet-item], so the sheet resolves with whichever
+    // was pressed — the prefix says which verb was meant.
+    const picked = await openSheet({ title: "Boards", content });
+    if (!picked) return;
+    const [verb, canvasId] = [picked.slice(0, picked.indexOf(":")), picked.slice(picked.indexOf(":") + 1)];
+    if (verb === "open") await this._openCanvas(canvasId);
+    else if (verb === "del") await this._deleteBoard(boards.find((b) => b.canvasId === canvasId));
+  }
+
+  async _deleteBoard(board) {
+    if (!board) return;
+    const ok = await confirmAction({
+      title: "Board löschen?",
+      message: `„${board.title}“ wird entfernt. Die Notizen darauf bleiben erhalten.`,
+    });
+    if (!ok) return;
+    try {
+      await deleteCanvas(this.apiBase, board.canvasId);
+      // Only the reference is dropped — the cards stay on the plane, because
+      // the user deleted a saved arrangement, not the board in front of them.
+      if (this.state.canvas?.id === board.canvasId) {
+        this.state.canvas = null;
+        this._updateBoardName();
+        this._flushSave();
+      }
+      toast.success("Board gelöscht.");
+    } catch {
+      toast.error("Board konnte nicht gelöscht werden.");
+    }
+  }
+
+  /** Reopen a saved board: REPLACE the plane, never merge into it. Merging is
+   *  how a note ends up on a board twice and how two boards silently become
+   *  one. */
+  async _openCanvas(canvasId) {
+    let saved;
+    try {
+      saved = await loadCanvas(this.apiBase, canvasId);
+    } catch {
+      toast.error("Board konnte nicht geladen werden.");
+      return;
+    }
+    if (!saved) return;
+
+    this._clearBoard();
+    this.state.canvas = { id: saved.canvasId, title: saved.title, membership: saved.membership };
+    this.state.camera = saved.camera;
+    this._applyCamera();
+    this._restoreCamera();
+    this._updateBoardName();
+
+    // In stored order, so paint order comes back with the arrangement. Content
+    // is refetched per card exactly as a locally persisted board does it, and
+    // a note that no longer loads keeps its place rather than vanishing.
+    for (const card of saved.cards) {
+      await this._addNote(card.noteId, { x: card.x, y: card.y }, { fallback: true });
+    }
+    this._markCurrent();
+    this._flushSave();
+  }
+
+  _clearBoard() {
+    this.state.cards.clear();
+    this.worldEl.replaceChildren();
+    this._updateHint();
   }
 
   // ------------------------------------------------------------- contract

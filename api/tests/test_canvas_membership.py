@@ -1,0 +1,147 @@
+"""
+The canvas membership seam and its stored document.
+
+These are the tests that keep the Copy-vs-Membership decision cheap. They
+assert the *shape* of the boundary — that a document records which rule wrote
+it, that an unknown rule is refused rather than reinterpreted, and that
+reference membership touches no message — rather than asserting that reference
+is the right answer. When copy semantics are enabled, the reference tests here
+should keep passing unchanged; that is the point.
+"""
+import uuid
+
+import pytest
+
+from apps.canvas_membership import (
+    CANVAS_DOC_VERSION,
+    CANVAS_KIND,
+    DEFAULT_MEMBERSHIP,
+    CanvasCard,
+    CopyMembership,
+    ReferenceMembership,
+    build_doc,
+    get_membership,
+    membership_names,
+    read_doc,
+)
+
+pytestmark = pytest.mark.unit
+
+
+class FakeConversation:
+    """read_doc only ever reads .meta — no DB, no ORM."""
+
+    def __init__(self, meta):
+        self.meta = meta
+
+
+def _card(x=10.0, y=20.0, z=0, message_id=None):
+    return CanvasCard(message_id=str(message_id or uuid.uuid4()), x=x, y=y, z=z)
+
+
+# ------------------------------------------------------------------- cards
+
+def test_card_requires_a_uuid_message_id():
+    with pytest.raises(ValueError):
+        CanvasCard.from_dict({"message_id": "not-a-uuid", "x": 1, "y": 2})
+
+
+def test_card_requires_numeric_coordinates():
+    with pytest.raises(ValueError):
+        CanvasCard.from_dict({"message_id": str(uuid.uuid4()), "x": "left", "y": 2})
+
+
+def test_card_defaults_z_to_zero():
+    card = CanvasCard.from_dict({"message_id": str(uuid.uuid4()), "x": 1, "y": 2})
+    assert card.z == 0
+
+
+# ---------------------------------------------------------------- document
+
+def test_document_round_trips_camera_and_cards():
+    cards = [_card(1, 2), _card(3, 4)]
+    doc = build_doc(get_membership(None), {"x": 5, "y": 6, "k": 1.5}, cards)
+    parsed = read_doc(FakeConversation(doc))
+
+    assert parsed is not None
+    assert parsed["camera"] == {"x": 5.0, "y": 6.0, "k": 1.5}
+    assert [c.message_id for c in parsed["cards"]] == [c.message_id for c in cards]
+    assert [(c.x, c.y) for c in parsed["cards"]] == [(1.0, 2.0), (3.0, 4.0)]
+
+
+def test_document_preserves_card_order_as_paint_order():
+    cards = [_card(x=float(i)) for i in range(5)]
+    parsed = read_doc(FakeConversation(build_doc(get_membership(None), None, cards)))
+    assert [c.x for c in parsed["cards"]] == [0.0, 1.0, 2.0, 3.0, 4.0]
+
+
+def test_document_records_which_rule_wrote_it():
+    doc = build_doc(ReferenceMembership(), None, [])
+    assert doc["kind"] == CANVAS_KIND
+    assert doc["canvas"]["membership"] == "reference"
+    assert doc["canvas"]["v"] == CANVAS_DOC_VERSION
+
+
+@pytest.mark.parametrize("meta", [
+    None,
+    {},
+    {"kind": "not-a-canvas"},
+    {"kind": CANVAS_KIND},                                   # no document
+    {"kind": CANVAS_KIND, "canvas": {"v": 999}},             # future version
+    {"kind": CANVAS_KIND, "canvas": {"v": CANVAS_DOC_VERSION, "membership": "telepathy"}},
+])
+def test_unreadable_documents_are_no_canvas_at_all(meta):
+    """Never half-read. A document we cannot vouch for must not become an
+    empty board that the next save then overwrites."""
+    assert read_doc(FakeConversation(meta)) is None
+
+
+def test_a_single_corrupt_card_does_not_take_the_board_with_it():
+    doc = build_doc(get_membership(None), None, [_card(1, 2)])
+    doc["canvas"]["cards"].append({"message_id": "garbage", "x": 0, "y": 0})
+    parsed = read_doc(FakeConversation(doc))
+    assert len(parsed["cards"]) == 1
+
+
+def test_a_corrupt_camera_degrades_to_no_camera_not_to_no_canvas():
+    doc = build_doc(get_membership(None), None, [_card()])
+    doc["canvas"]["camera"] = {"x": 1, "y": 2}          # no k
+    parsed = read_doc(FakeConversation(doc))
+    assert parsed is not None and parsed["camera"] is None
+    assert len(parsed["cards"]) == 1
+
+
+# -------------------------------------------------------------- strategies
+
+def test_reference_is_the_default_and_copy_is_known_but_off():
+    assert DEFAULT_MEMBERSHIP == "reference"
+    assert membership_names() == ["copy", "reference"]
+    assert isinstance(get_membership(None), ReferenceMembership)
+    assert isinstance(get_membership("copy"), CopyMembership)
+
+
+def test_an_unknown_membership_is_refused_not_defaulted():
+    with pytest.raises(ValueError):
+        get_membership("borrow")
+
+
+def test_reference_attach_creates_nothing_and_rewrites_no_id():
+    cards = [_card(), _card()]
+    # db is None on purpose: if reference membership ever touches the session,
+    # this raises AttributeError and the test tells you exactly that.
+    out = ReferenceMembership().attach(None, None, cards)
+    assert [c.message_id for c in out] == [c.message_id for c in cards]
+
+
+def test_reference_detach_never_deletes_the_note():
+    assert ReferenceMembership().detach(None, None, [str(uuid.uuid4())]) is None
+
+
+def test_copy_membership_refuses_loudly_rather_than_silently_referencing():
+    """The failure mode this prevents: a client asks for copy semantics, the
+    server quietly stores references, and the user believes they have a
+    snapshot they do not have."""
+    with pytest.raises(NotImplementedError):
+        CopyMembership().attach(None, None, [_card()])
+    with pytest.raises(NotImplementedError):
+        CopyMembership().detach(None, None, [str(uuid.uuid4())])
