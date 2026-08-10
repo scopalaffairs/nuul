@@ -52,7 +52,7 @@ function isValidConnections(connections) {
     && typeof c.target === "string");
 }
 
-const EMPTY = () => ({ camera: null, cards: {}, canvas: null, connections: [] });
+const EMPTY = () => ({ camera: null, cards: {}, canvas: null, connections: [], dirty: false });
 
 /** → { camera: {x,y,k} | null, cards: { [noteId]: {x,y} }, canvas: {id,title} | null }.
  *  Any problem — missing, corrupt, wrong shape, unknown version — returns an
@@ -83,6 +83,11 @@ export function loadLayout() {
       cards: parsed.cards,
       canvas: parsed.canvas ?? null,
       connections: parsed.connections ?? [],
+      // Whether the working board has content changes the server has not seen.
+      // Persisted because the board itself survives a reload, so the warning
+      // that protects unsaved work has to survive with it (canvas-view.js
+      // `_dirty`). Anything non-boolean reads as clean.
+      dirty: parsed.dirty === true,
     };
   } catch {
     return EMPTY();
@@ -102,6 +107,7 @@ export function saveLayout(layout) {
         cards: layout.cards ?? {},
         canvas: layout.canvas ?? null,
         connections: layout.connections ?? [],
+        dirty: layout.dirty === true,
       })
     );
   } catch (err) {

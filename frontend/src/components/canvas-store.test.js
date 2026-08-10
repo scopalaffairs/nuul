@@ -20,7 +20,7 @@ beforeEach(() => {
   vi.restoreAllMocks();
 });
 
-const EMPTY = { camera: null, cards: {}, canvas: null, connections: [] };
+const EMPTY = { camera: null, cards: {}, canvas: null, connections: [], dirty: false };
 
 describe("canvas layout store", () => {
   it("round-trips a layout with camera and cards", () => {
@@ -32,6 +32,7 @@ describe("canvas layout store", () => {
       },
       canvas: null,
       connections: [],
+      dirty: false,
     };
     saveLayout(layout);
     expect(loadLayout()).toEqual(layout);
@@ -69,7 +70,7 @@ describe("canvas layout store", () => {
   it("accepts a null camera and drops no cards", () => {
     saveLayout({ camera: null, cards: { a: { x: 1, y: 2 } } });
     expect(loadLayout()).toEqual({
-      camera: null, cards: { a: { x: 1, y: 2 } }, canvas: null, connections: [],
+      camera: null, cards: { a: { x: 1, y: 2 } }, canvas: null, connections: [], dirty: false,
     });
   });
 
@@ -91,7 +92,7 @@ describe("canvas layout store", () => {
     }));
     expect(loadLayout()).toEqual({
       camera: { x: 1, y: 2, k: 1 }, cards: { a: { x: 3, y: 4 } }, canvas: null,
-      connections: [],
+      connections: [], dirty: false,
     });
   });
 

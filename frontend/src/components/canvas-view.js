@@ -116,6 +116,24 @@ export class CanvasView {
     this.state = { camera: null, cards: new Map(), canvas: null, connections: new Map() };
     this._stale = false;
     this._selectedEdgeId = null;
+    /** Unsaved-changes tracking, modelled on focus-writer's `isDirty` so the
+     *  app has ONE notion of "unsaved" rather than a Canvas-specific parallel
+     *  one: same lifecycle (set on change, cleared on save), and the same
+     *  confirmAction primitive guards the same kind of destructive action.
+     *
+     *  CONTENT sets it — cards and connections. The CAMERA never does: panning
+     *  is navigation, and a board the user merely looked at must not prompt
+     *  them to discard changes they did not make. The camera is still saved
+     *  with the board; it just does not make the board dirty.
+     *
+     *  Unlike the editor's flag this one is persisted (canvas-store.js),
+     *  because the working board itself survives a reload — the warning that
+     *  protects unsaved work has to survive with it. */
+    this._dirty = false;
+    /** True while hydrate/reopen are re-placing cards. _addNote cannot tell a
+     *  user's action from a restore on its own, and a freshly loaded board is
+     *  not an edited board. */
+    this._restoring = false;
     this._currentNoteId = null;
     this._saveTimer = 0;
     this._drag = null;
@@ -165,6 +183,7 @@ export class CanvasView {
     }
     // Edges are drawn after the cards exist: _layoutEdges needs a rect for
     // both endpoints, and a card only has one once it is in the DOM.
+    this._dirty = layout.dirty === true;
     this._hydration = this._hydrate(layout.cards).then(() => this._renderEdges());
   }
 
@@ -286,6 +305,7 @@ export class CanvasView {
       <div class="cv-head">
         <div class="cv-title">⬚ <span class="cv-board-name">Canvas</span></div>
         <div class="cv-actions">
+          <button class="cv-btn" data-act="new" aria-label="Neues Board" title="Neues Board">Neu</button>
           <button class="cv-btn" data-act="boards" aria-label="Gespeicherte Boards">🗂</button>
           <button class="cv-btn" data-act="save" aria-label="Board speichern">💾</button>
           <button class="cv-btn" data-act="add" aria-label="Notiz hinzufügen">＋ Notiz</button>
@@ -302,7 +322,12 @@ export class CanvasView {
     this.boardNameEl = this.root.querySelector(".cv-board-name");
     this.edgesEl = this._buildEdgeLayer();
 
-    const actions = { add: () => this._openPicker(), save: () => this._openSave(), boards: () => this._openBoards() };
+    const actions = {
+      add: () => this._openPicker(),
+      save: () => this._openSave(),
+      boards: () => this._openBoards(),
+      new: () => this._newCanvas(),
+    };
     this.root.querySelector(".cv-actions").addEventListener("click", (ev) => {
       const btn = ev.target.closest(".cv-btn");
       if (btn) actions[btn.dataset.act]?.();
@@ -419,6 +444,13 @@ export class CanvasView {
 
   // ------------------------------------------------------------ persistence
 
+  /** The one place _dirty becomes true. Inert while restoring, so rebuilding
+   *  a board from storage or from the server never counts as editing it. */
+  _markDirty() {
+    if (this._restoring) return;
+    this._dirty = true;
+  }
+
   _scheduleSave() {
     clearTimeout(this._saveTimer);
     this._saveTimer = setTimeout(() => this._flushSave(), SAVE_DEBOUNCE_MS);
@@ -434,6 +466,7 @@ export class CanvasView {
         [...this.state.cards].map(([id, c]) => [id, { x: c.x, y: c.y }])
       ),
       connections: [...this.state.connections.values()],
+      dirty: this._dirty,
       // Which saved board this plane is showing — so a reload comes back to
       // the same board, not to an anonymous copy of its contents. Only the
       // reference is local; the board itself lives on the server.
@@ -448,9 +481,10 @@ export class CanvasView {
    *  fallback title — a transient error must not silently reshape the board,
    *  and a deleted note is still where the user left it until they remove it. */
   _hydrate(cards) {
+    this._restoring = true;
     return Promise.allSettled(
       Object.entries(cards).map(([noteId, p]) => this._addNote(noteId, p, { fallback: true }))
-    );
+    ).finally(() => { this._restoring = false; });
   }
 
   // ----------------------------------------------------------------- cards
@@ -476,6 +510,7 @@ export class CanvasView {
     this.state.cards.set(noteId, { x: p.x, y: p.y, title, snippet });
     this._renderCard(noteId);
     this._updateHint();
+    this._markDirty();
     this._scheduleSave();
     return true;
   }
@@ -494,6 +529,7 @@ export class CanvasView {
     }
     this._renderEdges();
     this._updateHint();
+    this._markDirty();
     this._scheduleSave();
   }
 
@@ -584,6 +620,7 @@ export class CanvasView {
       updatedAt: updatedAt || now,
     });
     this._renderEdges();
+    this._markDirty();
     this._scheduleSave();
     return connectionId;
   }
@@ -595,6 +632,7 @@ export class CanvasView {
     if (patch.label !== undefined) conn.label = String(patch.label || "");
     conn.updatedAt = new Date().toISOString();
     this._renderEdges();
+    this._markDirty();
     this._scheduleSave();
   }
 
@@ -602,6 +640,7 @@ export class CanvasView {
     if (!this.state.connections.delete(id)) return;
     if (this._selectedEdgeId === id) this._selectedEdgeId = null;
     this._renderEdges();
+    this._markDirty();
     this._scheduleSave();
   }
 
@@ -727,6 +766,7 @@ export class CanvasView {
     if (!d || d.id !== noteId) return;
     this._drag = null;
     if (d.moved) {
+      this._markDirty();
       this._scheduleSave();
     } else {
       // A tap: reading and writing happen in the editor, so the workspace is
@@ -1098,6 +1138,52 @@ export class CanvasView {
     if (this.boardNameEl) this.boardNameEl.textContent = this.state.canvas?.title || "Canvas";
   }
 
+  /**
+   * Start a new board — the Canvas counterpart of focus-writer's Neue Session,
+   * and deliberately the same shape: guard on unsaved changes with the shared
+   * confirmAction, then reset identity and content together.
+   *
+   * This is NEW BOARD, not CLEAR BOARD, and the difference is `state.canvas`.
+   * Dropping the reference is what makes the next Speichern create a new
+   * conversation instead of overwriting the board the user just left — a
+   * "clear" that kept the reference would quietly destroy it.
+   *
+   * Where focus-writer mints its session id here, this cannot: a canvas
+   * conversation is created by the server, which assigns
+   * `session_id = "canvas_<uuid>"` on POST. So a new board simply has no
+   * identity until it is first saved, which is exactly what an unsaved board
+   * has always been. Nothing is sent to the server, so the previous board
+   * stays exactly as it was and is reopenable from the boards sheet.
+   */
+  async _newCanvas() {
+    if (this._dirty) {
+      const proceed = await confirmAction({
+        title: "Ungespeicherte Änderungen",
+        message: "Dieses Board hat ungespeicherte Änderungen. Neues Board öffnen und die Änderungen verwerfen?",
+        confirmLabel: "Verwerfen & neues Board",
+        danger: false,
+      });
+      if (!proceed) return false;
+    }
+
+    // Any gesture or editor in flight belongs to the board being left.
+    this._closeGhost();
+    this._cancelConnect();
+    this._drag = null;
+
+    this._clearBoard();                 // cards, connections, selection
+    this.state.canvas = null;           // no inherited identity or metadata
+    this.state.camera = null;           // default viewpoint
+    this._applyCamera();
+    this._restoreCamera();
+    this._dirty = false;
+    this._updateBoardName();
+    this._flushSave();
+
+    toast.success("Neues Board gestartet");
+    return true;
+  }
+
   /** Save. An unsaved board asks for a name and becomes a new conversation; a
    *  saved one offers both "update this board" and "save a copy", because
    *  silently doing either is the wrong guess — one loses the old arrangement,
@@ -1157,6 +1243,7 @@ export class CanvasView {
       });
       this.state.canvas = { id: saved.canvasId, title: saved.title, membership: saved.membership };
       this._updateBoardName();
+      this._dirty = false;
       this._flushSave();
       toast.success(canvasId ? "Board aktualisiert." : "Board gespeichert.");
     } catch {
@@ -1241,14 +1328,21 @@ export class CanvasView {
     // In stored order, so paint order comes back with the arrangement. Content
     // is refetched per card exactly as a locally persisted board does it, and
     // a note that no longer loads keeps its place rather than vanishing.
-    for (const card of saved.cards) {
-      await this._addNote(card.noteId, { x: card.x, y: card.y }, { fallback: true });
+    this._restoring = true;
+    try {
+      for (const card of saved.cards) {
+        await this._addNote(card.noteId, { x: card.x, y: card.y }, { fallback: true });
+      }
+    } finally {
+      this._restoring = false;
     }
     for (const conn of saved.connections || []) {
       this.state.connections.set(conn.id, { ...conn });
     }
     this._renderEdges();
     this._markCurrent();
+    // A board just loaded from the server matches the server.
+    this._dirty = false;
     this._flushSave();
   }
 
