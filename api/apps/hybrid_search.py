@@ -8,7 +8,6 @@ Key features:
 - Lexical: ts_rank_cd with plainto_tsquery
 - Semantic: pgvector cosine similarity (1 - distance)
 - RRF merge: RRF(d) = Σ 1/(60 + rank_i(d))
-- Optional MMR diversity for top-K results
 - Deterministic ordering with ID tie-breaks
 """
 
@@ -31,20 +30,14 @@ class HybridSearchEngine:
         self,
         rrf_k: int = 60,
         min_sim: float = 0.70,
-        enable_mmr: bool = False,
-        mmr_lambda: float = 0.7
     ):
         """
         Args:
             rrf_k: RRF constant (default 60 from spec)
             min_sim: Minimum cosine similarity threshold
-            enable_mmr: Enable MMR diversity post-processing
-            mmr_lambda: MMR diversity parameter (0=diverse, 1=relevant)
         """
         self.rrf_k = rrf_k
         self.min_sim = min_sim
-        self.enable_mmr = enable_mmr
-        self.mmr_lambda = mmr_lambda
 
     def _build_filter_fragment(self, filters: Optional[Dict]) -> Tuple[str, Dict]:
         """Build SQL WHERE fragment + params from optional filter dict."""
@@ -104,7 +97,6 @@ class HybridSearchEngine:
         limit: int = 20,
         lexical_top_n: int = 50,
         semantic_top_n: int = 50,
-        diversify: bool = False,
         filters: Optional[Dict] = None,
     ) -> List[Dict]:
         """
@@ -117,7 +109,6 @@ class HybridSearchEngine:
             limit: Final result limit
             lexical_top_n: Top-N for lexical search
             semantic_top_n: Top-N for semantic search
-            diversify: Apply MMR diversity to top results
 
         Returns:
             List of search results with RRF scores, deterministically ordered
@@ -137,16 +128,8 @@ class HybridSearchEngine:
             print(f"  🧠 Semantic: {len(semantic_results)} results in {int((time.time() - sem_start) * 1000)}ms")
 
         # Step 3: RRF merge
-        merged_results = self._rrf_merge(lexical_results, semantic_results, limit * 3)  # Get more for MMR
+        merged_results = self._rrf_merge(lexical_results, semantic_results, limit)
         print(f"  🔀 RRF merged: {len(merged_results)} results")
-
-        # Step 4: Optional MMR diversity
-        if diversify and self.enable_mmr and query_embedding and len(merged_results) > limit:
-            mmr_start = time.time()
-            merged_results = self._apply_mmr(merged_results, query_embedding, limit)
-            print(f"  🎯 MMR diversity: {limit} results in {int((time.time() - mmr_start) * 1000)}ms")
-        else:
-            merged_results = merged_results[:limit]
 
         total_time_ms = int((time.time() - start_time) * 1000)
         print(f"  ⏱️  Total search time: {total_time_ms}ms")
@@ -291,30 +274,6 @@ class HybridSearchEngine:
 
         return rrf_results[:top_k]
 
-    def _apply_mmr(
-        self,
-        results: List[Dict],
-        query_embedding: List[float],
-        top_k: int
-    ) -> List[Dict]:
-        """
-        Apply Maximal Marginal Relevance (MMR) for diversity.
-
-        MMR = λ * sim(q, d) - (1-λ) * max(sim(d, d'))
-
-        Args:
-            results: RRF merged results with embeddings
-            query_embedding: Query embedding vector
-            top_k: Final number of diverse results
-
-        Returns:
-            Diversified top-K results
-        """
-        # NOTE: This requires fetching embeddings from DB for diversity calculation
-        # For now, we'll keep it simple and just return top-K by RRF score
-        # Full MMR implementation would require embedding lookup in memory
-        return results[:top_k]
-
     def compute_query_hash(self, query: str, query_embedding: Optional[List[float]] = None) -> str:
         """
         Compute deterministic hash of query for caching.
@@ -343,7 +302,6 @@ def hybrid_search(
     query: str,
     query_embedding: Optional[List[float]] = None,
     limit: int = 20,
-    diversify: bool = False,
     min_sim: float = 0.70,
     filters: Optional[Dict] = None,
 ) -> List[Dict]:
@@ -355,12 +313,11 @@ def hybrid_search(
         query: Search query text
         query_embedding: Optional precomputed query embedding
         limit: Maximum results to return
-        diversify: Apply MMR diversity
         min_sim: Minimum semantic similarity threshold
         filters: Optional dict with keys date_from, date_to, role, session_id, tags
 
     Returns:
         List of search result dicts with RRF scores
     """
-    engine = HybridSearchEngine(min_sim=min_sim, enable_mmr=diversify)
-    return engine.search(db, query, query_embedding, limit, diversify=diversify, filters=filters)
+    engine = HybridSearchEngine(min_sim=min_sim)
+    return engine.search(db, query, query_embedding, limit, filters=filters)

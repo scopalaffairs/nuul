@@ -116,7 +116,7 @@ import { walkLiveSources } from './src/styles/live-sources.js';
 | `src/utils/sw-register.js` | Service worker registration and the update prompt. |
 | `src/assets/icons.js` | `icon(name, opts)` — the local SVG sprite. |
 | `src/assets/icon-paths.js` | Generated path data. Do not edit; see `scripts/gen-icons.mjs`. |
-| `src/config/app-config.js` | API endpoint map. |
+| `src/config/app-config.js` | `resolveApiBase()` — the API origin, and nothing else worth reading. |
 
 <!-- END LIVE MODULES -->
 
@@ -604,9 +604,20 @@ Session id is `localStorage.agentic_session_id`; theme is
 | `DELETE` | `/api/canvas/{id}` | Delete a board — never the notes on it |
 | `POST` | `/api/media/upload` | File upload |
 
-Valid `search_type`: `hybrid`, `quick`, `lexical`, `qdrant`. Endpoints are
-mapped in `src/config/app-config.js`. The API base is chosen at runtime:
-`localhost` → `http://localhost:8000`, otherwise same-origin.
+Valid `search_type`: `hybrid`, `quick`, `lexical`, `qdrant`.
+
+**There is no endpoint map.** Modules write their paths inline; the only shared
+thing is the API *origin*, and it must be resolved the same way everywhere:
+`localhost` → `http://localhost:8000`, anything else → same-origin (empty
+string). Most modules inline that ternary; `file-upload-modal.js` gets it from
+`resolveApiBase()` in `src/config/app-config.js`.
+
+That file used to carry a constant `baseUrl: "http://localhost:8000"` plus a
+map of endpoints nothing read — three of whose entries pointed at
+`/api/analytics/stats`, which does not exist. The constant meant **file import
+posted to localhost from every host**, so on the Pi the request left the device
+and went nowhere with no error at the call site. If you add a module that needs
+the base, use `resolveApiBase()`; `app-config.test.js` guards it.
 
 ---
 

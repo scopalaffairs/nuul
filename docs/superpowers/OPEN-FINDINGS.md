@@ -1,230 +1,157 @@
 # Open findings
 
-Genuinely unfinished work, verified to still be open as of **2026-08-11**.
+Genuinely open work, as of **2026-08-11**. Verified, not inherited.
 
-Everything here was previously recorded only in `.superpowers/sdd/`, which is
-git-ignored — one `rm -rf` from being lost — or discovered during the 2026-08-11
-repository truth pass. This file is the tracked home for "we know about this and
-chose not to fix it yet".
-
-Each entry says what exists, why it is still open, and what decision remains.
-Items are **not** ordered by priority.
+This file holds three kinds of thing and nothing else: future product work,
+unresolved product decisions, and architectural debt someone consciously chose
+to carry. Defects, dead code, fake configuration and stale tests do not belong
+here — those get fixed, and the previous version of this file was mostly those.
 
 ---
 
-## 1. The backend test suite is not green, and has not been for a while
+## 1. Media has no authentication, and the ownership model is a placeholder
 
-**Status: open. Two independent problems.**
+**Deferred consciously. Blocked on a decision that has not been made: whether
+this system ever gets auth at all.**
 
-Baseline on 2026-08-11: **169 pass, 2 fail, 15 error.**
+Media upload works and is tested. Ownership does not:
 
-### 1a. The OpenAPI characterization baseline is stale
+- `routes/media.py` assigns a **fresh random `owner_id` per upload**, so no two
+  uploads share an owner and ownership answers no question.
+- `visibility` is stored and honoured as a value, but nothing enforces it —
+  there is no caller identity to enforce it against.
+- `domain/entities/media.py::can_access` grants org-visible access to anyone
+  presenting any org id. It currently has **zero callers**, so it is inert, but
+  it encodes a wrong rule that would go live the moment it is wired up.
+- Alias resolution in `media_service.py` assumes `id_or_alias` is a SHA256 hash.
 
-`api/tests/characterization/test_contract.py` pins the whole OpenAPI schema to
-`baseline_openapi.json`, captured 2026-06-28. Two of its four tests
-(`test_openapi_schema_byte_identical_to_baseline`,
-`test_openapi_path_and_method_set_unchanged`) **cannot pass**: the baseline still
-contains the nine endpoints removed with the Cluster View on 2026-07-28, and
-lacks every route added since — `/api/canvas`, `/api/canvas/{canvas_id}`,
-`/api/lookup`, `/api/lookup/mark-saved`, `/api/kb/galaxy`,
-`/api/messages/date-histogram`, `/api/messages/by-date`.
+For a single-user KB on a private Tailscale network this is coherent. It stops
+being coherent the moment the system is shared with anyone, and at that point
+all four items land at once.
 
-A permanently-red guard is not a guard. The other two tests in the file
-(`test_root_endpoint_unchanged`, `test_health_contract_shape_unchanged`) still
-pin something real and pass.
+**Decision required before any of it can be fixed:** does this system get
+users, or does it stay single-tenant and drop the ownership/visibility fields
+entirely? Both are defensible; implementing either without deciding is not.
 
-**Decision required:** the file's stated purpose was to hold the API still across
-Phase 0, which is long over. Either
-(a) delete the two OpenAPI tests and keep the two that still work, or
-(b) re-capture the baseline and re-scope the docstring, so the *next* intentional
-route change is a deliberate baseline bump rather than a mystery failure.
+## 2. Virus scanning is a stub
 
-This was deliberately **not** decided during the truth pass: regenerating the
-baseline silently blesses whatever the API looks like today, and that is a call
-for whoever owns the API contract.
+`media_service.scan_for_viruses` returns `status="skipped"`, and
+`routes/media.py` constructs the service with `enable_virus_scan=False`. The
+`MediaSecurityScanner` that once backed this was deleted 2026-08-11 as dead
+code — it was never reachable.
 
-### 1b. `test_media_upload.py` has never run
+**Why it stays open:** enabling scanning means picking and hosting a scanner
+(a ClamAV sidecar, or an external API with the privacy cost that implies) on a
+Raspberry Pi. That is an infrastructure decision with a real resource budget,
+not a code change.
 
-All 18 tests request an `async_client` fixture that **does not exist anywhere in
-the repo**. They also POST to `/api/media` while the real route is
-`POST /api/media/upload`, and expect `201` where the route returns `200`. Their
-`FIXTURES_DIR` (`api/tests/fixtures/media`) does not exist either.
+The honest current position: files are stored unscanned, which is acceptable
+for a single user uploading their own material and would not be acceptable for
+anything else. Ties into §1.
 
-This is the only HTTP-level media coverage, so deleting it leaves a real gap —
-but 15 permanently-erroring tests train everyone to ignore a red suite.
+## 3. Chat and the memory prelude are slated for replacement, and still live
 
-**Decision required:** rewrite ~6 of these against `TestClient` and the real
-paths, or delete the file and accept that media has domain-level coverage only
-(`api/tests/test_media.py`).
+The approved Supermemory direction
+(`specs/2026-07-28-supermemory-architecture-design.md`) replaces the current
+chat/agent surface with event-driven interpretation objects. Nothing has been
+built, and everything it would replace is still serving traffic:
+`POST /api/messages/chat`, `apps/conversational_agent.py`,
+`apps/memory_prelude.py`, and the 15 endpoints under `routes/memory.py`.
 
----
+**This is product sequencing, not debt.** It is listed so that nobody
+"tidies up" the chat path in the meantime, and so the tests that cover it
+(`test_routes_integration.py::test_chat_with_ai`,
+`test_routes_unit.py::test_chat_endpoint`) are understood as protecting
+something scheduled for removal rather than something permanent.
 
-## 2. `?diversify=true` is advertised and does nothing
-
-`GET /api/analytics/search?diversify=true` is a public query parameter documented
-as *"Apply MMR diversity to results"* (`api/routes/analytics/analytics.py:118`).
-It reaches `HybridSearchEngine._apply_mmr`, whose entire body is:
-
-```python
-return results[:top_k]
-```
-
-A plain truncation. Callers get undiversified results and no error.
-
-**Why it is still open:** real MMR needs a second embedding fetch for roughly
-`limit * 3` candidates plus a pairwise-similarity pass, against a search path
-with a documented P95 latency target. That is a performance trade-off, not a
-patch.
-
-**Decision required:** implement MMR, or remove the parameter. Silently accepting
-a flag that does nothing is the worst of the three options.
-
----
-
-## 3. `PANELS` looks pluggable and is not
-
-`frontend/src/workspaces/registry.js` exports `PANELS` alongside `WORKSPACES`, and
-the shell renders both generically — which reads as "adding a second panel is a
-descriptor plus a class", exactly like a workspace.
-
-It is not. `app-shell.js:133` hardcodes `'[data-panel="context"]'` when updating
-the nav badge. A second panel would get a nav entry and a palette entry that both
-open Kontext.
-
-**Why it is still open:** there is only one panel, so the abstraction has never
-been tested by a second case. Fixing it speculatively risks designing the wrong
-seam.
-
-**Decision required:** either generalise the badge lookup when a second panel
-actually arrives, or narrow `PANELS` back to a single documented special case so
-the shell stops implying a pluggability it does not have.
-
----
+`apps/conversational_agent.py:468` also carries five hardcoded German/English
+concept pairs driving "insight extraction". Whether that survives is the same
+decision.
 
 ## 4. Two mechanisms carry "which note is current"
 
-The workspace contract passes `show(noteId)`, and separately `main-focus.js`
+The workspace contract passes `show(noteId)`; separately `main-focus.js`
 dispatches `agentic:note-current` / `agentic:note-saved` with no detail. Every
-workspace has to reconcile both.
+workspace reconciles both.
 
-This is fine for Write/Graph/Timeline, which take a note id or ignore it. It is
-leaky for Canvas — and would be worse for a future PDF or Kanban workspace —
-because those are anchored to a *document*, not to the note being edited.
+Fine for Write/Graph/Timeline, which take a note id or ignore it. Leaky for
+Canvas — and worse for a future PDF or Kanban workspace — because those are
+anchored to a *document*, not to the note open in the editor.
 
-**Decision required:** whether the contract should carry a document identity
-distinct from "the note in the editor". Non-trivial: it changes the one interface
-every workspace implements.
-
----
+**Consciously deferred:** fixing it changes the one interface every workspace
+implements, and the right shape is not obvious until a second document-anchored
+workspace exists. Canvas currently works around it.
 
 ## 5. Canvas: copy-vs-reference membership is deliberately undecided
 
-**This is by design and is documented, not a defect.** Recorded here so it is not
-rediscovered as a surprise.
+**By design, and documented — recorded here so it is not rediscovered as a
+surprise.**
 
-A card either *references* the user's note (edit anywhere, changes everywhere) or
-owns an independent *snapshot*. `ReferenceMembership` is active;
-`CopyMembership` is registered but disabled and refuses at the HTTP boundary with
-a 400. Every stored board records the rule that wrote it, so both can coexist.
+A card either *references* the user's note (edit anywhere, changes everywhere)
+or owns an independent *snapshot*. `ReferenceMembership` is active;
+`CopyMembership` is registered but disabled and refused at the HTTP boundary
+with a 400. Every stored board records the rule that wrote it, so both can
+coexist if the decision is ever made.
 
-The constraint that makes this awkward: `messages.conversation_id` is a single
+The constraint that makes it awkward: `messages.conversation_id` is a single
 scalar column with no link table, so a message belongs to exactly one
 conversation. Copy semantics are what the schema expresses natively; reference
 semantics cannot be expressed by that FK at all.
 
 Two things must be settled before Copy can be enabled, both in
-`api/apps/canvas_membership.py`'s docstring: `create_message`'s idempotency guard
+`apps/canvas_membership.py`'s docstring: `create_message`'s idempotency guard
 would merge two snapshots of equally-empty notes, and snapshots become normal
 messages that get embedded, classified and surfaced in search.
 
 Related: connection endpoints are `message_id`s, which works only because the
-board enforces one card per note. Duplicate cards or copy membership would need a
-migration to a synthetic card id.
+board enforces one card per note. Duplicate cards or copy membership would need
+a migration to a synthetic card id.
+
+## 6. The mobile device matrix was never run
+
+`qa/2026-07-30-mobile-qa-report.md` §3 lists 14 workflows that were never
+exercised on real hardware; the automated suite and build metrics were. §7's
+deliberate trade-offs (no katex or syntax highlighting on phone, shell-only
+offline, no day separators above 150 timeline rows) remain accurate and
+intentional.
+
+One item there needs a real device to settle: tablet-width (640–1023px) toolbar
+targets may still be under 44px. Header controls now derive from `--touch-min`,
+but `touch-contract.test.js` exempts ≥640px, so the guard cannot answer it.
 
 ---
 
-## 6. Dead code that is kept on purpose, pending a decision
+## Deliberately not listed
 
-Verified importer-by-importer (see `docs/CLAUDE.md` → "Known dead code" for the
-full table). Two of them are decisions rather than cleanup:
+For the record, so they are not re-raised as findings:
 
-- **`api/apps/centroid_classifier.py`** and **`api/apps/insights_extractor.py`** —
-  complete, coherent features with zero importers. Either wire them up or delete
-  them; leaving them looks like they are part of the system.
-- **`api/infrastructure/database/models.py`** — redeclares the `media` tables on
-  the same `Base` as root `models.py`. **Importing it raises
-  `InvalidRequestError`.** It is safe only because nothing imports it. This is a
-  landmine, not merely dead weight.
+- **`infrastructure/services/storage_adapters.py`'s S3 path is unreachable.**
+  `routes/media.py` constructs `LocalStorageAdapter` directly. Kept because the
+  adapter interface is what makes storage swappable at all; the
+  `STORAGE_BACKEND` variable that implied it was already switchable is gone.
+- **`alembic/` is near-vestigial** — one revision from 2025-10, while the
+  applied migrations live in `api/migrations/*.sql`. It still holds `Base` for
+  `alembic/env.py`. Untangling it is a real task but nothing depends on it
+  happening.
+- **`api/scripts/` contains one-off scripts of varying freshness.** They are
+  operator tools, not product surface, and are not held to the same standard.
 
-The rest (`media_security.py`, `background_service.py`, `openai_client.py`,
-`infrastructure/ml/*`, the S3 storage path) are unambiguous removals whenever
-someone wants the diff.
+## Closed on 2026-08-11
 
----
+Everything below was on this list and is now fixed, with tests. Listed so the
+same findings are not re-reported.
 
-## 7. Media handling has security-shaped stubs in live code
-
-Not urgent for a single-user system on a private network, but they are real and
-should not be discovered by accident:
-
-- `routes/media.py` sets a **fresh random `owner_id` per upload**, so ownership is
-  meaningless and `DEFAULT_OWNER_ID` is ignored.
-- `domain/entities/media.py`'s `can_access` grants org-visible access to anyone
-  presenting any org id. It currently has **zero callers**, so it is inert — but
-  it encodes a wrong rule waiting to be wired up.
-- Virus scanning is a stub returning "clean"; `routes/media.py` hard-disables it.
-- Alias resolution assumes `id_or_alias` is a SHA256 hash.
-
-All four are blocked on the same missing thing: there is no auth or org model.
-
----
-
-## 8. Thirteen environment variables are read by nothing
-
-`docker-compose.yml` passes `STORAGE_BACKEND`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`,
-`S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT_URL`, `CDN_BASE_URL`, `PRESIGN_TTL_S`,
-`IMAGE_QUALITY`, `MAX_UPLOAD_MB`, `ALLOWED_MIMES`, `VIRUS_SCANNING_ENABLED`,
-`STRIP_EXIF` and `DEFAULT_OWNER_ID`. **No Python code reads any of them** —
-`config.py` uses `env_prefix = "AGENTIC_"`, so unprefixed names cannot bind, and
-the behaviours they name are hard-coded in `routes/media.py`.
-
-`STRIP_EXIF` is the sharp one: compose sets it to `false` while the code
-hard-codes `strip_exif=True`. Anyone reading the config concludes the opposite of
-what happens.
-
-`CLUSTERING_TEMP_DIR` has the same prefix mismatch — `config.py` expects
-`AGENTIC_CLUSTERING_TEMP_DIR`.
-
-They were left in place because removing them from `docker-compose.yml` is a
-deployment change, and the Pi is the live host.
-
-`.env.example` (added 2026-08-11) deliberately omits all of them.
-
----
-
-## 9. Smaller items, deliberately not fixed
-
-| Item | Why left |
+| Was | Outcome |
 |---|---|
-| `docker-compose.yml:14` mounts a hardcoded **Mac** path (`/Users/mother/projects/wiki/...`) into the api container, but the stack runs on the Pi | Its only consumer is a one-shot TiddlyWiki migration script. Removing it is a deployment change. |
-| `apps/simple_fast_clustering.py::search_similar_messages` returns `[]` after printing "not implemented" | No callers. Overlaps `hybrid_search`; which one survives is a design call. |
-| `routes/analytics/message_intelligence.py:383` serves a hardcoded "deprecate Qdrant" migration plan as API data | Advice frozen at authoring time; both stores are still live. |
-| `middleware/error_handlers.py` is never wired up | `api/CLAUDE.md` no longer claims it is. Wiring it would change every error response shape. |
-| Tablet (640–1023px) toolbar targets may still be under 44px | `touch-contract.test.js` exempts ≥640px. Needs a real device check, per the mobile QA report. |
-| `frontend/src/wellness-dashboard.js` is unreachable on purpose | Kept for possible revival; carries a Chart.js CDN reference that must be dealt with first. |
-
----
-
-## Closed during the 2026-08-11 truth pass
-
-Recorded so they are not re-reported:
-
-- **`lookup_cache` migration 004 "never applied"** — stale finding. The table
-  exists in the live database, as does `kb_edge.origin` (migration 005).
-- **`POST /api/canvas` with `membership: "copy"` returned 500** — fixed; the
-  disabled rule is now refused at the boundary with 400, with a test.
-- **`routes/messages.py` imported `classify_text` without using it**, and a test
-  patched that unused symbol — both removed.
-- **Two source comments pointed at `POST /api/analytics/cluster-trigger`** (never
-  shipped) and `cluster-update` (removed) — corrected to
-  `POST /api/analytics/clusters/refresh`.
+| `test_media_upload.py` — 15 tests that had never run | Rewritten against the real contract. 33 executing tests. |
+| Media validation errors returned **500** | Now 400. Unsupported MIME, oversized, bad visibility. |
+| **EXIF was never recorded for any upload** | `exif_transpose()` returns a copy without `_getexif`, so the extraction branch was permanently false. Fixed; GPS handling is now real and tested. |
+| `STRIP_EXIF` published in compose, hard-coded in code, and *set to the opposite value* | Now genuinely configures behaviour, defaults to on (privacy-safe), 11 tests. |
+| `?diversify=true` advertised MMR and truncated | Parameter and dead `_apply_mmr` removed. Real MMR needs a second embedding fetch against a latency target; nobody called it. |
+| Two OpenAPI characterization tests permanently red | Re-scoped from a byte-identical schema snapshot to a curated two-tier surface (`api_surface.json`). Green, and catches drift in both directions. |
+| `centroid_classifier.py`, `insights_extractor.py` | Deleted as experiments. Reasoning kept in `docs/archive/2026-08-11-graph-centering-experiments.md`. |
+| 8 dead backend modules incl. the `InvalidRequestError` landmine | Deleted, with the five never-resolved container providers that made them look alive. |
+| 13 docker-compose env vars nothing read | Removed. Only `STRIP_EXIF` was real enough to keep, and it now works. |
+| `PANELS` looked pluggable, `app-shell.js` hardcoded `"context"` | Made explicitly single-panel, selector derived from the descriptor, enforced by `registry.test.js`. |
+| **File import posted to `localhost:8000` from every host** | `AppConfig.api.baseUrl` was a constant while every other module resolved it at runtime — so file import silently went nowhere on the Pi. Fixed and tested. |
+| `lookup_cache` migration "never applied" | Stale finding: the table exists in the live database, as does `kb_edge.origin`. |

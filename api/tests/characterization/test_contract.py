@@ -1,46 +1,40 @@
 """
-Characterization tests — pin the PUBLIC HTTP CONTRACT for refactor/phase-0.
+Characterization tests — what HTTP surface this API promises.
 
-!! THE TWO OpenAPI TESTS IN THIS FILE FAIL, AND HAVE SINCE 2026-07. !!
-!! This is expected. It is not your change. Read on before "fixing" it. !!
+Re-scoped 2026-08-11. This file used to hold the whole OpenAPI document
+byte-identical to a snapshot taken on 2026-06-28 for refactor/phase-0. Phase-0
+ended; two intentional contract changes landed (the Cluster View removal, then
+Canvas/Lookup/galaxy/timeline); and the guard sat red for six weeks. A test
+that can never pass protects nothing, and a byte-identical schema snapshot
+protects the wrong thing anyway — it fails on a reworded docstring or a Pydantic
+field description, so the honest response becomes "regenerate it", which is not
+review.
 
-These assert *current* behavior, not desired behavior. They were written to
-hold the API still across refactor/phase-0, and they did that job. Phase-0 is
-finished, and two INTENTIONAL contract changes have landed since the baseline
-was captured on 2026-06-28:
+What is protected now is the SURFACE, in `api_surface.json`, in two tiers:
 
-  - the Cluster View removal (2026-07-28) deleted nine /api/analytics endpoints
-    that baseline_openapi.json still contains
-  - Canvas, Lookup, galaxy and the timeline feeds added routes the baseline has
-    never seen: /api/canvas, /api/canvas/{canvas_id}, /api/lookup,
-    /api/lookup/mark-saved, /api/kb/galaxy, /api/messages/date-histogram,
-    /api/messages/by-date
+  supported   — a stability promise. These paths and methods are what the
+                frontend, the documented API and saved workflows depend on.
+                Losing one is a regression; the test names the path.
 
-So the failure is the baseline being stale, not the API being wrong. A guard
-that can never go green protects nothing, and this one has been protecting
-nothing for six weeks.
+  maintenance — operator and one-off surface (migrations, manual re-embeds,
+                export tooling, OCR re-runs). Recorded so "is this path known?"
+                stays answerable, but not promised, so removing one is free.
 
-DECISION REQUIRED — deliberately left open during the 2026-08-11 truth pass,
-because it is a call about what this file is *for*, not a bug to patch:
+Both directions are checked. Paths vanishing is a break; paths appearing that
+are in neither tier is *also* a failure — that is the check that would have
+caught Canvas and Lookup being published without anyone recording the decision,
+which is precisely what happened.
 
-  (a) Delete the two OpenAPI tests. Their stated purpose (hold the contract
-      still during Phase 0) has expired. Keep test_root_endpoint_unchanged and
-      test_health_contract_shape_unchanged, which still pin something real and
-      still pass.
+Changing the surface is meant to cost one deliberate step:
 
-  (b) Re-capture baseline_openapi.json and re-scope this docstring, turning it
-      into a standing anti-drift guard. Then every intentional route change
-      costs a deliberate baseline bump — which is the point, but it is friction
-      somebody has to agree to carry.
+    python tests/characterization/generate_surface.py
+    git diff tests/characterization/api_surface.json    # review this
 
-Regenerating the baseline silently blesses whatever the API looks like today,
-which is exactly why it was not done unilaterally.
+The diff is the review. If it contains a route you did not mean to publish,
+the guard did its job.
 
-Tracked in docs/superpowers/OPEN-FINDINGS.md §1a.
-
-Baselines, checked in next to this file:
-  - baseline_openapi.json : GET /openapi.json  (full OpenAPI schema, 100 paths)
-  - baseline_root.json    : GET /              (static API metadata)
+Also pinned here, unchanged: `GET /` against baseline_root.json, and the
+/health payload shape including the circuit-breaker registry.
 
 Run: see docs/CLAUDE.md -> "Testing Strategy" for the Pi container recipe.
 `docker compose exec api pytest` runs against the Pi's own checkout, not yours.
@@ -58,30 +52,84 @@ BASE = Path(__file__).parent
 client = TestClient(main.app)
 
 
-def _canon(obj) -> str:
-    return json.dumps(obj, sort_keys=True, indent=2).strip()
+_HTTP_METHODS = {"get", "post", "put", "patch", "delete", "head", "options"}
 
 
-def test_openapi_schema_byte_identical_to_baseline():
-    """The entire OpenAPI contract (paths, methods, request/response models)
-    must be byte-identical to the pre-refactor baseline."""
-    baseline = (BASE / "baseline_openapi.json").read_text().strip()
-    current = _canon(main.app.openapi())
-    assert current == baseline, (
-        "OpenAPI schema drifted from the 2026-06-28 baseline. As of 2026-08-11 "
-        "this is EXPECTED and pre-existing — see this module's docstring. The "
-        "drift is real and intentional (Cluster View removed, Canvas/Lookup "
-        "added); the baseline is what is stale."
+def _surface():
+    return json.loads((BASE / "api_surface.json").read_text())
+
+
+def test_every_supported_path_still_exists_with_the_same_methods():
+    """The stability promise. A path disappearing, or losing a method, breaks a
+    client — the frontend, a documented endpoint, or a saved workflow."""
+    live = main.app.openapi()["paths"]
+    missing, changed = [], []
+
+    for path, methods in _surface()["supported"].items():
+        if path not in live:
+            missing.append(path)
+            continue
+        actual = sorted(m.upper() for m in live[path]
+                        if m.lower() in _HTTP_METHODS)
+        if actual != sorted(methods):
+            changed.append(f"{path}: promised {sorted(methods)}, serving {actual}")
+
+    assert not missing, (
+        "supported endpoints have disappeared:\n  " + "\n  ".join(missing) +
+        "\n\nIf the removal was intentional, regenerate the surface with "
+        "tests/characterization/generate_surface.py and review the diff."
+    )
+    assert not changed, "supported endpoints changed methods:\n  " + "\n  ".join(changed)
+
+
+def test_no_undeclared_path_is_exposed():
+    """The other direction: a route that appears in neither tier has been
+    published without anyone deciding it should be. This is the check that
+    would have caught Canvas and Lookup arriving unnoticed."""
+    surface = _surface()
+    declared = set(surface["supported"]) | set(surface["maintenance"])
+    live = set(main.app.openapi()["paths"])
+
+    undeclared = sorted(live - declared)
+    assert not undeclared, (
+        "these paths are served but are in neither tier of api_surface.json:\n  "
+        + "\n  ".join(undeclared) +
+        "\n\nDecide whether each is a supported contract or operator surface, "
+        "then regenerate with tests/characterization/generate_surface.py."
     )
 
 
-def test_openapi_path_and_method_set_unchanged():
-    """Order-insensitive guard: exactly the same paths and HTTP methods exist."""
-    baseline = json.loads((BASE / "baseline_openapi.json").read_text())
-    current = main.app.openapi()
-    assert set(current["paths"]) == set(baseline["paths"])
-    for path, ops in baseline["paths"].items():
-        assert set(current["paths"][path]) == set(ops), f"methods changed for {path}"
+def test_maintenance_paths_that_vanished_are_cleaned_up():
+    """Operator endpoints are not promised, so removing one is fine — but the
+    record should not keep listing it."""
+    surface = _surface()
+    live = set(main.app.openapi()["paths"])
+    stale = sorted(set(surface["maintenance"]) - live)
+    assert not stale, (
+        "api_surface.json lists maintenance paths that no longer exist:\n  "
+        + "\n  ".join(stale) + "\n\nRegenerate the surface file."
+    )
+
+
+def test_the_cluster_view_endpoints_stay_gone():
+    """Removed 2026-07-28 with the Cluster View. Named explicitly because the
+    old baseline pinned them for six weeks after they were deleted, and because
+    re-adding one by accident is easier than it sounds — cluster *colouring*
+    survived, so the surrounding code still exists."""
+    live = set(main.app.openapi()["paths"])
+    for gone in [
+        "/api/analytics/run-analysis",
+        "/api/analytics/top-themes",
+        "/api/analytics/auto-update-hook",
+        "/api/analytics/cluster-update",
+        "/api/analytics/cluster-status",
+        "/api/analytics/cluster-simple",
+        "/api/analytics/cluster-health",
+        "/api/analytics/cluster-info-simple/{cluster_id}",
+        "/api/analytics/similar-messages/{message_id}",
+    ]:
+        assert gone not in live, f"{gone} came back; it was removed with the Cluster View"
+
 
 
 def test_root_endpoint_unchanged():

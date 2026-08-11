@@ -23,13 +23,30 @@ router = APIRouter()
 # Initialize media service with local storage
 # Path is mounted as Docker volume: ./volumes/media -> /media_storage (outside /app to avoid conflicts)
 MEDIA_STORAGE_PATH = os.getenv("MEDIA_STORAGE_PATH", "/media_storage")
+
+
+def _env_flag(name: str, default: bool) -> bool:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in ("1", "true", "yes", "on")
+
+
+# STRIP_EXIF controls whether GPSInfo is dropped from the EXIF metadata we
+# record for an image. It defaults to True because that is the privacy-safe
+# answer: photographs routinely carry the coordinates they were taken at, and
+# this is a personal knowledge base whose notes get embedded and searched.
+# Note what it does NOT do: the original file is always stored byte-for-byte,
+# so this strips the *recorded metadata*, not the bytes on disk.
+STRIP_EXIF = _env_flag("STRIP_EXIF", True)
+
 storage_adapter = LocalStorageAdapter(base_path=MEDIA_STORAGE_PATH)
 media_service = MediaService(
     storage_adapter=storage_adapter,
     default_bucket="kb-media",
     max_file_size_mb=200,
-    strip_exif=True,
-    enable_virus_scan=False  # Disabled for now
+    strip_exif=STRIP_EXIF,
+    enable_virus_scan=False  # No scanner is deployed; see docs/superpowers/OPEN-FINDINGS.md
 )
 
 _SHA256_RE = re.compile(r'^[0-9a-f]{64}$', re.IGNORECASE)
@@ -96,17 +113,20 @@ async def upload_media(
             "url": "/api/media/render/sha256_hash"
         }
     """
+    # Read file data
+    file_data = await file.read()
+
+    # Determine MIME type
+    mime_type = file.content_type or "application/octet-stream"
+
+    # Default owner (for now - later integrate with auth)
+    owner_id = uuid4()
+
+    # Rejections the CALLER can fix — unsupported type, oversized file, bad
+    # visibility — are 400s. They used to fall into the blanket handler below
+    # and come back as 500, which told the client the server was broken when
+    # the request was simply not acceptable.
     try:
-        # Read file data
-        file_data = await file.read()
-
-        # Determine MIME type
-        mime_type = file.content_type or "application/octet-stream"
-
-        # Default owner (for now - later integrate with auth)
-        owner_id = uuid4()
-
-        # Ingest file through media service
         result = await media_service.ingest_file(
             file_data=file_data,
             filename=file.filename,
@@ -114,6 +134,10 @@ async def upload_media(
             owner_id=owner_id,
             visibility=visibility
         )
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err))
+
+    try:
 
         # Save to database
         media_entity = result.media

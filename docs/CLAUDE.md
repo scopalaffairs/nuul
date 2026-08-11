@@ -49,7 +49,7 @@ knowing:
 | `conversational_agent.py` | GPT chat behind `POST /api/messages/chat`. Slated for removal under the Supermemory direction — still live. |
 | `memory_prelude.py` | Injects persona/preferences as a system message in the chat path. |
 | `galaxy_graph.py`, `cluster_lookup.py`, `cluster_labeling.py` | Feed `GET /api/kb/galaxy` and cluster labels. |
-| `media_ocr.py`, `deep_connection_analyzer.py`, `conversation_intelligence.py`, `message_intelligence.py`, `insights_extractor.py`, `centroid_classifier.py` | Analytics. **`insights_extractor.py` and `centroid_classifier.py` currently have zero importers** — see "Known dead code". |
+| `media_ocr.py`, `deep_connection_analyzer.py`, `conversation_intelligence.py`, `message_intelligence.py` | Analytics. |
 
 ## Key Features
 
@@ -106,7 +106,7 @@ KaTeX 0.16 / lowlight 3.1      # Formulas and code highlighting (lazy, desktop o
 DOMPurify 3.2.6                # XSS protection for user content
 Marked 16.2.0                  # Markdown parsing (lazy)
 vite-plugin-pwa 0.20           # Installable PWA, precached shell, prompted updates
-Vitest 2.1 + jsdom             # 554 tests in 52 files, incl. the guard suite
+Vitest 2.1 + jsdom             # 573 tests in 54 files, incl. the guard suite
 ```
 
 Force-Graph was removed in 2026-08 — nothing imported it. Font Awesome's CDN
@@ -221,25 +221,42 @@ Load-bearing rules:
 Frontend detail, gesture ownership and rendering are in `frontend/CLAUDE.md`
 → "Canvas boards".
 
-## Known dead code
+## Dead code removed 2026-08-11
 
-Verified importer-by-importer during the 2026-08-11 truth pass. These are
-**reachable from nothing** and are kept only because removing them is a separate
-decision:
+The backend carried a layer of modules reachable from nothing. They were
+deleted, not documented — listing dead code is how it survives. Recover any of
+them with `git log --diff-filter=D -- api/`.
 
-| Module | Note |
+| Removed | Why it was dead |
 |---|---|
-| `api/apps/centroid_classifier.py`, `api/apps/insights_extractor.py` | Complete, tested-looking features that were never wired up. Whether to wire or delete is a product call. |
-| `api/infrastructure/services/media_security.py` | 580 lines of scanner/ACL/audit, zero importers. |
-| `api/infrastructure/messaging/background_service.py` | All methods simulate work with `asyncio.sleep`. Reachable only through the gutted container. |
-| `api/infrastructure/database/{engine,session,models}.py` | Superseded by root `models.py` + `infrastructure/db_async.py`. ⚠️ `database/models.py` redeclares the `media` tables on the same `Base` — **importing it raises** `InvalidRequestError`. It is safe only because it is dead. |
-| `api/infrastructure/external_apis/openai_client.py` | Superseded by `openai_gateway.py`. Zero import statements. |
-| `api/infrastructure/ml/{adaptive_embedder,resource_detector}.py` | Only re-exported by their own `__init__`. |
-| `api/infrastructure/services/storage_adapters.py` → `create_storage_adapter()`, `S3StorageAdapter` | `routes/media.py` constructs `LocalStorageAdapter` directly, so the S3 path is unreachable and `STORAGE_BACKEND=s3` does nothing. |
+| `apps/centroid_classifier.py`, `apps/insights_extractor.py` | Exploratory "North Star T5/T6" experiments in graph centering. Never wired up, never product features. The ideas are summarised in `docs/archive/2026-08-11-graph-centering-experiments.md`. |
+| `infrastructure/database/models.py` | Redeclared the `media` tables on the same `Base` as root `models.py` — **importing it raised** `InvalidRequestError`. Safe only because nothing imported it. |
+| `infrastructure/database/session.py` | Superseded by root `models.py` + `infrastructure/db_async.py`. |
+| `infrastructure/messaging/background_service.py` | Every method faked its work with `asyncio.sleep`. |
+| `infrastructure/external_apis/openai_client.py` | Superseded by `openai_gateway.py`. Zero import statements. |
+| `infrastructure/ml/` | Only ever re-exported by its own `__init__`. |
+| `infrastructure/services/media_security.py` | 580 lines of scanner/ACL/audit, zero importers. |
+| `middleware/error_handlers.py` | `setup_error_handlers()` was never called, so its error envelope never reached a client. |
 
-`api/core/container.py` is **not** dead: `main.py` calls
-`configure_container_from_env()` and `routes/analytics/qdrant_export.py` pulls a
-Qdrant client from it. Its other five providers are declared but never resolved.
+Five `core/container.py` providers went with them (`database_engine`,
+`database_session_factory`, `openai_client`, `event_bus`,
+`background_task_service`). Because `dependency_injector` resolves provider
+targets from strings, those declarations were the only "references" a grep
+would find — they made dead modules look alive.
+
+`core/container.py` itself stays: `main.py` calls
+`configure_container_from_env()` and `routes/analytics/qdrant_export.py`
+resolves `container.qdrant_client`. That one provider is load-bearing.
+
+`infrastructure/database/engine.py` also stays — `alembic/env.py` imports
+`Base` from it.
+
+Still unreachable, deliberately: `infrastructure/services/storage_adapters.py`'s
+`create_storage_adapter()` and `S3StorageAdapter`. `routes/media.py` constructs
+`LocalStorageAdapter` directly. Kept because the adapter interface is the seam
+that makes swapping storage possible at all; the `STORAGE_BACKEND` env var that
+implied it was switchable has been removed.
+
 
 ## 🧠 AI & ML Components (Current Implementation)
 
@@ -481,9 +498,8 @@ ssh scopallab 'docker run --rm --network agentic_agentic-network \
 Re-run the rsync after every `api/` edit. `OPENAI_API_KEY` must be set to
 *something* or `tests/test_openai_gateway.py` fails at client construction.
 
-**Known baseline (2026-08-11): 169 pass, 2 fail, 15 error.** The failures and
-errors are pre-existing and documented in `docs/superpowers/OPEN-FINDINGS.md` —
-do not assume your change caused them.
+**The suite is green: 207 passed, 0 failed, 0 skipped (2026-08-11).** There are
+no known-failing tests and no blanket-skipped suites. A red run is your change.
 
 `api/tests/test_canvas_routes.py` skips itself when no database is reachable, so
 a green run outside the compose network may mean 21 canvas tests never ran.

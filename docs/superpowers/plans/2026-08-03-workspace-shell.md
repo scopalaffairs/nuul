@@ -1,6 +1,9 @@
 # Workspace Shell Implementation Plan
 
-> **STATUS: **COMPLETE (2026-08-03, merged `f881f6e`;** follow-ups `df427c9`, `aefb41a`). Two findings from the final review remain open — see `docs/superpowers/OPEN-FINDINGS.md` §3 and §4.**
+> **STATUS: COMPLETE** (2026-08-03, merged `f881f6e`; follow-ups `df427c9`, `aefb41a`).
+> The `PANELS` finding from the final review was resolved 2026-08-11 (the shell is
+> now explicitly single-panel). The note-identity finding remains open — see
+> `docs/superpowers/OPEN-FINDINGS.md`.
 >
 > The checkboxes below were never ticked — this project does not tick them.
 > Do not treat the unchecked boxes as remaining work. The code is the record.

@@ -20,6 +20,22 @@ describe("the workspace registry", () => {
     expect(WORKSPACES.map((w) => w.id)).not.toContain("context");
   });
 
+  it("holds exactly one panel, because the shell is single-panel", () => {
+    // PANELS is a list so the nav and palette can render it with the same
+    // loop as WORKSPACES — not because panels are pluggable. The shell derives
+    // the badge from PANELS[0], and `data-panel-open` is one boolean for the
+    // whole container. A second entry renders a second button that opens
+    // Kontext, and gets no badge.
+    //
+    // If you are adding a real second panel: make `data-panel-open` carry
+    // which panel, decide whether two may be open at once, then change this
+    // test. Do not just delete it.
+    expect(
+      PANELS.length,
+      "adding a panel is a design change, not an array push — see registry.js"
+    ).toBe(1);
+  });
+
   it("gives every entry an id, a German label and an icon", () => {
     for (const entry of [...WORKSPACES, ...PANELS]) {
       expect(entry.id, "missing id").toBeTruthy();

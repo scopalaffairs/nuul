@@ -1,6 +1,7 @@
 # Agentic API Tests
 
-Comprehensive test suite for the simplified API architecture.
+The backend test suite. `api/scripts/test_*.py` are NOT part of it — those are
+manual smoke scripts that curl a running server.
 
 ## Test Structure
 
@@ -8,7 +9,9 @@ Comprehensive test suite for the simplified API architecture.
 tests/
 ├── conftest.py                       # markers + two id/timestamp fixtures
 ├── characterization/
-│   └── test_contract.py              # OpenAPI/root/health frozen baseline
+│   ├── test_contract.py              # supported-vs-maintenance HTTP surface
+│   ├── api_surface.json              # the curated surface (regenerate, review diff)
+│   └── generate_surface.py           # regenerator — not run by the suite
 ├── test_canvas_routes.py             # Canvas HTTP end-to-end (needs a DB)
 ├── test_canvas_membership.py         # copy-vs-reference seam (pure)
 ├── test_canvas_connections.py        # multigraph + validation (pure)
@@ -16,7 +19,7 @@ tests/
 ├── test_routes_unit.py               # route smoke tests
 ├── test_kb_manual_links.py           # wikilink -> kb_edge sync (needs a DB)
 ├── test_media.py                     # media domain entities + adapters
-├── test_media_upload.py              # BROKEN — see "Known state" below
+├── test_media_upload.py              # media upload over HTTP (needs a DB)
 ├── test_llm_export_parser.py         # ChatGPT/Claude export parsing (pure)
 ├── test_cluster_lookup.py            # cluster map/label cache
 ├── test_cluster_labeling.py          # label prompt/parse
@@ -29,22 +32,20 @@ tests/
 
 ## Known state (2026-08-11)
 
-**The suite is not green, and the failures are pre-existing.** 169 pass,
-2 fail, 15 error. Do not assume your change caused them:
+**Green: 207 passed, 0 failed, 0 skipped.** No known-failing tests, no
+blanket-skipped suites. A red run is your change.
 
-- `characterization/test_contract.py` — 2 failures. Its `baseline_openapi.json`
-  was captured 2026-06-28 and still contains the endpoints removed with the
-  Cluster View while lacking every route added since (`/api/canvas`,
-  `/api/lookup`, `/api/kb/galaxy`, …). A permanently-red guard.
-- `test_media_upload.py` — 15 errors. Every test requests an `async_client`
-  fixture that **does not exist anywhere in the repo**, and posts to
-  `/api/media` where the route is `/api/media/upload`. This file has never run.
+Two things worth knowing before you trust a result:
 
-Both are tracked in `docs/superpowers/OPEN-FINDINGS.md` §1.
+- `test_canvas_routes.py` and `test_media_upload.py` **skip themselves when no
+  database is reachable**. Outside the compose network a "green" run can mean
+  55 tests never executed. Check the skip count, not just the colour.
+- `characterization/test_contract.py` guards the HTTP surface recorded in
+  `api_surface.json`. When you intentionally add or remove a route it will
+  fail, on purpose. Regenerate with
+  `python tests/characterization/generate_surface.py` and **review the diff** —
+  that review is the guard.
 
-Also worth knowing: `test_canvas_routes.py` **skips itself** when no database is
-reachable. Outside the compose network, a clean run can mean 22 canvas tests
-never executed.
 
 ## Running Tests
 
@@ -103,40 +104,18 @@ pytest -m "not slow"
 
 ## Test Coverage
 
-### Unit Tests (10 tests) ✅
+207 tests. The areas worth knowing:
 
-- **Health Endpoints** (2 tests)
-  - `/health` - System status and circuit breakers
-  - `/` - API information and architecture
+| Area | Files | Notes |
+|---|---|---|
+| Canvas | `test_canvas_{routes,membership,connections}.py` | Board CRUD end-to-end, the copy-vs-reference seam, the multigraph, and the assertion that a connection never becomes a `kb_edge`. |
+| Media | `test_media_upload.py`, `test_media.py` | HTTP upload contract (shape, dedup, 400s, EXIF/GPS, storage round-trip, the frontend's pact) and the domain entities beneath it. |
+| Knowledge graph | `test_kb_manual_links.py`, `test_galaxy_graph.py`, `test_cluster_{lookup,labeling}.py` | Wikilink sync, the galaxy feed, cluster caches. |
+| Routes | `test_routes_{unit,integration}.py` | Health, message lifecycle, DELETE cascade, search. |
+| Contract | `characterization/test_contract.py` | The supported HTTP surface, both directions. |
+| Import | `test_llm_export_parser.py` | ChatGPT/Claude export parsing, pure. |
+| Plumbing | `test_router_registry.py`, `test_openai_gateway.py`, `test_async_pilot.py` | Fail-fast router registry, no stray circuit breaker, the asyncpg pilot. |
 
-- **Message Routes** (2 tests)
-  - `POST /api/messages` - Message creation
-  - `POST /api/messages/chat` - AI conversation
-
-- **Analytics Routes** (1 test, search only)
-  - `GET /api/analytics/search` - Semantic search
-
-- **Conversation Routes** (1 test)
-  - `GET /api/conversations/{id}` - Conversation retrieval
-
-- **Bulk Import** (1 test)
-  - `POST /api/bulk-import/upload` - File upload
-
-- **Error Handling** (2 tests)
-  - 404 handling
-  - Validation errors
-
-- **CORS** (1 test)
-  - CORS headers verification
-
-### Integration Tests
-
-Integration tests hit the actual database and test full request/response cycles:
-
-- Message lifecycle (create → classify → retrieve)
-- AI chat with conversation context
-- Analytics search with real data
-- Bulk import with file processing
 
 ## Writing New Tests
 
@@ -209,20 +188,8 @@ pytest (exit 137).
 
 ## Continuous Integration
 
-To add tests to CI/CD:
+There is none. There is no `.github/` directory and no pipeline. The suite is
+run by hand with the container recipe above.
 
-```yaml
-# Example GitHub Actions
-- name: Run tests
-  run: |
-    docker-compose up -d
-    docker-compose exec api python -m pytest tests/ -v --cov
-```
-
-## Test Results
-
-Latest run: **10/10 unit tests passing** ✅
-
-```
-======================= 10 passed, 13 warnings in 10.52s =======================
-```
+Note that the `docker-compose exec api python -m pytest` form that a CI snippet
+would reach for is exactly the form that does not test your working tree.

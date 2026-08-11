@@ -289,8 +289,8 @@ ssh scopallab 'docker run --rm --network agentic_agentic-network \
 
 Two things worth knowing before you read a result:
 
-- **The baseline is not green.** 169 pass, 2 fail, 15 error as of 2026-08-11,
-  all pre-existing — see `docs/superpowers/OPEN-FINDINGS.md` §1.
+- **The suite is green**: 207 passed, 0 failed, 0 skipped (2026-08-11). No
+  known-failing tests. A red run is your change.
 - **`test_canvas_routes.py` skips itself when no database is reachable**, so a
   clean run outside the compose network can mean 22 canvas tests never ran.
 - There is **no** conftest opt-out for the ML background pipeline. `TESTING=true`

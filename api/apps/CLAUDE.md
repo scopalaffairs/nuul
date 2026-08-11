@@ -6,18 +6,16 @@ Plain Python modules holding ML / AI / business logic, called directly by
 `routes/` controllers. No classes-as-ceremony, no DI — procedural functions.
 This is intentional (the Clean-Architecture service layer was removed).
 
-Modules (23): `ai_clustering`, `canvas_connections`, `canvas_membership`,
-`centroid_classifier`, `chatgpt_parser`, `classifier`, `cluster_labeling`,
-`cluster_lookup`, `conversation_intelligence`, `conversational_agent`,
+Modules (21): `ai_clustering`, `canvas_connections`, `canvas_membership`,
+`chatgpt_parser`, `classifier`, `cluster_labeling`, `cluster_lookup`,
+`conversation_intelligence`, `conversational_agent`,
 `deep_connection_analyzer`, `dynamic_clustering`, `galaxy_graph`,
-`hybrid_search`, `insights_extractor`, `kb_edge_builder`,
-`kb_suggestion_service`, `llm_export_parser`, `media_ocr`, `memory_prelude`,
-`message_intelligence`, `simple_fast_clustering`, `smart_classifier`.
+`hybrid_search`, `kb_edge_builder`, `kb_suggestion_service`,
+`llm_export_parser`, `media_ocr`, `memory_prelude`, `message_intelligence`,
+`simple_fast_clustering`, `smart_classifier`.
 
-**Two of those have zero importers** and are listed here only so they are not
-mistaken for part of the system: `centroid_classifier` and
-`insights_extractor`. Both are complete features that were never wired up.
-Wire or delete — see `docs/superpowers/OPEN-FINDINGS.md` §6.
+**Every module here has at least one importer.** If you add one that does not,
+it does not belong in `apps/`.
 
 `canvas_membership` and `canvas_connections` are the Canvas domain rules. They
 are the exception to "procedural functions": they use small strategy classes,
