@@ -89,11 +89,6 @@ export class ContextPanel {
       }
     });
 
-    // Setup collapse/expand button
-    // document.getElementById("toggleCollapse")?.addEventListener("click", () => {
-    //   this.toggleCollapse();
-    // });
-
     // Section headers are re-rendered wholesale on every render(), so this listener
     // is delegated on `container` (which persists) instead of bound per-header —
     // one listener, never re-attached, never leaked.
@@ -122,13 +117,6 @@ export class ContextPanel {
       },
       { selector: ".ctx-graph-node" }
     );
-
-    // Make entire header clickable to toggle (except refresh button)
-    // container.querySelector(".context-header")?.addEventListener("click", (e) => {
-    //   if (e.target.closest("#refreshContext")) return;
-    //   if (e.target.closest("#toggleCollapse")) return;
-    //   this.toggleCollapse();
-    // });
 
     this.applyRailState();
 
@@ -168,7 +156,10 @@ export class ContextPanel {
         deepConnections,
         deepStatus,
         backlinksData,
-        suggestions: null, // fetched on demand — see Task 10
+        // Null rather than [] on purpose: null means "not asked for yet",
+        // [] means "asked, and there are none". Suggestions cost an LLM call,
+        // so they are fetched only when the user opens the Vorschläge section.
+        suggestions: null,
       };
 
       // Show/hide deep analysis button based on status

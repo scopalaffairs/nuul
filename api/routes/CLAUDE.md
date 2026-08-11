@@ -8,12 +8,17 @@ One controller module per feature. Routers are registered through a
 loudly instead of silently 404-ing. Only `routes.analytics.duplicates` is
 `optional=True` (known-absent in this codebase).
 
-Registered routers (18): `analytics/conversation_intelligence`,
+Registered routers (19 required): `analytics/conversation_intelligence`,
 `analytics/conversation_batch_management`, `analytics/message_intelligence`,
-`wellness`, `knowledge_graph`, `kb_suggestions`, `memory`, `deep_analysis`,
-`analytics/tags`, `analytics/stats`, `analytics/analytics`, `bulk_import`,
-`conversations`, `messages`, `analytics/qdrant_export`, `media`,
-`analytics/clusters`, (`analytics/duplicates` — optional/absent).
+`wellness`, `knowledge_graph`, **`lookup`**, `kb_suggestions`, `memory`,
+`deep_analysis`, `analytics/tags`, `analytics/stats`, `analytics/analytics`,
+`bulk_import`, `conversations`, **`canvas`**, `messages`,
+`analytics/qdrant_export`, `media`, `analytics/clusters`,
+(`analytics/duplicates` — optional/absent).
+
+**This file documents a subset.** There are ~108 endpoints; the sections below
+cover the ones with non-obvious behaviour. `http://localhost:8000/docs` is the
+complete and always-current list — prefer it when you need certainty.
 
 Controllers are currently fat (e.g. `bulk_import.py` ~1343 LOC, `messages.py`
 ~1295, `analytics/analytics.py` ~792, `media.py` ~678). Breaking these up is a
@@ -24,8 +29,10 @@ later refactor phase — not done yet. Controllers call `apps/` services and
 
 ```
 routes/
-├── messages.py              # Message creation, chat, insights
+├── messages.py              # Message CRUD, chat, insights, timeline feeds
 ├── conversations.py         # Conversation retrieval & management
+├── canvas.py                # Canvas boards (a board IS a conversation)
+├── lookup.py                # External term lookup + lookup_cache
 ├── bulk_import.py           # File upload & batch processing
 ├── media.py                 # Media upload, retrieval, presigned URLs
 ├── wellness.py              # Wellness analytics
@@ -43,7 +50,7 @@ routes/
 │   ├── conversation_intelligence.py     # Conversation insights
 │   ├── message_intelligence.py          # Message insights
 │   └── __init__.py                      # package marker (comment only)
-└── __init__.py              # legacy re-exports only — the registry lives in main.py
+└── __init__.py              # docstring only; it deliberately re-exports nothing
 ```
 
 ## Messages Routes
@@ -194,6 +201,46 @@ curl http://localhost:8000/api/conversations/user_123
 curl http://localhost:8000/api/conversations/550e8400-e29b-41d4-a716-446655440000
 ```
 
+## Canvas Routes
+
+**File**: `canvas.py`
+**Prefix**: `/api/canvas`
+**Purpose**: Save, list, reopen, replace and delete Canvas boards.
+
+| Method | Path | Notes |
+|---|---|---|
+| `POST` | `/api/canvas` | Create a board. Returns `canvas_id`. |
+| `GET` | `/api/canvas` | List boards with card counts. |
+| `GET` | `/api/canvas/{canvas_id}` | Reopen: ids + geometry. Card *content* is fetched per note by the client. |
+| `PUT` | `/api/canvas/{canvas_id}` | Replace the arrangement. |
+| `DELETE` | `/api/canvas/{canvas_id}` | Delete the board. **Never deletes the notes on it.** |
+
+Three things about this module are load-bearing and easy to break:
+
+1. **A board is a conversation.** `session_id = "canvas_<uuid>"`, title in
+   `title`, arrangement in `conversations.meta`. No new table, no migration —
+   which is also why a saved board appears in `/api/conversations`.
+2. **A card is `{message_id, x, y, z}` and nothing else.** Content never crosses
+   this wire. Adding it would silently decide the open copy-vs-reference
+   question by creating copies. See `apps/canvas_membership.py`.
+3. **Connections are board-local and never `kb_edge` rows.** They live in the
+   board's own document; deleting a board writes nothing to `kb_edge`
+   (`tests/test_canvas_routes.py::test_a_connection_is_never_a_kb_edge`). The
+   promotion seam is documented, and deliberately unbuilt, in
+   `apps/canvas_connections.py`.
+
+`membership` is validated twice: unknown names are refused, and a *known but
+disabled* rule (`copy`) is also refused — both 400. Changing a saved board's
+membership is a 409, because that is a migration rather than an edit.
+
+## Lookup Routes
+
+**File**: `lookup.py`
+**Prefix**: `/api/lookup`
+**Purpose**: External term lookup, cached in `lookup_cache` so each term costs
+external calls exactly once. `GET /api/lookup`, `GET /api/lookup/terms`,
+`POST /api/lookup/mark-saved`.
+
 ## Analytics Routes Module
 
 **Directory**: `analytics/`
@@ -255,13 +302,18 @@ Cluster View — see
 
 ### Additional Analytics Endpoints
 
-#### `GET /api/analytics/stats` (`stats.py`)
+#### `/api/analytics/stats/*` (`stats.py`)
 
-Statistics and aggregate metrics endpoint.
+Statistics and aggregate metrics. **There is no bare `/api/analytics/stats`** —
+only sub-paths: `/overview`, `/intent-distribution`, `/confidence-distribution`,
+`/activity-timeline`. This is the first module migrated to async DB access
+(`infrastructure/db_async.py`).
 
-#### `GET /api/analytics/tags` (`tags.py`)
+#### `/api/analytics/tags/*` (`tags.py`)
 
-Tag management — list, filter, and manage tags across the knowledge base.
+Tag management. **No bare `/api/analytics/tags`** — sub-paths only: `/all`,
+`/frequent`, `/cooccurrence/{tag}`, `/search`, `/stats`, `/messages/{tag}`,
+`/cloud`.
 
 #### `/api/analytics/qdrant-export/*` (`qdrant_export.py`)
 
@@ -272,17 +324,19 @@ Export vector embeddings and metadata from Qdrant. The router carries its own
 - `GET /api/analytics/qdrant-export/status` - Export status
 - `GET /api/analytics/qdrant-export/collections/{collection_name}` - Collection info
 
-#### `GET /api/analytics/conversations` (`conversation_batch_management.py`)
+#### `/api/analytics/conversation-batch/*` (`conversation_batch_management.py`)
 
-Batch conversation management operations.
+Batch conversation operations: `batch-analyze-smart`, `batch-analyze-range`,
+`batch-status`, `analyze-priority-conversations`. All POST except `batch-status`.
 
-#### `GET /api/analytics/conversation-insights` (`conversation_intelligence.py`)
+#### `/api/analytics/conversation-intelligence/*` (`conversation_intelligence.py`)
 
-Advanced conversation analysis and batch processing.
+Conversation analysis (6 endpoints).
 
-#### `GET /api/analytics/message-insights` (`message_intelligence.py`)
+#### `/api/analytics/messages/*` (`message_intelligence.py`)
 
-Message-level intelligence and insight extraction.
+Message-level intelligence (8 endpoints). Note the prefix is `/messages`, not
+`/message-insights`.
 
 ### Key Features
 
@@ -335,13 +389,21 @@ Trigger incremental edge building. Computes or recomputes edges for new/updated 
 curl -X POST http://localhost:8000/api/kb/build-edges
 ```
 
-#### `GET /api/knowledge-graph`
+#### `GET /api/kb/galaxy`
 
-KG visualization data for the frontend D3.js graph renderer.
+Whole-graph feed for the d3 view: top-k nodes per cluster with edges filtered to
+that set. Backed by `apps/galaxy_graph.py` and `apps/cluster_lookup.py`.
 
-#### `GET /api/kb-suggestions`
+#### `PUT /api/kb/{id}/manual-links`, `GET /api/kb/{id}/backlinks`
 
-KB-based content suggestions powered by `kb_suggestion_service.py`.
+Wikilink sync and reverse lookup. `manual-links` writes `kb_edge` rows with
+`origin='manual'`; `backlinks` matches from either end.
+
+#### `/api/kb/{message_id}/suggest-links` and siblings (`kb_suggestions.py`)
+
+LLM link suggestions with a confirm/dismiss loop, cached in
+`kb_suggestion_cache`. Five endpoints, all under the `/api/kb` prefix — there is
+**no `/api/kb-suggestions` path**.
 
 ## Deep Analysis Routes
 
@@ -351,9 +413,9 @@ KB-based content suggestions powered by `kb_suggestion_service.py`.
 Calls `deep_connection_analyzer.py` to add `connection_type`, `deep_explanation`, and `relationship_axis` to existing edges.
 
 ```bash
-curl -X POST http://localhost:8000/api/deep-analysis \
-  -H "Content-Type: application/json" \
-  -d '{"source_id": "msg-uuid-a", "target_id": "msg-uuid-b"}'
+# The message id is in the path; top_k is a query param. There is no
+# {source_id, target_id} body form.
+curl -X POST "http://localhost:8000/api/deep-analysis/analyze/msg-uuid-a?top_k=5"
 ```
 
 ## Media Routes
@@ -366,17 +428,24 @@ curl -X POST http://localhost:8000/api/deep-analysis \
 
 **File**: `wellness.py`
 **Prefix**: `/api/wellness`
-**Purpose**: Wellness analytics derived from conversation patterns
+**Purpose**: Wellness tracking data import and analysis. Four endpoints:
+`POST /upload`, `GET /stats`, `GET /sessions`, `GET /trends`. There is **no
+`/analyze`** endpoint. No frontend surface consumes these today.
 
 ```bash
-curl "http://localhost:8000/api/wellness/analyze?session_id=user_123"
+curl "http://localhost:8000/api/wellness/stats"
 ```
 
 ## Memory Routes
 
 **File**: `memory.py`
 **Prefix**: `/api/memory`
-**Purpose**: Session memory management — read and write the memory context used by the conversational agent (`memory_prelude.py`)
+**Purpose**: Persona / preferences / projects / lexicon CRUD, plus
+`GET /summary/{session_id}`. 15 endpoints.
+
+Note: `memory.py` does **not** import `apps/memory_prelude.py`. The prelude's
+only consumer is `routes/messages.py`, which injects it as a system message in
+the chat path. Both are slated for replacement under the Supermemory direction.
 
 ## Bulk Import Routes
 

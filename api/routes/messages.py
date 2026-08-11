@@ -5,11 +5,10 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 import httpx
-from apps.classifier import classify_text  # Legacy fallback
 from apps.smart_classifier import classify_with_context, should_reclassify  # Smart classifier
 from apps.conversational_agent import get_ai_response, get_user_insights
-# OPTIMIZATION Phase 1: Clustering imports removed - no longer auto-triggered
-# Clustering is now triggered manually via /api/analytics/cluster-update or scheduled
+# Clustering imports intentionally absent: clustering is not auto-triggered on
+# save. The cache producer is POST /api/analytics/clusters/refresh.
 from config import OPENAI_MODEL
 from decouple import config
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Query
@@ -1192,9 +1191,9 @@ async def create_message(
             auto_build_edges  # Pass through to embedding function
         )
 
-    # OPTIMIZATION: Clustering removed from create_message endpoint (Phase 1)
-    # Use POST /api/analytics/cluster-trigger to manually trigger clustering
-    # or rely on scheduled/threshold-based clustering
+    # Clustering is deliberately NOT triggered per save — it was the dominant
+    # cost and latency source on this path. Rebuild the cluster cache explicitly
+    # via POST /api/analytics/clusters/refresh (it takes no parameters).
 
     return {
         "success": True,
