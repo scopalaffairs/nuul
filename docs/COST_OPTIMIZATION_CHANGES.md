@@ -170,7 +170,7 @@ curl -X POST "http://localhost:8000/api/messages?auto_classify=true" \
 
 ## 🚀 How to Use Classification Now
 
-### Frontend Integration (agentic-ui)
+### Frontend Integration (`frontend/src/`)
 
 **Option 1: Never classify (cheapest)**
 ```javascript

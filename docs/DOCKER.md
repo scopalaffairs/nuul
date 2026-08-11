@@ -139,8 +139,8 @@ ls -la api/docker-entrypoint.sh  # Should show -rwxr-xr-x
 ```bash
 # Clear hash cache and restart
 docker-compose exec api rm /tmp/.requirements_hash
-docker-compose exec agentic-ui rm /tmp/.package_hash
-docker-compose restart api agentic-ui
+docker-compose exec frontend rm /tmp/.package_hash
+docker-compose restart api frontend
 ```
 
 ### Volume Mount Issues
@@ -207,13 +207,13 @@ docker-compose up -d
 **Restart** (fast, automatic deps):
 ```bash
 docker-compose restart api        # New Python package added
-docker-compose restart agentic-ui # New Node package added
+docker-compose restart frontend # New Node package added
 ```
 
 **Rebuild** (slow, full rebuild):
 ```bash
 docker-compose build api          # Dockerfile changed
-docker-compose build agentic-ui   # System dependencies changed
+docker-compose build frontend   # System dependencies changed
 ```
 
 ### Checking Dependency Installation
@@ -223,7 +223,7 @@ docker-compose build agentic-ui   # System dependencies changed
 docker-compose exec api pip list | grep redis
 
 # Verify Node packages
-docker-compose exec agentic-ui npm list | grep plotly
+docker-compose exec frontend npm list | grep plotly
 
 # Check installation logs
 docker-compose logs api | grep "Dependencies installed"
@@ -310,7 +310,7 @@ docker-compose up -d
 
 # 4. Verify new behavior
 docker-compose logs api | grep "Starting API container entrypoint"
-docker-compose logs agentic-ui | grep "Starting UI container entrypoint"
+docker-compose logs frontend | grep "Starting UI container entrypoint"
 ```
 
 ---

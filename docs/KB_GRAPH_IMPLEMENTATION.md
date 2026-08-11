@@ -170,49 +170,24 @@ GET /api/kb/stats
 
 ## Frontend Integration
 
-### JavaScript Module: `knowledge-graph.js`
+> **Corrected 2026-08-11.** This section used to document a
+> `knowledge-graph.js` module with `renderRelatedChips` / `renderEgoGraph`
+> helpers. **That module was deleted on 2026-08-03** with 48 other unreachable
+> files, so every import example here failed.
 
-**Key Functions:**
+The KB graph now reaches the UI through two live modules:
 
-1. **`fetchRelatedItems(messageId, k, minWeight)`**
-   - Fetch related content for a message
-   - Returns cached results in <5ms
+| Surface | Module | What it does |
+|---|---|---|
+| The Graph workspace | `frontend/src/components/graph-view.js` | Hand-rolled d3 SVG force graph. Consumes `GET /api/kb/galaxy` and `GET /api/kb/{id}/ego-graph`. |
+| Related chips, backlinks, Vorschläge in Kontext | `frontend/src/components/context-panel.js` | Consumes `GET /api/kb/{id}/related`, `/backlinks`, `/ego-graph` and the suggestion endpoints. |
 
-2. **`fetchEgoGraph(messageId, depth, minWeight)`**
-   - Fetch graph data for visualization
-   - Supports depth 1-2 hops
+Shared edge/type labelling lives in
+`frontend/src/components/graph-semantics.js`.
 
-3. **`renderRelatedChips(containerId, messageId, limit)`**
-   - Render "Also connects to..." chips in UI
-   - Click to navigate to related content
-
-4. **`renderEgoGraph(containerId, messageId, options)`**
-   - Render basic ego graph visualization
-   - TODO: Upgrade to D3.js force-directed graph
-
-### UI Components
-
-**Related Content Chips:**
-```html
-<div id="related-content"></div>
-<script>
-  renderRelatedChips('related-content', messageId, 3);
-</script>
-```
-
-Renders as:
-```
-Also connects to...
-[87% Similar content (cosine: 0.87)] [75% Shared tags: AI, ML] [62% Same conversation]
-```
-
-**Ego Graph:**
-```html
-<div id="ego-graph"></div>
-<script>
-  renderEgoGraph('ego-graph', messageId, { depth: 1, minWeight: 0.1 });
-</script>
-```
+The endpoints documented above this section are unchanged and still correct —
+it was only the frontend binding that moved. See `frontend/CLAUDE.md` for how
+the Graph workspace is mounted and kept alive across workspace switches.
 
 ## Batch Processing
 
@@ -321,9 +296,12 @@ api/
 └── scripts/
     └── test_kb_performance.py         # Performance test suite
 
-agentic-ui/
+frontend/
 └── src/
-    └── knowledge-graph.js             # Frontend integration module
+    └── components/
+        ├── graph-view.js             # The Graph workspace (d3 SVG)
+        ├── graph-semantics.js        # Shared edge/type labelling
+        └── context-panel.js          # Related chips, backlinks, Vorschläge
 ```
 
 ## Usage Examples
@@ -349,20 +327,18 @@ graph = await builder.get_ego_graph(db, message_id, depth=1)
 
 ### Frontend: Display Related Content
 
-```javascript
-import { renderRelatedChips, renderEgoGraph } from './knowledge-graph.js';
+The `knowledge-graph.js` helpers this section used to show were deleted on
+2026-08-03. There is no drop-in render function any more — the two consumers
+own their own rendering:
 
-// Show related content chips
-await renderRelatedChips('related-container', messageId, 3);
+- **Kontext** (`components/context-panel.js`) fetches `/related`, `/backlinks`
+  and `/ego-graph` in one `Promise.all` and renders them as sections. The
+  refresh is gated on the `context_ready` WebSocket event after a save, with a
+  10s timeout fallback.
+- **The Graph workspace** (`components/graph-view.js`) builds the d3 SVG force
+  graph and is mounted lazily into `#workspace-host`.
 
-// Show ego graph
-await renderEgoGraph('graph-container', messageId, {
-  depth: 1,
-  minWeight: 0.1,
-  width: 800,
-  height: 600
-});
-```
+Both are described in `frontend/CLAUDE.md`.
 
 ### cURL Examples
 
