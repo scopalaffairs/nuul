@@ -1,5 +1,10 @@
 # Refactor Phase-1 Dead-End Removal Implementation Plan
 
+> **STATUS: **COMPLETE (2026-07, PR #19, merged `b1eb65d`).** 20 dead backend files removed behind a 102-path contract gate.**
+>
+> The checkboxes below were never ticked — this project does not tick them.
+> Do not treat the unchecked boxes as remaining work. The code is the record.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Delete the 15 verified-dead files (plus 2 dead test artifacts) inventoried and gate-resolved in the source spec, without changing the live route surface or any live import.

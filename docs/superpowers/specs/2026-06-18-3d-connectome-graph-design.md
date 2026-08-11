@@ -1,7 +1,7 @@
 # 3D Connectome Knowledge Graph — Design
 
 **Date:** 2026-06-18
-**Status:** Approved (design), pending implementation plan
+**Status:** Backend **Implemented** and live; 3D frontend **Superseded** (reverted in `1799f68` for a 2D force-directed SVG graph). `GET /api/kb/galaxy`, cluster labels and `cluster-colors.js` all came from this spec and are still in use; the Three.js/bloom renderer and the Ego/Galaxie toggle are gone. Why 3D lost is recorded in `frontend/src/components/graph-view.js`.
 **Supersedes:** the *rendering* approach of `2026-06-18-constellation-knowledge-graph-design.md`. That spec's pure semantics module (`graph-semantics.js`), the `createRadialGradient` crash fix, and the `esc()` hardening are **kept and reused**; only the 2D canvas rendering in `graph-view.js` is replaced.
 
 ## Problem

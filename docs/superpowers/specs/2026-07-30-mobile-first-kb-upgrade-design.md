@@ -1,7 +1,10 @@
 # Mobile-First Upgrade for the Knowledge Base — Design
 
 **Date:** 2026-07-30
-**Status:** Approved (design); implementation not started
+**Status:** Implemented (2026-07-30, merged `5f3e1a4`; plans mobile-01/02/03)
+**Known limitations:** `docs/superpowers/qa/2026-07-30-mobile-qa-report.md` §7 — the
+deliberate mobile trade-offs (no katex/lowlight on phone, shell-only offline) are
+still accurate; the device matrix in §3 was never run.
 **Scope:** `frontend/` only. No API changes.
 
 ---

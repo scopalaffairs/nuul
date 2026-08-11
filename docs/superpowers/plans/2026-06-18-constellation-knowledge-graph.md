@@ -1,5 +1,10 @@
 # Constellation Knowledge Graph Implementation Plan
 
+> **STATUS: **COMPLETED IN PART, THEN SUPERSEDED (2026-06).** The pure module survived and is live (`frontend/src/components/graph-semantics.js`, imported by `graph-view.js`), as did the legend and isolate concepts. The canvas rendering this plan was written for was replaced twice — first by the 3D connectome, then by the current 2D SVG graph.**
+>
+> The checkboxes below were never ticked — this project does not tick them.
+> Do not treat the unchecked boxes as remaining work. The code is the record.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make the Graph tab's connections legible by surfacing the per-edge semantics the ego-graph API already returns (`connection_type`, `relationship_axis`, `deep_explanation`, `reasons`), restyled into a constellation aesthetic.

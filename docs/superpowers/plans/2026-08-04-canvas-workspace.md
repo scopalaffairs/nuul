@@ -1,5 +1,10 @@
 # Canvas Workspace Implementation Plan
 
+> **STATUS: **COMPLETE (2026-08-04, commits `dce1bea`…`a65b934`).** Note: this plan's "one localStorage key is the swap point for a later backend sync" premise is no longer how persistence works — the connections work added a second layer. See `frontend/CLAUDE.md` → "Canvas boards".**
+>
+> The checkboxes below were never ticked — this project does not tick them.
+> Do not treat the unchecked boxes as remaining work. The code is the record.
+
 > **For agentic workers:** Implement task-by-task. Every task lands green on its own, test first, one commit per task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add the first genuinely new workspace after the shell refactor — Canvas, a spatial board of note cards — as exactly one registry descriptor plus one class, proving the shell's architecture claim for real.

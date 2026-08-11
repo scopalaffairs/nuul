@@ -1,8 +1,17 @@
 # CLAUDE.md - Agentic Knowledge System
 
-## 🎯 Project Overview
+## Project Overview
 
-**Agentic Knowledge System** is a production-ready, hybrid AI-human knowledge management platform that combines conversational AI, dynamic clustering, and knowledge graph visualization. It's designed for non-linear thinking and cross-domain connection discovery.
+**Agentic Knowledge System** is a single-user personal knowledge base built around
+writing. Notes are embedded, classified and linked automatically; a knowledge
+graph is maintained without manual tagging.
+
+The frontend is a **workspace shell** with four places — Write, Graph, Timeline
+and Canvas — plus one panel, Kontext. `frontend/CLAUDE.md` is the authoritative
+frontend document and is guarded against drift by `doc-truth.test.js`; prefer it
+over this file for anything frontend.
+
+Anything under `docs/archive/` is a historical record, not a current instruction.
 
 ## Architecture in one paragraph
 
@@ -23,43 +32,50 @@ migration is in progress (`api/infrastructure/db_async.py`), starting with
 
 ### Apps Directory (`api/apps/`)
 
-```
-api/apps/                           # Procedural business logic modules
-├── 🧠 conversational_agent.py      # GPT-4 + Memory + RAG
-├── 🎯 dynamic_clustering.py        # Auto-updating clusters  
-├── ⚡ simple_fast_clustering.py    # Fast pgvector clustering
-├── 🏷️ classifier.py               # OpenAI classification
-├── 🤖 ai_clustering.py            # AI-enhanced clustering
-├── 📄 chatgpt_parser.py           # Production ChatGPT import
-├── 🧠 conversation_intelligence.py # Advanced conversation analysis
-└── 💬 message_intelligence.py     # Message-level insights
-```
+Procedural service modules. The full list is the directory itself; the ones worth
+knowing:
 
-## 🚀 Key Features
+| Module | Role |
+|---|---|
+| `smart_classifier.py` | Primary classifier (context-aware). `classifier.py` is the plain fallback, still used by bulk import and the ChatGPT parser. |
+| `simple_fast_clustering.py` | pgvector K-means. Feeds the graph's node colours. |
+| `dynamic_clustering.py`, `ai_clustering.py` | Older clustering strategies, still reachable from scripts and bulk import. |
+| `chatgpt_parser.py`, `llm_export_parser.py` | ChatGPT/Claude export import. |
+| `kb_edge_builder.py` | Builds `kb_edge` rows (70% cosine / 20% tag IDF / 10% same-conversation). |
+| `kb_suggestion_service.py` | LLM link suggestions behind `/api/kb/{id}/suggest-links`. |
+| `hybrid_search.py` | RRF-ranked lexical + semantic search. |
+| `canvas_membership.py` | **Owns the Canvas copy-vs-reference decision.** Read its docstring before touching Canvas persistence. |
+| `canvas_connections.py` | Canvas-local connection vocabulary and the promotion seam that deliberately does not exist yet. |
+| `conversational_agent.py` | GPT chat behind `POST /api/messages/chat`. Slated for removal under the Supermemory direction — still live. |
+| `memory_prelude.py` | Injects persona/preferences as a system message in the chat path. |
+| `galaxy_graph.py`, `cluster_lookup.py`, `cluster_labeling.py` | Feed `GET /api/kb/galaxy` and cluster labels. |
+| `media_ocr.py`, `deep_connection_analyzer.py`, `conversation_intelligence.py`, `message_intelligence.py`, `insights_extractor.py`, `centroid_classifier.py` | Analytics. **`insights_extractor.py` and `centroid_classifier.py` currently have zero importers** — see "Known dead code". |
 
-### Core Functionality (Currently Available)
+## Key Features
 
-- **Conversational AI with Memory**: GPT-4 powered with conversation context and RAG
-- **Enhanced pgvector Clustering**: High-performance clustering with quality metrics and health monitoring
-- **Semantic Search**: Multi-modal search across messages, tags, and clusters  
-- **Bulk Import**: Production-grade import for ChatGPT exports, Markdown, etc.
-- **Message Intelligence**: Advanced message analysis and insights
-- **Conversation Intelligence**: Smart batch conversation processing
-- **Wellness Analytics**: Mental health and wellness insights from conversations
+### Implemented
 
-### Advanced Features (Implemented)
+- **Writing-first editor** with autosave, wikilinks (`[[`), drag-and-drop media
+- **Four workspaces**: Write, Graph, Timeline, Canvas
+- **Canvas boards** with typed, board-local connections (see "Canvas" below)
+- **Knowledge graph**: automatic `kb_edge` construction, ego-graph, backlinks
+- **AI connection suggestions** with a confirm/dismiss loop
+  (`api/routes/kb_suggestions.py`) surfaced as *Vorschläge* in Kontext
+- **Semantic search**: `hybrid`, `quick`, `lexical`, `qdrant`
+- **Clustering** as a batch job feeding the graph's node colours — there is no
+  Cluster View; it was removed 2026-07-28
+- **Bulk import** for ChatGPT/Claude exports, Markdown, ZIP folders
+- **Classification** — opt-in per request, not automatic (a cost decision)
+- **Installable PWA**, precached shell, prompted updates
 
-- **Intelligent Clustering**: Multiple clustering algorithms with CPU optimization
-- **AI Classification**: OpenAI-powered intent detection and tag extraction
-- **Cross-Domain Connections**: Discover relationships between unrelated concepts
-- **Real-time Analytics**: Live clustering and insight extraction
-- **Production Import**: Handle massive ChatGPT exports with memory efficiency
+### Not implemented, despite what older docs may say
 
-### Future Features (Roadmap)
-
-- **Knowledge Graph Views**: Interactive D3.js visualization (frontend ready)
-- **AI Connection Suggestions**: Visual interface for connection discovery
-- **Human-in-the-Loop**: Review and edit AI suggestions workflow
+- No authentication or multi-user support. Media uploads get a random owner id.
+- No CI. There is no `.github/` directory.
+- No wellness UI. `api/routes/wellness.py` exists and serves
+  `/upload`, `/stats`, `/sessions`, `/trends`; `frontend/src/wellness-dashboard.js`
+  is deliberately unwired.
+- No real-time collaboration.
 
 ## 🛠️ Development Stack
 
@@ -68,7 +84,9 @@ api/apps/                           # Procedural business logic modules
 ```
 FastAPI 0.104.1                 # Modern async web framework
 PostgreSQL 15 + pgvector        # Primary database with vector support  
-Qdrant 1.6.4                   # Vector database for semantic search
+qdrant-client 1.6.4            # Client pin. The SERVER runs qdrant/qdrant:latest
+                               # (1.18.x on the Pi) — the two are not the same number
+
 SQLAlchemy 2.0.23              # Modern ORM with async support
 Pydantic 2.5.0                 # Data validation and serialization
 Sentence Transformers 2.2.2    # Embedding models (CPU optimized)
@@ -88,7 +106,7 @@ KaTeX 0.16 / lowlight 3.1      # Formulas and code highlighting (lazy, desktop o
 DOMPurify 3.2.6                # XSS protection for user content
 Marked 16.2.0                  # Markdown parsing (lazy)
 vite-plugin-pwa 0.20           # Installable PWA, precached shell, prompted updates
-Vitest 2.1 + jsdom             # ~270 tests, incl. the guard suite
+Vitest 2.1 + jsdom             # 554 tests in 52 files, incl. the guard suite
 ```
 
 Force-Graph was removed in 2026-08 — nothing imported it. Font Awesome's CDN
@@ -140,12 +158,18 @@ curl -X POST http://localhost:8000/api/messages/chat \
 # Semantic search
 curl "http://localhost:8000/api/analytics/search?query=AI&limit=5"
 
-# Get conversation intelligence
-curl "http://localhost:8000/api/analytics/conversation-batch-insights?session_id=test"
+# Conversation batch analysis
+curl -X POST "http://localhost:8000/api/analytics/conversation-batch/batch-analyze-smart"
 
-# Wellness analytics
-curl "http://localhost:8000/api/wellness/analyze?session_id=test"
+# Wellness stats
+curl "http://localhost:8000/api/wellness/stats"
+
+# Canvas boards
+curl "http://localhost:8000/api/canvas"
 ```
+
+The authoritative, always-current route list is `http://localhost:8000/docs`.
+`api/routes/CLAUDE.md` carries the annotated inventory.
 
 ### Bulk Import Examples
 
@@ -165,6 +189,58 @@ curl -X POST http://localhost:8000/api/bulk-import/folder \
   -F "folder_zip=@knowledge.zip" 
 ```
 
+## Canvas
+
+A spatial board of note cards. Two persistence layers answer different questions,
+and conflating them is the main way to break Canvas:
+
+| Layer | Question | Where |
+|---|---|---|
+| Working board | "where is the plane right now?" | `localStorage` key `agentic_canvas_layout`, via `canvas-store.js` |
+| Saved board | "what boards has the user kept?" | a **conversation** (`session_id = "canvas_<uuid>"`), arrangement in `conversations.meta`, via `canvas-conversation.js` and `/api/canvas` |
+
+Load-bearing rules:
+
+- **A card crosses the wire as `{ message_id, x, y, z }` and nothing else.**
+  Sending content with a card would silently decide the open copy-vs-reference
+  question by creating copies.
+- **Copy vs. reference is deliberately NOT decided.** `ReferenceMembership` is
+  active; `CopyMembership` exists but refuses. Every stored board records which
+  rule wrote it. The reasoning — including why `messages.conversation_id` being a
+  single scalar column forces the asymmetry — is in
+  `api/apps/canvas_membership.py`.
+- **A connection is Canvas-local and never a knowledge-graph edge.** Connections
+  live in the board's own document; deleting a board touches neither the notes
+  nor `kb_edge`. A backend test asserts exactly that
+  (`api/tests/test_canvas_routes.py::test_a_connection_is_never_a_kb_edge`).
+  The promotion seam a future "promote to knowledge" would use is documented, and
+  deliberately unbuilt, in `api/apps/canvas_connections.py`.
+- The connection model is a **multigraph** keyed on connection `id`, not on
+  `{source, target}` — two notes may carry both `supports` and `contrasts`.
+
+Frontend detail, gesture ownership and rendering are in `frontend/CLAUDE.md`
+→ "Canvas boards".
+
+## Known dead code
+
+Verified importer-by-importer during the 2026-08-11 truth pass. These are
+**reachable from nothing** and are kept only because removing them is a separate
+decision:
+
+| Module | Note |
+|---|---|
+| `api/apps/centroid_classifier.py`, `api/apps/insights_extractor.py` | Complete, tested-looking features that were never wired up. Whether to wire or delete is a product call. |
+| `api/infrastructure/services/media_security.py` | 580 lines of scanner/ACL/audit, zero importers. |
+| `api/infrastructure/messaging/background_service.py` | All methods simulate work with `asyncio.sleep`. Reachable only through the gutted container. |
+| `api/infrastructure/database/{engine,session,models}.py` | Superseded by root `models.py` + `infrastructure/db_async.py`. ⚠️ `database/models.py` redeclares the `media` tables on the same `Base` — **importing it raises** `InvalidRequestError`. It is safe only because it is dead. |
+| `api/infrastructure/external_apis/openai_client.py` | Superseded by `openai_gateway.py`. Zero import statements. |
+| `api/infrastructure/ml/{adaptive_embedder,resource_detector}.py` | Only re-exported by their own `__init__`. |
+| `api/infrastructure/services/storage_adapters.py` → `create_storage_adapter()`, `S3StorageAdapter` | `routes/media.py` constructs `LocalStorageAdapter` directly, so the S3 path is unreachable and `STORAGE_BACKEND=s3` does nothing. |
+
+`api/core/container.py` is **not** dead: `main.py` calls
+`configure_container_from_env()` and `routes/analytics/qdrant_export.py` pulls a
+Qdrant client from it. Its other five providers are declared but never resolved.
+
 ## 🧠 AI & ML Components (Current Implementation)
 
 ### Enhanced pgvector Clustering (`apps/simple_fast_clustering.py`)
@@ -173,12 +249,12 @@ curl -X POST http://localhost:8000/api/bulk-import/folder \
 - **Technology**: pgvector embeddings, K-means clustering, quality analysis
 - **Performance**: Fast, memory-efficient, CPU-optimized with comprehensive metrics
 - **Usage**: Primary clustering system (migrated from Qdrant to pgvector)
-- **Mission Phase 3**: Quality metrics, health monitoring, optimization recommendations
-- **Features**:
-  - Quality scoring with separation ratio and balance analysis
-  - Cluster health monitoring with real-time recommendations
-  - Enhanced visual indicators (🟢🟡🔴) for cluster quality
-  - Automatic optimization suggestions based on performance metrics
+- **Features**: quality scoring (separation ratio, size balance), logged
+  optimization hints. These are **log output only** — the
+  `/api/analytics/cluster-health` endpoint that once exposed them was removed
+  with the Cluster View in 2026-07.
+- **Note**: `search_similar_messages()` in this module is a stub that returns
+  `[]`. It has no callers; semantic search lives in `apps/hybrid_search.py`.
 
 ### Conversational Agent (`apps/conversational_agent.py`)
 
@@ -204,14 +280,20 @@ curl -X POST http://localhost:8000/api/bulk-import/folder \
 - **Technology**: OpenAI API, statistical analysis, pattern recognition
 - **Features**: Batch insights, conversation metrics, trend analysis
 
-## 🔮 Migration Status & Roadmap
+## Migration Status & Roadmap
 
-### Service Improvements 🔄 (In Progress)
+### Workspace shell + Canvas ✅ (Implemented 2026-08)
 
-- **Analytics Services**: Improve clustering and classification logic
-- **AI Services**: Extract conversational agent and intelligence features
-- **Import Services**: Refactor bulk import and ChatGPT parser
-- **Route Modernization**: Incremental async migration (see "Phase numbering" below)
+Write / Graph / Timeline / Canvas as swappable workspaces behind a three-method
+contract, then Canvas boards and Canvas connections. See `frontend/CLAUDE.md`
+→ "Workspaces and panels" and "Canvas boards", and the specs dated
+2026-08-03/04/10.
+
+### Async DB migration 🔄 (in progress, incremental)
+
+The engine is synchronous. `infrastructure/db_async.py` is the runway; the only
+migrated module is `routes/analytics/stats.py`. This is deliberately slow — there
+is no deadline and no phase number attached to it.
 
 ### Mobile-First UI & PWA ✅ (Implemented 2026-08)
 
@@ -226,10 +308,19 @@ as part of it (hand-rolled D3 SVG, not Force-Graph).
 - **Known limitations and the untested device matrix**:
   `docs/superpowers/qa/2026-07-30-mobile-qa-report.md`
 
+### Supermemory 📐 (approved direction, largely unstarted)
+
+The current north star for the memory engine:
+`docs/superpowers/specs/2026-07-28-supermemory-architecture-design.md`. Two of its
+steps have landed (cluster-view removal, frontend dead-code removal). The memory
+model itself — interpretation objects, event-driven consolidation — is not built,
+and everything it would replace (`routes/memory.py`, `apps/memory_prelude.py`,
+`apps/conversational_agent.py`, `POST /api/messages/chat`) is still live.
+
 ### Advanced Features ⏳ (Planned, unscheduled)
 
-- **Connection Discovery**: AI-powered relationship suggestions with approval workflow
-- **Real-time Collaboration**: Multi-user support and sharing
+- **Real-time Collaboration**: Multi-user support and sharing. Blocked on there
+  being any authentication at all.
 
 ### Production Hardening 📅 (Future, unscheduled)
 
@@ -245,13 +336,19 @@ There is **one** numbered track — the **Refactor track**:
   central `infrastructure/external_apis/openai_gateway.py`, dead
   message/conversation/classification slice removed, single env-configured sync
   engine in `models.py`, async runway `infrastructure/db_async.py`.
-- **phase-1** (in progress): cut dead ends + restore documentation truth +
-  document the simple target structure. See
+- **phase-1** (**done**, 2026-06 → 2026-08): cut dead ends + restore
+  documentation truth + document the simple target structure. Backend dead-end
+  removal merged `b1eb65d`; the frontend half landed 2026-08-03; the doc-truth
+  passes landed `b6823b7`…`f78e7e3`. See
   `docs/superpowers/specs/2026-06-19-refactor-phase-1-cut-dead-ends-and-doc-truth-design.md`.
 
+**There is no phase-2 and no active Refactor-track work.** The next architectural
+move is the Supermemory direction, which is *not* numbered as a phase — see
+`docs/superpowers/specs/2026-07-28-supermemory-architecture-design.md`.
+
 Two **other** "Phase" usages are NOT this track and must not be confused with it:
-- `docs/PHASE1_COMPLETE.md` is the **Cost/Perf Optimization** track (clustering
-  cost reduction). Unrelated to architecture.
+- `docs/archive/PHASE1_COMPLETE.md` is the **Cost/Perf Optimization** track
+  (clustering cost reduction). Unrelated to architecture, and now archived.
 - Any "Clean-Architecture Phase 1 complete" claim is obsolete — that work was
   reverted.
 
@@ -336,184 +433,72 @@ CORS_ORIGINS=*                          # CORS allowed origins
 - Use secrets management for API keys
 - Implement backup strategies for PostgreSQL and Qdrant data
 
-## 📁 Bulk Media Upload Tool
+## Bulk Media Upload Tool
 
-### Production-Ready Media Bulk Upload (`api/scripts/media_bulk_upload.py`)
-
-**Purpose**: Industrial-strength bulk upload tool for existing media files with enterprise features
-
-**Key Features**:
-- **Recursive Directory Scanning**: Automatically discovers all media files in a directory tree
-- **Intelligent Alias Management**: Uses filenames as aliases with case-insensitive collision detection
-- **Idempotent Uploads**: SHA256-based deduplication prevents duplicate uploads
-- **Resumable Operations**: JSONL state file enables interrupted upload recovery
-- **Parallel Processing**: Configurable concurrency (1-50 concurrent uploads)
-- **Retry Logic**: Exponential backoff for network failures and server errors
-- **Comprehensive Reporting**: CSV reports with detailed upload status and metadata
-- **Production Logging**: Structured logging with debug, info, warning, and error levels
-
-**Usage Examples**:
+`api/scripts/media_bulk_upload.py` — resumable, SHA256-deduplicated bulk
+upload of a directory tree, with a JSONL state file and a CSV report.
 
 ```bash
-# Basic upload of photo directory
-python -m api.scripts.media_bulk_upload \
-  --dir /path/to/photos \
-  --api-base http://localhost:8000 \
-  --visibility private
-
-# Production upload with custom settings
-python -m api.scripts.media_bulk_upload \
-  --dir /media/company_assets \
-  --api-base https://api.company.com \
-  --visibility org \
-  --concurrency 10 \
-  --state company_upload.jsonl \
-  --report company_upload_report.csv \
-  --api-token $API_TOKEN
-
-# Dry run to preview upload operations
-python -m api.scripts.media_bulk_upload \
-  --dir /test/media \
-  --dry-run \
-  --debug
-
-# Resume interrupted upload
-python -m api.scripts.media_bulk_upload \
-  --dir /media/archive \
-  --state archive_upload.jsonl \
-  --report archive_report.csv
-
-# Handle alias conflicts by renaming
-python -m api.scripts.media_bulk_upload \
-  --dir /mixed/media \
-  --on-alias-conflict rename \
-  --ignore '*.tmp' \
-  --ignore '.*'
+python -m api.scripts.media_bulk_upload --dir /path/to/photos --dry-run
 ```
 
-**Docker Usage**:
-
-```bash
-# Using Docker Compose environment
-docker-compose exec api python -m scripts.media_bulk_upload \
-  --dir /app/media \
-  --api-base http://api:8000 \
-  --visibility private \
-  --concurrency 6
-```
-
-**Configuration Options**:
-
-| Option | Default | Description |
-|--------|---------|-------------|
-| `--dir` | Required | Directory to scan recursively |
-| `--api-base` | `http://localhost:8000` | API server base URL |
-| `--api-token` | ENV: `API_TOKEN` | Bearer token for authentication |
-| `--visibility` | `private` | Media visibility (private/org/public) |
-| `--concurrency` | `6` | Concurrent upload limit (1-50) |
-| `--max-size-mb` | `200` | Maximum file size in MB |
-| `--timeout` | `30` | Request timeout in seconds |
-| `--max-retries` | `3` | Maximum retry attempts |
-| `--state` | `.bulk_state.jsonl` | State file for resumable uploads |
-| `--report` | `bulk_report.csv` | CSV report output file |
-| `--on-alias-conflict` | `skip` | Collision strategy (skip/rename/overwrite) |
-| `--ignore` | Multiple | File patterns to ignore |
-| `--dry-run` | `false` | Preview mode without uploads |
-| `--force` | `false` | Re-upload previously processed files |
-| `--debug` | `false` | Enable detailed debug logging |
-
-**Alias Collision Strategies**:
-
-- **Skip** (default): Skip files with duplicate aliases and log warnings
-- **Rename**: Append numeric suffixes (e.g., `photo-1.jpg`, `photo-2.jpg`)
-- **Overwrite**: Use the new file, replacing the alias mapping
-
-**State File Format** (JSONL):
-
-```jsonl
-{"path": "/media/photo.jpg", "alias": "photo.jpg", "sha256": "abc123...", "size": 1024000, "mime": "image/jpeg", "status": "uploaded", "message": "Uploaded successfully", "id": "abc123...", "ts": "2025-09-21T16:27:52Z"}
-{"path": "/media/doc.pdf", "alias": "doc.pdf", "sha256": "def456...", "size": 500000, "mime": "application/pdf", "status": "error", "message": "Unsupported file type", "id": null, "ts": "2025-09-21T16:27:53Z"}
-```
-
-**Report CSV Format**:
-
-```csv
-path,alias,sha256,size,mime,status,id,message
-/media/photo.jpg,photo.jpg,abc123...,1024000,image/jpeg,uploaded,abc123...,Uploaded successfully
-/media/doc.pdf,doc.pdf,def456...,500000,application/pdf,error,,Unsupported file type
-```
-
-**File Discovery Rules**:
-
-- **Included**: All files in directory tree (recursive)
-- **Excluded**: Hidden files (.*), temporary files (*.tmp, ~$*), system files (.DS_Store, Thumbs.db)
-- **Size Limit**: Files exceeding `--max-size-mb` are skipped with warnings
-- **Custom Ignores**: Additional patterns via `--ignore` flags
-
-**Upload Status Types**:
-
-- `uploaded`: Successfully uploaded to server
-- `duplicate`: File already exists (SHA256 match), skipped
-- `skipped`: File excluded by rules or collision strategy
-- `error`: Upload failed (network, server, or validation error)
-
-**Error Handling**:
-
-- **4xx Client Errors**: No retry, immediate failure (bad request, authentication, etc.)
-- **5xx Server Errors**: Exponential backoff retry (0.5s → 1s → 2s → 4s)
-- **Network Errors**: Automatic retry with timeout and connection error handling
-- **File System Errors**: Graceful handling with detailed error messages
-
-**Performance Characteristics**:
-
-- **Memory Efficient**: Streaming SHA256 calculation and file processing
-- **Network Optimized**: HTTP/2 support, connection pooling, and keep-alive
-- **CPU Adaptive**: Magic library for MIME detection with mimetypes fallback
-- **Progress Tracking**: Real-time progress bars and ETA calculations
-
-**Production Deployment**:
-
-```bash
-# Large archive upload with monitoring
-python -m api.scripts.media_bulk_upload \
-  --dir /archives/2024 \
-  --api-base https://api.company.com \
-  --api-token $MEDIA_UPLOAD_TOKEN \
-  --visibility org \
-  --concurrency 20 \
-  --max-size-mb 500 \
-  --state archives_2024.jsonl \
-  --report archives_2024_report.csv \
-  --timeout 60 \
-  --max-retries 5 \
-  2>&1 | tee upload.log
-```
+Run it with `--help` for the current flag set. The full option table used to
+be transcribed here and drifted from the script; the script is the reference.
 
 ## 🧪 Testing Strategy
 
-### Automated Testing
+There are two real suites. `api/scripts/test_*.py` are **not** among them —
+those are manual smoke scripts that curl a running server.
+
+### Frontend — `npm test` (52 files, 554 tests)
 
 ```bash
-# API integration tests
-python api/scripts/test_api.py
-# Tests: Health, Messages, Classification, Analytics, Search
-
-# Media bulk upload testing
-python -m api.scripts.media_bulk_upload --dir test_media --dry-run
-
-# Frontend testing (manual)
-npm run dev                             # Start dev server
-# Test: Message sending, Graph view, Timeline lens
+cd frontend
+npm run build && npm test    # build first: several guards read dist/
 ```
 
-### Manual Testing Checklist
+A large part of the suite guards architectural invariants that are invisible in
+the UI. Read the guard table in `frontend/CLAUDE.md` before deleting one.
 
-- [ ] Send chat message and receive AI response
-- [ ] Upload and import ChatGPT conversation file
-- [ ] View graph with cluster-colored nodes
-- [ ] Search messages with different queries
-- [ ] Test responsive design on mobile
-- [ ] Check error handling for invalid inputs
+### Backend — pytest, **in a container, on the Pi**
+
+The stack runs on the Raspberry Pi (`scopallab`), and the host Mac has none of
+the backend dependencies. `docker compose exec api pytest` does **not** test your
+working tree — the Pi's `api` container bind-mounts its own checkout. Sync to a
+scratch copy and run a throwaway container against it:
+
+```bash
+ssh scopallab 'mkdir -p /tmp/agentic-ci/api'
+rsync -a --delete --exclude '__pycache__' --exclude '*.pyc' \
+  api/ scopallab:/tmp/agentic-ci/api/
+ssh scopallab 'docker run --rm --network agentic_agentic-network \
+  -e DATABASE_URL=postgresql://agent:secret@postgres:5432/agentic \
+  -e OPENAI_API_KEY=sk-dummy-for-tests \
+  -v /tmp/agentic-ci/api:/app -w /app agentic-api \
+  python -m pytest tests/ -q'
+```
+
+Re-run the rsync after every `api/` edit. `OPENAI_API_KEY` must be set to
+*something* or `tests/test_openai_gateway.py` fails at client construction.
+
+**Known baseline (2026-08-11): 169 pass, 2 fail, 15 error.** The failures and
+errors are pre-existing and documented in `docs/superpowers/OPEN-FINDINGS.md` —
+do not assume your change caused them.
+
+`api/tests/test_canvas_routes.py` skips itself when no database is reachable, so
+a green run outside the compose network may mean 21 canvas tests never ran.
+
+### Manual smoke checklist
+
+- [ ] Write a note, confirm autosave and that Kontext populates after
+      `context_ready`
+- [ ] Switch Write → Graph → Timeline → Canvas and back; confirm each keeps its
+      camera/zoom/filters
+- [ ] Canvas: add a note, drag a connector between two cards, retype and label
+      the edge, drag into empty space to make a new note, save as a board
+- [ ] Reopen a saved board; confirm cards and connections return
+- [ ] Search with each `search_type`
+- [ ] Load on a phone viewport; confirm bottom nav and sheets
 
 ### Performance Testing
 
@@ -558,8 +543,9 @@ done
 1. **Clone Repository**: `git clone <repo-url>`
 2. **Environment Setup**: Copy `.env.example` to `.env` and configure
 3. **Start Services**: `docker-compose up -d`
-4. **Initialize Database**: `python api/scripts/init_db.py init`
-5. **Run Tests**: `python api/scripts/test_api.py`
+4. **Initialize Database**: automatic on first run from `tables.sql`
+5. **Run Tests**: see "Testing Strategy" above — `npm test` in `frontend/`, and
+   the Pi container recipe for backend
 
 ### Code Standards
 
@@ -576,78 +562,9 @@ done
 
 - **Legacy Code**: `apps/` is the standing pattern for business logic, not
   legacy to be replaced — extend it rather than reaching for a new layer
-- **Async Migration**: Incremental; see "Phase numbering" below
+- **Async Migration**: Incremental; see "Phase numbering" above
 - **Backwards Compatibility**: Keep existing routes working during refactors
 - **Testing**: Maintain test coverage during refactoring
-- **Documentation**: Update architecture diagrams and documentation
-
----
-
-**💡 Current Focus**: The system is fat-route-controllers-over-procedural-services
-with a single synchronous DB engine. Priority is on maintaining stability,
-cutting dead code paths, and incrementally migrating to async DB access where
-it matters for performance.
-
-**🎯 Next Steps**: See "Phase numbering" above for the active Refactor-track
-phase-1 work (cutting dead ends, documentation truth, target structure).
-
-## 🎉 Mission Phase 3 Complete - Enhanced Clustering System
-
-### ✅ Migration from Qdrant to pgvector Completed
-
-Successfully migrated the ML background tasks from failing Qdrant dependencies to a robust pgvector-based clustering system:
-
-**Problem Solved**: 
-- ❌ Previous: ML background tasks failing due to Qdrant dependency mismatch
-- ✅ Current: pgvector-based clustering working perfectly with 54 messages → 8 clusters
-
-### 🚀 Mission Phase 3 Features Implemented
-
-#### 1. **Enhanced Clustering Quality Analysis**
-- **Quality Metrics**: Separation ratio, size balance, intra/inter-cluster distances
-- **Quality Scoring**: 0.0-1.0 score with automatic grading (Poor/Fair/Good/Excellent)
-- **Visual Indicators**: 🟢🟡🔴 color-coded cluster quality in logs
-- **Balance Analysis**: Cluster size distribution and optimization suggestions
-
-#### 2. **Health Monitoring & Recommendations**
-- **Real-time Health Monitoring**: `/api/analytics/cluster-health` endpoint (removed 2026-07 — see Phase 3 API Endpoints note below)
-- **Smart Recommendations**: AI-powered optimization suggestions
-- **Performance Metrics**: Comprehensive cluster analysis and reporting
-- **Status Dashboard**: Health scores and actionable insights
-
-#### 3. **Production-Ready API Endpoints**
-
-(2026-07: these endpoints were removed with the Cluster View; the cache
-producer is `POST /api/analytics/clusters/refresh`.)
-
-#### 4. **Quality Metrics Sample Output**
-```
-📊 QUALITY METRICS:
-   Overall Quality: 0.00 (Poor)
-   Separation Ratio: 0.71
-   Size Balance: 0.28
-   Cluster Sizes: [8, 4, 8, 10, 2, 5, 8, 9]
-
-💡 RECOMMENDATIONS:
-   • Consider increasing the number of clusters - current clusters may be too broad
-   • Cluster sizes are highly imbalanced - consider rebalancing
-   • Overall clustering quality is poor - try different clustering parameters
-```
-
-### 🔧 Technical Implementation
-
-- **Primary System**: pgvector embeddings with K-means clustering  
-- **Fallback System**: Legacy Qdrant system for compatibility
-- **Quality Algorithm**: Silhouette analysis + intra-cluster cohesion + separation ratio
-- **Performance**: CPU-optimized, memory-efficient, no heavy ML dependencies
-- **Integration**: Background tasks, API routes, bulk import all migrated
-
-### 🎯 Current Status
-
-- **✅ Core Migration**: pgvector clustering working perfectly
-- **✅ Quality Analysis**: Advanced metrics and recommendations implemented  
-- **✅ Health Monitoring**: Real-time cluster health tracking
-- **✅ API Integration**: All routes updated with fallback strategies
-- **✅ Production Ready**: Comprehensive error handling and monitoring
-
-**Result**: The system now has wonderful data in the database with working ML background tasks, complete with intelligent quality analysis and optimization recommendations.
+- **Documentation**: Update the nearest `CLAUDE.md` when making architectural
+  changes. `frontend/CLAUDE.md`'s module table is enforced by `doc-truth.test.js`
+  — if you add or remove a frontend module, that test tells you.

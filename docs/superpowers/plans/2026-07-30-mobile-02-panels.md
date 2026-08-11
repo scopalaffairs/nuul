@@ -1,5 +1,10 @@
 # Mobile-First KB — Plan 2: Panels Implementation Plan
 
+> **STATUS: **COMPLETE (2026-07-30, merged `5f3e1a4`).** Known limitations: `docs/superpowers/qa/2026-07-30-mobile-qa-report.md` §7.**
+>
+> The checkboxes below were never ticked — this project does not tick them.
+> Do not treat the unchecked boxes as remaining work. The code is the record.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make the four content surfaces — Kontext, Graph, Timeline and the command palette, plus the import/drawing/lookup modals — genuinely usable by touch, replacing every hover-only affordance with a tap path.

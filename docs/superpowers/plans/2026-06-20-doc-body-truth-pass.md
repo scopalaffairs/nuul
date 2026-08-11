@@ -1,5 +1,10 @@
 # Documentation Body Truth Pass Implementation Plan
 
+> **STATUS: **COMPLETE (2026-07, commits `c2d059e`, `dd283c9`, `9ce8af9`, `d815d5f`;** verified against live `/openapi.json` 2026-07-03).**
+>
+> The checkboxes below were never ticked — this project does not tick them.
+> Do not treat the unchecked boxes as remaining work. The code is the record.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Fix the confirmed stale content in the CLAUDE.md doc *bodies* (the heads are already correct from the doc-truth pass) so a developer reading below the fold is not misled.

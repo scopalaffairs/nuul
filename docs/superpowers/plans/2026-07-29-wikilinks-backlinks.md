@@ -1,5 +1,10 @@
 # Wikilinks & Backlinks Implementation Plan
 
+> **STATUS: **COMPLETE (2026-07, merged `53050a6`)**, plus three regression fixes (`ccd83d8`…`6bbb329`).**
+>
+> The checkboxes below were never ticked — this project does not tick them.
+> Do not treat the unchecked boxes as remaining work. The code is the record.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Let the user create an intentional, permanent link between two notes while writing (`[[` autocomplete → existing `insertBacklink`), make those links queryable as real backlinks, and give the already-built-but-unused suggestion engine a first frontend consumer.

@@ -1,7 +1,9 @@
 ---
 title: Pi Data Migration — pgvector + Qdrant (Mac → Raspberry Pi)
 date: 2026-06-28
-status: approved-design
+status: implemented
+implemented: 2026-06-28 — cutover verified GREEN; the stack runs on the Pi (scopallab).
+correction: this document pins Qdrant 1.14.1; the Pi actually runs qdrant/qdrant:latest (1.18.2).
 track: pi-migration (sub-project #1 of 5)
 owner: scopalaffairs
 ---

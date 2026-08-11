@@ -1,5 +1,10 @@
 # Frontend Dead-Code Removal Implementation Plan
 
+> **STATUS: **COMPLETE (2026-08-03, commits `f7f97b4c`, `f634c7a`, `0c63008`, `7e801c6`, `23f2a0c`).** 49 files removed. `src/wellness-dashboard.js` was kept deliberately.**
+>
+> The checkboxes below were never ticked — this project does not tick them.
+> Do not treat the unchecked boxes as remaining work. The code is the record.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Delete the 49 frontend files that cannot execute, so reading `frontend/src/` means reading code that runs.

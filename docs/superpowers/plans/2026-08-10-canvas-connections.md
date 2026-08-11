@@ -1,5 +1,10 @@
 # Canvas Connections Implementation Plan
 
+> **STATUS: **COMPLETE (2026-08-11, merged `d72ed69`).** All 11 tasks landed, commits `acb04dd`…`9fd8959`. "Neues Board" (`de44757`) was added afterwards and is not described here.**
+>
+> The checkboxes below were never ticked — this project does not tick them.
+> Do not treat the unchecked boxes as remaining work. The code is the record.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Let any two note cards on the Canvas be connected by dragging a subtle handle, with an optional relation type and free-text label, persisted with the saved board as a Canvas-local interpretation that is never a global KB edge.
