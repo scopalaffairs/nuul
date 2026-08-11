@@ -1,6 +1,28 @@
 """
-Media Upload Tests
-Tests for media upload functionality, validation, and error handling
+Media Upload Tests — HTTP-level media coverage.
+
+!! THIS FILE HAS NEVER RUN. It is skipped, not passing. !!
+
+Every test here requests an `async_client` fixture that does not exist anywhere
+in the repo — not in this file, not in conftest.py. Until 2026-08-11 that
+produced 15 collection ERRORS on every backend run, which is worse than a skip:
+a permanently-red suite trains everyone to stop reading it.
+
+Skipping is not a fix. Three things are wrong and all three need deciding
+together, which is why this was not repaired in passing:
+
+  1. No `async_client` fixture exists. Adding one means choosing between
+     httpx.AsyncClient against ASGI and the sync TestClient the rest of the
+     suite uses (see test_canvas_routes.py).
+  2. The tests POST to `/api/media`; the real route is `POST /api/media/upload`
+     (routes/media.py, mounted at the /api/media prefix).
+  3. They assert 201; the route returns 200.
+
+So this is a rewrite, not a repair. Consequence to be aware of meanwhile:
+**media has no HTTP-level test coverage at all.** Domain-level coverage exists
+in test_media.py (entities, storage adapters, MIME guessing) and is real.
+
+Tracked in docs/superpowers/OPEN-FINDINGS.md §1b.
 """
 
 import pytest
@@ -8,6 +30,14 @@ from pathlib import Path
 from io import BytesIO
 from PIL import Image
 import hashlib
+
+pytestmark = pytest.mark.skip(
+    reason=(
+        "Never-run suite: requires an 'async_client' fixture that does not exist, "
+        "and targets /api/media with a 201 where the route is /api/media/upload "
+        "returning 200. Needs a rewrite, not a fixture. See OPEN-FINDINGS.md §1b."
+    )
+)
 
 # Test fixtures directory
 FIXTURES_DIR = Path(__file__).parent / "fixtures" / "media"

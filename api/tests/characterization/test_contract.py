@@ -1,17 +1,49 @@
 """
 Characterization tests — pin the PUBLIC HTTP CONTRACT for refactor/phase-0.
 
-These intentionally assert *current* behavior, not desired behavior. They must
-stay green across every Phase 0 commit. A failure here means the refactor
-changed observable behavior, which Phase 0 forbids.
+!! THE TWO OpenAPI TESTS IN THIS FILE FAIL, AND HAVE SINCE 2026-07. !!
+!! This is expected. It is not your change. Read on before "fixing" it. !!
 
-Baselines were captured from the live pre-refactor server (main branch) and are
-checked in next to this file:
+These assert *current* behavior, not desired behavior. They were written to
+hold the API still across refactor/phase-0, and they did that job. Phase-0 is
+finished, and two INTENTIONAL contract changes have landed since the baseline
+was captured on 2026-06-28:
+
+  - the Cluster View removal (2026-07-28) deleted nine /api/analytics endpoints
+    that baseline_openapi.json still contains
+  - Canvas, Lookup, galaxy and the timeline feeds added routes the baseline has
+    never seen: /api/canvas, /api/canvas/{canvas_id}, /api/lookup,
+    /api/lookup/mark-saved, /api/kb/galaxy, /api/messages/date-histogram,
+    /api/messages/by-date
+
+So the failure is the baseline being stale, not the API being wrong. A guard
+that can never go green protects nothing, and this one has been protecting
+nothing for six weeks.
+
+DECISION REQUIRED — deliberately left open during the 2026-08-11 truth pass,
+because it is a call about what this file is *for*, not a bug to patch:
+
+  (a) Delete the two OpenAPI tests. Their stated purpose (hold the contract
+      still during Phase 0) has expired. Keep test_root_endpoint_unchanged and
+      test_health_contract_shape_unchanged, which still pin something real and
+      still pass.
+
+  (b) Re-capture baseline_openapi.json and re-scope this docstring, turning it
+      into a standing anti-drift guard. Then every intentional route change
+      costs a deliberate baseline bump — which is the point, but it is friction
+      somebody has to agree to carry.
+
+Regenerating the baseline silently blesses whatever the API looks like today,
+which is exactly why it was not done unilaterally.
+
+Tracked in docs/superpowers/OPEN-FINDINGS.md §1a.
+
+Baselines, checked in next to this file:
   - baseline_openapi.json : GET /openapi.json  (full OpenAPI schema, 100 paths)
   - baseline_root.json    : GET /              (static API metadata)
 
-Run (inside the api container, where all deps exist):
-    docker compose exec api python -m pytest tests/characterization -p no:cacheprovider
+Run: see docs/CLAUDE.md -> "Testing Strategy" for the Pi container recipe.
+`docker compose exec api pytest` runs against the Pi's own checkout, not yours.
 """
 import json
 from pathlib import Path
@@ -36,8 +68,10 @@ def test_openapi_schema_byte_identical_to_baseline():
     baseline = (BASE / "baseline_openapi.json").read_text().strip()
     current = _canon(main.app.openapi())
     assert current == baseline, (
-        "OpenAPI schema drifted from baseline — an endpoint or model contract "
-        "changed. Phase 0 must not change functionality."
+        "OpenAPI schema drifted from the 2026-06-28 baseline. As of 2026-08-11 "
+        "this is EXPECTED and pre-existing — see this module's docstring. The "
+        "drift is real and intentional (Cluster View removed, Canvas/Lookup "
+        "added); the baseline is what is stale."
     )
 
 

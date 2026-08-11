@@ -108,6 +108,47 @@ describe("the view pane hosts Graph and Timeline instead of an overlay", () => {
       });
     });
   }
+
+  // Canvas satisfies the same contract with different member names: it builds
+  // `this.root` (class .cv-root) rather than `this.overlay`, so the loop above
+  // cannot cover it. It was left unguarded until 2026-08-11, which meant Canvas
+  // could drift back to document.body, grow a z-index, or grow a ✕ — all three
+  // of the regressions the loop exists to prevent — with nothing failing.
+  describe("src/components/canvas-view.js", () => {
+    const src = read("src/components/canvas-view.js");
+
+    it("mounts into the host it was given, not document.body", () => {
+      expect(
+        src,
+        "appending the root to document.body puts it back outside the shell's pane"
+      ).not.toMatch(/document\.body\.appendChild\(\s*this\.root\s*\)/);
+      expect(src).toMatch(/this\.host\.appendChild\(\s*this\.root\s*\)/);
+    });
+
+    it("positions .cv-root absolutely, with no z-index", () => {
+      const rule = /\.cv-root\{([^}]*)\}/.exec(stripComments(src));
+      expect(rule, "no .cv-root rule found in the injected CSS").not.toBeNull();
+      expect(rule[1]).toMatch(/position:\s*absolute/);
+      expect(
+        rule[1],
+        "a z-index here means the view is being layered over the shell again rather " +
+          "than filling a pane inside it"
+      ).not.toMatch(/z-index/);
+    });
+
+    it("has no close button — the view tabs are how you leave", () => {
+      expect(src).not.toMatch(/aria-label="Schließen"/);
+    });
+
+    it("never uses position: fixed for the pane itself", () => {
+      // fixed is reserved for dialogs, anchored transients and notifications.
+      // Canvas injects its own CSS, so overlay-policy.test.js — which reads
+      // linked stylesheets — cannot see this file.
+      const css = stripComments(src);
+      const cvRoot = /\.cv-root\{([^}]*)\}/.exec(css);
+      expect(cvRoot[1]).not.toMatch(/position:\s*fixed/);
+    });
+  });
 });
 
 describe("the phone format bar never survives into a wide viewport", () => {

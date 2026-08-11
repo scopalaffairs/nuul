@@ -503,7 +503,7 @@ regressed:
 | `shell-css-classes.test.js` | That the class names `shell.css` selects on are the ones the shell actually renders. |
 | `shell-desktop-rail-flex.test.js` | That the desktop Kontext rail stays a `flex-basis` rail rather than drifting back to a transform. |
 | `workspace-revalidation.test.js` | That a failed load re-arms `_stale`, so the next visit retries instead of showing an empty chart. |
-| `view-pane-contract.test.js` | That Graph/Timeline stay panes inside `#workspace-host` (no `document.body`, no `position: fixed`, no close button, no per-id CSS rule), and that the phone format bar is hidden ≥640px. |
+| `view-pane-contract.test.js` | That Graph/Timeline/**Canvas** stay panes inside `#workspace-host` (no `document.body`, no `position: fixed`, no close button, no per-id CSS rule), and that the phone format bar is hidden ≥640px. Canvas is checked separately because it builds `this.root`, not `this.overlay`. |
 | `workspace-contract.test.js` | That the shell branches on no workspace id, and that `hide()` destroys nothing. The architecture claim itself. |
 | `overlay-policy.test.js` | That `position: fixed` stays reserved for dialogs, anchored transients and notifications. |
 | `shell-scroll.test.js` | That the shell chrome never scrolls. |
