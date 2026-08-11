@@ -88,6 +88,7 @@ import { walkLiveSources } from './src/styles/live-sources.js';
 | `src/components/canvas-view.js` | Spatial note board — d3 zoom plane, draggable cards. A workspace: mounts into `#workspace-host` (see "Workspaces and panels"). |
 | `src/components/canvas-store.js` | The only code touching the `agentic_canvas_layout` localStorage key; shape-validating, never throwing. Holds the *working* board, plus a reference to the saved board it came from. |
 | `src/components/canvas-conversation.js` | The only code that knows a saved canvas is a conversation — owns the `/api/canvas` wire format. Cards cross as ids and geometry, never content; see "Canvas boards" below. |
+| `src/components/canvas-connections.js` | The relation vocabulary and all edge geometry — boundary clipping, parallel bowing, path building. Pure: no DOM, no fetch, no d3. Also owns `effectivelyIdentical`, the duplicate-drag policy that is *not* a storage rule. |
 | `src/components/drawing-modal.js` | Paper.js freehand drawing. |
 | `src/components/file-upload-modal.js` | File import. |
 | `src/components/graph-semantics.js` | Edge/type labelling shared by graph and panels. |
@@ -318,6 +319,55 @@ expresses natively; reference semantics *cannot* be expressed by that FK —
 re-pointing it would pull the note out of its own conversation — which is why
 reference membership lives beside it, in `meta`. That asymmetry is the reason
 the seam exists, and it is documented at length in the Python module.
+
+#### Connections
+
+A connection means "these two notes are related **in this thinking context**".
+It is a Canvas-local interpretation and **never** a knowledge-graph edge:
+connections are stored inside the board's own `meta.canvas` document, so
+deleting a board deletes its interpretations and touches neither the notes nor
+`kb_edge`. `api/apps/canvas_connections.py` owns that boundary and documents
+the promotion seam a future "Promote connection to knowledge" would use. No
+promotion exists today, and a test asserts that a saved-then-deleted board
+writes nothing to `kb_edge`.
+
+**The model is a multigraph.** A connection's identity is its `id`; nothing on
+either side dedupes by `{source, target}`, because the same two notes may
+legitimately carry `supports` *and* `contrasts`, or two differently labelled
+readings. The one duplicate check in the system is `effectivelyIdentical` in
+`canvas-connections.js`, and it is *interaction* policy: a plain re-drag
+between an already-plainly-connected pair selects the existing edge instead of
+stacking an invisible copy, while a typed or labelled edge never blocks a new
+one.
+
+Endpoints are `message_id`s, which works because the board already enforces one
+card per note (`state.cards` is keyed by note id, `_available()` filters, and
+`_addNote` no-ops on a repeat). Duplicate cards or copy membership would need a
+migration to a synthetic card id — recorded in
+`api/apps/canvas_connections.py`, not left to be discovered.
+
+Rendering is an SVG layer that is the **first child of `.cv-world`**: it
+inherits the camera transform, so a pan or a zoom moves cards and edges
+together with no recomputation, and cards paint over it by document order
+rather than by a z-index. Strokes use `vector-effect: non-scaling-stroke`, so
+the 1.5px line survives `k = 0.25` and the 18px hitbox stays a constant device
+width. Parallel edges bow apart by an offset derived at render time from the
+stored set alone — a lone edge is exactly straight, and richer routing later
+needs no migration.
+
+Gesture ownership, stated once: **the plane owns every press that is not on a
+card; a card owns its own presses and decides drag-or-connect at the single
+entry point in `_onCardPointerDown`; an edge only ever interprets a press that
+turned out to be a tap.** Edges are deliberately *not* excluded from
+`zoom.filter()` — pressing a line and dragging still pans, which is what keeps
+panning alive on a board where lines cross most of the empty space. There is no
+`stopPropagation()` anywhere in the connection code.
+
+Dragging a connector into empty space paints a **ghost card**: no note exists
+until the user types a title, because `POST /api/messages` collapses
+byte-identical content within a conversation and returns the existing
+`message_id` — a placeholder-first flow would give two ghosts one card and a
+self-edge.
 
 ### Phone-conditional editor
 

@@ -17,6 +17,11 @@ import uuid
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
+from apps.canvas_connections import (
+    DEFAULT_RELATION,
+    CanvasConnection,
+    parse_connections,
+)
 from apps.canvas_membership import (
     CANVAS_KIND,
     DEFAULT_MEMBERSHIP,
@@ -49,10 +54,26 @@ class CameraIn(BaseModel):
     k: float
 
 
+class ConnectionIn(BaseModel):
+    """A relation the user drew between two cards. `id` is optional so a
+    client may let the server mint one; it is the connection's identity, and
+    the server never deduplicates by {source, target} — see
+    apps/canvas_connections.py."""
+
+    id: Optional[str] = None
+    source_message_id: str
+    target_message_id: str
+    relation: str = DEFAULT_RELATION
+    label: str = ""
+    created_at: Optional[str] = None
+    updated_at: Optional[str] = None
+
+
 class CanvasWrite(BaseModel):
     title: Optional[str] = None
     camera: Optional[CameraIn] = None
     cards: List[CardIn] = Field(default_factory=list)
+    connections: List[ConnectionIn] = Field(default_factory=list)
     # Carried on the wire so the choice is explicit and per-board rather than a
     # server-wide constant someone has to grep for. Unknown values are refused.
     membership: str = DEFAULT_MEMBERSHIP
@@ -65,6 +86,7 @@ class CanvasResponse(BaseModel):
     membership: str
     camera: Optional[Dict[str, float]] = None
     cards: List[Dict[str, Any]] = Field(default_factory=list)
+    connections: List[Dict[str, Any]] = Field(default_factory=list)
     created_at: Optional[str] = None
     updated_at: Optional[str] = None
 
@@ -86,6 +108,16 @@ def _iso(value: Optional[datetime]) -> Optional[str]:
 def _parse_cards(cards: List[CardIn]) -> List[CanvasCard]:
     try:
         return [CanvasCard.from_dict(c.model_dump()) for c in cards]
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err))
+
+
+def _parse_connections(connections: List[ConnectionIn]) -> List[CanvasConnection]:
+    """Strict: an unknown relation or a self-edge is a client error, answered
+    400 the same way an unknown membership is. The lenient policy belongs to
+    the read path, in read_doc."""
+    try:
+        return parse_connections([c.model_dump() for c in connections], strict=True)
     except ValueError as err:
         raise HTTPException(status_code=400, detail=str(err))
 
@@ -125,6 +157,7 @@ def _respond(conversation: Conversation) -> CanvasResponse:
         membership=doc.get("membership", DEFAULT_MEMBERSHIP),
         camera=doc.get("camera"),
         cards=[c.to_dict() for c in doc.get("cards", [])],
+        connections=[c.to_dict() for c in doc.get("connections", [])],
         created_at=_iso(conversation.created_at),
         updated_at=_iso(conversation.updated_at),
     )
@@ -150,6 +183,7 @@ async def create_canvas(payload: CanvasWrite, db: Session = Depends(get_db)):
     reference membership, is always."""
     membership = _resolve_membership(payload.membership)
     cards = _parse_cards(payload.cards)
+    connections = _parse_connections(payload.connections)
 
     conversation = Conversation(
         session_id=f"canvas_{uuid.uuid4()}",
@@ -161,7 +195,7 @@ async def create_canvas(payload: CanvasWrite, db: Session = Depends(get_db)):
 
     stored = membership.attach(db, conversation, cards)
     camera = payload.camera.model_dump() if payload.camera else None
-    _write_doc(conversation, build_doc(membership, camera, stored))
+    _write_doc(conversation, build_doc(membership, camera, stored, connections))
 
     db.commit()
     db.refresh(conversation)
@@ -224,6 +258,7 @@ async def update_canvas(canvas_id: str, payload: CanvasWrite, db: Session = Depe
         )
     membership = _resolve_membership(previous["membership"])
     cards = _parse_cards(payload.cards)
+    connections = _parse_connections(payload.connections)
 
     removed = {c.message_id for c in previous["cards"]} - {c.message_id for c in cards}
     stored = membership.attach(db, conversation, cards)
@@ -232,7 +267,10 @@ async def update_canvas(canvas_id: str, payload: CanvasWrite, db: Session = Depe
     if payload.title is not None and payload.title.strip():
         conversation.title = payload.title.strip()
     camera = payload.camera.model_dump() if payload.camera else None
-    _write_doc(conversation, build_doc(membership, camera, stored))
+    # build_doc prunes the connections against `stored`, so a card that left
+    # the board takes its edges with it without this route knowing what a
+    # dangling edge is.
+    _write_doc(conversation, build_doc(membership, camera, stored, connections))
     conversation.updated_at = datetime.utcnow()
 
     db.commit()

@@ -20,7 +20,7 @@ beforeEach(() => {
   vi.restoreAllMocks();
 });
 
-const EMPTY = { camera: null, cards: {}, canvas: null };
+const EMPTY = { camera: null, cards: {}, canvas: null, connections: [], dirty: false };
 
 describe("canvas layout store", () => {
   it("round-trips a layout with camera and cards", () => {
@@ -31,6 +31,8 @@ describe("canvas layout store", () => {
         "note-b": { x: -56, y: 0 },
       },
       canvas: null,
+      connections: [],
+      dirty: false,
     };
     saveLayout(layout);
     expect(loadLayout()).toEqual(layout);
@@ -67,7 +69,9 @@ describe("canvas layout store", () => {
 
   it("accepts a null camera and drops no cards", () => {
     saveLayout({ camera: null, cards: { a: { x: 1, y: 2 } } });
-    expect(loadLayout()).toEqual({ camera: null, cards: { a: { x: 1, y: 2 } }, canvas: null });
+    expect(loadLayout()).toEqual({
+      camera: null, cards: { a: { x: 1, y: 2 } }, canvas: null, connections: [], dirty: false,
+    });
   });
 
   it("remembers which saved board the plane is showing", () => {
@@ -88,6 +92,7 @@ describe("canvas layout store", () => {
     }));
     expect(loadLayout()).toEqual({
       camera: { x: 1, y: 2, k: 1 }, cards: { a: { x: 3, y: 4 } }, canvas: null,
+      connections: [], dirty: false,
     });
   });
 
@@ -99,5 +104,78 @@ describe("canvas layout store", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     expect(() => saveLayout({ camera: null, cards })).not.toThrow();
     expect(warn, "a swallowed save failure should at least be audible").toHaveBeenCalled();
+  });
+});
+
+describe("canvas layout store — connections", () => {
+  /**
+   * Connections ride in the same payload as the arrangement, under an
+   * UNCHANGED version. Bumping it would discard every working board on every
+   * device on the next load, and the field is optional in both directions
+   * instead — exactly the argument the `canvas` field already records above.
+   */
+  const conn = (over = {}) => ({
+    id: "c1", source: "note-a", target: "note-b", relation: "relates", label: "", ...over,
+  });
+
+  it("round-trips connections with their relation and label", () => {
+    const layout = {
+      camera: null,
+      cards: { "note-a": { x: 0, y: 0 }, "note-b": { x: 300, y: 0 } },
+      canvas: null,
+      connections: [conn({ relation: "leads_to", label: "deshalb" })],
+    };
+    saveLayout(layout);
+    const back = loadLayout();
+    expect(back.connections).toHaveLength(1);
+    expect(back.connections[0].relation).toBe("leads_to");
+    expect(back.connections[0].label).toBe("deshalb");
+    expect(back.connections[0].source).toBe("note-a");
+  });
+
+  it("keeps several connections between the same pair — the model is a multigraph", () => {
+    saveLayout({
+      camera: null, cards: {}, canvas: null,
+      connections: [conn({ id: "c1", relation: "supports" }),
+                    conn({ id: "c2", relation: "contrasts" })],
+    });
+    expect(loadLayout().connections).toHaveLength(2);
+  });
+
+  it("reads a payload written before connections existed as a board with none", () => {
+    localStorage.setItem(CANVAS_LAYOUT_KEY, JSON.stringify({
+      v: 1, camera: null, cards: { "note-a": { x: 1, y: 2 } }, canvas: null,
+    }));
+    const back = loadLayout();
+    expect(back.connections).toEqual([]);
+    expect(back.cards["note-a"], "the rest of the board was lost").toEqual({ x: 1, y: 2 });
+  });
+
+  it("returns an empty layout when connections are the wrong shape entirely", () => {
+    localStorage.setItem(CANVAS_LAYOUT_KEY, JSON.stringify({
+      v: 1, camera: null, cards: {}, canvas: null, connections: "nope",
+    }));
+    expect(loadLayout()).toEqual(EMPTY);
+  });
+
+  it("returns an empty layout when a connection is missing an endpoint", () => {
+    localStorage.setItem(CANVAS_LAYOUT_KEY, JSON.stringify({
+      v: 1, camera: null, cards: {}, canvas: null,
+      connections: [{ id: "c1", source: "note-a", relation: "relates", label: "" }],
+    }));
+    expect(loadLayout()).toEqual(EMPTY);
+  });
+
+  it("never throws on a hostile connections value", () => {
+    localStorage.setItem(CANVAS_LAYOUT_KEY, JSON.stringify({
+      v: 1, camera: null, cards: {}, canvas: null, connections: [null, 7, []],
+    }));
+    expect(() => loadLayout()).not.toThrow();
+    expect(loadLayout()).toEqual(EMPTY);
+  });
+
+  it("saving without a connections key stores an empty list rather than undefined", () => {
+    saveLayout({ camera: null, cards: {}, canvas: null });
+    expect(loadLayout().connections).toEqual([]);
   });
 });

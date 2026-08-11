@@ -53,6 +53,12 @@ from sqlalchemy.orm import Session
 
 from models import Conversation
 
+from apps.canvas_connections import (
+    CanvasConnection,
+    parse_connections,
+    prune_connections,
+)
+
 # Bump when the stored shape changes incompatibly. Readers treat an unknown
 # version the way canvas-store.js treats a corrupt payload: as no canvas.
 CANVAS_DOC_VERSION = 1
@@ -188,12 +194,23 @@ def membership_names() -> List[str]:
 # ---------------------------------------------------------------- document
 
 def build_doc(membership: CanvasMembership, camera: Dict[str, Any] | None,
-              cards: List[CanvasCard]) -> Dict[str, Any]:
+              cards: List[CanvasCard],
+              connections: Iterable[CanvasConnection] = ()) -> Dict[str, Any]:
     """The canvas document as it is stored under conversations.meta.
 
     Cards are stored as a list, and the list order IS the paint order — index
     0 is furthest back. `z` is carried alongside so an explicit re-stack can
-    land later without changing the shape."""
+    land later without changing the shape.
+
+    `connections` was added after v1 shipped and CANVAS_DOC_VERSION deliberately
+    stayed at 1, for the reason canvas-store.js already records for its own
+    `canvas` field: the key is optional in both directions, so a document
+    without it reads as a board with no connections and a document carrying it
+    stays readable by code that ignores it. Bumping the version would instead
+    have made read_doc discard every board that exists today.
+
+    Connections are pruned to the card list here because the card list is
+    authoritative on every write — see prune_connections."""
     return {
         "kind": CANVAS_KIND,
         "canvas": {
@@ -201,6 +218,9 @@ def build_doc(membership: CanvasMembership, camera: Dict[str, Any] | None,
             "membership": membership.name,
             "camera": _clean_camera(camera),
             "cards": [c.to_dict() for c in cards],
+            "connections": [
+                c.to_dict() for c in prune_connections(cards, list(connections))
+            ],
         },
     }
 
@@ -224,10 +244,18 @@ def read_doc(conversation: Conversation) -> Dict[str, Any] | None:
             cards.append(CanvasCard.from_dict(raw))
         except ValueError:
             continue          # drop the unreadable card, keep the board
+    # Lenient: an unreadable connection is dropped, an unknown relation is
+    # coerced. Pruned again on the way out because a document written by an
+    # older build could carry an edge to a card that is no longer on the
+    # board, and the view must never be handed one.
+    connections = prune_connections(
+        cards, parse_connections(doc.get("connections"), strict=False)
+    )
     return {
         "membership": doc["membership"],
         "camera": _clean_camera(doc.get("camera")),
         "cards": cards,
+        "connections": connections,
     }
 
 

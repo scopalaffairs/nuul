@@ -23,7 +23,20 @@
 - **No new `stopPropagation()` calls** in `canvas-view.js`. Gesture ownership is decided at the one entry point that already exists.
 - **No raw `z-index`, no literal `blur()`, no `max-width` media query, no layout-property transition** in any CSS this plan adds — four separate guard suites fail on these.
 - **UI copy is German**, matching every existing string in `canvas-view.js`.
-- Backend tests run with `docker compose exec api python -m pytest`; frontend with `npm test` from `frontend/`.
+- **Backend tests do NOT run locally.** There is no local Python environment and no local Docker daemon; the stack runs on the Pi (`scopallab`), whose live checkout at `/opt/knowledge/agentic` is a *different* working tree from this one. Run backend tests by syncing `api/` to a scratch directory and using a one-off container, which touches neither the live checkout nor the running stack:
+
+  ```bash
+  ssh scopallab 'mkdir -p /tmp/agentic-ci/api'
+  rsync -a --delete --exclude '__pycache__' --exclude '*.pyc' api/ scopallab:/tmp/agentic-ci/api/
+  ssh scopallab 'docker run --rm --network agentic_agentic-network \
+    -e DATABASE_URL=postgresql://agent:secret@postgres:5432/agentic \
+    -v /tmp/agentic-ci/api:/app -w /app agentic-api \
+    python -m pytest tests/<FILE> -q'
+  ```
+
+  Wherever a task says `docker compose exec api python -m pytest …`, use the three commands above instead. The rsync must be re-run after every edit to `api/` — the container sees the scratch copy, not your working tree. The route tests create and drop their own throwaway database on the Pi's Postgres, which is what their fixture was built to do.
+- Frontend tests run locally: `npm test` (or `npx vitest run <file>`) from `frontend/`.
+- Baseline at the start of this work: frontend 401 tests / 46 files green; backend `test_canvas_membership.py` 19 and `test_canvas_routes.py` 14 green.
 
 ---
 
