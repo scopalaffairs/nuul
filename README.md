@@ -2,6 +2,14 @@
 
 A personal knowledge management system built around a Tiptap-based writing interface, semantic search, and an automatically maintained knowledge graph. Notes are embedded, classified, clustered, and linked — without manual tagging.
 
+The frontend is a **workspace shell**: Write, Graph, Timeline and Canvas are four
+*places* you switch between, sharing one editor session. See "Workspaces" below.
+
+**Orientation for developers and coding agents:** `frontend/CLAUDE.md` and
+`api/CLAUDE.md` are the authoritative architecture documents and are guarded
+against drift by tests. `docs/CLAUDE.md` is the project-level guide. Everything
+under `docs/archive/` is a historical record, not current instruction.
+
 ---
 
 ## Quick Start
@@ -57,6 +65,41 @@ The database initializes automatically from `tables.sql` on first run.
 
 ## Features
 
+### Workspaces
+
+Four places, listed in `frontend/src/workspaces/registry.js`. Only the editor is
+on the boot path; the other three load via `import()` on first visit and keep
+their state (camera, zoom, filters) when you leave and come back.
+
+| Workspace | What it is | Lives in |
+|-----------|------------|----------|
+| Write     | The Tiptap editor — the default place | `src/components/focus-writer.js` |
+| Graph     | d3 SVG force graph of the knowledge graph | `src/components/graph-view.js` |
+| Timeline  | d3 histogram + brush over notes by date | `src/components/timeline-view.js` |
+| Canvas    | Spatial note board with typed connections | `src/components/canvas-view.js` |
+
+**Kontext** is not a workspace but a *panel* — an instrument laid over whichever
+place you are in (a rail on desktop, full-screen on phone).
+
+### Canvas
+
+A spatial board of note cards on a zoomable plane, with drawn connections
+between them.
+
+- A saved board **is a conversation** (`session_id = "canvas_<uuid>"`), with the
+  arrangement in `conversations.meta`. No separate table.
+- Cards cross the wire as `{ message_id, x, y, z }` — ids and geometry only,
+  never note content.
+- A **connection** means "these two notes are related *in this thinking
+  context*". Connections live inside the board's own document and are **never**
+  knowledge-graph edges — deleting a board deletes its interpretations and
+  touches neither the notes nor `kb_edge`.
+- Dragging a connector into empty space paints a ghost card; the note is created
+  only once you type a title.
+
+The full design, including the deliberately-open copy-vs-reference question, is
+in `frontend/CLAUDE.md` → "Canvas boards" and `api/apps/canvas_membership.py`.
+
 ### Focus Writer
 
 Tiptap-based markdown editor with:
@@ -78,7 +121,7 @@ After each save, the panel surfaces semantically related notes. The query is der
 
 ### Knowledge Graph
 
-Edges between KB entries are computed with blended weights and cached in a `kb_edges` table:
+Edges between KB entries are computed with blended weights and cached in the `kb_edge` table:
 
 - 70% cosine similarity (pgvector)
 - 20% IDF-weighted tag overlap
@@ -138,7 +181,7 @@ GET /api/analytics/search?query=...&limit=5&search_type=hybrid
 GET /api/analytics/clusters
 
 # System health
-GET /api/analytics/status
+GET /health
 
 # ChatGPT bulk import
 POST /api/bulk-import/chatgpt-production
@@ -148,7 +191,17 @@ GET /api/kb/{message_id}/related
 
 # Ego-graph subgraph
 GET /api/kb/{message_id}/ego-graph
+
+# Canvas boards (a board is a conversation; DELETE never deletes the notes)
+POST   /api/canvas
+GET    /api/canvas
+GET    /api/canvas/{canvas_id}
+PUT    /api/canvas/{canvas_id}
+DELETE /api/canvas/{canvas_id}
 ```
+
+The full route inventory lives in `api/routes/CLAUDE.md`, and the live
+interactive reference is `http://localhost:8000/docs`.
 
 ---
 
@@ -187,7 +240,11 @@ python api/scripts/fix_chatgpt_timestamps.py conversations.json --execute
           └──────────────────┘       └──────────────────┘
 ```
 
-- **Backend**: FastAPI, SQLAlchemy, asyncpg — Clean Architecture for CRUD, simple modules for analytics and ML
+- **Backend**: FastAPI, SQLAlchemy — fat route controllers calling procedural
+  service modules (`api/routes/` → `api/apps/`) over a single synchronous
+  engine. Deliberately **not** Clean Architecture: that layering was built, judged
+  over-engineered, and removed. Do not reintroduce it — see `api/CLAUDE.md`.
+  An incremental async-DB migration is in progress (`infrastructure/db_async.py`)
 - **Frontend**: Vite + Vanilla JavaScript (no framework)
 - **Primary vector store**: PostgreSQL + pgvector (`text-embedding-3-small`)
 - **Secondary vector store**: Qdrant (parallel, used for Qdrant-specific queries)
@@ -213,5 +270,5 @@ docker-compose exec postgres psql -U agent -d agentic
 # Inspect tables
 \dt
 SELECT COUNT(*) FROM messages;
-SELECT COUNT(*) FROM kb_edges;
+SELECT COUNT(*) FROM kb_edge;
 ```

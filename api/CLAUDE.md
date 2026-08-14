@@ -40,11 +40,20 @@ Describe async as *migration in progress* — it is not the default and never wa
 
 ## Legacy DI container (`core/container.py`)
 
-`core/container.py` still exists and is still imported (`main.py`,
-`routes/analytics/qdrant_export.py`), but its
-providers are gutted — it is a holdover from the removed Clean-Architecture
-layering, not an active pattern to extend. Do not wire new code through it;
-new routes call `apps/` service functions directly.
+`core/container.py` is a holdover from the removed Clean-Architecture layering,
+not an active pattern to extend. It is **not** fully gutted, though: `main.py`
+calls `configure_container_from_env()`, and `routes/analytics/qdrant_export.py`
+resolves a Qdrant client singleton from it. That one provider is load-bearing.
+
+The other five providers (`database_engine`, `database_session_factory`,
+`openai_client`, `event_bus`, `background_task_service`) are declared but
+**never resolved** — and three of them point at modules that are themselves dead
+(see `docs/CLAUDE.md` → "Known dead code"). Because `dependency_injector`
+resolves provider targets lazily from strings, those declarations cost nothing
+at runtime and also prove nothing about the targets being alive.
+
+Do not wire new code through it; new routes call `apps/` service functions
+directly.
 
 ## Apps (`apps/`) — procedural service modules
 
@@ -90,6 +99,33 @@ from apps.dynamic_clustering import auto_cluster_update
 result = await auto_cluster_update()
 # Returns: {"updated": True/False, "reason": "...", "clusters": {...}}
 ```
+
+### Canvas (`apps/canvas_membership.py`, `apps/canvas_connections.py`)
+
+The two modules that own Canvas's domain rules. **Read their docstrings before
+changing anything about Canvas persistence** — both encode decisions that are
+expensive to reverse.
+
+`canvas_membership.py` owns what a card's `message_id` *refers to*.
+`ReferenceMembership` (the default) means a card points at the user's existing
+note: adding, moving and removing a card is pure layout and never touches a
+message row. `CopyMembership` — snapshot semantics — is sketched, registered,
+and **disabled**; it refuses rather than silently referencing, and the route
+layer turns that into a 400. Every stored board records the rule that wrote it,
+so the two can coexist if the decision is ever made.
+
+Why the asymmetry exists: `messages.conversation_id` is a single scalar column
+with no link table, so a message belongs to exactly one conversation. Copy
+semantics are what the schema expresses natively; reference semantics *cannot*
+be expressed by that FK — re-pointing it would pull the note out of its own
+conversation — which is why reference membership lives beside it, in `meta`.
+
+`canvas_connections.py` owns the relation vocabulary and the rule that a
+connection is a **Canvas-local interpretation, never a knowledge-graph edge**.
+Connections are stored inside the board's own document, so deleting a board
+deletes its interpretations and writes nothing to `kb_edge`. A test asserts
+exactly that. The module also documents the promotion seam a future "promote
+connection to knowledge" would use — which does not exist today, deliberately.
 
 ### ChatGPT Parser (`apps/chatgpt_parser.py`)
 
@@ -232,24 +268,35 @@ print(settings.database_url)            # Environment-aware config
 
 ## 🧪 Testing & Development
 
-### Test Suite (`scripts/test_api.py`)
+### The test suite is `api/tests/` (17 files, ~183 cases)
 
-Comprehensive test suite covering:
+`api/scripts/test_*.py` are **not** the test suite — they are manual smoke
+scripts that curl a running server, and some target endpoints that no longer
+exist.
 
-- Health checks and basic connectivity
-- Message creation and classification
-- Conversation retrieval with classifications
-- Analytics and clustering functionality
-- Search capabilities across different modes
-
-**Usage**:
+Backend tests must run **in a container, on the Pi**: the host Mac has none of
+the dependencies, and `docker compose exec api pytest` would test the Pi's own
+checkout rather than your working tree. The recipe is in `docs/CLAUDE.md`
+→ "Testing Strategy". Short version:
 
 ```bash
-# Run full test suite
-python api/scripts/test_api.py
-
-# Expected output: 6/6 tests passed ✅
+rsync -a --delete --exclude '__pycache__' api/ scopallab:/tmp/agentic-ci/api/
+ssh scopallab 'docker run --rm --network agentic_agentic-network \
+  -e DATABASE_URL=postgresql://agent:secret@postgres:5432/agentic \
+  -e OPENAI_API_KEY=sk-dummy-for-tests \
+  -v /tmp/agentic-ci/api:/app -w /app agentic-api python -m pytest tests/ -q'
 ```
+
+Two things worth knowing before you read a result:
+
+- **The suite is green**: 207 passed, 0 failed, 0 skipped (2026-08-11). No
+  known-failing tests. A red run is your change.
+- **`test_canvas_routes.py` skips itself when no database is reachable**, so a
+  clean run outside the compose network can mean 22 canvas tests never ran.
+- There is **no** conftest opt-out for the ML background pipeline. `TESTING=true`
+  is set in `tests/conftest.py` but nothing reads it. Tests that create messages
+  should pass `auto_embed=false` / `auto_tag=false`, or TestClient will run the
+  real embedding pipeline in-process and can OOM-kill pytest.
 
 ### Database Management (`scripts/init_db.py`)
 
@@ -270,25 +317,18 @@ python scripts/init_db.py health
 3. **API Testing**: Use `/docs` endpoint for interactive testing
 4. **Integration Testing**: Run `test_api.py` suite
 
-## 🚨 Error Handling
+## Error Handling
 
-### Global Error Handler (`middleware/error_handlers.py`)
+**There is no custom global error handler.** `api/middleware/error_handlers.py`
+exists and defines `setup_error_handlers(app)`, but **nothing calls it** —
+`main.py` adds only `CORSMiddleware`. Clients therefore get FastAPI's default
+error shapes (`{"detail": ...}`), not the `{error, status_code, timestamp,
+request_id}` envelope that module would produce.
 
-- **Database Errors**: Graceful handling with user-friendly messages
-- **API Errors**: Consistent JSON error responses
-- **Validation Errors**: Detailed field-level error information
-- **Unhandled Exceptions**: Logged with context for debugging
-
-### Error Response Format
-
-```json
-{
-  "error": "User-friendly error message",
-  "status_code": 500,
-  "timestamp": "2024-01-01T12:00:00Z",
-  "request_id": "uuid-for-tracing"
-}
-```
+This file previously documented that envelope as live. It never reached a
+client. Routes raise `HTTPException` directly and that is the working pattern —
+wiring the middleware up would change every error response in the API, so it is
+a deliberate decision, not an oversight to quietly fix.
 
 ## ⚡ Performance Optimizations
 

@@ -282,6 +282,16 @@ def test_an_unknown_membership_is_refused(canvas_app, note):
     assert res.status_code == 400
 
 
+def test_a_disabled_membership_is_a_400_not_a_500(canvas_app, note):
+    """'copy' is a *known* rule, so it passes the unknown-name check — but it is
+    not enabled, and attach() raises. Without a guard at the HTTP boundary that
+    surfaced as a 500, i.e. as our bug rather than the client's."""
+    client, _Session, _models = canvas_app
+    res = client.post("/api/canvas", json={"cards": _cards(note), "membership": "copy"})
+    assert res.status_code == 400
+    assert "not enabled" in res.json()["detail"]
+
+
 def test_a_bad_canvas_id_is_a_400_not_a_500(canvas_app):
     client, _Session, _models = canvas_app
     assert client.get("/api/canvas/not-a-uuid").status_code == 400

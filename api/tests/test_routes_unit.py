@@ -52,18 +52,17 @@ class TestMessageRoutes:
     """Test message-related endpoints."""
     
     @patch('routes.messages.get_db')
-    @patch('routes.messages.classify_text')
-    def test_create_message(self, mock_classify, mock_db, client):
-        """Test POST /api/messages creates message."""
+    def test_create_message(self, mock_db, client):
+        """Test POST /api/messages creates message.
+
+        There is no classifier patch here on purpose: classification is opt-in
+        (auto_classify defaults to False), so the create path never calls it.
+        A `@patch('routes.messages.classify_text')` used to sit here and mocked
+        a symbol the module does not use.
+        """
         # Setup mocks
         mock_session = Mock()
         mock_db.return_value.__enter__.return_value = mock_session
-        mock_classify.return_value = {
-            "intent": "question",
-            "confidence": 85,
-            "summary": "Test message",
-            "tags": ["test"]
-        }
 
         # Make request
         response = client.post("/api/messages", json={

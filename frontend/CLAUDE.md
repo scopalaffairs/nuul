@@ -112,10 +112,11 @@ import { walkLiveSources } from './src/styles/live-sources.js';
 | `src/utils/virtual-list.js` | Windowed list rendering for the timeline. |
 | `src/utils/graph-node-cap.js` | Node-count cap for the graph. |
 | `src/utils/has-savable-content.js` | Whether the editor holds anything worth saving. |
+| `src/utils/session-id.js` | **The one rule for session identity.** Daily default vs explicit new session; see "Session identity" below. |
 | `src/utils/sw-register.js` | Service worker registration and the update prompt. |
 | `src/assets/icons.js` | `icon(name, opts)` — the local SVG sprite. |
 | `src/assets/icon-paths.js` | Generated path data. Do not edit; see `scripts/gen-icons.mjs`. |
-| `src/config/app-config.js` | API endpoint map. |
+| `src/config/app-config.js` | `resolveApiBase()` — the API origin, and nothing else worth reading. |
 
 <!-- END LIVE MODULES -->
 
@@ -369,6 +370,26 @@ byte-identical content within a conversation and returns the existing
 `message_id` — a placeholder-first flow would give two ghosts one card and a
 self-edge.
 
+### Session identity
+
+Notes are grouped into a **session**, stored under `localStorage.agentic_session_id`.
+Two formats, and the difference is meaningful:
+
+| Form | When | Meaning |
+|---|---|---|
+| `focus_YYYY-MM-DD` | the default, minted on first write of the day | "today's notes" |
+| `focus_<epoch-ms>` | the "Neue Session" button | "a second thread, started deliberately" |
+
+**All of this lives in `utils/session-id.js` and nowhere else.** It was extracted
+on 2026-08-11 because the rule had been duplicated: `main-focus.js` created a
+missing id in the daily form while `focus-writer.js` created it as a timestamp,
+both writing the same key. On a browser with no stored id, whichever save path
+fired first decided how that day's notes were grouped — a silent split that only
+shows up later, when a day's notes are not where you expect them.
+
+A session is *not* the same thing as a conversation id on the wire: a saved
+Canvas board is its own conversation (`canvas_<uuid>`) and never uses this key.
+
 ### Phone-conditional editor
 
 Tiptap fixes an Editor's extension list at construction, so anything
@@ -478,8 +499,11 @@ regressed:
 | `viewport-contract.test.js` | Mobile-first only, on the two sanctioned breakpoints, in every `<link>`ed sheet. |
 | `phone-compositing.test.js` | No literal `blur()`, no layout-property transitions, no shadow geometry in theme blocks. |
 | `z-order-guard.test.js` | Tokenised layering; raw z-index values. |
-| `main-css-liveness.test.js` | That the CSS a component needs is actually `<link>`ed. |
-| `view-pane-contract.test.js` | That Graph/Timeline stay panes inside `#workspace-host` (no `document.body`, no `position: fixed`, no close button, no per-id CSS rule), and that the phone format bar is hidden ≥640px. |
+| `main-css-liveness.test.js` | A reachability sanity check plus a dead-selector scan of `main.css`. **It does not verify the `<link>` set** — see the trap below; that gap is real and currently unguarded. |
+| `shell-css-classes.test.js` | That the class names `shell.css` selects on are the ones the shell actually renders. |
+| `shell-desktop-rail-flex.test.js` | That the desktop Kontext rail stays a `flex-basis` rail rather than drifting back to a transform. |
+| `workspace-revalidation.test.js` | That a failed load re-arms `_stale`, so the next visit retries instead of showing an empty chart. |
+| `view-pane-contract.test.js` | That Graph/Timeline/**Canvas** stay panes inside `#workspace-host` (no `document.body`, no `position: fixed`, no close button, no per-id CSS rule), and that the phone format bar is hidden ≥640px. Canvas is checked separately because it builds `this.root`, not `this.overlay`. |
 | `workspace-contract.test.js` | That the shell branches on no workspace id, and that `hide()` destroys nothing. The architecture claim itself. |
 | `overlay-policy.test.js` | That `position: fixed` stays reserved for dialogs, anchored transients and notifications. |
 | `shell-scroll.test.js` | That the shell chrome never scrolls. |
@@ -539,7 +563,16 @@ Session id is `localStorage.agentic_session_id`; theme is
 - **A component's CSS must be `<link>`ed from `index.html`.** An `@import`
   chain that never terminates in a sheet reachable from an `index.html`
   `<link>` never reaches the browser. Symptom: correct DOM, no styling, "the
-  button does nothing".
+  button does nothing". Ten sheets are linked today; nothing enforces that, so
+  check by eye when adding one (`main-css-liveness.test.js` does *not* cover it,
+  despite what this file used to imply).
+- **Canvas is the one exception, on purpose.** `canvas-view.js` injects its own
+  `<style>` element instead of shipping a linked sheet, because Canvas is
+  lazily `import()`ed and a linked sheet would put its CSS on the boot path for
+  everyone who never opens it. If you add a workspace behind `import()`, follow
+  Canvas; if you add anything on the boot path, follow the `<link>` rule.
+  `touch-contract.test.js` reads JS-injected CSS as well as stylesheets, so the
+  touch guarantees still apply to it.
 - **`.context-panel` is not what collapses.** `applyRailState()` toggles
   `collapsed` on `#context-panel-container`; the inner panel is unaffected.
 - **Don't add a blur or a raw z-index.** Use `--blur-*` and `--z-*`.
@@ -571,9 +604,20 @@ Session id is `localStorage.agentic_session_id`; theme is
 | `DELETE` | `/api/canvas/{id}` | Delete a board — never the notes on it |
 | `POST` | `/api/media/upload` | File upload |
 
-Valid `search_type`: `hybrid`, `quick`, `lexical`, `qdrant`. Endpoints are
-mapped in `src/config/app-config.js`. The API base is chosen at runtime:
-`localhost` → `http://localhost:8000`, otherwise same-origin.
+Valid `search_type`: `hybrid`, `quick`, `lexical`, `qdrant`.
+
+**There is no endpoint map.** Modules write their paths inline; the only shared
+thing is the API *origin*, and it must be resolved the same way everywhere:
+`localhost` → `http://localhost:8000`, anything else → same-origin (empty
+string). Most modules inline that ternary; `file-upload-modal.js` gets it from
+`resolveApiBase()` in `src/config/app-config.js`.
+
+That file used to carry a constant `baseUrl: "http://localhost:8000"` plus a
+map of endpoints nothing read — three of whose entries pointed at
+`/api/analytics/stats`, which does not exist. The constant meant **file import
+posted to localhost from every host**, so on the Pi the request left the device
+and went nowhere with no error at the call site. If you add a module that needs
+the base, use `resolveApiBase()`; `app-config.test.js` guards it.
 
 ---
 

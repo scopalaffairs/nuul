@@ -1,17 +1,29 @@
 # external_apis/ — outbound service gateways
 
-Three real client modules. Keep this doc short and factual; do not document
-planned/aspirational clients.
+Keep this doc short and factual; do not document planned/aspirational clients.
 
-- `openai_gateway.py` — the **central** OpenAI access point (phase-0 refactor).
-  New code should call OpenAI through this gateway. Adoption is incremental:
-  ~8 modules use it today (mostly `apps/*`).
-- `openai_client.py` — the older, direct OpenAI client. Still in wide live use
-  (~10 importers across `main.py`, `core/container.py`, several `apps/*`, and
-  `routes/analytics/analytics.py`). NOT dead and NOT scheduled for removal —
-  migration to the gateway is incremental and incomplete, and several modules
-  currently use both. Prefer `openai_gateway.py` for new callers.
-- `qdrant_client.py` — Qdrant vector-DB client for semantic search/export
-  (used by `core/container.py`, the export services, and analytics routes).
+- `openai_gateway.py` — **the** OpenAI access point. All live OpenAI traffic goes
+  through it: 9 importers across `apps/*` and `routes/lookup.py`. Use it.
+- `openai_client.py` — **dead.** Zero import statements anywhere in the tree.
+  Its only reference is the *string* `"infrastructure.external_apis.openai_client.OpenAIClient"`
+  in `core/container.py`, a lazy `dependency_injector` provider that is never
+  resolved. Kept only because deleting it is a separate decision.
+- `qdrant_client.py` — Qdrant vector-DB client for semantic search/export. Live,
+  via `core/container.py` (the one container provider that *is* resolved), the
+  export services and analytics routes.
 
 No other external-API clients are live here.
+
+---
+
+**Correction, 2026-08-11.** This file previously claimed `openai_client.py` was
+"still in wide live use (~10 importers)" and "NOT dead". That was wrong, and
+wrong in the direction that matters: it told readers to keep a dead module
+alive. The "~10 importers" were false positives on the *attribute and keyword
+name* `openai_client` — e.g. `main.py`, `apps/deep_connection_analyzer.py`,
+`routes/analytics/analytics.py` — each of which holds an `AsyncOpenAI` handle
+obtained from `openai_gateway.get_async_openai()`.
+
+Gateway adoption is therefore **complete for every live caller**, not
+"incremental and incomplete". If you are grepping for module usage, match on
+`from … import` / `import …`, not the bare name.

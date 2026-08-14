@@ -1,7 +1,7 @@
 # Constellation Knowledge Graph — Design
 
 **Date:** 2026-06-18
-**Status:** Approved (design), pending implementation plan
+**Status:** **Partially implemented, then superseded.** `graph-semantics.js` survived and is live; the constellation rendering was replaced twice and the current graph is hand-rolled 2D d3 SVG in `frontend/src/components/graph-view.js`.
 **Scope owner file:** `frontend/src/components/graph-view.js`
 
 ## Problem

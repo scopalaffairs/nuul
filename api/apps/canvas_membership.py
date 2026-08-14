@@ -106,6 +106,14 @@ class CanvasMembership:
 
     name: str = ""
 
+    # A strategy stays registered even when it cannot run, so that a board
+    # already written under it still resolves to the rule that wrote it rather
+    # than being silently reinterpreted under another. `enabled` is what
+    # separates "we know this rule" from "you may write new boards with it" —
+    # the HTTP layer refuses a disabled rule at the boundary instead of letting
+    # attach() raise NotImplementedError into a 500.
+    enabled: bool = True
+
     def attach(self, db: Session, canvas: Conversation, cards: List[CanvasCard]) -> List[CanvasCard]:
         """Called on every write with the cards the client wants on the board.
         Returns the cards as they should be stored — a strategy may rewrite
@@ -160,6 +168,7 @@ class CopyMembership(CanvasMembership):
     """
 
     name = "copy"
+    enabled = False
 
     def attach(self, db: Session, canvas: Conversation, cards: List[CanvasCard]) -> List[CanvasCard]:
         raise NotImplementedError(
@@ -189,6 +198,12 @@ def get_membership(name: str | None) -> CanvasMembership:
 
 def membership_names() -> List[str]:
     return sorted(_STRATEGIES)
+
+
+def writable_membership_names() -> List[str]:
+    """Names a client may write a new board under. A registered-but-disabled
+    rule (CopyMembership) is readable but not writable."""
+    return sorted(n for n, s in _STRATEGIES.items() if s.enabled)
 
 
 # ---------------------------------------------------------------- document

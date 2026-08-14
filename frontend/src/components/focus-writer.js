@@ -52,6 +52,7 @@ import { OVERFLOW_ACTIONS } from "./toolbar-actions.js";
 import viewport from "../services/viewport.js";
 import { buildEditorPhoneConfig } from "./editor-phone-config.js";
 import { icon } from "../assets/icons.js";
+import { getOrCreateSessionId, startNewSession } from "../utils/session-id.js";
 
 export class FocusWriter {
   constructor(options = {}) {
@@ -1536,13 +1537,7 @@ export class FocusWriter {
   }
 
   getSessionId() {
-    // Get or create session ID
-    let sessionId = localStorage.getItem("agentic_session_id");
-    if (!sessionId) {
-      sessionId = `focus_${Date.now()}`;
-      localStorage.setItem("agentic_session_id", sessionId);
-    }
-    return sessionId;
+    return getOrCreateSessionId();
   }
 
   async deleteNote() {
@@ -1564,8 +1559,7 @@ export class FocusWriter {
       if (!proceed) return;
     }
 
-    const newSessionId = `focus_${Date.now()}`;
-    localStorage.setItem("agentic_session_id", newSessionId);
+    startNewSession();
 
     this.currentNoteId = null;
     this.isDirty = false;

@@ -115,7 +115,6 @@ async def semantic_search(
     search_type: str = Query(
         "hybrid", regex="^(hybrid|quick|lexical|qdrant)$", description="Search method: hybrid (RRF), quick (lexical-only), lexical (legacy), qdrant (vector DB)"
     ),
-    diversify: bool = Query(False, description="Apply MMR diversity to results"),
     semantic: bool = Query(True, description="Include semantic (embedding) results. False = fast lexical-only path that skips the embedding API call (~300ms vs ~3.5s cold). Used for progressive 'lexical-first' UX."),
     min_sim: float = Query(0.70, ge=0.0, le=1.0, description="Minimum semantic similarity threshold"),
     date_from: str = Query(None, description="Filter: ISO date string (e.g. 2024-01-01)"),
@@ -155,7 +154,7 @@ async def semantic_search(
         filters = active_filters if active_filters else None
 
         print(
-            f"🔍 Search: '{query}' | method={search_type} | limit={limit} | diversify={diversify} | min_sim={min_sim}"
+            f"🔍 Search: '{query}' | method={search_type} | limit={limit} | min_sim={min_sim}"
             + (f" | filters={list(filters.keys())}" if filters else "")
         )
 
@@ -285,7 +284,6 @@ async def semantic_search(
                     query=query,
                     query_embedding=query_embedding,
                     limit=limit,
-                    diversify=diversify,
                     min_sim=min_sim,
                     filters=filters,
                 )

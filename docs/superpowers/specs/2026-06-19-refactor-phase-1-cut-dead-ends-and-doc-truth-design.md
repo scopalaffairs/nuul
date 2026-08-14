@@ -1,7 +1,9 @@
 # Refactor Phase 1 — Cut Dead Ends & Restore Documentation Truth
 
 - **Date:** 2026-06-19
-- **Status:** Design — awaiting review
+- **Status:** Implemented (2026-06/07; doc-truth pass `b6823b7`…`f78e7e3`, backend
+  dead-end removal merged `b1eb65d`, frontend dead-code removal 2026-08-03).
+  The Refactor track's phase-1 is **complete** — see `docs/CLAUDE.md` → "Phase numbering".
 - **Track:** Refactor (phase-0 done → **phase-1 = this**)
 - **Branch:** `refactor/perf` (current)
 - **Behavior change:** None. This is a cleanup + documentation-honesty pass.

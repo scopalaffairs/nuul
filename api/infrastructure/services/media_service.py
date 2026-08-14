@@ -15,6 +15,7 @@ from uuid import UUID, uuid4
 
 from PIL import Image, ImageOps, ExifTags
 from PIL.ExifTags import TAGS, GPSTAGS
+from PIL.TiffImagePlugin import IFDRational
 
 from domain.entities.media import Media, MediaRendition
 from domain.value_objects.visibility import Visibility
@@ -269,45 +270,76 @@ class MediaService:
         """
         try:
             with Image.open(io.BytesIO(image_data)) as img:
-                # Apply EXIF orientation
-                img = ImageOps.exif_transpose(img)
-                width, height = img.size
-                
-                # Extract EXIF data
-                exif_data = None
-                if hasattr(img, '_getexif') and img._getexif():
-                    exif_dict = {}
-                    exif = img._getexif()
-                    
-                    for tag_id, value in exif.items():
-                        tag = TAGS.get(tag_id, tag_id)
-                        
-                        # Skip GPS data if strip_gps is enabled
-                        if strip_gps and tag == 'GPSInfo':
-                            continue
-                        
-                        # Convert complex types to serializable format
-                        if isinstance(value, bytes):
-                            try:
-                                value = value.decode('utf-8', errors='ignore')
-                            except:
-                                value = str(value)
-                        elif hasattr(value, '__iter__') and not isinstance(value, str):
-                            try:
-                                value = list(value)
-                            except:
-                                value = str(value)
-                        
-                        exif_dict[tag] = value
-                    
-                    if exif_dict:
-                        exif_data = exif_dict
-                
+                # Read EXIF from the ORIGINAL image, before transposing.
+                # ImageOps.exif_transpose() returns a copy that is a plain
+                # Image.Image, and `_getexif` is defined on JpegImageFile — so
+                # reading EXIF after the transpose silently found nothing and
+                # every upload recorded exif = NULL. getexif() is the modern
+                # API and works on both.
+                raw_exif = img.getexif()
+
+                oriented = ImageOps.exif_transpose(img)
+                width, height = oriented.size
+
+                exif_data = self._serialize_exif(raw_exif, strip_gps=strip_gps)
                 return width, height, exif_data
-                
-        except Exception as e:
+
+        except Exception:
             # If image processing fails, return None values
             return None, None, None
+
+    @staticmethod
+    def _serialize_exif(raw_exif, strip_gps: bool = True) -> Optional[Dict[str, Any]]:
+        """Turn a Pillow Exif mapping into something the JSON column accepts.
+
+        `strip_gps` is the STRIP_EXIF contract: drop GPSInfo entirely, keep the
+        rest. It affects the metadata we RECORD — the original file is always
+        stored byte-for-byte, so this is not redaction of the image itself.
+        """
+        if not raw_exif:
+            return None
+
+        def jsonable(value):
+            if isinstance(value, bytes):
+                return value.decode('utf-8', errors='ignore')
+            if isinstance(value, IFDRational):
+                # IFDRational is not JSON-serializable; a zero denominator is
+                # legal in EXIF and would raise on float().
+                try:
+                    return float(value)
+                except (ZeroDivisionError, ValueError):
+                    return str(value)
+            if isinstance(value, (str, int, float, bool)) or value is None:
+                return value
+            if isinstance(value, dict):
+                return {str(k): jsonable(v) for k, v in value.items()}
+            if hasattr(value, '__iter__'):
+                try:
+                    return [jsonable(v) for v in value]
+                except Exception:
+                    return str(value)
+            return str(value)
+
+        exif_dict: Dict[str, Any] = {}
+        for tag_id, value in raw_exif.items():
+            tag = TAGS.get(tag_id, tag_id)
+
+            if tag == 'GPSInfo':
+                if strip_gps:
+                    continue
+                # At the top level GPSInfo is a file OFFSET, not the data.
+                # get_ifd resolves it to the actual GPS block.
+                try:
+                    gps = raw_exif.get_ifd(0x8825)
+                    value = {GPSTAGS.get(k, str(k)): jsonable(v) for k, v in gps.items()}
+                except Exception:
+                    value = str(value)
+            else:
+                value = jsonable(value)
+
+            exif_dict[str(tag)] = value
+
+        return exif_dict or None
 
     async def _generate_image_renditions(
         self,

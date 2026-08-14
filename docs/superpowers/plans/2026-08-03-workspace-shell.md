@@ -1,5 +1,13 @@
 # Workspace Shell Implementation Plan
 
+> **STATUS: COMPLETE** (2026-08-03, merged `f881f6e`; follow-ups `df427c9`, `aefb41a`).
+> The `PANELS` finding from the final review was resolved 2026-08-11 (the shell is
+> now explicitly single-panel). The note-identity finding remains open — see
+> `docs/superpowers/OPEN-FINDINGS.md`.
+>
+> The checkboxes below were never ticked — this project does not tick them.
+> Do not treat the unchecked boxes as remaining work. The code is the record.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make the frontend a workspace shell — the shell knows a three-method workspace protocol, a registry knows the concrete workspaces, and adding one costs a descriptor plus a class with zero shell edits.

@@ -1,5 +1,10 @@
 # Pi Data Migration Implementation Plan
 
+> **STATUS: **COMPLETE (2026-06-28).** Cutover verified GREEN; the stack runs on the Pi (`scopallab`). Note: this plan pins Qdrant `1.14.1`; the Pi actually runs `qdrant/qdrant:latest` (1.18.x).**
+>
+> The checkboxes below were never ticked — this project does not tick them.
+> Do not treat the unchecked boxes as remaining work. The code is the record.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build a tested, reusable migration toolkit that copies the live pgvector + Qdrant data from the Mac to the Pi with zero loss, proven green against a throwaway dry-run target before any real cutover.

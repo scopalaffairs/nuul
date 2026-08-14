@@ -1,7 +1,12 @@
 # Supermemory Architecture — Design
 
 - **Date:** 2026-07-28
-- **Status:** Architecture approved in review 2026-07-28; this spec awaiting user review
+- **Status:** **Approved 2026-07-28 — this is the current north star for the memory
+  engine.** Delivered in passes: QW1+QW2 (cluster-view removal) and M1 (frontend
+  dead-code removal) have landed. QW3′, M2, M3, M4 and L1–L3 are **not started**.
+  Everything M2 would remove is still live — `api/routes/memory.py`,
+  `api/apps/memory_prelude.py`, `api/apps/conversational_agent.py`, and
+  `POST /api/messages/chat`. No `memory_object` table or module exists yet.
 - **Track:** Modernization / Memory (roadmap steps QW3′, M2–M4, L1–L3; §9)
 - **Branch:** `main` (current)
 - **Behavior change:** Staged across multiple implementation passes, each with

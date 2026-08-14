@@ -31,7 +31,9 @@ Edges in kb_edge Tabelle gespeichert
 
 ### Neue Background Task: `process_edge_building()`
 
-**Location**: `/api/routes/messages.py` (lines 636-684)
+**Location**: `api/routes/messages.py`, function `process_edge_building`
+(named rather than line-numbered on purpose — the old "lines 636-684" reference
+had rotted by ~200 lines)
 
 **Purpose**: Automatisches Edge Building nach erfolgreichem Embedding
 
@@ -414,7 +416,7 @@ curl "http://localhost:8000/api/kb/{message_id_1}/related?k=10"
 
 ### 5. Check Context Panel (Frontend):
 ```javascript
-// In agentic-ui context-panel.js
+// In frontend/src/components/context-panel.js
 // After saving a note, context panel automatically calls:
 const response = await fetch(`/api/kb/${noteId}/related?k=12`);
 

@@ -1,5 +1,10 @@
 # Documentation Truth Pass — Implementation Plan
 
+> **STATUS: **COMPLETE (2026-06, commits `b6823b7`…`f78e7e3`).** The nine backend CLAUDE.md heads were rewritten and have held. Drift is now caught mechanically by `frontend/src/styles/doc-truth.test.js`.**
+>
+> The checkboxes below were never ticked — this project does not tick them.
+> Do not treat the unchecked boxes as remaining work. The code is the record.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Rewrite the misleading `CLAUDE.md` docs so they describe the real running architecture (routes → apps on a single synchronous engine), and resolve the three-way "Phase 1" naming collision.

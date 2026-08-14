@@ -1,5 +1,10 @@
 # Cluster View Removal (QW1+QW2) Implementation Plan
 
+> **STATUS: **COMPLETE (2026-07-28, PR #20, merged `64d8189`).** The Cluster *View* and its consumer-less endpoints are gone; cluster *colouring* survived and still feeds the graph.**
+>
+> The checkboxes below were never ticked — this project does not tick them.
+> Do not treat the unchecked boxes as remaining work. The code is the record.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Remove the broken Cluster View UI and its nine consumer-less backend endpoints while preserving the cluster-cache production pipeline the 3D graph's node coloring depends on.

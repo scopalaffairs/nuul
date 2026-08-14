@@ -1,7 +1,9 @@
 # Workspace Shell — Registry, Contract and State
 
 - **Date:** 2026-08-03
-- **Status:** Designed, not yet implemented
+- **Status:** Implemented (2026-08-03, merged `f881f6e`; follow-ups `df427c9`, `aefb41a`)
+- **Open findings from the final review** (not closed by the merge) are tracked in
+  `docs/superpowers/OPEN-FINDINGS.md`.
 - **Track:** Frontend UI architecture cleanup, second pass
 - **Branch:** `refactor/workspace-shell`, off `main` at `5cfe43a`
 - **Behaviour change:** Yes, three intended ones (§9). Everything else must

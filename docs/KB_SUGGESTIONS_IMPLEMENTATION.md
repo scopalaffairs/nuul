@@ -199,73 +199,26 @@ GET /api/kb/suggestions/stats
 
 ## Frontend Integration
 
-### JavaScript Module: `kb-suggestions.js`
+> **Corrected 2026-08-11.** This section used to document a `kb-suggestions.js`
+> module with `renderSuggestionReview` / `suggestLinks` / `confirmSuggestions`
+> helpers. **That module was deleted on 2026-08-03**, so every import example
+> here failed.
 
-**Key Functions:**
+Vorschläge now render inside Kontext: `frontend/src/components/context-panel.js`.
 
-1. **`suggestLinks(messageId, options)`**
-   - Generate LLM suggestions
-   - Options: force, kNeighbors, maxSuggestions, createEdges
-   - Returns: Suggestions + cache status
+How it behaves there, which is the part worth knowing:
 
-2. **`getPendingSuggestions(messageId)`**
-   - Fetch unconfirmed suggestions
-   - Returns: Pending list with metadata
+- Suggestions are **fetched on demand**, not with the rest of the Kontext load.
+  They cost an LLM call, so `contextData.suggestions` starts as `null` — which
+  means "not asked for yet", distinct from `[]` meaning "asked, none found".
+  The section renders nothing at all in the `null` state.
+- The user opens the *Vorschläge* section to trigger
+  `GET /api/kb/{id}/pending-suggestions`.
+- Confirm and dismiss both POST to `/api/kb/suggestions/{action}` and then
+  filter the acted-on entries out of local state rather than refetching.
 
-3. **`confirmSuggestions(edgeIds)`**
-   - Batch confirm selected suggestions
-   - Returns: Confirmation result
-
-4. **`dismissSuggestions(edgeIds)`**
-   - Batch dismiss selected suggestions
-   - Returns: Dismissal result
-
-5. **`renderSuggestionReview(containerId, messageId)`**
-   - Render full review UI with checkboxes
-   - Includes batch confirm/dismiss buttons
-
-6. **`renderSuggestionStats(containerId)`**
-   - Display suggestion statistics widget
-
-### UI Examples
-
-**Suggestion Review Interface:**
-```html
-<div id="suggestion-review"></div>
-<script>
-  import { renderSuggestionReview } from './kb-suggestions.js';
-  await renderSuggestionReview('suggestion-review', messageId);
-</script>
-```
-
-**Generate Suggestions Button:**
-```javascript
-import { suggestLinks } from './kb-suggestions.js';
-
-async function generateSuggestions(messageId) {
-  const result = await suggestLinks(messageId, {
-    force: false,
-    maxSuggestions: 5
-  });
-
-  if (result.cached) {
-    console.log('Cache hit!');
-  } else {
-    console.log(`Used ${result.tokens_used} tokens`);
-  }
-}
-```
-
-**Batch Actions:**
-```javascript
-import { confirmSuggestions, dismissSuggestions } from './kb-suggestions.js';
-
-// Confirm selected
-await confirmSuggestions(['edge-id-1', 'edge-id-2']);
-
-// Dismiss selected
-await dismissSuggestions(['edge-id-3']);
-```
+The backend endpoints documented above this section are unchanged and still
+correct — only the frontend binding moved.
 
 ## Performance & Cost
 
@@ -395,9 +348,10 @@ api/
 │   └── 002_create_suggestion_cache.sql # Database schema
 └── main.py                             # Router registered
 
-agentic-ui/
+frontend/
 └── src/
-    └── kb-suggestions.js              # Frontend module
+    └── components/
+        └── context-panel.js           # Vorschläge section (fetch on demand)
 ```
 
 ## Usage Examples
@@ -435,45 +389,16 @@ await service.batch_dismiss(db, edge_uuids)
 
 ### Frontend: Review Workflow
 
-```javascript
-import {
-  suggestLinks,
-  getPendingSuggestions,
-  renderSuggestionReview
-} from './kb-suggestions.js';
+There is no importable helper module any more (see "Frontend Integration"
+above). The flow lives in `context-panel.js`:
 
-// Generate suggestions
-const result = await suggestLinks(messageId);
-
-// Show review UI
-await renderSuggestionReview('review-container', messageId);
-
-// Or manual workflow
-const pending = await getPendingSuggestions(messageId);
-// ... show UI with pending.pending_suggestions
-// ... user selects some
-await confirmSuggestions(selectedIds);
-```
-
-### cURL Examples
-
-```bash
-# Generate suggestions
-curl -X POST "http://localhost:8000/api/kb/{id}/suggest-links" \
-  -H "Content-Type: application/json" \
-  -d '{"force": false, "max_suggestions": 5}'
-
-# Get pending
-curl "http://localhost:8000/api/kb/{id}/pending-suggestions"
-
-# Confirm
-curl -X POST "http://localhost:8000/api/kb/suggestions/confirm" \
-  -H "Content-Type: application/json" \
-  -d '{"edge_ids": ["uuid1", "uuid2"]}'
-
-# Get stats
-curl "http://localhost:8000/api/kb/suggestions/stats"
-```
+1. Kontext loads with `suggestions: null` — the Vorschläge section renders
+   nothing, because nothing has been asked for yet.
+2. The user opens the section, which fetches
+   `GET /api/kb/{id}/pending-suggestions` and sets the array (possibly empty,
+   which *does* render an empty state).
+3. Confirm/dismiss POST to `/api/kb/suggestions/{action}` and drop the acted-on
+   entries from local state.
 
 ## Database Views
 

@@ -1,0 +1,320 @@
+{
+  "_comment": "Curated HTTP surface. Regenerate with tests/characterization/generate_surface.py and REVIEW THE DIFF. 'supported' is a stability promise; 'maintenance' is operator surface that is recorded but not promised.",
+  "supported": {
+    "/": [
+      "GET"
+    ],
+    "/api/analytics/clusters": [
+      "GET"
+    ],
+    "/api/analytics/clusters/refresh": [
+      "POST"
+    ],
+    "/api/analytics/conversation-batch/analyze-priority-conversations": [
+      "POST"
+    ],
+    "/api/analytics/conversation-batch/batch-analyze-range": [
+      "POST"
+    ],
+    "/api/analytics/conversation-batch/batch-analyze-smart": [
+      "POST"
+    ],
+    "/api/analytics/conversation-batch/batch-status": [
+      "GET"
+    ],
+    "/api/analytics/conversation-intelligence/analyze/{conversation_id}": [
+      "POST"
+    ],
+    "/api/analytics/conversation-intelligence/batch-analyze": [
+      "POST"
+    ],
+    "/api/analytics/conversation-intelligence/connections/{conversation_id}": [
+      "GET"
+    ],
+    "/api/analytics/conversation-intelligence/similar/{conversation_id}": [
+      "GET"
+    ],
+    "/api/analytics/conversation-intelligence/stats": [
+      "GET"
+    ],
+    "/api/analytics/conversation-intelligence/themes/popular": [
+      "GET"
+    ],
+    "/api/analytics/messages/clusters": [
+      "GET"
+    ],
+    "/api/analytics/messages/search": [
+      "GET"
+    ],
+    "/api/analytics/messages/similar/{message_id}": [
+      "GET"
+    ],
+    "/api/analytics/messages/stats": [
+      "GET"
+    ],
+    "/api/analytics/search": [
+      "GET"
+    ],
+    "/api/analytics/stats/activity-timeline": [
+      "GET"
+    ],
+    "/api/analytics/stats/confidence-distribution": [
+      "GET"
+    ],
+    "/api/analytics/stats/intent-distribution": [
+      "GET"
+    ],
+    "/api/analytics/stats/overview": [
+      "GET"
+    ],
+    "/api/analytics/tags/all": [
+      "GET"
+    ],
+    "/api/analytics/tags/cloud": [
+      "GET"
+    ],
+    "/api/analytics/tags/cooccurrence/{tag}": [
+      "GET"
+    ],
+    "/api/analytics/tags/frequent": [
+      "GET"
+    ],
+    "/api/analytics/tags/messages/{tag}": [
+      "GET"
+    ],
+    "/api/analytics/tags/search": [
+      "GET"
+    ],
+    "/api/analytics/tags/stats": [
+      "GET"
+    ],
+    "/api/bulk-import/chatgpt-production": [
+      "POST"
+    ],
+    "/api/bulk-import/folder": [
+      "POST"
+    ],
+    "/api/bulk-import/jobs": [
+      "GET"
+    ],
+    "/api/bulk-import/jobs/{job_id}": [
+      "DELETE"
+    ],
+    "/api/bulk-import/status/{job_id}": [
+      "GET"
+    ],
+    "/api/bulk-import/upload": [
+      "POST"
+    ],
+    "/api/canvas": [
+      "GET",
+      "POST"
+    ],
+    "/api/canvas/{canvas_id}": [
+      "DELETE",
+      "GET",
+      "PUT"
+    ],
+    "/api/conversations": [
+      "GET"
+    ],
+    "/api/conversations/{conversation_id}": [
+      "GET"
+    ],
+    "/api/deep-analysis/analyze/{message_id}": [
+      "POST"
+    ],
+    "/api/deep-analysis/connections/{message_id}": [
+      "GET"
+    ],
+    "/api/deep-analysis/status/{message_id}": [
+      "GET"
+    ],
+    "/api/kb/build-edges": [
+      "POST"
+    ],
+    "/api/kb/galaxy": [
+      "GET"
+    ],
+    "/api/kb/stats": [
+      "GET"
+    ],
+    "/api/kb/suggestions/confirm": [
+      "POST"
+    ],
+    "/api/kb/suggestions/dismiss": [
+      "POST"
+    ],
+    "/api/kb/suggestions/stats": [
+      "GET"
+    ],
+    "/api/kb/{message_id}/backlinks": [
+      "GET"
+    ],
+    "/api/kb/{message_id}/ego-graph": [
+      "GET"
+    ],
+    "/api/kb/{message_id}/manual-links": [
+      "PUT"
+    ],
+    "/api/kb/{message_id}/pending-suggestions": [
+      "GET"
+    ],
+    "/api/kb/{message_id}/related": [
+      "GET"
+    ],
+    "/api/kb/{message_id}/suggest-links": [
+      "POST"
+    ],
+    "/api/lookup": [
+      "GET"
+    ],
+    "/api/lookup/mark-saved": [
+      "POST"
+    ],
+    "/api/lookup/terms": [
+      "GET"
+    ],
+    "/api/media/by-name/{ref}": [
+      "GET"
+    ],
+    "/api/media/find-by-filename/{filename}": [
+      "GET"
+    ],
+    "/api/media/info/{sha256}": [
+      "GET"
+    ],
+    "/api/media/render/{sha256}": [
+      "GET"
+    ],
+    "/api/media/resolve/{filename}": [
+      "GET"
+    ],
+    "/api/media/upload": [
+      "POST"
+    ],
+    "/api/media/{sha256}/url": [
+      "GET"
+    ],
+    "/api/memory/lexicon": [
+      "POST"
+    ],
+    "/api/memory/lexicon/{session_id}": [
+      "GET"
+    ],
+    "/api/memory/lexicon/{session_id}/{term}": [
+      "DELETE",
+      "PUT"
+    ],
+    "/api/memory/persona": [
+      "POST"
+    ],
+    "/api/memory/persona/{session_id}": [
+      "GET"
+    ],
+    "/api/memory/persona/{trait_id}": [
+      "DELETE"
+    ],
+    "/api/memory/preferences": [
+      "POST"
+    ],
+    "/api/memory/preferences/{preference_id}": [
+      "DELETE"
+    ],
+    "/api/memory/preferences/{session_id}": [
+      "GET"
+    ],
+    "/api/memory/projects": [
+      "POST"
+    ],
+    "/api/memory/projects/{session_id}": [
+      "GET"
+    ],
+    "/api/memory/projects/{session_id}/{project_name}": [
+      "DELETE",
+      "PUT"
+    ],
+    "/api/memory/summary/{session_id}": [
+      "GET"
+    ],
+    "/api/messages": [
+      "POST"
+    ],
+    "/api/messages/by-date": [
+      "GET"
+    ],
+    "/api/messages/chat": [
+      "POST"
+    ],
+    "/api/messages/date-histogram": [
+      "GET"
+    ],
+    "/api/messages/extract-knowledge": [
+      "POST"
+    ],
+    "/api/messages/insights/{session_id}": [
+      "GET"
+    ],
+    "/api/messages/recent": [
+      "GET"
+    ],
+    "/api/messages/{message_id}": [
+      "DELETE",
+      "GET",
+      "PUT"
+    ],
+    "/api/wellness/sessions": [
+      "GET"
+    ],
+    "/api/wellness/stats": [
+      "GET"
+    ],
+    "/api/wellness/trends": [
+      "GET"
+    ],
+    "/api/wellness/upload": [
+      "POST"
+    ],
+    "/health": [
+      "GET"
+    ]
+  },
+  "maintenance": {
+    "/api/analytics/messages/batch-embed": [
+      "POST"
+    ],
+    "/api/analytics/messages/compare-with-tags": [
+      "POST"
+    ],
+    "/api/analytics/messages/embed/{message_id}": [
+      "POST"
+    ],
+    "/api/analytics/messages/migrate-from-qdrant": [
+      "POST"
+    ],
+    "/api/analytics/qdrant-export/collections/{collection_name}": [
+      "GET"
+    ],
+    "/api/analytics/qdrant-export/status": [
+      "GET"
+    ],
+    "/api/analytics/qdrant-export/trigger": [
+      "POST"
+    ],
+    "/api/bulk-import/classify-bulk/{session_prefix}": [
+      "POST"
+    ],
+    "/api/bulk-import/classify-status/{session_prefix}": [
+      "GET"
+    ],
+    "/api/bulk-import/unclassified-stats": [
+      "GET"
+    ],
+    "/api/media/external/{filename}": [
+      "GET"
+    ],
+    "/api/media/ocr/{sha256}": [
+      "POST"
+    ]
+  }
+}

@@ -1,7 +1,9 @@
 # Refactor Phase 1 — Frontend Dead-Code Removal
 
 - **Date:** 2026-08-03
-- **Status:** Designed, not yet implemented
+- **Status:** Implemented (2026-08-03, commits `f7f97b4c`, `f634c7a`, `0c63008`, `7e801c6`, `23f2a0c`)
+- **Outcome:** 49 files / ~29,383 lines removed. `src/wellness-dashboard.js` was
+  deliberately kept (user decision) and is documented in `frontend/CLAUDE.md`.
 - **Track:** Refactor phase-1 ("cut dead ends"), frontend half
 - **Branch:** `refactor/frontend-dead-code`, off `main` at `5f3e1a4`
 - **Behaviour change:** None intended. Every file removed has zero importers

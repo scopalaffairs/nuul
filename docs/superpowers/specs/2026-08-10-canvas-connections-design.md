@@ -1,7 +1,7 @@
 # Canvas Connections — design
 
 **Date:** 2026-08-10
-**Status:** approved, ready for planning
+**Status:** Implemented (2026-08-11, merged `d72ed69`; 11 tasks, commits `acb04dd`…`9fd8959`)
 **Touches:** `frontend/src/components/canvas-*`, `api/routes/canvas.py`, `api/apps/canvas_*`
 
 ---

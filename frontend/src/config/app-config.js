@@ -1,82 +1,37 @@
+/**
+ * App configuration.
+ *
+ * Only `api.baseUrl` is consumed today (by `components/file-upload-modal.js`).
+ *
+ * Trimmed 2026-08-11. This file used to carry an `endpoints` map, feature
+ * flags, UI constants, default settings and a message catalogue — none of it
+ * read by anything, and the endpoint map had drifted: three of its entries
+ * pointed at `/api/analytics/stats`, which does not exist (the real routes are
+ * `/api/analytics/stats/overview` and siblings). Config nobody reads cannot be
+ * wrong loudly, so it just rots.
+ */
+
+/**
+ * The API origin, chosen at runtime.
+ *
+ * This MUST match how the rest of the app resolves it — localhost gets the
+ * explicit dev port, everything else is same-origin. The value here used to be
+ * the constant "http://localhost:8000", which meant file import posted to
+ * localhost no matter where the app was served from: on the Pi, over Tailscale,
+ * from any device that was not the dev machine, the upload silently went
+ * nowhere.
+ */
+export function resolveApiBase(hostname = window.location.hostname) {
+  return hostname === "localhost" ? "http://localhost:8000" : "";
+}
+
 export const AppConfig = {
-  // API Configuration
   api: {
-    baseUrl: 'http://localhost:8000',
-    timeout: 30000, // Increased to 30 seconds for large conversations
-    retryAttempts: 3,
-    endpoints: {
-      health: '/health',
-      messages: '/api/messages',
-      chat: '/api/messages/chat',
-      conversations: '/api/conversations',
-      insights: '/api/messages/insights',
-      extractKnowledge: '/api/messages/extract-knowledge',
-      analytics: {
-        stats: '/api/analytics/stats',
-        search: '/api/analytics/search',
-        clusters: '/api/analytics/clusters',
-        sessionMetrics: '/api/analytics/stats',
-        sessionTimeline: '/api/analytics/stats',
-        sessionTopics: '/api/analytics/clusters',
-        conversationInsights: '/api/messages/insights'
-      },
-      bulkImport: '/api/bulk-import/upload',
-      media: '/api/media'
-    }
-  },
-
-  // UI Configuration
-  ui: {
-    messageInputMaxHeight: 120,
-    autoRefreshInterval: 60000,
-    searchDebounceDelay: 300,
-    typingIndicatorDelay: 3000,
-    maxMessagesDisplayed: 100,
-    insights: {
-      maxDisplayed: 10,
-      cacheTimeout: 600000 // 10 minutes
-    }
-  },
-
-  // Feature Flags
-  features: {
-    realTimeUpdates: true,
-    knowledgeGraph: true,
-    voiceInput: false,
-    offlineMode: false,
-    analytics: true,
-    bulkImport: true
-  },
-
-  // Default Settings
-  defaults: {
-    language: 'de',
-    theme: 'midnight',
-    sessionTimeout: 3600000, // 1 hour
-    messageRetention: 30 // days
-  },
-
-  // Error Messages
-  messages: {
-    errors: {
-      networkError: 'Netzwerkfehler. Bitte versuche es erneut.',
-      serverError: 'Server-Fehler. Das System wird automatisch wiederhergestellt.',
-      timeoutError: 'Anfrage-Timeout. Bitte versuche es erneut.',
-      validationError: 'Ungültige Eingabe. Bitte überprüfe deine Daten.',
-      unknownError: 'Ein unbekannter Fehler ist aufgetreten.'
+    get baseUrl() {
+      return resolveApiBase();
     },
-    success: {
-      messagesSaved: 'Nachrichten erfolgreich gespeichert.',
-      insightsExtracted: 'Erkenntnisse erfolgreich extrahiert.',
-      knowledgeExported: 'Wissen erfolgreich exportiert.'
-    },
-    loading: {
-      ai: 'denkt nach...',
-      insights: 'Extrahiere Erkenntnisse...',
-      data: 'Lade Daten...',
-      search: 'Durchsuche Inhalte...'
-    }
-  }
+    timeout: 30000,
+  },
 };
 
 export default AppConfig;

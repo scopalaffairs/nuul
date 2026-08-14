@@ -1,7 +1,12 @@
 # Canvas Workspace — Spatial Note Board
 
 - **Date:** 2026-08-04
-- **Status:** Designed, not yet implemented
+- **Status:** Implemented (2026-08-04, commits `dce1bea`…`a65b934`)
+- **Note:** the "one localStorage key is the swap point for a later backend sync"
+  premise in this spec was **not** how persistence ended up. The canvas-connections
+  work (2026-08-10) added a second layer instead: `canvas-store.js` keeps the
+  *working* board in localStorage, while `canvas-conversation.js` saves boards as
+  conversations. See `frontend/CLAUDE.md` → "Canvas boards".
 - **Track:** Workspace shell, first new workspace after the shell refactor
 - **Branch:** `main` at `f881f6e`
 - **Behaviour change:** Additive only. No existing workspace, shell file or

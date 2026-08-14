@@ -49,6 +49,21 @@ export const WORKSPACES = [
   },
 ];
 
+/**
+ * Panels — instruments laid over whichever workspace you are in.
+ *
+ * **Exactly one panel is supported, and this is a list only because the nav
+ * and the palette render it with the same loop they use for workspaces.**
+ * It is not a plug-in point: `app-shell.js` derives the badge element from
+ * `PANELS[0].id`, and `.app-container[data-panel-open]` is a single boolean
+ * state, not a per-panel one. A second entry here would render a second nav
+ * button that opens Kontext.
+ *
+ * Adding a real second panel is a design change — the open/closed state has to
+ * become "which panel", and the rail has to decide whether two can be open at
+ * once. Do that deliberately; do not just push an object onto this array.
+ * `registry.test.js` fails if you do.
+ */
 export const PANELS = [{ id: "context", label: "Kontext", icon: "⊟" }];
 
 export function workspaceById(id) {

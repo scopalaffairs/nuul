@@ -6,12 +6,22 @@ Plain Python modules holding ML / AI / business logic, called directly by
 `routes/` controllers. No classes-as-ceremony, no DI — procedural functions.
 This is intentional (the Clean-Architecture service layer was removed).
 
-Modules: `ai_clustering`, `centroid_classifier`, `chatgpt_parser`,
-`classifier`, `cluster_labeling`, `cluster_lookup`, `conversation_intelligence`,
-`conversational_agent`, `deep_connection_analyzer`, `dynamic_clustering`,
-`galaxy_graph`, `hybrid_search`, `insights_extractor`, `kb_edge_builder`,
-`kb_suggestion_service`, `media_ocr`, `memory_prelude`, `message_intelligence`,
+Modules (21): `ai_clustering`, `canvas_connections`, `canvas_membership`,
+`chatgpt_parser`, `classifier`, `cluster_labeling`, `cluster_lookup`,
+`conversation_intelligence`, `conversational_agent`,
+`deep_connection_analyzer`, `dynamic_clustering`, `galaxy_graph`,
+`hybrid_search`, `kb_edge_builder`, `kb_suggestion_service`,
+`llm_export_parser`, `media_ocr`, `memory_prelude`, `message_intelligence`,
 `simple_fast_clustering`, `smart_classifier`.
+
+**Every module here has at least one importer.** If you add one that does not,
+it does not belong in `apps/`.
+
+`canvas_membership` and `canvas_connections` are the Canvas domain rules. They
+are the exception to "procedural functions": they use small strategy classes,
+because the copy-vs-reference decision is deliberately deferred and the strategy
+seam is what keeps deferring it cheap. Read their docstrings before changing
+Canvas persistence.
 
 (`quick_analyzer_qdrant` removed 2026-07 — zero importers, deleted with the
 Cluster View.)

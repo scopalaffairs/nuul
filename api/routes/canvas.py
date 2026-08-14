@@ -29,6 +29,7 @@ from apps.canvas_membership import (
     build_doc,
     get_membership,
     membership_names,
+    writable_membership_names,
     read_doc,
 )
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -124,12 +125,24 @@ def _parse_connections(connections: List[ConnectionIn]) -> List[CanvasConnection
 
 def _resolve_membership(name: Optional[str]):
     try:
-        return get_membership(name)
+        membership = get_membership(name)
     except ValueError:
         raise HTTPException(
             status_code=400,
             detail=f"unknown membership '{name}'; expected one of {membership_names()}",
         )
+    # A disabled rule is a client error, not a server error: CopyMembership is
+    # registered so existing boards still resolve, but attach() raises, and
+    # without this guard that surfaced as a 500.
+    if not membership.enabled:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"membership '{membership.name}' is not enabled; "
+                f"expected one of {writable_membership_names()}"
+            ),
+        )
+    return membership
 
 
 def _load_canvas(canvas_id: str, db: Session) -> Conversation:

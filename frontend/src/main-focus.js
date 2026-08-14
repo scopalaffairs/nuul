@@ -16,6 +16,7 @@ import { AppShell } from './components/app-shell.js';
 import { registerServiceWorker } from './utils/sw-register.js';
 import { WORKSPACES, PANELS, workspaceById } from './workspaces/registry.js';
 import { EditorWorkspace } from './workspaces/editor-workspace.js';
+import { getOrCreateSessionId } from './utils/session-id.js';
 
 /**
  * The workspace the app boots into: whichever one the registry lists first.
@@ -408,13 +409,7 @@ class FocusWriterApp {
   }
 
   getSessionId() {
-    let sessionId = localStorage.getItem('agentic_session_id');
-    if (!sessionId) {
-      const today = new Date().toISOString().split('T')[0];
-      sessionId = `focus_${today}`;
-      localStorage.setItem('agentic_session_id', sessionId);
-    }
-    return sessionId;
+    return getOrCreateSessionId();
   }
 
   sleep(ms) {

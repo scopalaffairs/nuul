@@ -1,5 +1,10 @@
 # 3D Connectome Knowledge Graph Implementation Plan
 
+> **STATUS: **COMPLETED IN PART, THEN SUPERSEDED (2026-06).** The backend landed and is still live: `apps/cluster_lookup.py`, `apps/cluster_labeling.py`, `apps/galaxy_graph.py`, `GET /api/kb/galaxy`, `scripts/label_clusters.py`, `components/cluster-colors.js`. The **3D frontend was reverted** in `1799f68` and replaced by a 2D force-directed SVG graph — the bloom looked worse the more it was tuned (the reasoning is preserved in `frontend/src/components/graph-view.js`). There is no Galaxie toggle in the UI, though the endpoint that fed it is still served.**
+>
+> The checkboxes below were never ticked — this project does not tick them.
+> Do not treat the unchecked boxes as remaining work. The code is the record.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Turn the Graph tab into a 3D, bloom-lit connectome — cluster-colored glowing nodes, hover-only labels, and an Ego/Galaxie mode toggle backed by a sampled galaxy endpoint with LLM topic-labeled clusters.

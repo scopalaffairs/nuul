@@ -1,5 +1,10 @@
 # Conversation Modal Redesign Implementation Plan
 
+> **STATUS: **COMPLETE (2026-07, PR #18, commits `2c544bb`…`b97f86a`).****
+>
+> The checkboxes below were never ticked — this project does not tick them.
+> Do not treat the unchecked boxes as remaining work. The code is the record.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Fix the unstyled "Full Conversation" modal in Focus Writer's Kontext panel and add a clickable table-of-contents sidebar so users can jump directly to any message in a long conversation.

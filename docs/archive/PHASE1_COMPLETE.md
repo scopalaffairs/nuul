@@ -1,3 +1,17 @@
+> **ARCHIVED 2026-08-11 — historical record, not a current instruction.**
+>
+> The *conclusion* still holds: clustering is not triggered on the message-save
+> path. But every endpoint in this document is gone. `POST /api/analytics/cluster-update`
+> was removed with the Cluster View on 2026-07-28, and `POST /api/analytics/cluster-trigger`
+> never shipped. The live cache producer is **`POST /api/analytics/clusters/refresh`**,
+> which takes **no parameters** — so the `?threshold=`/`?force=` recipes and the cron
+> jobs below cannot be mechanically translated.
+>
+> For what actually shipped, read `docs/COST_OPTIMIZATION_CHANGES.md`.
+>
+> Naming note (unchanged): this is the **Cost/Perf Optimization** track's step 1.
+> It is *not* the Refactor track's phase-1. See `docs/CLAUDE.md` → "Phase numbering".
+
 # Cost/Perf Optimization Track — Step 1: Clustering Optimization (COMPLETE ✅)
 
 > **Naming note:** This is the **Cost/Perf Optimization** track, *not* the

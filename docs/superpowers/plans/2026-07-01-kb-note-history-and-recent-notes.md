@@ -1,5 +1,10 @@
 # Note History & Recent Notes Implementation Plan
 
+> **STATUS: **COMPLETE (2026-07, PR #17, commits `eea056e`…`80620c0`).****
+>
+> The checkboxes below were never ticked — this project does not tick them.
+> Do not treat the unchecked boxes as remaining work. The code is the record.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make related-note navigation reversible (back/forward) and let the user browse recently edited notes from the ⌘K palette without typing a search term.

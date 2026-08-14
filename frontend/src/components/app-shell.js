@@ -130,7 +130,12 @@ export class AppShell {
   }
 
   setContextBadge(count) {
-    const badge = this.nav.querySelector('[data-panel="context"] .nav-badge');
+    // Derived from the descriptor rather than written as a literal, so the
+    // selector cannot drift from the id the nav actually rendered. This is
+    // still single-panel by design — see the PANELS comment in registry.js.
+    const badge = this.nav.querySelector(
+      `[data-panel="${PANELS[0].id}"] .nav-badge`
+    );
     if (!badge) return;
     badge.hidden = !count;
     badge.textContent = count > 99 ? "99+" : String(count);
