@@ -305,5 +305,38 @@ class TestIntegrationDeleteMessage:
         assert second.status_code == 404
 
 
+class TestIntegrationConversationDetail:
+    """Integration tests for GET /api/conversations/{id} message fields."""
+
+    def test_edited_message_updated_at_differs_from_created_at(self, client, test_session_id):
+        session_id = f"{test_session_id}_updated_at"
+        create_response = client.post(
+            "/api/messages",
+            json={
+                "session_id": session_id,
+                "content": "Original content before edit",
+                "role": "user",
+            },
+            params={"auto_embed": "false"},
+        )
+        assert create_response.status_code == 200
+        message_id = create_response.json()["message_id"]
+
+        edit_response = client.put(
+            f"/api/messages/{message_id}",
+            json={"content": "Edited content after edit"},
+            params={"auto_classify": "false", "auto_embed": "false"},
+        )
+        assert edit_response.status_code == 200
+
+        conv_response = client.get(f"/api/conversations/{session_id}")
+        assert conv_response.status_code == 200
+        conv_data = conv_response.json()
+        message = next(m for m in conv_data["messages"] if m["id"] == message_id)
+
+        assert message["updated_at"] is not None
+        assert message["updated_at"] != message["created_at"]
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v", "-s"])

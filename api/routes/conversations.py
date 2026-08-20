@@ -179,6 +179,7 @@ async def get_conversation(conversation_id: str, db: Session = Depends(get_db)):
                 content=content,  # Converted if TiddlyWiki detected
                 message_type=message.message_type,
                 created_at=message.created_at,
+                updated_at=message.updated_at,
                 classification=classification_data,
             )
         )
