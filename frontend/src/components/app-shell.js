@@ -22,6 +22,7 @@ export class AppShell {
     // when the set of workspaces changes. workspace-contract.test.js fails on
     // any workspace id appearing in this file.
     this._view = WORKSPACES[0].id;
+    this._canDelete = false;
 
     this.header = document.getElementById("appHeader");
     this.nav = document.getElementById("bottomNav");
@@ -55,7 +56,7 @@ export class AppShell {
     this.header.innerHTML = `
       <div class="shell-title" id="shellTitle">${BRAND}</div>
       <button class="cmd-pill" id="cmdPill" aria-label="Suchen oder Befehl ausführen">
-        <span aria-hidden="true">🔎</span>
+        <span class="mono-symbol" aria-hidden="true">⌕</span>
         <span class="cmd-pill-text">Suchen oder Befehl ausführen…</span>
         <kbd aria-hidden="true">⌘K</kbd>
       </button>
@@ -66,7 +67,7 @@ export class AppShell {
       </div>
       <div class="app-header-right">
         <div class="save-status" id="saveStatus"><span class="save-dot"></span><span class="save-text">Bereit</span></div>
-        <button id="toggleRail" class="header-btn active" aria-label="Kontext-Leiste ein- oder ausblenden" title="Kontext-Leiste ein/aus">⊟ Kontext</button>
+        <button id="toggleRail" class="header-btn active" aria-label="Sidebar ein- oder ausblenden" title="Sidebar ein/aus"><span aria-hidden="true">☰</span> Sidebar</button>
         <button id="shellMore" class="header-btn" aria-label="Weitere Aktionen" title="Weitere Aktionen">⋯</button>
       </div>`;
   }
@@ -104,15 +105,13 @@ export class AppShell {
     const choice = await openSheet({
       title: "Aktionen",
       items: [
-        { id: "theme-light", icon: "☀️", label: "Helles Design" },
-        { id: "theme-system", icon: "🖥️", label: "Systemeinstellung folgen" },
-        { id: "theme-dark", icon: "🌙", label: "Dunkles Design" },
-        { id: "back", icon: "←", label: "Zurück" },
-        { id: "forward", icon: "→", label: "Vorwärts" },
-        { id: "new-session", icon: "＋", label: "Neue Session" },
-        { id: "import", icon: "⬆", label: "Dateien importieren" },
-        { id: "history", icon: "↺", label: "Versionsverlauf" },
-        { id: "delete", icon: "🗑", label: "Notiz löschen", danger: true },
+        { id: "theme-light", icon: "☼", label: "Helles Design", section: "Darstellung" },
+        { id: "theme-system", icon: "◐", label: "Systemeinstellung folgen", section: "Darstellung" },
+        { id: "theme-dark", icon: "●", label: "Dunkles Design", section: "Darstellung" },
+        { id: "new-session", iconName: "file-circle-plus", label: "Neue Session", section: "Notiz" },
+        { id: "import", iconName: "file-arrow-up", label: "Dateien importieren", section: "Notiz" },
+        { id: "history", iconName: "rotate-left", label: "Versionsverlauf", section: "Notiz" },
+        { id: "delete", iconName: "trash", label: "Notiz löschen", section: "Danger Zone", danger: true, disabled: !this._canDelete },
       ],
     });
     if (choice) this.onCommand(choice);
@@ -154,6 +153,10 @@ export class AppShell {
     if (state === "saving" || state === "dirty") el.classList.add(state);
     const txt = el.querySelector(".save-text");
     if (txt && label) txt.textContent = label;
+  }
+
+  setNoteState({ canDelete = false } = {}) {
+    this._canDelete = !!canDelete;
   }
 
   /** Public so the keyboard behaviour is testable without a real visualViewport. */

@@ -1,5 +1,6 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { AppShell } from "./app-shell.js";
+import { closeAllSheets } from "./sheet.js";
 
 beforeEach(() => {
   document.body.innerHTML = `
@@ -11,6 +12,8 @@ beforeEach(() => {
   document.documentElement.className = "";
 });
 
+afterEach(() => closeAllSheets());
+
 describe("AppShell", () => {
   it("renders one nav item per workspace, plus one per panel", () => {
     new AppShell({ onViewChange: () => {} });
@@ -21,6 +24,41 @@ describe("AppShell", () => {
       .toEqual(["editor", "graph", "timeline", "canvas"]);
     expect([...document.querySelectorAll("#bottomNav [data-panel]")].map((i) => i.dataset.panel))
       .toEqual(["context"]);
+  });
+
+  it("names the context instrument Sidebar and renders it as a hamburger", () => {
+    new AppShell({ onViewChange: () => {} });
+    const phoneButton = document.querySelector('#bottomNav [data-panel="context"]');
+    const desktopButton = document.getElementById("toggleRail");
+    expect(phoneButton.querySelector(".nav-label").textContent).toBe("Sidebar");
+    expect(phoneButton.querySelector(".nav-icon").textContent.trim()).toBe("☰");
+    expect(desktopButton.textContent).toContain("Sidebar");
+    expect(desktopButton.getAttribute("aria-label")).toContain("Sidebar");
+  });
+
+  it("keeps note navigation out of More and puts delete last in a Danger Zone", () => {
+    new AppShell({ onViewChange: () => {} });
+    document.getElementById("shellMore").click();
+
+    expect(document.querySelector('[data-sheet-item="back"]')).toBeNull();
+    expect(document.querySelector('[data-sheet-item="forward"]')).toBeNull();
+    const dangerTitle = document.querySelector('[data-sheet-section="Danger Zone"]');
+    const deleteItem = document.querySelector('[data-sheet-item="delete"]');
+    expect(dangerTitle).toBeTruthy();
+    expect(deleteItem.closest(".sheet-section")).toBe(dangerTitle.closest(".sheet-section"));
+    expect(document.querySelector(".sheet-body .sheet-section:last-child [data-sheet-item]:last-child"))
+      .toBe(deleteItem);
+  });
+
+  it("disables delete in More until a saved note is open", () => {
+    const shell = new AppShell({ onViewChange: () => {} });
+    document.getElementById("shellMore").click();
+    expect(document.querySelector('[data-sheet-item="delete"]').disabled).toBe(true);
+    closeAllSheets();
+
+    shell.setNoteState({ canDelete: true });
+    document.getElementById("shellMore").click();
+    expect(document.querySelector('[data-sheet-item="delete"]').disabled).toBe(false);
   });
 
   it("marks the editor active by default", () => {

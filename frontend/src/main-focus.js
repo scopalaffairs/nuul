@@ -66,6 +66,8 @@ class FocusWriterApp {
       onDelete: async () => {
         await this.deleteCurrentNote();
       },
+      onNavigateBack: () => this._goBack(),
+      onNavigateForward: () => this._goForward(),
       onContentChange: () => {
         this._setSave('dirty');
       }
@@ -111,6 +113,8 @@ class FocusWriterApp {
       onCommand: (id) => this._runShellCommand(id),
     });
     window.appShell = this.shell;
+    this._syncNavigationState();
+    this.updateEditIndicator();
 
     // The boot workspace is live from boot, not from the first switch.
     this._mount(DEFAULT_WORKSPACE);
@@ -218,6 +222,7 @@ class FocusWriterApp {
       this.currentEditingNoteId = noteId;
       this._signal('note-current');
       this._history.setCurrent(noteId); // keep history in sync even when creating a brand-new note
+      this._syncNavigationState();
       this.updateEditIndicator();
       this.editor.setNoteDates(this._noteDates);
       this._setSave('saved');
@@ -317,6 +322,7 @@ class FocusWriterApp {
   async loadNote(noteId) {
     await this.editor.flushAutosave();
     this._history.navigate(noteId);
+    this._syncNavigationState();
     await this._applyNote(noteId);
   }
 
@@ -382,6 +388,7 @@ class FocusWriterApp {
     if (!this._history.canGoBack()) return;
     await this.editor.flushAutosave();
     const noteId = this._history.goBack();
+    this._syncNavigationState();
     await this._applyNote(noteId);
   }
 
@@ -389,6 +396,7 @@ class FocusWriterApp {
     if (!this._history.canGoForward()) return;
     await this.editor.flushAutosave();
     const noteId = this._history.goForward();
+    this._syncNavigationState();
     await this._applyNote(noteId);
   }
 
@@ -448,9 +456,15 @@ class FocusWriterApp {
   }
 
   updateEditIndicator() {
-    const deleteBtn = document.querySelector('[data-action="delete"]');
-    if (deleteBtn) deleteBtn.disabled = !this.currentEditingNoteId;
-    this.shell.setTitle(this.currentEditingNoteId ? '✏️ Notiz' : '');
+    this.shell?.setNoteState({ canDelete: !!this.currentEditingNoteId });
+    this.shell?.setTitle(this.currentEditingNoteId ? 'Notiz' : '');
+  }
+
+  _syncNavigationState() {
+    this.editor?.setNavigationState({
+      canGoBack: this._history.canGoBack(),
+      canGoForward: this._history.canGoForward(),
+    });
   }
 
   _groupRevisions(revisions) {
@@ -539,6 +553,7 @@ class FocusWriterApp {
   async newNote() {
     await this.editor.flushAutosave();
     this._history.navigate(null);
+    this._syncNavigationState();
     await this._applyNote(null);
     await this.editor.focus();
     console.log('📄 Neue Notiz erstellen');
@@ -561,8 +576,6 @@ class FocusWriterApp {
       case 'theme-light': return this._applyTheme('light');
       case 'theme-system': return this._applyTheme('system');
       case 'theme-dark': return this._applyTheme('dark');
-      case 'back': return this._goBack();
-      case 'forward': return this._goForward();
       case 'new-session': return this.editor.newSession();
       case 'import': return this.editor.openFileUpload();
       case 'history': return this.openRevisionHistory();
@@ -776,13 +789,13 @@ class FocusWriterApp {
       ...PANELS.map((p) => ({
         group: 'Navigation', icon: p.icon, title: `${p.label} ein/aus`, run: () => this._togglePanel(p.id),
       })),
-      { group: 'Navigation', icon: '🔎', title: 'Suche fokussieren', run: () => this.focusSearch() },
+      { group: 'Navigation', icon: '⌕', title: 'Suche fokussieren', run: () => this.focusSearch() },
       { group: 'Navigation', icon: '←', title: 'Zurück', run: () => this._goBack() },
       { group: 'Navigation', icon: '→', title: 'Vorwärts', run: () => this._goForward() },
       { group: 'Aktionen', icon: '＋', title: 'Neue Notiz', hint: '⌘N', run: () => this.newNote() },
-      { group: 'Aktionen', icon: '💾', title: 'Notiz speichern', hint: '⌘S', run: () => this.saveNote() },
-      { group: 'Aktionen', icon: '🧩', title: 'KB-Edges für aktuelle Notiz bauen', run: () => this._buildEdgesForCurrent() },
-      { group: 'Aktionen', icon: '🔄', title: 'Clustering neu berechnen', run: () => this._refreshClustering() },
+      { group: 'Aktionen', iconName: 'floppy-disk', title: 'Notiz speichern', hint: '⌘S', run: () => this.saveNote() },
+      { group: 'Aktionen', iconName: 'link', title: 'KB-Edges für aktuelle Notiz bauen', run: () => this._buildEdgesForCurrent() },
+      { group: 'Aktionen', iconName: 'sync', title: 'Clustering neu berechnen', run: () => this._refreshClustering() },
     ];
   }
 
@@ -799,7 +812,7 @@ class FocusWriterApp {
         const preview = (r.content || '').replace(/\s+/g, ' ').trim().slice(0, 60);
         return {
           group: 'Notizen',
-          icon: '💬',
+          iconName: 'file-lines',
           title: preview || `Notiz ${id}`,
           hint: typeof r.score === 'number' ? `${Math.round(r.score * 100)}%` : '',
           run: () => this.loadNote(id),
@@ -840,7 +853,7 @@ class FocusWriterApp {
         const preview = (r.content || '').replace(/\s+/g, ' ').trim().slice(0, 60);
         return {
           group: 'Zuletzt bearbeitet',
-          icon: '🕐',
+          iconName: 'rotate-left',
           title: preview || `Notiz ${id}`,
           run: () => this.loadNote(id),
         };

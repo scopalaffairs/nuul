@@ -15,9 +15,13 @@ describe("the workspace registry", () => {
     expect(WORKSPACES.map((w) => w.id)).toEqual(["editor", "graph", "timeline", "canvas"]);
   });
 
-  it("lists Kontext as a panel, not a workspace", () => {
+  it("lists the Sidebar as a panel, not a workspace", () => {
     expect(PANELS.map((p) => p.id)).toEqual(["context"]);
     expect(WORKSPACES.map((w) => w.id)).not.toContain("context");
+  });
+
+  it("uses the Sidebar wording and hamburger symbol", () => {
+    expect(PANELS[0]).toMatchObject({ label: "Sidebar", icon: "☰" });
   });
 
   it("holds exactly one panel, because the shell is single-panel", () => {

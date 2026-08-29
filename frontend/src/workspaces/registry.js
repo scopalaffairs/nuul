@@ -64,7 +64,7 @@ export const WORKSPACES = [
  * once. Do that deliberately; do not just push an object onto this array.
  * `registry.test.js` fails if you do.
  */
-export const PANELS = [{ id: "context", label: "Kontext", icon: "⊟" }];
+export const PANELS = [{ id: "context", label: "Sidebar", icon: "☰" }];
 
 export function workspaceById(id) {
   return WORKSPACES.find((w) => w.id === id);

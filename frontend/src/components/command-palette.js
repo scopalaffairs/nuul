@@ -17,6 +17,8 @@
  *   is rendered ahead of the static commands (see `dynamicFirst` in _render).
  */
 
+import { icon } from "../assets/icons.js";
+
 let stylesInjected = false;
 
 export class CommandPalette {
@@ -137,7 +139,7 @@ export class CommandPalette {
     this.scrim.innerHTML = `
       <div class="cmdp" role="dialog" aria-label="Befehlspalette">
         <div class="cmdp-input-row">
-          <span class="cmdp-mag">🔎</span>
+          <span class="cmdp-mag" aria-hidden="true">⌕</span>
           <input class="cmdp-input" type="text" placeholder="Springe zu Notiz oder führe einen Befehl aus…"
             inputmode="search" enterkeyhint="search" autocapitalize="off" autocorrect="off" spellcheck="false" />
         </div>
@@ -222,7 +224,7 @@ export class CommandPalette {
 
   _setSearching(on) {
     this._searching = on;
-    if (this.mag) this.mag.innerHTML = on ? '<span class="cmdp-spin"></span>' : "🔎";
+    if (this.mag) this.mag.innerHTML = on ? '<span class="cmdp-spin"></span>' : "⌕";
   }
 
   _matches(q) {
@@ -255,7 +257,7 @@ export class CommandPalette {
       }
       html += `
         <div class="cmdp-item${i === 0 ? " cmdp-sel" : ""}" data-i="${i}">
-          <span class="cmdp-ico">${c.icon || "•"}</span>
+          <span class="cmdp-ico">${c.iconName ? icon(c.iconName) : this._esc(c.icon || "•")}</span>
           <span class="cmdp-title">${this._esc(c.title)}</span>
           ${c.hint ? `<span class="cmdp-hint">${this._esc(c.hint)}</span>` : ""}
         </div>`;

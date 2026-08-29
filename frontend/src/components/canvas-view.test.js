@@ -30,6 +30,16 @@ function mountedView() {
   return view;
 }
 
+describe("CanvasView chrome", () => {
+  it("uses monochrome local SVG icons for board actions", () => {
+    const view = mountedView();
+    expect(view.root.querySelector('[data-act="boards"] .icon-folder-open')).toBeTruthy();
+    expect(view.root.querySelector('[data-act="save"] .icon-floppy-disk')).toBeTruthy();
+    expect(view.root.querySelector('[data-act="add"] .icon-plus')).toBeTruthy();
+    expect(view.root.querySelector(".cv-actions").textContent).not.toMatch(/[🗂💾]/u);
+  });
+});
+
 const worldTransform = (view) => view.worldEl.style.transform;
 
 describe("CanvasView plane and camera", () => {

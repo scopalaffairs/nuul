@@ -16,6 +16,27 @@ describe("openSheet", () => {
     expect(sheetEl().textContent).toContain("Löschen");
   });
 
+  it("groups items into labelled sections without turning headings into actions", () => {
+    openSheet({
+      items: [
+        { id: "save", label: "Speichern", section: "Allgemein" },
+        { id: "delete", label: "Löschen", section: "Danger Zone", danger: true },
+      ],
+    });
+    expect([...document.querySelectorAll("[data-sheet-section]")].map((el) => el.dataset.sheetSection))
+      .toEqual(["Allgemein", "Danger Zone"]);
+    expect(document.querySelectorAll("[data-sheet-item]")).toHaveLength(2);
+    expect(document.querySelector('[data-sheet-section="Danger Zone"] [data-sheet-item="delete"]'))
+      .toBeTruthy();
+  });
+
+  it("renders local monochrome SVG icons by name", () => {
+    openSheet({ items: [{ id: "delete", label: "Löschen", iconName: "trash" }] });
+    const item = document.querySelector('[data-sheet-item="delete"]');
+    expect(item.querySelector("svg.icon-trash")).toBeTruthy();
+    expect(item.querySelector(".sheet-item-icon").textContent).toBe("");
+  });
+
   it("resolves with the id of the tapped item", async () => {
     const result = openSheet({ items: [{ id: "del", label: "Löschen" }] });
     document.querySelector('[data-sheet-item="del"]').click();

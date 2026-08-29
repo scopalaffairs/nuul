@@ -957,7 +957,7 @@ export class TimelineView {
       title: "Notiz",
       items: [
         { id: "open", icon: "↗", label: "Notiz öffnen" },
-        { id: "delete", icon: "🗑", label: "Notiz löschen", danger: true },
+        { id: "delete", iconName: "trash", label: "Notiz löschen", danger: true },
       ],
     });
     if (choice === "open") this.onOpenNote?.(id, { leave: true });

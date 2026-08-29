@@ -6,6 +6,7 @@
  */
 
 import { Node, mergeAttributes } from '@tiptap/core';
+import { icon as iconMarkup } from '../assets/icons.js';
 
 export const PDF = Node.create({
   name: 'pdf',
@@ -51,7 +52,7 @@ export const PDF = Node.create({
         'data-src': src,
         'data-filename': filename,
       },
-      `📄 ${filename || 'PDF'}`,
+      `PDF: ${filename || 'PDF'}`,
     ];
   },
 
@@ -65,9 +66,9 @@ export const PDF = Node.create({
       const container = document.createElement('div');
       container.style.cssText = 'display: flex; align-items: center; gap: 0.75rem;';
 
-      const icon = document.createElement('div');
-      icon.style.cssText = 'font-size: 2rem;';
-      icon.textContent = '📄';
+      const iconEl = document.createElement('div');
+      iconEl.style.cssText = 'display:flex; color:var(--text-primary);';
+      iconEl.innerHTML = iconMarkup('file-pdf', { size: 28 });
 
       const info = document.createElement('div');
       info.style.cssText = 'flex: 1;';
@@ -83,12 +84,12 @@ export const PDF = Node.create({
       const button = document.createElement('div');
       button.className = 'pdf-open-button';
       button.style.cssText = 'padding: 0.5rem 1rem; background: var(--accent-blue); color: white; border-radius: 6px; font-weight: 500; white-space: nowrap;';
-      button.textContent = '📖 Öffnen';
+      button.textContent = 'Öffnen';
 
       info.appendChild(filenameDiv);
       info.appendChild(typeDiv);
 
-      container.appendChild(icon);
+      container.appendChild(iconEl);
       container.appendChild(info);
       container.appendChild(button);
 

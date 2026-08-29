@@ -41,7 +41,7 @@ describe("palette navigation", () => {
     // whole inventory. This asserts the inventory is what we think it is,
     // which is what makes the two .map assertions above meaningful.
     expect(WORKSPACES.map((w) => w.label)).toEqual(["Schreiben", "Graph", "Timeline", "Canvas"]);
-    expect(PANELS.map((p) => p.label)).toEqual(["Kontext"]);
+    expect(PANELS.map((p) => p.label)).toEqual(["Sidebar"]);
   });
 
   it("keeps the hand-written action commands", () => {

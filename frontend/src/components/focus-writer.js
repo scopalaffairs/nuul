@@ -54,11 +54,28 @@ import { buildEditorPhoneConfig } from "./editor-phone-config.js";
 import { icon } from "../assets/icons.js";
 import { getOrCreateSessionId, startNewSession } from "../utils/session-id.js";
 
+export function noteNavigationMarkup() {
+  return `
+    <div class="note-navigation" role="group" aria-label="Notiznavigation">
+      <button class="toolbar-btn" data-action="note-back" aria-label="Vorherige Notiz" title="Vorherige Notiz" disabled>
+        <span class="mono-symbol" aria-hidden="true">←</span>
+      </button>
+      <button class="toolbar-btn" data-action="note-forward" aria-label="Nächste Notiz" title="Nächste Notiz" disabled>
+        <span class="mono-symbol" aria-hidden="true">→</span>
+      </button>
+      <button class="toolbar-btn" data-action="new-session" aria-label="Neue Session" title="Neue Session">
+        ${icon("file-circle-plus")}
+      </button>
+    </div>`;
+}
+
 export class FocusWriter {
   constructor(options = {}) {
     this.containerId = options.containerId || "ws-editor";
     this.onSave = options.onSave || null;
     this.onDelete = options.onDelete || null;
+    this.onNavigateBack = options.onNavigateBack || null;
+    this.onNavigateForward = options.onNavigateForward || null;
     this.onContentChange = options.onContentChange || null;
     this.autosaveDelay = options.autosaveDelay || 3000; // 3 seconds
 
@@ -243,13 +260,8 @@ export class FocusWriter {
             <button class="toolbar-btn" data-action="upload-files" aria-label="Dateien importieren (MD, TXT, JSON)" title="Dateien importieren (MD, TXT, JSON)">
               ${icon("file-arrow-up")}
             </button>
-            <button class="toolbar-btn" data-action="new-session" aria-label="Neue Session" title="Neue Session">
-              ${icon("file-circle-plus")}
-            </button>
+            ${noteNavigationMarkup()}
             <span class="toolbar-divider"></span>
-            <button class="toolbar-btn danger" data-action="delete" aria-label="Notiz löschen" title="Notiz löschen" disabled>
-              ${icon("trash")}
-            </button>
             <button class="toolbar-btn primary" data-action="save" aria-label="Speichern (Ctrl+S)" title="Speichern (Ctrl+S)">
               ${icon("floppy-disk")}
             </button>
@@ -679,14 +691,17 @@ export class FocusWriter {
         this.newSession();
         break;
 
+      case "note-back":
+        this.onNavigateBack?.();
+        break;
+
+      case "note-forward":
+        this.onNavigateForward?.();
+        break;
+
       // Save
       case "save":
         this.save();
-        break;
-
-      // Delete
-      case "delete":
-        this.deleteNote();
         break;
 
       // Overflow sheet (phone only — chrome, not an editing action)
@@ -701,10 +716,8 @@ export class FocusWriter {
   async _openToolbarOverflow() {
     const items = OVERFLOW_ACTIONS.map((a) => ({
       id: a.id,
-      icon: a.icon,
+      iconName: a.iconName,
       label: a.label,
-      danger: a.id === "delete",
-      disabled: a.id === "delete" && !this.currentNoteId,
     }));
     const choice = await openSheet({ title: "Werkzeuge", items });
     if (!choice) return;
@@ -1121,7 +1134,7 @@ export class FocusWriter {
     // for the case where init() bailed out entirely.
     if (!(await this._whenReady())) return;
 
-    const label = `🔗 ${String(title || "Notiz").slice(0, 40)}`;
+    const label = `↗ ${String(title || "Notiz").slice(0, 40)}`;
     this.editor
       .chain()
       .focus()
@@ -1577,6 +1590,14 @@ export class FocusWriter {
     if (this.onDelete) {
       await this.onDelete();
     }
+  }
+
+  setNavigationState({ canGoBack = false, canGoForward = false } = {}) {
+    const root = document.getElementById(this.containerId);
+    const back = root?.querySelector('[data-action="note-back"]');
+    const forward = root?.querySelector('[data-action="note-forward"]');
+    if (back) back.disabled = !canGoBack;
+    if (forward) forward.disabled = !canGoForward;
   }
 
   async newSession() {

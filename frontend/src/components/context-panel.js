@@ -1245,7 +1245,7 @@ export class ContextPanel {
     // whichever element happened to land right after the header button.
     return `
       <div class="context-section ctx-suggestions-section">
-        ${this._sectionHead("✨ Vorschläge", "suggestions")}
+        ${this._sectionHead("Vorschläge", "suggestions")}
         <div class="section-body">
           <button class="refresh-btn ctx-suggest-btn" id="ctxSuggestBtn">Verwandtes vorschlagen</button>
           <div class="context-items suggestions" id="ctxSuggestionItems">

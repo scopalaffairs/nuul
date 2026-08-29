@@ -8,6 +8,8 @@
  * Styles live in styles/shell.css (.sheet, .sheet-backdrop, .sheet-item).
  */
 
+import { icon } from "../assets/icons.js";
+
 const esc = (s) => String(s == null ? "" : s)
   .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -45,15 +47,29 @@ export function openSheet({ title = "", items = [], content = null, dismissible 
     ? `<div class="sheet-head"><span class="sheet-grip" aria-hidden="true"></span><h2 class="sheet-title">${esc(title)}</h2></div>`
     : `<div class="sheet-head"><span class="sheet-grip" aria-hidden="true"></span></div>`;
 
-  const list = items
-    .map(
-      (item) => `
+  const renderItem = (item) => `
       <button class="sheet-item${item.danger ? " danger" : ""}" data-sheet-item="${esc(item.id)}"${item.disabled ? " disabled" : ""}>
-        ${item.icon ? `<span class="sheet-item-icon" aria-hidden="true">${esc(item.icon)}</span>` : ""}
+        ${item.iconName || item.icon ? `<span class="sheet-item-icon" aria-hidden="true">${item.iconName ? icon(item.iconName) : esc(item.icon)}</span>` : ""}
         <span class="sheet-item-label">${esc(item.label)}</span>
-      </button>`
-    )
-    .join("");
+      </button>`;
+
+  let list = "";
+  let activeSection = null;
+  for (const item of items) {
+    const section = item.section || "";
+    if (section !== activeSection) {
+      if (activeSection !== null) list += "</div>";
+      activeSection = section;
+      if (section) {
+        list += `<div class="sheet-section" data-sheet-section="${esc(section)}">
+          <h3 class="sheet-section-title">${esc(section)}</h3>`;
+      } else {
+        list += '<div class="sheet-section sheet-section-unlabelled">';
+      }
+    }
+    list += renderItem(item);
+  }
+  if (activeSection !== null) list += "</div>";
 
   sheet.innerHTML = `${head}<div class="sheet-body">${list}</div>`;
   if (content) sheet.querySelector(".sheet-body").appendChild(content);

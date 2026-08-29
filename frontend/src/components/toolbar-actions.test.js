@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { PRIMARY_ACTIONS, OVERFLOW_ACTIONS, allActionIds } from "./toolbar-actions.js";
 
 /** Toolbar chrome, not an editing action — must not appear in either group. */
-const CHROME_ACTIONS = ["overflow"];
+const CHROME_ACTIONS = ["overflow", "note-back", "note-forward"];
 
 const src = readFileSync(resolve(process.cwd(), "src/components/focus-writer.js"), "utf8");
 
@@ -114,6 +114,14 @@ describe("toolbar action inventory", () => {
     for (const action of OVERFLOW_ACTIONS) {
       expect(action.label, `${action.id} has no label`).toBeTruthy();
       expect(action.label).not.toMatch(/^[a-z-]+$/);
+    }
+  });
+
+  it("uses monochrome local icons and never exposes deletion as an editor tool", () => {
+    expect(OVERFLOW_ACTIONS.map((action) => action.id)).not.toContain("delete");
+    for (const action of OVERFLOW_ACTIONS) {
+      expect(action.iconName, `${action.id} has no local icon`).toBeTruthy();
+      expect(action).not.toHaveProperty("icon");
     }
   });
 

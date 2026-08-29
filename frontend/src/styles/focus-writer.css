@@ -29,6 +29,12 @@
   gap: 0.5rem;
 }
 
+.note-navigation {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
 .toolbar-btn {
   background: transparent;
   border: 1px solid rgba(var(--surface-rgb), 0.1);
@@ -48,9 +54,9 @@
 }
 
 .toolbar-btn.is-active {
-  background: rgba(var(--accent-rgb), 0.2);
-  border-color: rgba(var(--accent-rgb), 0.5);
-  color: var(--accent-blue);
+  background: rgba(var(--surface-rgb), 0.1);
+  border-color: rgba(var(--surface-rgb), 0.25);
+  color: var(--text-primary);
 }
 
 .toolbar-btn.primary {
@@ -675,6 +681,8 @@
   .toolbar-right {
     gap: 0.5rem;
   }
+
+  .note-navigation { gap: 0.5rem; }
 
   .toolbar-btn {
     min-width: 36px;

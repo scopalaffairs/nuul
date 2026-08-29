@@ -8,9 +8,12 @@ describe("opening a note cannot retarget a pending autosave", () => {
     const app = Object.create(FocusWriterApp.prototype);
     app.editor = {
       flushAutosave: vi.fn(async () => order.push("flush-current")),
+      setNavigationState: vi.fn(),
     };
     app._history = {
       navigate: (id) => order.push(`navigate:${id}`),
+      canGoBack: () => false,
+      canGoForward: () => false,
     };
     app._applyNote = vi.fn(async (id) => order.push(`open:${id}`));
 
@@ -28,9 +31,11 @@ describe("opening a note cannot retarget a pending autosave", () => {
     const app = Object.create(FocusWriterApp.prototype);
     app.editor = {
       flushAutosave: vi.fn(async () => order.push("flush-current")),
+      setNavigationState: vi.fn(),
     };
     app._history = {
       canGoBack: () => true,
+      canGoForward: () => false,
       goBack: () => {
         order.push("history-back");
         return "previous-note";
@@ -53,9 +58,12 @@ describe("opening a note cannot retarget a pending autosave", () => {
     app.editor = {
       flushAutosave: vi.fn(async () => order.push("flush-current")),
       focus: vi.fn(async () => order.push("focus")),
+      setNavigationState: vi.fn(),
     };
     app._history = {
       navigate: (id) => order.push(`navigate:${id}`),
+      canGoBack: () => false,
+      canGoForward: () => false,
     };
     app._applyNote = vi.fn(async (id) => order.push(`open:${id}`));
 

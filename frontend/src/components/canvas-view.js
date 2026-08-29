@@ -23,6 +23,7 @@ import { confirmAction } from "../utils/confirm.js";
 import { openSheet } from "./sheet.js";
 import { loadLayout, saveLayout } from "./canvas-store.js";
 import { deleteCanvas, listCanvases, loadCanvas, saveCanvas } from "./canvas-conversation.js";
+import { icon } from "../assets/icons.js";
 import {
   DEFAULT_RELATION,
   MAX_LABEL_LEN,
@@ -303,12 +304,12 @@ export class CanvasView {
     this.root.className = "cv-root workspace";
     this.root.innerHTML = `
       <div class="cv-head">
-        <div class="cv-title">⬚ <span class="cv-board-name">Canvas</span></div>
+        <div class="cv-title"><span aria-hidden="true">⬚</span> <span class="cv-board-name">Canvas</span></div>
         <div class="cv-actions">
           <button class="cv-btn" data-act="new" aria-label="Neues Board" title="Neues Board">Neu</button>
-          <button class="cv-btn" data-act="boards" aria-label="Gespeicherte Boards">🗂</button>
-          <button class="cv-btn" data-act="save" aria-label="Board speichern">💾</button>
-          <button class="cv-btn" data-act="add" aria-label="Notiz hinzufügen">＋ Notiz</button>
+          <button class="cv-btn" data-act="boards" aria-label="Gespeicherte Boards" title="Gespeicherte Boards">${icon("folder-open")}</button>
+          <button class="cv-btn" data-act="save" aria-label="Board speichern" title="Board speichern">${icon("floppy-disk")}</button>
+          <button class="cv-btn" data-act="add" aria-label="Notiz hinzufügen">${icon("plus")} Notiz</button>
         </div>
       </div>
       <div class="cv-viewport">
