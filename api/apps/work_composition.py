@@ -6,7 +6,7 @@ import hashlib
 import json
 import uuid
 from collections import defaultdict
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Iterable
 from uuid import UUID
 
@@ -413,6 +413,6 @@ def soft_delete_work(db: Session, work_id: UUID) -> bool:
     )
     if work is None:
         return False
-    work.deleted_at = datetime.utcnow()
+    work.deleted_at = datetime.now(timezone.utc)
     db.commit()
     return True

@@ -305,6 +305,45 @@ def test_create_get_list_replace_noop_conflict_and_soft_delete(work_schema_db):
         db.close()
 
 
+def test_work_timestamps_remain_current_utc_in_a_non_utc_session(work_schema_db):
+    """Naive Work defaults must not be interpreted in the session time zone."""
+    db = work_schema_db()
+    try:
+        db.execute(text("SET TIME ZONE 'America/Los_Angeles'"))
+        created = create_work(db, _document(title="Timezone-safe Work"))
+        work_id = uuid.UUID(created["work_id"])
+        initial_revision_id = uuid.UUID(created["revision_id"])
+
+        changed = replace_work(
+            db,
+            work_id,
+            initial_revision_id,
+            _document(title="Timezone-safe Work revised"),
+        )
+        assert changed["changed"] is True
+        assert soft_delete_work(db, work_id) is True
+
+        offsets = db.execute(
+            text("""
+                SELECT
+                    EXTRACT(EPOCH FROM works.created_at - CURRENT_TIMESTAMP),
+                    EXTRACT(EPOCH FROM initial_revision.created_at - CURRENT_TIMESTAMP),
+                    EXTRACT(EPOCH FROM current_revision.created_at - CURRENT_TIMESTAMP),
+                    EXTRACT(EPOCH FROM works.deleted_at - CURRENT_TIMESTAMP)
+                FROM works
+                JOIN work_revisions AS initial_revision
+                    ON initial_revision.id = :initial_revision_id
+                JOIN work_revisions AS current_revision
+                    ON current_revision.id = works.current_revision_id
+                WHERE works.id = :work_id
+            """),
+            {"work_id": work_id, "initial_revision_id": initial_revision_id},
+        ).one()
+        assert all(abs(float(offset)) < 60 for offset in offsets)
+    finally:
+        db.close()
+
+
 def test_replace_work_ignores_request_base_revision_id_in_canonical_content(work_schema_db):
     """A validated HTTP replace body is still identical document content."""
     db = work_schema_db()
