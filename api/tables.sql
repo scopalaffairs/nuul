@@ -51,3 +51,47 @@ CREATE INDEX IF NOT EXISTS idx_messages_created_at ON messages(created_at);
 CREATE INDEX IF NOT EXISTS idx_classifications_message_id ON classifications(message_id);
 
 CREATE INDEX IF NOT EXISTS idx_classification_tags_classification_id ON classification_tags(classification_id);
+
+-- Stable Work identities and immutable composition snapshots.
+CREATE TABLE IF NOT EXISTS works (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    current_revision_id UUID NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    deleted_at TIMESTAMPTZ NULL
+);
+
+CREATE TABLE IF NOT EXISTS work_revisions (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    work_id UUID NOT NULL REFERENCES works(id),
+    parent_revision_id UUID NULL REFERENCES work_revisions(id),
+    title TEXT NOT NULL,
+    work_type VARCHAR(32) NOT NULL CHECK (work_type IN ('research', 'essay', 'book', 'film')),
+    status VARCHAR(32) NOT NULL CHECK (status IN ('active', 'paused', 'complete')),
+    content_hash VARCHAR(64) NOT NULL,
+    change_kind VARCHAR(32) NOT NULL CHECK (change_kind IN ('initial', 'structure', 'metadata', 'restore')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS work_revision_nodes (
+    revision_id UUID NOT NULL REFERENCES work_revisions(id),
+    node_id UUID NOT NULL,
+    parent_node_id UUID NULL,
+    note_id UUID NULL,
+    position INTEGER NOT NULL,
+    kind VARCHAR(32) NOT NULL CHECK (kind IN ('section', 'chapter', 'scene', 'sequence', 'material', 'frontmatter')),
+    title_override TEXT NULL,
+    synopsis TEXT NULL,
+    node_status VARCHAR(32) NOT NULL DEFAULT 'idea' CHECK (node_status IN ('idea', 'draft', 'revision', 'done')),
+    target_words INTEGER NULL,
+    include_in_compile BOOLEAN NOT NULL DEFAULT TRUE,
+    metadata JSON NOT NULL DEFAULT '{}'::json,
+    PRIMARY KEY (revision_id, node_id)
+);
+
+ALTER TABLE works
+    ADD CONSTRAINT fk_works_current_revision
+    FOREIGN KEY (current_revision_id) REFERENCES work_revisions(id)
+    DEFERRABLE INITIALLY DEFERRED;
+
+CREATE INDEX IF NOT EXISTS idx_work_revisions_work_id ON work_revisions(work_id);
+CREATE INDEX IF NOT EXISTS idx_work_revision_nodes_note_id ON work_revision_nodes(note_id);
