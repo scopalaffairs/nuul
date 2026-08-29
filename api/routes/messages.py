@@ -1335,12 +1335,18 @@ async def delete_message(
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid message ID format")
 
-    message = db.query(Message).filter(Message.id == msg_uuid).first()
+    message = (
+        db.query(Message)
+        .filter(Message.id == msg_uuid)
+        .with_for_update()
+        .first()
+    )
     if not message:
         raise HTTPException(status_code=404, detail="Message not found")
 
     references = current_work_references(db, msg_uuid)
     if references and not force:
+        db.rollback()
         raise HTTPException(
             status_code=409,
             detail={

@@ -124,7 +124,13 @@ def _validate_note_ids(
     note_ids = {node.note_id for node in nodes if node.note_id is not None}
     if not note_ids:
         return set()
-    rows = db.query(Message.id).filter(Message.id.in_(note_ids)).all()
+    rows = (
+        db.query(Message.id)
+        .filter(Message.id.in_(note_ids))
+        .order_by(Message.id.asc())
+        .with_for_update(read=True)
+        .all()
+    )
     found = {row[0] for row in rows}
     missing = note_ids - found
     newly_missing = sorted(missing - (allowed_missing or set()), key=str)

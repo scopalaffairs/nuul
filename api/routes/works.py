@@ -33,6 +33,7 @@ async def create(payload: WorkDocumentInput, db: Session = Depends(get_db)):
     try:
         return create_work(db, payload)
     except InvalidWork as err:
+        db.rollback()
         raise HTTPException(status_code=400, detail=str(err))
 
 
@@ -72,8 +73,10 @@ async def replace(
             payload,
         )
     except InvalidWork as err:
+        db.rollback()
         raise HTTPException(status_code=400, detail=str(err))
     except WorkConflict as err:
+        db.rollback()
         raise HTTPException(
             status_code=409,
             detail={
@@ -82,6 +85,7 @@ async def replace(
             },
         )
     if result is None:
+        db.rollback()
         raise HTTPException(status_code=404, detail="Work not found")
     return result
 

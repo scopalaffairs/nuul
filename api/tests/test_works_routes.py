@@ -1,12 +1,14 @@
 """Works HTTP contracts against a throwaway PostgreSQL database."""
 
+import asyncio
 import os
+import threading
 import uuid
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import sessionmaker
 
 
@@ -237,6 +239,108 @@ def test_referenced_note_delete_requires_force_and_keeps_work_editable(
     )
     assert rejected.status_code == 400
     assert "missing Note reference" in rejected.json()["detail"]
+
+
+def test_unforced_note_delete_cannot_race_work_creation(works_app, note):
+    """A Work validation lock must close the check-then-delete race."""
+    _client, Session, models = works_app
+    from apps.work_composition import create_work, get_work
+    from fastapi import HTTPException
+    from routes.messages import delete_message
+
+    engine = Session.kw["bind"]
+    work_insert_started = threading.Event()
+    allow_work_commit = threading.Event()
+    delete_done = threading.Event()
+    work_result = {}
+    delete_result = {}
+    errors = []
+
+    def pause_work_before_insert(
+        _conn, _cursor, statement, _params, _context, _executemany
+    ):
+        if (
+            threading.current_thread().name == "concurrent-work-create"
+            and statement.lstrip().startswith("INSERT INTO works")
+        ):
+            work_insert_started.set()
+            if not allow_work_commit.wait(timeout=10):
+                raise TimeoutError("test did not release the Work transaction")
+
+    def create_referencing_work():
+        db = Session()
+        try:
+            work_result.update(
+                create_work(
+                    db,
+                    {
+                        "title": "Concurrent Work",
+                        "work_type": "essay",
+                        "nodes": [_node(note)],
+                    },
+                )
+            )
+        except Exception as err:  # pragma: no cover - asserted below
+            errors.append(err)
+        finally:
+            db.close()
+
+    def delete_if_unreferenced():
+        db = Session()
+        try:
+            asyncio.run(delete_message(str(note), force=False, db=db))
+            delete_result["status"] = "deleted"
+        except HTTPException as err:
+            if err.status_code == 409:
+                delete_result["status"] = "blocked"
+            else:  # pragma: no cover - asserted below
+                errors.append(err)
+                db.rollback()
+        except Exception as err:  # pragma: no cover - asserted below
+            errors.append(err)
+            db.rollback()
+        finally:
+            db.close()
+            delete_done.set()
+
+    event.listen(engine, "before_cursor_execute", pause_work_before_insert)
+    creator = threading.Thread(
+        target=create_referencing_work,
+        name="concurrent-work-create",
+    )
+    deleter = threading.Thread(target=delete_if_unreferenced)
+    try:
+        creator.start()
+        assert work_insert_started.wait(timeout=10), "Work insert was never reached"
+        deleter.start()
+
+        delete_overtook_work = delete_done.wait(timeout=0.5)
+        allow_work_commit.set()
+        creator.join(timeout=10)
+        deleter.join(timeout=10)
+    finally:
+        allow_work_commit.set()
+        creator.join(timeout=10)
+        if deleter.ident is not None:
+            deleter.join(timeout=10)
+        event.remove(engine, "before_cursor_execute", pause_work_before_insert)
+
+    assert errors == []
+    assert creator.is_alive() is False
+    assert deleter.is_alive() is False
+    assert delete_overtook_work is False, (
+        "unforced deletion passed its reference check while Work creation "
+        "was validated but uncommitted"
+    )
+    assert delete_result == {"status": "blocked"}
+
+    db = Session()
+    try:
+        assert db.query(models.Message).filter(models.Message.id == note).one_or_none()
+        work = get_work(db, uuid.UUID(work_result["work_id"]))
+        assert work["nodes"][0]["note_missing"] is False
+    finally:
+        db.close()
 
 
 @pytest.mark.parametrize(
