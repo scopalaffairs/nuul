@@ -90,19 +90,19 @@ function bubbleMenuHandledActions() {
 function phoneUnhiddenActionIds() {
   const cssPath = resolve(process.cwd(), "src/styles/focus-writer.css");
   const css = readFileSync(cssPath, "utf8");
-  const headRe = /\.toolbar-left > \[data-action="undo"\][\s\S]*?\{/;
+  const headRe = /\.toolbar-right > \[data-action="save"\][\s\S]*?\{/;
   const match = headRe.exec(css);
   if (!match) {
     throw new Error(
-      'phoneUnhiddenActionIds: could not find the phone un-hide selector list in focus-writer.css (expected to start with `.toolbar-left > [data-action="undo"]`)'
+      'phoneUnhiddenActionIds: could not find the phone un-hide selector list in focus-writer.css (expected to start with `.toolbar-right > [data-action="save"]`)'
     );
   }
   return [...match[0].matchAll(/data-action="([a-z0-9-]+)"/g)].map((m) => m[1]);
 }
 
 describe("toolbar action inventory", () => {
-  it("keeps exactly six primary actions", () => {
-    expect(PRIMARY_ACTIONS).toHaveLength(6);
+  it("keeps only Save beside the permanent note navigation on phone", () => {
+    expect(PRIMARY_ACTIONS).toEqual(["save"]);
   });
 
   it("never lists an action in both groups", () => {
@@ -163,5 +163,6 @@ describe("toolbar action inventory", () => {
       missing,
       `PRIMARY_ACTIONS id(s) with no un-hide selector in focus-writer.css, so they'd ship display:none on phone: ${missing.join(", ")}`
     ).toEqual([]);
+    expect(unhidden.filter((id) => id !== "overflow")).toEqual(PRIMARY_ACTIONS);
   });
 });

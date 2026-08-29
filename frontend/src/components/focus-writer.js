@@ -76,6 +76,7 @@ export class FocusWriter {
     this.onDelete = options.onDelete || null;
     this.onNavigateBack = options.onNavigateBack || null;
     this.onNavigateForward = options.onNavigateForward || null;
+    this.onNewSession = options.onNewSession || null;
     this.onContentChange = options.onContentChange || null;
     this.autosaveDelay = options.autosaveDelay || 3000; // 3 seconds
 
@@ -688,7 +689,8 @@ export class FocusWriter {
 
       // New session
       case "new-session":
-        this.newSession();
+        if (this.onNewSession) this.onNewSession();
+        else this.newSession();
         break;
 
       case "note-back":
@@ -1601,7 +1603,7 @@ export class FocusWriter {
   }
 
   async newSession() {
-    if (!(await this._whenReady())) return;
+    if (!(await this._whenReady())) return false;
 
     if (this.isDirty) {
       const proceed = await confirmAction({
@@ -1610,7 +1612,7 @@ export class FocusWriter {
         confirmLabel: "Neue Session",
         danger: false,
       });
-      if (!proceed) return;
+      if (!proceed) return false;
     }
 
     startNewSession();
@@ -1623,6 +1625,7 @@ export class FocusWriter {
     this.updateSaveIndicator("ready");
 
     toast.success("Neue Session gestartet");
+    return true;
   }
 
   async openFileUpload() {

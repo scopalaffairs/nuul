@@ -13,15 +13,10 @@ describe("rowHtml", () => {
   };
   const dt = new Date("2026-07-30T10:15:00Z");
 
-  it("includes the delete button when showDelete is true (desktop path)", () => {
+  it("never exposes note deletion from a timeline row", () => {
     const html = rowHtml(baseRow, dt, true);
-    expect(html).toContain("tl-item-del");
-    expect(html).toContain('data-del-id="abc123"');
-  });
-
-  it("omits the delete button when showDelete is false (phone path — reached via long-press instead)", () => {
-    const html = rowHtml(baseRow, dt, false);
     expect(html).not.toContain("tl-item-del");
+    expect(html).not.toContain("data-del-id");
   });
 
   it("escapes row content against injection via message_id and tags", () => {

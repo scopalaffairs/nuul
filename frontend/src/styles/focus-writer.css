@@ -548,7 +548,7 @@
 
 /* Responsive — mobile-first (min-width). Phone (<640px) rules apply by
    default; tablet/desktop are additive overrides at min-width: 640px. Phone
-   toolbar: six primary actions plus the overflow button. Everything else
+   toolbar: permanent note navigation plus Save and the overflow button. Everything else
    stays in the DOM (hidden) — the overflow sheet reaches it through the same
    handleToolbarAction() delegation, so behaviour never drifts. */
 .editor-toolbar {
@@ -591,11 +591,6 @@
   display: none;
 }
 
-.toolbar-left > [data-action="undo"],
-.toolbar-left > [data-action="redo"],
-.toolbar-left > [data-action="bold"],
-.toolbar-left > [data-action="italic"],
-.toolbar-left > [data-action="bullet-list"],
 .toolbar-right > [data-action="save"],
 .toolbar-right > [data-action="overflow"] {
   display: inline-flex;

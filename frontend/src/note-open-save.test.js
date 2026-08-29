@@ -52,6 +52,30 @@ describe("opening a note cannot retarget a pending autosave", () => {
     ]);
   });
 
+  it("ignores a second back tap while the first note transition is in flight", async () => {
+    let release;
+    const pending = new Promise((resolve) => { release = resolve; });
+    const app = Object.create(FocusWriterApp.prototype);
+    app.editor = {
+      flushAutosave: vi.fn(() => pending),
+      setNavigationState: vi.fn(),
+    };
+    app._history = {
+      canGoBack: () => true,
+      canGoForward: () => false,
+      goBack: vi.fn(() => "previous-note"),
+    };
+    app._applyNote = vi.fn(async () => {});
+
+    const first = app._goBack();
+    const second = app._goBack();
+    release();
+    await Promise.all([first, second]);
+
+    expect(app._history.goBack).toHaveBeenCalledTimes(1);
+    expect(app._applyNote).toHaveBeenCalledTimes(1);
+  });
+
   it("flushes before starting a new note", async () => {
     const order = [];
     const app = Object.create(FocusWriterApp.prototype);
@@ -75,6 +99,31 @@ describe("opening a note cannot retarget a pending autosave", () => {
       "open:null",
       "focus",
     ]);
+  });
+
+  it("resets app-owned note identity after starting a new session", async () => {
+    const app = Object.create(FocusWriterApp.prototype);
+    app.currentEditingNoteId = "old-note";
+    app.currentRevisionId = "old-revision";
+    app.editor = {
+      newSession: vi.fn(async () => true),
+      setNavigationState: vi.fn(),
+    };
+    app._history = {
+      navigate: vi.fn(),
+      canGoBack: () => true,
+      canGoForward: () => false,
+    };
+    app.contextPanel = { clear: vi.fn() };
+    app.shell = { setContextBadge: vi.fn(), setNoteState: vi.fn(), setTitle: vi.fn() };
+    app._signal = vi.fn();
+
+    await app.newSession();
+
+    expect(app.currentEditingNoteId).toBeNull();
+    expect(app.currentRevisionId).toBeNull();
+    expect(app._history.navigate).toHaveBeenCalledWith(null);
+    expect(app.shell.setNoteState).toHaveBeenCalledWith({ canDelete: false });
   });
 
   it("finishes loading editor content before changing the active note identity", async () => {

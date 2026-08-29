@@ -22,6 +22,13 @@ describe("note navigation controls", () => {
     expect(writer.onNavigateForward).toHaveBeenCalledTimes(1);
   });
 
+  it("delegates New Session to the app-owned transition", () => {
+    const writer = Object.create(FocusWriter.prototype);
+    writer.onNewSession = vi.fn();
+    writer.handleToolbarAction("new-session");
+    expect(writer.onNewSession).toHaveBeenCalledTimes(1);
+  });
+
   it("updates disabled states without rebuilding the toolbar", () => {
     document.body.innerHTML = `<div id="ws-editor">${noteNavigationMarkup()}</div>`;
     const writer = Object.create(FocusWriter.prototype);

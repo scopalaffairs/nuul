@@ -22,6 +22,14 @@ function makeRenderedPanel() {
   return new ContextPanel({ containerId });
 }
 
+describe("ContextPanel chrome", () => {
+  it("uses Sidebar consistently in visible and accessible labels", () => {
+    makeRenderedPanel();
+    expect(document.querySelector(".context-header h3").textContent).toContain("Sidebar");
+    expect(document.getElementById("refreshContext").getAttribute("aria-label")).toContain("Sidebar");
+  });
+});
+
 /** contextData with every one of the six sections' render conditions
  * satisfied, so a full render() produces all six .section-title headers:
  * deep connections, "Verwandte Notizen" (related), the neighborhood graph,

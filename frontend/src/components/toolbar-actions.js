@@ -1,7 +1,8 @@
 /**
  * Toolbar action inventory.
  *
- * The phone toolbar shows six primary actions; everything else the TOOLBAR's
+ * The phone toolbar keeps only Save beside the permanent three-button note
+ * navigation and the overflow trigger; everything else the TOOLBAR's
  * delegation handler (setupToolbar / handleToolbarAction in focus-writer.js)
  * can dispatch moves into an overflow sheet. Kept in its own module so a test
  * can prove no action reachable from the toolbar becomes unreachable on phone.
@@ -12,22 +13,19 @@
  * toolbar's switch — it only fires on a text selection, so it has no toolbar
  * button and no place in a toolbar overflow sheet.
  *
- * PRIMARY_ACTIONS is restricted to actions whose button is a direct,
- * standalone `.toolbar-btn` in the markup — never one nested inside a
- * `.dropdown-menu` (heading/color/insert dropdowns). A `.dropdown-menu` is
- * `display: none` until opened, so an ancestor with `display: none` can't be
- * un-hidden by giving its descendant `display: inline-flex` — CSS has no way
- * to reveal a box whose parent box doesn't render. Concretely this ruled out
- * "link", which only exists as a `data-action="link"` button inside the
- * Insert dropdown's `.dropdown-menu`; it stays reachable from the phone
- * toolbar via the overflow sheet (and, when text is selected, the bubble
- * menu) instead of being a bare toolbar button. "redo" pairs naturally with
- * "undo" and has a standalone button, so it takes the sixth slot.
+ * The three navigation controls bypass this inventory because they are app
+ * chrome, not editing actions. Five controls total (back, forward, new
+ * session, save, overflow) fit a 320px viewport at the 44px touch minimum.
  */
 
-export const PRIMARY_ACTIONS = ["undo", "redo", "bold", "italic", "bullet-list", "save"];
+export const PRIMARY_ACTIONS = ["save"];
 
 export const OVERFLOW_ACTIONS = [
+  { id: "undo", label: "Rückgängig", iconName: "rotate-left" },
+  { id: "redo", label: "Wiederholen", iconName: "rotate-right" },
+  { id: "bold", label: "Fett", iconName: "bold" },
+  { id: "italic", label: "Kursiv", iconName: "italic" },
+  { id: "bullet-list", label: "Aufzählung", iconName: "list-ul" },
   { id: "underline", label: "Unterstrichen", iconName: "underline" },
   { id: "strike", label: "Durchgestrichen", iconName: "strikethrough" },
   { id: "paragraph", label: "Normaler Text", iconName: "file-lines" },

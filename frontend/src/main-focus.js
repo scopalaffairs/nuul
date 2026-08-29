@@ -44,6 +44,7 @@ class FocusWriterApp {
     this.currentRevisionId = null;
     this.currentEditSessionId = newEditSessionId();
     this._history = new NoteHistory(null); // Back/forward stack for note navigation
+    this._noteTransitionInFlight = false;
     this._live = new Map();      // id -> workspace instance
     this._mounting = new Map();  // id -> Promise<instance>
     this._activeView = DEFAULT_WORKSPACE;
@@ -68,6 +69,7 @@ class FocusWriterApp {
       },
       onNavigateBack: () => this._goBack(),
       onNavigateForward: () => this._goForward(),
+      onNewSession: () => this.newSession(),
       onContentChange: () => {
         this._setSave('dirty');
       }
@@ -320,10 +322,12 @@ class FocusWriterApp {
   // command palette). Always records the navigation in the back/forward
   // history stack — see _goBack()/_goForward().
   async loadNote(noteId) {
-    await this.editor.flushAutosave();
-    this._history.navigate(noteId);
-    this._syncNavigationState();
-    await this._applyNote(noteId);
+    return this._runNoteTransition(async () => {
+      await this.editor.flushAutosave();
+      this._history.navigate(noteId);
+      this._syncNavigationState();
+      await this._applyNote(noteId);
+    });
   }
 
   // Loads `noteId` into the editor without touching history. Used by
@@ -386,18 +390,22 @@ class FocusWriterApp {
 
   async _goBack() {
     if (!this._history.canGoBack()) return;
-    await this.editor.flushAutosave();
-    const noteId = this._history.goBack();
-    this._syncNavigationState();
-    await this._applyNote(noteId);
+    return this._runNoteTransition(async () => {
+      await this.editor.flushAutosave();
+      const noteId = this._history.goBack();
+      this._syncNavigationState();
+      await this._applyNote(noteId);
+    });
   }
 
   async _goForward() {
     if (!this._history.canGoForward()) return;
-    await this.editor.flushAutosave();
-    const noteId = this._history.goForward();
-    this._syncNavigationState();
-    await this._applyNote(noteId);
+    return this._runNoteTransition(async () => {
+      await this.editor.flushAutosave();
+      const noteId = this._history.goForward();
+      this._syncNavigationState();
+      await this._applyNote(noteId);
+    });
   }
 
   async searchByTag(tag) {
@@ -461,10 +469,24 @@ class FocusWriterApp {
   }
 
   _syncNavigationState() {
+    const available = !this._noteTransitionInFlight;
     this.editor?.setNavigationState({
-      canGoBack: this._history.canGoBack(),
-      canGoForward: this._history.canGoForward(),
+      canGoBack: available && this._history.canGoBack(),
+      canGoForward: available && this._history.canGoForward(),
     });
+  }
+
+  async _runNoteTransition(work) {
+    if (this._noteTransitionInFlight) return false;
+    this._noteTransitionInFlight = true;
+    this._syncNavigationState();
+    try {
+      await work();
+      return true;
+    } finally {
+      this._noteTransitionInFlight = false;
+      this._syncNavigationState();
+    }
   }
 
   _groupRevisions(revisions) {
@@ -551,12 +573,30 @@ class FocusWriterApp {
 
   // Public API
   async newNote() {
-    await this.editor.flushAutosave();
-    this._history.navigate(null);
-    this._syncNavigationState();
-    await this._applyNote(null);
-    await this.editor.focus();
-    console.log('📄 Neue Notiz erstellen');
+    return this._runNoteTransition(async () => {
+      await this.editor.flushAutosave();
+      this._history.navigate(null);
+      this._syncNavigationState();
+      await this._applyNote(null);
+      await this.editor.focus();
+      console.log('📄 Neue Notiz erstellen');
+    });
+  }
+
+  async newSession() {
+    return this._runNoteTransition(async () => {
+      const started = await this.editor.newSession();
+      if (!started) return;
+      this._history.navigate(null);
+      this.contextPanel.clear();
+      this._noteDates = null;
+      this.currentEditingNoteId = null;
+      this.currentRevisionId = null;
+      this.currentEditSessionId = newEditSessionId();
+      this._signal('note-current');
+      this.updateEditIndicator();
+      this.shell.setContextBadge(0);
+    });
   }
 
   async saveNote() {
@@ -576,7 +616,7 @@ class FocusWriterApp {
       case 'theme-light': return this._applyTheme('light');
       case 'theme-system': return this._applyTheme('system');
       case 'theme-dark': return this._applyTheme('dark');
-      case 'new-session': return this.editor.newSession();
+      case 'new-session': return this.newSession();
       case 'import': return this.editor.openFileUpload();
       case 'history': return this.openRevisionHistory();
       case 'delete': return this.deleteCurrentNote();

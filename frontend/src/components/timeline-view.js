@@ -17,12 +17,6 @@
  * list timestamps/day-groups are shown in local time.
  */
 import * as d3 from "d3";
-import toast from "../utils/toast.js";
-import { icon } from "../assets/icons.js";
-import { confirmAction } from "../utils/confirm.js";
-import viewport from "../services/viewport.js";
-import { onLongPress } from "../utils/long-press.js";
-import { openSheet } from "./sheet.js";
 import { VirtualList } from "../utils/virtual-list.js";
 
 let stylesInjected = false;
@@ -137,12 +131,10 @@ export function shouldLoadMore({ scrollTop, scrollHeight, clientHeight, loading,
 /**
  * Single-row markup, pure so both render paths (grouped-by-day and
  * windowed) produce identical rows and so it can be unit-tested without a
- * full TimelineView/d3 instance. `showDelete` is false on phone — the
- * 26x26 inline delete button is both under the touch minimum and sits
- * inside an otherwise-tappable row; on phone, delete is reached via the
- * long-press row sheet instead (see _openRowSheet).
+ * full TimelineView/d3 instance. Deletion deliberately does not live here:
+ * note deletion is a single shell action in More's Danger Zone.
  */
-export function rowHtml(r, dt, showDelete) {
+export function rowHtml(r, dt) {
   const { title, rest } = firstLine(r.preview);
   const chips = [];
   if (r.intent) chips.push(`<span class="tl-chip intent">${esc(r.intent)}</span>`);
@@ -156,9 +148,6 @@ export function rowHtml(r, dt, showDelete) {
             ${rest ? `<div class="tl-item-sub">${esc(rest.slice(0, 180))}</div>` : ""}
             ${chips.length ? `<div class="tl-item-meta">${chips.join("")}</div>` : ""}
           </div>
-          ${showDelete ? `<button class="tl-item-del" data-del-id="${esc(r.message_id)}" aria-label="Notiz löschen" title="Notiz löschen">
-            ${icon("trash")}
-          </button>` : ""}
         </div>`;
 }
 
@@ -277,9 +266,6 @@ export class TimelineView {
     .tl-virtualized .tl-item{height:${ROW_HEIGHT}px;overflow:hidden}
     .tl-time{color:var(--text-muted);font-size:12px;font-variant-numeric:tabular-nums;flex-shrink:0;width:40px}
     .tl-item-main{min-width:0;flex:1}
-    .tl-item-del{flex-shrink:0;align-self:center;width:var(--touch-min);height:var(--touch-min);border-radius:7px;cursor:pointer;
-      background:transparent;border:1px solid transparent;color:var(--text-muted);opacity:0;transition:all .15s ease;
-      display:flex;align-items:center;justify-content:center;font-size:12px}
     .tl-item-title{font-size:13.5px;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .tl-item-sub{font-size:12px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
     .tl-item-meta{display:flex;gap:5px;margin-top:4px;flex-wrap:wrap}
@@ -299,8 +285,6 @@ export class TimelineView {
       .tl-reset:hover{background:rgba(var(--accent-rgb),.22);border-color:rgba(var(--accent-rgb),.45);color:var(--text-primary)}
       .tl-chart .tl-bar:hover{fill:var(--accent-blue-light);opacity:1}
       .tl-item:hover{background:rgba(var(--surface-rgb),.06)}
-      .tl-item:hover .tl-item-del{opacity:1}
-      .tl-item-del:hover{background:rgba(239,68,68,.16);border-color:rgba(239,68,68,.4);color:#f87171}
       .tl-more:hover{background:rgba(var(--accent-rgb),.22);border-color:rgba(var(--accent-rgb),.45);color:var(--text-primary)}
     }
     @media (min-width:640px){
@@ -308,7 +292,6 @@ export class TimelineView {
       .tl-chart svg{height:190px}
     }
     @media (min-width:1024px){
-      .tl-item-del{width:26px;height:26px}
       .tl-seg button,.tl-presets button,.tl-reset{min-height:auto}
       .tl-toolbar input[type=search]{height:auto;font-size:12.5px}
     }`;
@@ -400,39 +383,13 @@ export class TimelineView {
     this.tagSel.addEventListener("change", () => { this.state.tag = this.tagSel.value; this._onFiltersChanged(); });
     this.intentSel.addEventListener("change", () => { this.state.intent = this.intentSel.value; this._onFiltersChanged(); });
 
-    // Delegated note-open / delete
+    // Delegated note-open
     this.listEl.addEventListener("click", (e) => {
-      const del = e.target.closest(".tl-item-del[data-del-id]");
-      if (del) {
-        e.stopPropagation();
-        this._deleteItem(del.dataset.delId);
-        return;
-      }
       const item = e.target.closest(".tl-item[data-id]");
       if (item) this.onOpenNote?.(item.dataset.id, { leave: true });
       const more = e.target.closest(".tl-more");
       if (more) this._loadList(false);
     });
-
-    // Long-press row action sheet (phone's stand-in for the inline delete
-    // button, which is hidden on phone — see _rowHtml). Delegated once on
-    // `listEl`, the stable scroll container, rather than re-attached after
-    // every render: the list is rebuilt wholesale on every filter change and
-    // "Mehr laden" click, so a per-render subscription would either leak
-    // (each press firing the sheet once per accumulated subscription) or
-    // require careful unsubscribe bookkeeping on every render path. Because
-    // onLongPress's selector match is evaluated fresh at each pointerdown
-    // against whatever is currently in the DOM, one subscription against the
-    // never-replaced `listEl` node is correct for the component's entire
-    // (singleton, never-destroyed) lifetime.
-    onLongPress(
-      this.listEl,
-      (e) => {
-        if (!viewport.isPhone()) return; // read at call time, not construction
-        this._openRowSheet(e.longPressTarget);
-      },
-      { selector: ".tl-item" }
-    );
 
     // Windowed rendering (see _renderList) only ever holds the currently
     // fetched page(s) in `_results`; once virtualized, the "Mehr laden"
@@ -868,7 +825,7 @@ export class TimelineView {
 
   /** Per-row markup, identical whichever path renders it (see _renderList). */
   _rowHtml(r) {
-    return rowHtml(r, this._itemDate(r), !viewport.isPhone());
+    return rowHtml(r, this._itemDate(r));
   }
 
   /**
@@ -948,39 +905,6 @@ export class TimelineView {
       parts.push(`<button class="tl-more">Mehr laden (${this._results.length} von ${this._total})</button>`);
     }
     this._renderListShell(parts.join(""));
-  }
-
-  async _openRowSheet(row) {
-    const id = row?.dataset?.id;
-    if (!id) return;
-    const choice = await openSheet({
-      title: "Notiz",
-      items: [
-        { id: "open", icon: "↗", label: "Notiz öffnen" },
-        { id: "delete", iconName: "trash", label: "Notiz löschen", danger: true },
-      ],
-    });
-    if (choice === "open") this.onOpenNote?.(id, { leave: true });
-    if (choice === "delete") await this._deleteItem(id);
-  }
-
-  async _deleteItem(id) {
-    if (!(await confirmAction({
-      title: "Notiz löschen?",
-      message: "Notiz endgültig löschen? Das kann nicht rückgängig gemacht werden.",
-    }))) return;
-    try {
-      const res = await fetch(`${this.apiBase}/api/messages/${id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      this._results = this._results.filter((r) => r.message_id !== id);
-      this._total = Math.max(0, this._total - 1);
-      this._renderList();
-      this._updateCount();
-      toast.success("Notiz gelöscht");
-    } catch (err) {
-      console.error("[Timeline] delete failed:", err);
-      toast.error(`Löschen fehlgeschlagen: ${err.message}`);
-    }
   }
 
   _updateCount() {

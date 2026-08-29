@@ -57,12 +57,12 @@ export class ContextPanel {
     container.innerHTML = `
       <div class="context-panel">
         <div class="context-header">
-          <h3>Context & Assoziationen</h3>
+          <h3>Sidebar & Assoziationen</h3>
           <div style="display: flex; gap: 0.5rem; align-items: center;">
             <button class="refresh-btn deep-analyze-btn" id="triggerDeepAnalysis" title="Layer-2 Tiefenanalyse starten" aria-label="Layer-2 Tiefenanalyse starten" style="display:none;">
               ${icon("brain")}
             </button>
-            <button class="refresh-btn" id="refreshContext" title="Context aktualisieren" aria-label="Context aktualisieren">
+            <button class="refresh-btn" id="refreshContext" title="Sidebar aktualisieren" aria-label="Sidebar aktualisieren">
               ${icon("sync")}
             </button>
           </div>
