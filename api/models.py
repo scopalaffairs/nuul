@@ -132,8 +132,8 @@ class Work(Base):
         ),
         nullable=False,
     )
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-    deleted_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
+    deleted_at = Column(DateTime(timezone=True), nullable=True)
 
 
 class WorkRevision(Base):
@@ -161,7 +161,7 @@ class WorkRevision(Base):
     status = Column(String(32), nullable=False)
     content_hash = Column(String(64), nullable=False)
     change_kind = Column(String(32), nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
 
 
 class WorkRevisionNode(Base):

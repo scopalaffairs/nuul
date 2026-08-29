@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
-from sqlalchemy import create_engine, event, text
+from sqlalchemy import DateTime, create_engine, event, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
@@ -77,6 +77,20 @@ def test_work_model_uses_stable_identity_and_immutable_revision_tables():
     assert models.WorkRevisionNode.__tablename__ == "work_revision_nodes"
     assert models.Work.current_revision_id.nullable is False
     assert models.WorkRevisionNode.note_id.nullable is True
+
+
+@pytest.mark.parametrize(
+    "model,column_name",
+    [
+        (models.Work, "created_at"),
+        (models.Work, "deleted_at"),
+        (models.WorkRevision, "created_at"),
+    ],
+)
+def test_work_timestamp_columns_are_timezone_aware(model, column_name):
+    column = getattr(model, column_name).property.columns[0]
+    assert isinstance(column.type, DateTime)
+    assert column.type.timezone is True
 
 
 def test_work_revision_cycle_persists_and_reads_back(work_schema_db):
