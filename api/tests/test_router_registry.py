@@ -18,6 +18,7 @@ def test_registry_required_optional_split_is_explicit():
     optional = {m for (m, _a, _k, opt) in main._ROUTE_REGISTRY if opt}
     # Everything that loads today is required...
     assert "routes.messages" in required
+    assert "routes.works" in required
     assert "routes.media" in required
     assert "routes.analytics.analytics" in required
     # ...and duplicates is the only known-absent module kept optional.

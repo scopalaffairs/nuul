@@ -35,6 +35,11 @@ class TestIntegrationHealth:
         assert data["status"] in ["healthy", "degraded"]
         assert "PostgreSQL + pgvector" in data["components"]["database"]
 
+    def test_root_advertises_required_works_router(self, client):
+        response = client.get("/")
+        assert response.status_code == 200
+        assert response.json()["endpoints"]["works"] == "/api/works"
+
 
 class TestIntegrationMessages:
     """Integration tests for message operations."""

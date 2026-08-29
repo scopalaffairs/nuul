@@ -116,17 +116,24 @@ def validate_nodes(nodes: Iterable[WorkNodeInput]) -> None:
         visit(node_id)
 
 
-def _validate_note_ids(db: Session, nodes: Iterable[WorkNodeInput]) -> None:
+def _validate_note_ids(
+    db: Session,
+    nodes: Iterable[WorkNodeInput],
+    allowed_missing: set[UUID] | None = None,
+) -> set[UUID]:
     note_ids = {node.note_id for node in nodes if node.note_id is not None}
     if not note_ids:
-        return
+        return set()
     rows = db.query(Message.id).filter(Message.id.in_(note_ids)).all()
     found = {row[0] for row in rows}
-    missing = sorted(note_ids - found, key=str)
-    if missing:
+    missing = note_ids - found
+    newly_missing = sorted(missing - (allowed_missing or set()), key=str)
+    if newly_missing:
         raise InvalidWork(
-            "missing Note reference(s): " + ", ".join(str(note_id) for note_id in missing)
+            "missing Note reference(s): "
+            + ", ".join(str(note_id) for note_id in newly_missing)
         )
+    return missing
 
 
 def _stored_nodes(document: dict[str, Any], revision_id: UUID) -> list[WorkRevisionNode]:
@@ -149,7 +156,10 @@ def _stored_nodes(document: dict[str, Any], revision_id: UUID) -> list[WorkRevis
     ]
 
 
-def _node_payload(node: WorkRevisionNode) -> dict[str, Any]:
+def _node_payload(
+    node: WorkRevisionNode,
+    missing_note_ids: set[UUID] | None = None,
+) -> dict[str, Any]:
     return {
         "node_id": str(node.node_id),
         "parent_node_id": str(node.parent_node_id) if node.parent_node_id else None,
@@ -162,10 +172,16 @@ def _node_payload(node: WorkRevisionNode) -> dict[str, Any]:
         "target_words": node.target_words,
         "include_in_compile": node.include_in_compile,
         "metadata": node.metadata_json or {},
+        "note_missing": bool(
+            node.note_id is not None and node.note_id in (missing_note_ids or set())
+        ),
     }
 
 
-def _ordered_node_payloads(nodes: Iterable[WorkRevisionNode]) -> list[dict[str, Any]]:
+def _ordered_node_payloads(
+    nodes: Iterable[WorkRevisionNode],
+    missing_note_ids: set[UUID] | None = None,
+) -> list[dict[str, Any]]:
     children: dict[UUID | None, list[WorkRevisionNode]] = defaultdict(list)
     for node in nodes:
         children[node.parent_node_id].append(node)
@@ -176,7 +192,7 @@ def _ordered_node_payloads(nodes: Iterable[WorkRevisionNode]) -> list[dict[str, 
 
     def append_branch(parent_id: UUID | None) -> None:
         for node in children.get(parent_id, []):
-            ordered.append(_node_payload(node))
+            ordered.append(_node_payload(node, missing_note_ids))
             append_branch(node.node_id)
 
     append_branch(None)
@@ -193,6 +209,7 @@ def _work_payload(
     work: Work,
     revision: WorkRevision,
     nodes: Iterable[WorkRevisionNode],
+    missing_note_ids: set[UUID] | None = None,
 ) -> dict[str, Any]:
     return {
         "work_id": str(work.id),
@@ -200,7 +217,7 @@ def _work_payload(
         "title": revision.title,
         "work_type": revision.work_type,
         "status": revision.status,
-        "nodes": _ordered_node_payloads(nodes),
+        "nodes": _ordered_node_payloads(nodes, missing_note_ids),
     }
 
 
@@ -210,7 +227,7 @@ def create_work(
 ) -> dict[str, Any]:
     parsed = _as_document(document)
     validate_nodes(parsed.nodes)
-    _validate_note_ids(db, parsed.nodes)
+    missing_note_ids = _validate_note_ids(db, parsed.nodes)
     canonical = _canonical_document(parsed)
 
     work_id = uuid.uuid4()
@@ -231,7 +248,7 @@ def create_work(
     db.add(revision)
     db.add_all(nodes)
     db.commit()
-    return _work_payload(work, revision, nodes)
+    return _work_payload(work, revision, nodes, missing_note_ids)
 
 
 def replace_work(
@@ -253,22 +270,41 @@ def replace_work(
 
     parsed = _as_document(document)
     validate_nodes(parsed.nodes)
-    _validate_note_ids(db, parsed.nodes)
-    canonical = _canonical_document(parsed)
-    content_hash = canonical_hash(parsed)
-
     current_revision = db.query(WorkRevision).filter(
         WorkRevision.id == work.current_revision_id
     ).one()
     current_nodes = _load_revision_nodes(db, current_revision.id)
+    base_note_ids = {
+        node.note_id for node in current_nodes if node.note_id is not None
+    }
+    missing_note_ids = _validate_note_ids(
+        db,
+        parsed.nodes,
+        allowed_missing=base_note_ids,
+    )
+    canonical = _canonical_document(parsed)
+    content_hash = canonical_hash(parsed)
+
     if content_hash == current_revision.content_hash:
         return {
-            "work": _work_payload(work, current_revision, current_nodes),
+            "work": _work_payload(
+                work,
+                current_revision,
+                current_nodes,
+                missing_note_ids,
+            ),
             "changed": False,
         }
 
     current_node_document = sorted(
-        (_node_payload(node) for node in current_nodes),
+        (
+            {
+                key: value
+                for key, value in _node_payload(node).items()
+                if key != "note_missing"
+            }
+            for node in current_nodes
+        ),
         key=lambda node: node["node_id"],
     )
     change_kind = (
@@ -291,7 +327,10 @@ def replace_work(
     db.flush()
     work.current_revision_id = revision.id
     db.commit()
-    return {"work": _work_payload(work, revision, nodes), "changed": True}
+    return {
+        "work": _work_payload(work, revision, nodes, missing_note_ids),
+        "changed": True,
+    }
 
 
 def get_work(db: Session, work_id: UUID) -> dict[str, Any] | None:
@@ -304,7 +343,37 @@ def get_work(db: Session, work_id: UUID) -> dict[str, Any] | None:
     revision = db.query(WorkRevision).filter(
         WorkRevision.id == work.current_revision_id
     ).one()
-    return _work_payload(work, revision, _load_revision_nodes(db, revision.id))
+    nodes = _load_revision_nodes(db, revision.id)
+    note_ids = {node.note_id for node in nodes if node.note_id is not None}
+    found = {
+        row[0]
+        for row in db.query(Message.id).filter(Message.id.in_(note_ids)).all()
+    } if note_ids else set()
+    return _work_payload(work, revision, nodes, note_ids - found)
+
+
+def current_work_references(db: Session, note_id: UUID) -> list[dict[str, str]]:
+    """Return current nodes in live Works that reference one stable Note ID."""
+
+    rows = (
+        db.query(Work, WorkRevision, WorkRevisionNode)
+        .join(WorkRevision, WorkRevision.id == Work.current_revision_id)
+        .join(WorkRevisionNode, WorkRevisionNode.revision_id == WorkRevision.id)
+        .filter(
+            Work.deleted_at.is_(None),
+            WorkRevisionNode.note_id == note_id,
+        )
+        .order_by(Work.created_at.asc(), Work.id.asc(), WorkRevisionNode.node_id.asc())
+        .all()
+    )
+    return [
+        {
+            "work_id": str(work.id),
+            "work_title": revision.title,
+            "node_id": str(node.node_id),
+        }
+        for work, revision, node in rows
+    ]
 
 
 def list_works(db: Session, limit: int, offset: int) -> list[dict[str, Any]]:

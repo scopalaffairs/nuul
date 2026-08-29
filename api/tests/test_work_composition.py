@@ -15,6 +15,7 @@ from apps.work_composition import (
     WorkConflict,
     canonical_hash,
     create_work,
+    current_work_references,
     get_work,
     list_works,
     replace_work,
@@ -353,5 +354,64 @@ def test_create_validates_all_note_ids_in_one_query(work_schema_db):
                 db,
                 _document(title="Missing", nodes=[_node("missing-note", 0, note="absent")]),
             )
+    finally:
+        db.close()
+
+
+def test_dangling_note_reads_are_annotated_and_base_reference_remains_editable(
+    work_schema_db,
+):
+    note_id = _uuid("eventually-deleted-note")
+    node = _node("dangling-node", 0, note="eventually-deleted-note")
+    db = work_schema_db()
+    try:
+        db.execute(text("INSERT INTO messages (id) VALUES (:note_id)"), {"note_id": note_id})
+        db.commit()
+        created = create_work(
+            db,
+            _document(title="Dangling-safe Essay", nodes=[node]),
+        )
+        work_id = uuid.UUID(created["work_id"])
+        first_revision_id = uuid.UUID(created["revision_id"])
+
+        present = get_work(db, work_id)
+        assert present["nodes"][0]["note_missing"] is False
+        assert current_work_references(db, note_id) == [
+            {
+                "work_id": str(work_id),
+                "work_title": "Dangling-safe Essay",
+                "node_id": str(node.node_id),
+            }
+        ]
+
+        db.execute(text("DELETE FROM messages WHERE id = :note_id"), {"note_id": note_id})
+        db.commit()
+        dangling = get_work(db, work_id)
+        assert dangling["nodes"][0]["note_missing"] is True
+
+        changed_node = node.model_copy(deep=True)
+        changed_node.metadata = {"reordered": True}
+        changed = replace_work(
+            db,
+            work_id,
+            first_revision_id,
+            _document(title="Dangling-safe Essay", nodes=[changed_node]),
+        )
+        assert changed["changed"] is True
+        assert changed["work"]["nodes"][0]["note_missing"] is True
+
+        with pytest.raises(InvalidWork, match="missing Note"):
+            replace_work(
+                db,
+                work_id,
+                uuid.UUID(changed["work"]["revision_id"]),
+                _document(
+                    title="Dangling-safe Essay",
+                    nodes=[changed_node, _node("new-node", 1, note="never-existed")],
+                ),
+            )
+
+        assert soft_delete_work(db, work_id) is True
+        assert current_work_references(db, note_id) == []
     finally:
         db.close()
