@@ -21,7 +21,7 @@ from apps.work_composition import (
     soft_delete_work,
     validate_nodes,
 )
-from schemas import WorkDocumentInput, WorkNodeInput
+from schemas import WorkDocumentInput, WorkNodeInput, WorkReplaceInput
 
 
 pytestmark = pytest.mark.integration
@@ -286,6 +286,32 @@ def test_create_get_list_replace_noop_conflict_and_soft_delete(work_schema_db):
             item["work_id"] for item in list_works(db, 20, 0)
         }
         assert soft_delete_work(db, work_id) is False
+    finally:
+        db.close()
+
+
+def test_replace_work_ignores_request_base_revision_id_in_canonical_content(work_schema_db):
+    """A validated HTTP replace body is still identical document content."""
+    db = work_schema_db()
+    try:
+        created = create_work(db, _document(title="Request body no-op"))
+        work_id = uuid.UUID(created["work_id"])
+        revision_id = uuid.UUID(created["revision_id"])
+
+        result = replace_work(
+            db,
+            work_id,
+            revision_id,
+            WorkReplaceInput(
+                base_revision_id=revision_id,
+                title="Request body no-op",
+            ),
+        )
+
+        assert result["changed"] is False
+        assert db.query(models.WorkRevision).filter(
+            models.WorkRevision.work_id == work_id
+        ).count() == 1
     finally:
         db.close()
 

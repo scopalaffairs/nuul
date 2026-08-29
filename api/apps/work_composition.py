@@ -42,7 +42,10 @@ def _normalise(value: Any) -> Any:
 
 def _as_document(document: WorkDocumentInput | dict[str, Any]) -> WorkDocumentInput:
     if isinstance(document, WorkDocumentInput):
-        return document
+        document = document.model_dump(
+            mode="python",
+            include=set(WorkDocumentInput.model_fields),
+        )
     return WorkDocumentInput.model_validate(document)
 
 
