@@ -69,7 +69,8 @@ CREATE TABLE IF NOT EXISTS work_revisions (
     status VARCHAR(32) NOT NULL CHECK (status IN ('active', 'paused', 'complete')),
     content_hash VARCHAR(64) NOT NULL,
     change_kind VARCHAR(32) NOT NULL CHECK (change_kind IN ('initial', 'structure', 'metadata', 'restore')),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_work_revisions_work_content_hash UNIQUE (work_id, content_hash)
 );
 
 CREATE TABLE IF NOT EXISTS work_revision_nodes (
@@ -88,10 +89,19 @@ CREATE TABLE IF NOT EXISTS work_revision_nodes (
     PRIMARY KEY (revision_id, node_id)
 );
 
-ALTER TABLE works
-    ADD CONSTRAINT fk_works_current_revision
-    FOREIGN KEY (current_revision_id) REFERENCES work_revisions(id)
-    DEFERRABLE INITIALLY DEFERRED;
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'uq_work_revisions_work_content_hash') THEN
+        ALTER TABLE work_revisions
+            ADD CONSTRAINT uq_work_revisions_work_content_hash UNIQUE (work_id, content_hash);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_works_current_revision') THEN
+        ALTER TABLE works
+            ADD CONSTRAINT fk_works_current_revision
+            FOREIGN KEY (current_revision_id) REFERENCES work_revisions(id)
+            DEFERRABLE INITIALLY DEFERRED;
+    END IF;
+END $$;
 
 CREATE INDEX IF NOT EXISTS idx_work_revisions_work_id ON work_revisions(work_id);
 CREATE INDEX IF NOT EXISTS idx_work_revision_nodes_note_id ON work_revision_nodes(note_id);

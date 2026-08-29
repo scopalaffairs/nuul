@@ -2,7 +2,7 @@ import os
 import uuid
 from datetime import datetime
 
-from sqlalchemy import ARRAY, JSON, Boolean, Column, DDL, DateTime, Float, ForeignKey, Integer, String, Text, create_engine, event
+from sqlalchemy import ARRAY, JSON, Boolean, Column, DDL, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine, event
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
@@ -140,6 +140,9 @@ class WorkRevision(Base):
     """An immutable full structure snapshot for a Work."""
 
     __tablename__ = "work_revisions"
+    __table_args__ = (
+        UniqueConstraint("work_id", "content_hash", name="uq_work_revisions_work_content_hash"),
+    )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     work_id = Column(

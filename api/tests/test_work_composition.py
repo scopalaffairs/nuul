@@ -1,9 +1,11 @@
 """Work composition schema contracts, including real Postgres persistence."""
 import os
 import uuid
+from pathlib import Path
 
 import pytest
 from sqlalchemy import create_engine, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
 import models
@@ -12,6 +14,7 @@ import models
 pytestmark = pytest.mark.integration
 
 ADMIN_URL = os.getenv("DATABASE_URL", "postgresql://agent:secret@postgres:5432/agentic")
+MIGRATION_PATH = Path(__file__).parents[1] / "migrations" / "007_work_compositions.sql"
 
 
 def _admin_engine():
@@ -35,10 +38,10 @@ def work_schema_db():
     test_url = ADMIN_URL.rsplit("/", 1)[0] + f"/{dbname}"
     engine = create_engine(test_url)
     try:
-        with engine.connect() as conn:
-            conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
-            conn.commit()
-        models.Base.metadata.create_all(bind=engine)
+        migration_sql = MIGRATION_PATH.read_text()
+        with engine.begin() as conn:
+            conn.execute(text(migration_sql))
+            conn.execute(text(migration_sql))
         yield sessionmaker(bind=engine, autoflush=False)
     finally:
         engine.dispose()
@@ -94,4 +97,38 @@ def test_work_revision_cycle_persists_and_reads_back(work_schema_db):
         assert node.note_id is None
         assert node.metadata_json == {}
     finally:
+        db.close()
+
+
+def test_work_revision_rejects_duplicate_canonical_hash_for_one_work(work_schema_db):
+    """A canonical no-op cannot be persisted as a second revision."""
+    work_id, first_revision_id = uuid.uuid4(), uuid.uuid4()
+    db = work_schema_db()
+    try:
+        db.add(models.Work(id=work_id, current_revision_id=first_revision_id))
+        db.add(models.WorkRevision(
+            id=first_revision_id,
+            work_id=work_id,
+            title="Research notes",
+            work_type="research",
+            status="active",
+            content_hash="b" * 64,
+            change_kind="initial",
+        ))
+        db.commit()
+
+        db.add(models.WorkRevision(
+            id=uuid.uuid4(),
+            work_id=work_id,
+            parent_revision_id=first_revision_id,
+            title="Research notes",
+            work_type="research",
+            status="active",
+            content_hash="b" * 64,
+            change_kind="structure",
+        ))
+        with pytest.raises(IntegrityError):
+            db.commit()
+    finally:
+        db.rollback()
         db.close()
