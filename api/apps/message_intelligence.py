@@ -34,7 +34,12 @@ class MessageIntelligenceService:
     def __init__(self):
         self.openai_client = get_async_openai()
         
-    async def embed_message(self, message_id: UUID, force_reembed: bool = False) -> Dict:
+    async def embed_message(
+        self,
+        message_id: UUID,
+        force_reembed: bool = False,
+        revision_id: Optional[UUID] = None,
+    ) -> Dict:
         """
         Generate semantic embedding for a single message.
         
@@ -50,21 +55,28 @@ class MessageIntelligenceService:
             with engine.connect() as conn:
                 result = conn.execute(
                     text("""
-                        SELECT id, content, role, created_at, embedding
-                        FROM messages 
-                        WHERE id = :message_id
+                        SELECT m.id, r.id AS revision_id, r.content, m.role,
+                               m.created_at, r.embedding
+                        FROM messages m
+                        JOIN message_revisions r ON r.id = m.current_revision_id
+                        WHERE m.id = :message_id
+                          AND (
+                              CAST(:revision_id AS UUID) IS NULL
+                              OR r.id = CAST(:revision_id AS UUID)
+                          )
                     """),
-                    {"message_id": message_id}
+                    {"message_id": message_id, "revision_id": revision_id}
                 )
                 
                 row = result.first()
                 if not row:
-                    return {"error": f"Message {message_id} not found"}
+                    return {"error": f"Message {message_id} or current revision not found"}
                 
                 # Skip if already embedded and not forcing
                 if row.embedding is not None and not force_reembed:
                     return {
                         "message_id": str(message_id),
+                        "revision_id": str(row.revision_id),
                         "status": "already_embedded",
                         "embedding_dimensions": len(row.embedding) if row.embedding else 0
                     }
@@ -74,6 +86,7 @@ class MessageIntelligenceService:
                     return {"error": "Message content too short to embed"}
                 
                 content = row.content.strip()
+                embedded_revision_id = row.revision_id
             
             # Generate embedding with OpenAI
             embedding = await self._generate_message_embedding(content)
@@ -85,20 +98,37 @@ class MessageIntelligenceService:
             with engine.connect() as conn:
                 conn.execute(
                     text("""
-                        UPDATE messages 
+                        UPDATE message_revisions r
                         SET embedding = :embedding,
                             embedded_at = NOW()
-                        WHERE id = :message_id
+                        FROM messages m
+                        WHERE r.id = :revision_id
+                          AND m.id = :message_id
+                          AND m.current_revision_id = r.id
                     """),
                     {
                         "message_id": message_id,
+                        "revision_id": embedded_revision_id,
                         "embedding": embedding  # pgvector expects raw list, not str()
                     }
+                )
+                conn.execute(
+                    text("""
+                        UPDATE messages m
+                        SET embedding = r.embedding,
+                            embedded_at = r.embedded_at
+                        FROM message_revisions r
+                        WHERE m.id = :message_id
+                          AND r.id = :revision_id
+                          AND m.current_revision_id = r.id
+                    """),
+                    {"message_id": message_id, "revision_id": embedded_revision_id},
                 )
                 conn.commit()
             
             return {
                 "message_id": str(message_id),
+                "revision_id": str(embedded_revision_id),
                 "status": "embedded",
                 "embedding_dimensions": len(embedding),
                 "content_preview": content[:100] + "..." if len(content) > 100 else content

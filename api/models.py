@@ -2,7 +2,7 @@ import os
 import uuid
 from datetime import datetime
 
-from sqlalchemy import JSON, ARRAY, Column, DateTime, Float, Integer, String, Text, create_engine
+from sqlalchemy import JSON, ARRAY, Column, DDL, DateTime, Float, ForeignKey, Integer, String, Text, create_engine, event
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
@@ -69,12 +69,63 @@ class Message(Base):
     # Layer 2: Deep LLM analysis tracking
     deep_analyzed_at = Column(DateTime)  # When deep analysis was performed
 
+    # Stable note identity points at the current immutable content snapshot.
+    # `content` remains a compatibility projection while older readers are
+    # migrated; revision rows are the authoritative history.
+    current_revision_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey(
+            "message_revisions.id",
+            name="fk_messages_current_revision",
+            deferrable=True,
+            initially="DEFERRED",
+        ),
+        nullable=False,
+    )
+
+
+class MessageRevision(Base):
+    """Immutable, full-content snapshot belonging to a stable Message note."""
+
+    __tablename__ = "message_revisions"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    message_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("messages.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    parent_revision_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("message_revisions.id", ondelete="RESTRICT"),
+        nullable=True,
+    )
+    content = Column(Text, nullable=False)
+    content_hash = Column(String(64), nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    edit_session_id = Column(String(255), nullable=True)
+    save_kind = Column(String(20), nullable=False, default="autosave")
+    restored_from_revision_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("message_revisions.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    embedding = Column(Vector(1536), nullable=True)
+    embedded_at = Column(DateTime, nullable=True)
+    deep_analyzed_at = Column(DateTime, nullable=True)
+
 
 class Classification(Base):
     __tablename__ = "classifications"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     message_id = Column(UUID(as_uuid=True), nullable=False)
+    revision_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("message_revisions.id", ondelete="CASCADE"),
+        nullable=False,
+    )
     intent = Column(String(255))
     confidence = Column(Integer)
     summary = Column(Text)
@@ -108,6 +159,16 @@ class KBEdge(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     source_id = Column(UUID(as_uuid=True), nullable=False)
     target_id = Column(UUID(as_uuid=True), nullable=False)
+    source_revision_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("message_revisions.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    target_revision_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("message_revisions.id", ondelete="CASCADE"),
+        nullable=False,
+    )
 
     # Layer 1: Base similarity weights
     semantic_weight = Column(Float, nullable=False, default=0)
@@ -144,6 +205,11 @@ class KBEdgeUpdateLog(Base):
     __tablename__ = "kb_edge_update_log"
 
     message_id = Column(UUID(as_uuid=True), primary_key=True)
+    revision_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("message_revisions.id", ondelete="CASCADE"),
+        nullable=False,
+    )
     last_computed = Column(DateTime, default=datetime.utcnow)
     edge_count = Column(Integer, default=0)
     computation_time_ms = Column(Integer, default=0)
@@ -237,6 +303,57 @@ class MediaRendition(Base):
     width = Column(Integer)
     height = Column(Integer)
     size_bytes = Column(Integer)
+
+
+# Fresh disposable databases created directly from SQLAlchemy metadata (the
+# Canvas integration suite is one) must enforce the same invariant as
+# migration 006. Raw SQL producers are covered by the migration; ORM-only
+# schemas get the equivalent triggers here after every table exists.
+event.listen(
+    Base.metadata,
+    "after_create",
+    DDL("""
+        CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
+        CREATE OR REPLACE FUNCTION prepare_initial_message_revision()
+        RETURNS TRIGGER AS $$
+        BEGIN
+            IF NEW.current_revision_id IS NULL THEN
+                NEW.current_revision_id := gen_random_uuid();
+            END IF;
+            NEW.content := replace(replace(NEW.content, E'\\r\\n', E'\\n'), E'\\r', E'\\n');
+            RETURN NEW;
+        END;
+        $$ LANGUAGE plpgsql;
+
+        CREATE OR REPLACE FUNCTION insert_initial_message_revision()
+        RETURNS TRIGGER AS $$
+        BEGIN
+            INSERT INTO message_revisions (
+                id, message_id, content, content_hash, created_at, save_kind
+            ) VALUES (
+                NEW.current_revision_id,
+                NEW.id,
+                NEW.content,
+                encode(digest(convert_to(NEW.content, 'UTF8'), 'sha256'), 'hex'),
+                COALESCE(NEW.created_at, NOW()),
+                'initial'
+            ) ON CONFLICT (id) DO NOTHING;
+            RETURN NEW;
+        END;
+        $$ LANGUAGE plpgsql;
+
+        DROP TRIGGER IF EXISTS trg_prepare_initial_message_revision ON messages;
+        CREATE TRIGGER trg_prepare_initial_message_revision
+            BEFORE INSERT ON messages
+            FOR EACH ROW EXECUTE FUNCTION prepare_initial_message_revision();
+
+        DROP TRIGGER IF EXISTS trg_insert_initial_message_revision ON messages;
+        CREATE TRIGGER trg_insert_initial_message_revision
+            AFTER INSERT ON messages
+            FOR EACH ROW EXECUTE FUNCTION insert_initial_message_revision();
+    """),
+)
 
 
 # Dependency function

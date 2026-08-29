@@ -1,0 +1,214 @@
+import { describe, expect, it, vi } from "vitest";
+import FocusWriterApp from "./main-focus.js";
+import { FocusWriter } from "./components/focus-writer.js";
+
+describe("opening a note cannot retarget a pending autosave", () => {
+  it("flushes the current editor before changing navigation or note identity", async () => {
+    const order = [];
+    const app = Object.create(FocusWriterApp.prototype);
+    app.editor = {
+      flushAutosave: vi.fn(async () => order.push("flush-current")),
+    };
+    app._history = {
+      navigate: (id) => order.push(`navigate:${id}`),
+    };
+    app._applyNote = vi.fn(async (id) => order.push(`open:${id}`));
+
+    await app.loadNote("next-note");
+
+    expect(order).toEqual([
+      "flush-current",
+      "navigate:next-note",
+      "open:next-note",
+    ]);
+  });
+
+  it("flushes before traversing back history", async () => {
+    const order = [];
+    const app = Object.create(FocusWriterApp.prototype);
+    app.editor = {
+      flushAutosave: vi.fn(async () => order.push("flush-current")),
+    };
+    app._history = {
+      canGoBack: () => true,
+      goBack: () => {
+        order.push("history-back");
+        return "previous-note";
+      },
+    };
+    app._applyNote = vi.fn(async (id) => order.push(`open:${id}`));
+
+    await app._goBack();
+
+    expect(order).toEqual([
+      "flush-current",
+      "history-back",
+      "open:previous-note",
+    ]);
+  });
+
+  it("flushes before starting a new note", async () => {
+    const order = [];
+    const app = Object.create(FocusWriterApp.prototype);
+    app.editor = {
+      flushAutosave: vi.fn(async () => order.push("flush-current")),
+      focus: vi.fn(async () => order.push("focus")),
+    };
+    app._history = {
+      navigate: (id) => order.push(`navigate:${id}`),
+    };
+    app._applyNote = vi.fn(async (id) => order.push(`open:${id}`));
+
+    await app.newNote();
+
+    expect(order).toEqual([
+      "flush-current",
+      "navigate:null",
+      "open:null",
+      "focus",
+    ]);
+  });
+
+  it("finishes loading editor content before changing the active note identity", async () => {
+    const order = [];
+    const app = Object.create(FocusWriterApp.prototype);
+    app.editor = {
+      setContent: vi.fn(async () => order.push("content-ready")),
+      setNoteDates: vi.fn(),
+    };
+    app.contextPanel = {
+      loadContext: vi.fn(async () => {}),
+      itemCount: () => 0,
+    };
+    app.shell = { setContextBadge: vi.fn() };
+    app._signal = vi.fn();
+    app.updateEditIndicator = vi.fn(() => order.push("identity-ready"));
+    app._apiBase = () => "";
+    global.fetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ content: "next", created_at: null, updated_at: null }),
+    }));
+
+    await app._applyNote("next-note");
+
+    expect(order).toEqual(["content-ready", "identity-ready"]);
+  });
+});
+
+describe("FocusWriter.flushAutosave", () => {
+  it("cancels the pending timer and persists dirty content before a note switch", async () => {
+    const writer = Object.create(FocusWriter.prototype);
+    writer.autosaveTimer = setTimeout(() => {}, 60_000);
+    writer.isDirty = true;
+    writer.save = vi.fn(async () => {});
+
+    await writer.flushAutosave();
+
+    expect(writer.autosaveTimer).toBeNull();
+    expect(writer.save).toHaveBeenCalledOnce();
+  });
+
+  it("marks a timer-driven save as autosave", async () => {
+    vi.useFakeTimers();
+    const writer = Object.create(FocusWriter.prototype);
+    writer.autosaveDelay = 3000;
+    writer.autosaveTimer = null;
+    writer.isDirty = true;
+    writer.save = vi.fn(async () => {});
+
+    writer.scheduleAutosave();
+    await vi.advanceTimersByTimeAsync(3000);
+
+    expect(writer.save).toHaveBeenCalledWith("autosave");
+    vi.useRealTimers();
+  });
+
+  it("keeps edits made during an in-flight save dirty", async () => {
+    let finishSave;
+    const writer = Object.create(FocusWriter.prototype);
+    writer.isDirty = true;
+    writer.changeVersion = 1;
+    writer._saveInFlight = null;
+    writer._whenReady = vi.fn(async () => true);
+    writer.updateSaveIndicator = vi.fn();
+    writer.scheduleAutosave = vi.fn();
+    writer.editor = {
+      storage: { markdown: { getMarkdown: () => "first snapshot" } },
+      getText: () => "first snapshot",
+      getJSON: () => ({
+        type: "doc",
+        content: [{ type: "paragraph", content: [{ type: "text", text: "first" }] }],
+      }),
+    };
+    writer.onSave = vi.fn(() => new Promise(resolve => { finishSave = resolve; }));
+
+    const saving = writer.save("autosave");
+    await Promise.resolve();
+    writer.changeVersion = 2;
+    finishSave("note-1");
+    await saving;
+
+    expect(writer.isDirty).toBe(true);
+    expect(writer.scheduleAutosave).toHaveBeenCalledOnce();
+  });
+});
+
+describe("revision-aware saves", () => {
+  it("sends the loaded revision and preserves dates for an unchanged save", async () => {
+    const app = Object.create(FocusWriterApp.prototype);
+    app.currentEditingNoteId = "note-1";
+    app.currentRevisionId = "revision-1";
+    app.currentEditSessionId = "session-1";
+    app._noteDates = { createdAt: "2025-03-20T10:00:00", updatedAt: null };
+    app._setSave = vi.fn();
+    app._apiBase = () => "";
+    app._signal = vi.fn();
+    app.updateEditIndicator = vi.fn();
+    app.editor = { setNoteDates: vi.fn() };
+    app._history = { setCurrent: vi.fn() };
+    app._syncManualLinks = vi.fn();
+    app.contextPanel = { loadContext: vi.fn(), itemCount: () => 0 };
+    app.shell = { setContextBadge: vi.fn() };
+    global.fetch = vi.fn(async (_url, request) => ({
+      ok: true,
+      json: async () => ({
+        status: "unchanged",
+        message_id: "note-1",
+        revision_id: "revision-1",
+      }),
+      request,
+    }));
+
+    const result = await app.handleSave("same content", "same content", {
+      saveKind: "autosave",
+    });
+
+    const request = global.fetch.mock.calls[0][1];
+    expect(JSON.parse(request.body)).toEqual({
+      content: "same content",
+      base_revision_id: "revision-1",
+      edit_session_id: "session-1",
+      save_kind: "autosave",
+    });
+    expect(result).toBe("note-1");
+    expect(app._noteDates.updatedAt).toBeNull();
+    expect(app._signal).not.toHaveBeenCalledWith("note-saved");
+    expect(app._syncManualLinks).not.toHaveBeenCalled();
+  });
+
+  it("groups consecutive autosaves from one editing session", () => {
+    const app = Object.create(FocusWriterApp.prototype);
+    const revisions = [
+      { id: "r4", save_kind: "checkpoint", edit_session_id: "s2" },
+      { id: "r3", save_kind: "autosave", edit_session_id: "s1" },
+      { id: "r2", save_kind: "autosave", edit_session_id: "s1" },
+      { id: "r1", save_kind: "initial", edit_session_id: null },
+    ];
+
+    expect(app._groupRevisions(revisions)).toEqual([
+      { revision: revisions[0], revisionIds: ["r4"], count: 1 },
+      { revision: revisions[1], revisionIds: ["r3", "r2"], count: 2 },
+      { revision: revisions[3], revisionIds: ["r1"], count: 1 },
+    ]);
+  });
+});

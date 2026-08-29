@@ -308,6 +308,30 @@ class TestIntegrationDeleteMessage:
 class TestIntegrationConversationDetail:
     """Integration tests for GET /api/conversations/{id} message fields."""
 
+    def test_identical_save_is_a_noop(self, client, test_session_id):
+        session_id = f"{test_session_id}_identical_save"
+        content = "Opening this note must not count as an edit"
+        create_response = client.post(
+            "/api/messages",
+            json={"session_id": session_id, "content": content, "role": "user"},
+            params={"auto_embed": "false"},
+        )
+        assert create_response.status_code == 200
+        message_id = create_response.json()["message_id"]
+
+        before = client.get(f"/api/messages/{message_id}").json()
+        save_response = client.put(
+            f"/api/messages/{message_id}",
+            json={"content": content},
+            params={"auto_classify": "false", "auto_embed": "false"},
+        )
+        after = client.get(f"/api/messages/{message_id}").json()
+
+        assert save_response.status_code == 200
+        assert save_response.json()["status"] == "unchanged"
+        assert save_response.json()["updated"] is False
+        assert after["updated_at"] == before["updated_at"]
+
     def test_edited_message_updated_at_differs_from_created_at(self, client, test_session_id):
         session_id = f"{test_session_id}_updated_at"
         create_response = client.post(
@@ -336,6 +360,275 @@ class TestIntegrationConversationDetail:
 
         assert message["updated_at"] is not None
         assert message["updated_at"] != message["created_at"]
+
+
+class TestIntegrationMessageRevisions:
+    """Stable note IDs point at immutable content revisions."""
+
+    def test_create_exposes_initial_revision_and_history(self, client, test_session_id):
+        content = "The first immutable snapshot"
+        create_response = client.post(
+            "/api/messages",
+            json={
+                "session_id": f"{test_session_id}_initial_revision",
+                "content": content,
+                "role": "user",
+            },
+            params={"auto_embed": "false"},
+        )
+
+        assert create_response.status_code == 200
+        created = create_response.json()
+        revision_id = created["revision_id"]
+
+        note_response = client.get(f"/api/messages/{created['message_id']}")
+        assert note_response.status_code == 200
+        assert note_response.json()["revision_id"] == revision_id
+
+        history_response = client.get(
+            f"/api/messages/{created['message_id']}/revisions"
+        )
+        assert history_response.status_code == 200
+        history = history_response.json()
+        assert history["current_revision_id"] == revision_id
+        assert [(item["id"], item["content"]) for item in history["revisions"]] == [
+            (revision_id, content)
+        ]
+        assert history["revisions"][0]["parent_revision_id"] is None
+        assert history["revisions"][0]["save_kind"] == "initial"
+
+    def test_changed_save_appends_snapshot_but_identical_save_does_not(
+        self, client, test_session_id
+    ):
+        original = "Original snapshot"
+        changed = "Changed snapshot"
+        created = client.post(
+            "/api/messages",
+            json={
+                "session_id": f"{test_session_id}_append_revision",
+                "content": original,
+                "role": "user",
+            },
+            params={"auto_embed": "false"},
+        ).json()
+
+        update_response = client.put(
+            f"/api/messages/{created['message_id']}",
+            json={
+                "content": changed,
+                "base_revision_id": created["revision_id"],
+                "edit_session_id": "editing-session-1",
+                "save_kind": "autosave",
+            },
+            params={"auto_classify": "false", "auto_embed": "false"},
+        )
+        assert update_response.status_code == 200
+        updated = update_response.json()
+        assert updated["status"] == "updated"
+        assert updated["revision_id"] != created["revision_id"]
+
+        unchanged_response = client.put(
+            f"/api/messages/{created['message_id']}",
+            json={
+                "content": changed,
+                "base_revision_id": updated["revision_id"],
+                "edit_session_id": "editing-session-1",
+                "save_kind": "autosave",
+            },
+            params={"auto_classify": "false", "auto_embed": "false"},
+        )
+        assert unchanged_response.status_code == 200
+        assert unchanged_response.json()["status"] == "unchanged"
+        assert unchanged_response.json()["revision_id"] == updated["revision_id"]
+
+        history = client.get(
+            f"/api/messages/{created['message_id']}/revisions"
+        ).json()
+        assert history["current_revision_id"] == updated["revision_id"]
+        assert len(history["revisions"]) == 2
+        current, initial = history["revisions"]
+        assert current["content"] == changed
+        assert current["parent_revision_id"] == created["revision_id"]
+        assert current["edit_session_id"] == "editing-session-1"
+        assert initial["id"] == created["revision_id"]
+        assert initial["content"] == original
+
+    def test_stale_base_revision_is_rejected(self, client, test_session_id):
+        created = client.post(
+            "/api/messages",
+            json={
+                "session_id": f"{test_session_id}_revision_conflict",
+                "content": "Shared starting point",
+                "role": "user",
+            },
+            params={"auto_embed": "false"},
+        ).json()
+        first_update = client.put(
+            f"/api/messages/{created['message_id']}",
+            json={
+                "content": "Saved by editor one",
+                "base_revision_id": created["revision_id"],
+            },
+            params={"auto_embed": "false"},
+        ).json()
+
+        stale_update = client.put(
+            f"/api/messages/{created['message_id']}",
+            json={
+                "content": "Would overwrite editor one",
+                "base_revision_id": created["revision_id"],
+            },
+            params={"auto_embed": "false"},
+        )
+
+        assert stale_update.status_code == 409
+        detail = stale_update.json()["detail"]
+        assert detail["code"] == "revision_conflict"
+        assert detail["current_revision_id"] == first_update["revision_id"]
+        assert client.get(
+            f"/api/messages/{created['message_id']}"
+        ).json()["content"] == "Saved by editor one"
+
+    def test_restore_appends_a_new_revision(self, client, test_session_id):
+        created = client.post(
+            "/api/messages",
+            json={
+                "session_id": f"{test_session_id}_restore_revision",
+                "content": "Version worth restoring",
+                "role": "user",
+            },
+            params={"auto_embed": "false"},
+        ).json()
+        changed = client.put(
+            f"/api/messages/{created['message_id']}",
+            json={
+                "content": "Later version",
+                "base_revision_id": created["revision_id"],
+            },
+            params={"auto_embed": "false"},
+        ).json()
+
+        restore_response = client.post(
+            f"/api/messages/{created['message_id']}/revisions/"
+            f"{created['revision_id']}/restore",
+            json={
+                "base_revision_id": changed["revision_id"],
+                "edit_session_id": "restore-session",
+            },
+            params={"auto_embed": "false"},
+        )
+
+        assert restore_response.status_code == 200
+        restored = restore_response.json()
+        assert restored["revision_id"] not in {
+            created["revision_id"], changed["revision_id"]
+        }
+        assert restored["content"] == "Version worth restoring"
+
+        history = client.get(
+            f"/api/messages/{created['message_id']}/revisions"
+        ).json()
+        assert len(history["revisions"]) == 3
+        head = history["revisions"][0]
+        assert head["id"] == restored["revision_id"]
+        assert head["parent_revision_id"] == changed["revision_id"]
+        assert head["restored_from_revision_id"] == created["revision_id"]
+        assert head["save_kind"] == "restore"
+
+    def test_direct_message_insert_still_gets_an_initial_revision(
+        self, client, test_session_id
+    ):
+        """Protect legacy import/chat paths that construct Message directly."""
+        from models import Conversation, Message, SessionLocal
+
+        session_id = f"{test_session_id}_legacy_insert"
+        client.post(
+            "/api/messages",
+            json={"session_id": session_id, "content": "Conversation seed"},
+            params={"auto_embed": "false"},
+        )
+        db = SessionLocal()
+        try:
+            conversation = db.query(Conversation).filter(
+                Conversation.session_id == session_id
+            ).one()
+            message = Message(
+                conversation_id=conversation.id,
+                role="assistant",
+                content="Inserted through a legacy code path",
+                message_type="text",
+            )
+            db.add(message)
+            db.commit()
+            db.refresh(message)
+            message_id = str(message.id)
+        finally:
+            db.close()
+
+        history = client.get(f"/api/messages/{message_id}/revisions")
+        assert history.status_code == 200
+        data = history.json()
+        assert data["current_revision_id"]
+        assert len(data["revisions"]) == 1
+        assert data["revisions"][0]["content"] == "Inserted through a legacy code path"
+        assert data["revisions"][0]["save_kind"] == "initial"
+
+    def test_derived_rows_record_the_revisions_they_describe(
+        self, client, test_session_id
+    ):
+        from sqlalchemy import text
+        from models import Classification, KBEdge, SessionLocal
+
+        first = client.post(
+            "/api/messages",
+            json={
+                "session_id": f"{test_session_id}_derived_revision",
+                "content": "First classified note",
+            },
+            params={"auto_embed": "false"},
+        ).json()
+        second = client.post(
+            "/api/messages",
+            json={
+                "session_id": f"{test_session_id}_derived_revision",
+                "content": "Second related note",
+            },
+            params={"auto_embed": "false"},
+        ).json()
+
+        db = SessionLocal()
+        try:
+            classification = Classification(
+                message_id=first["message_id"], intent="test", confidence=90
+            )
+            edge = KBEdge(
+                source_id=first["message_id"],
+                target_id=second["message_id"],
+                semantic_weight=0.5,
+                shared_tag_weight=0,
+                conversation_weight=0,
+                weight=0.5,
+            )
+            db.add_all([classification, edge])
+            db.commit()
+
+            classification_revision = db.execute(
+                text("SELECT revision_id FROM classifications WHERE id = :id"),
+                {"id": classification.id},
+            ).scalar_one()
+            edge_revisions = db.execute(
+                text(
+                    "SELECT source_revision_id, target_revision_id "
+                    "FROM kb_edge WHERE id = :id"
+                ),
+                {"id": edge.id},
+            ).one()
+        finally:
+            db.close()
+
+        assert str(classification_revision) == first["revision_id"]
+        assert str(edge_revisions.source_revision_id) == first["revision_id"]
+        assert str(edge_revisions.target_revision_id) == second["revision_id"]
 
 
 if __name__ == "__main__":

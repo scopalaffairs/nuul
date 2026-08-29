@@ -12,6 +12,7 @@ import toast from './utils/toast.js';
 import { NoteHistory } from './services/note-history.js';
 import viewport from './services/viewport.js';
 import { confirmAction } from './utils/confirm.js';
+import { openSheet } from './components/sheet.js';
 import { AppShell } from './components/app-shell.js';
 import { registerServiceWorker } from './utils/sw-register.js';
 import { WORKSPACES, PANELS, workspaceById } from './workspaces/registry.js';
@@ -30,11 +31,18 @@ import { getOrCreateSessionId } from './utils/session-id.js';
  */
 const DEFAULT_WORKSPACE = WORKSPACES[0].id;
 
+function newEditSessionId() {
+  return globalThis.crypto?.randomUUID?.()
+    || `edit-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
 class FocusWriterApp {
   constructor() {
     this.editor = null;
     this.contextPanel = null;
     this.currentEditingNoteId = null; // Track which note we're editing
+    this.currentRevisionId = null;
+    this.currentEditSessionId = newEditSessionId();
     this._history = new NoteHistory(null); // Back/forward stack for note navigation
     this._live = new Map();      // id -> workspace instance
     this._mounting = new Map();  // id -> Promise<instance>
@@ -52,8 +60,8 @@ class FocusWriterApp {
     this.editor = new FocusWriter({
       containerId: 'ws-editor',
       autosaveDelay: 3000, // 3 seconds
-      onSave: async (content, plainText) => {
-        return await this.handleSave(content, plainText);
+      onSave: async (content, plainText, options) => {
+        return await this.handleSave(content, plainText, options);
       },
       onDelete: async () => {
         await this.deleteCurrentNote();
@@ -127,7 +135,7 @@ class FocusWriterApp {
     console.log('   Ctrl+K - Focus search');
   }
 
-  async handleSave(content, plainText) {
+  async handleSave(content, plainText, { saveKind = 'checkpoint' } = {}) {
     const isEditing = !!this.currentEditingNoteId;
     console.log(isEditing ? `✏️ Updating note ${this.currentEditingNoteId}...` : '💾 Creating new note...');
     this._setSave('saving');
@@ -146,15 +154,30 @@ class FocusWriterApp {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             content: content,
+            base_revision_id: this.currentRevisionId,
+            edit_session_id: this.currentEditSessionId,
+            save_kind: saveKind,
           }),
         });
 
         if (!response.ok) {
+          const error = await response.json().catch(() => ({}));
+          if (response.status === 409) {
+            throw new Error(
+              error.detail?.message || 'Die Notiz wurde zwischenzeitlich geändert.'
+            );
+          }
           throw new Error(`Update failed: ${response.statusText}`);
         }
 
         const data = await response.json();
         noteId = data.message_id || data.id || this.currentEditingNoteId;
+        this.currentRevisionId = data.revision_id || this.currentRevisionId;
+
+        if (data.status === 'unchanged') {
+          this._setSave('saved');
+          return noteId;
+        }
 
         this._noteDates = {
           createdAt: this._noteDates?.createdAt || null,
@@ -181,6 +204,7 @@ class FocusWriterApp {
 
         const data = await response.json();
         noteId = data.message_id || data.id;
+        this.currentRevisionId = data.revision_id || null;
 
         this._noteDates = {
           createdAt: new Date().toISOString(),
@@ -291,6 +315,7 @@ class FocusWriterApp {
   // command palette). Always records the navigation in the back/forward
   // history stack — see _goBack()/_goForward().
   async loadNote(noteId) {
+    await this.editor.flushAutosave();
     this._history.navigate(noteId);
     await this._applyNote(noteId);
   }
@@ -300,10 +325,12 @@ class FocusWriterApp {
   // (which manage history themselves).
   async _applyNote(noteId) {
     if (noteId === null) {
-      this.editor.clear();
+      await this.editor.clear();
       this.contextPanel.clear();
       this._noteDates = null;
       this.currentEditingNoteId = null;
+      this.currentRevisionId = null;
+      this.currentEditSessionId = newEditSessionId();
       this._signal('note-current');
       this.updateEditIndicator();
       this.shell.setContextBadge(0);
@@ -317,7 +344,7 @@ class FocusWriterApp {
       const note = await response.json();
 
       // Load content into editor
-      this.editor.setContent(note.content || '');
+      await this.editor.setContent(note.content || '');
 
       // Show created/modified dates (imported LLM messages carry their
       // original per-message timestamp in created_at)
@@ -325,6 +352,8 @@ class FocusWriterApp {
         createdAt: note.created_at || null,
         updatedAt: note.updated_at || null,
       };
+      this.currentRevisionId = note.revision_id || null;
+      this.currentEditSessionId = newEditSessionId();
       this.editor.setNoteDates(this._noteDates);
 
       // Set edit mode
@@ -351,12 +380,14 @@ class FocusWriterApp {
 
   async _goBack() {
     if (!this._history.canGoBack()) return;
+    await this.editor.flushAutosave();
     const noteId = this._history.goBack();
     await this._applyNote(noteId);
   }
 
   async _goForward() {
     if (!this._history.canGoForward()) return;
+    await this.editor.flushAutosave();
     const noteId = this._history.goForward();
     await this._applyNote(noteId);
   }
@@ -422,11 +453,94 @@ class FocusWriterApp {
     this.shell.setTitle(this.currentEditingNoteId ? '✏️ Notiz' : '');
   }
 
+  _groupRevisions(revisions) {
+    const groups = [];
+    for (const revision of revisions) {
+      const previous = groups[groups.length - 1];
+      const joinsAutosaveSession = revision.save_kind === 'autosave'
+        && revision.edit_session_id
+        && previous?.revision.save_kind === 'autosave'
+        && previous.revision.edit_session_id === revision.edit_session_id;
+      if (joinsAutosaveSession) {
+        previous.revisionIds.push(revision.id);
+        previous.count += 1;
+      } else {
+        groups.push({ revision, revisionIds: [revision.id], count: 1 });
+      }
+    }
+    return groups;
+  }
+
+  _revisionLabel({ revision, count }) {
+    const kind = revision.save_kind === 'initial' ? 'Erstellt'
+      : revision.save_kind === 'checkpoint' ? 'Checkpoint'
+        : revision.save_kind === 'restore' ? 'Wiederhergestellt'
+          : count > 1 ? `Bearbeitung · ${count} Autosaves` : 'Autosave';
+    const time = revision.created_at
+      ? new Date(revision.created_at).toLocaleString('de-DE', {
+        day: '2-digit', month: '2-digit', year: 'numeric',
+        hour: '2-digit', minute: '2-digit',
+      })
+      : '';
+    const preview = (revision.content || '').split('\n').find(line => line.trim())
+      ?.replace(/^#+\s*/, '').slice(0, 60) || 'Leere Notiz';
+    return `${kind} · ${time} — ${preview}`;
+  }
+
+  async openRevisionHistory() {
+    if (!this.currentEditingNoteId) {
+      toast.warning('Keine gespeicherte Notiz geöffnet.');
+      return;
+    }
+    await this.editor.flushAutosave();
+    const noteId = this.currentEditingNoteId;
+    const response = await fetch(`${this._apiBase()}/api/messages/${noteId}/revisions`);
+    if (!response.ok) throw new Error(`History failed: ${response.statusText}`);
+    const history = await response.json();
+    const groups = this._groupRevisions(history.revisions || []);
+    const revisionId = await openSheet({
+      title: 'Versionsverlauf',
+      items: groups.map(group => ({
+        id: group.revision.id,
+        icon: group.revision.id === history.current_revision_id ? '●' : '○',
+        label: this._revisionLabel(group),
+        disabled: group.revision.id === history.current_revision_id,
+      })),
+    });
+    if (!revisionId) return;
+    if (!(await confirmAction({
+      title: 'Version wiederherstellen?',
+      message: 'Der aktuelle Stand bleibt erhalten. Die gewählte Version wird als neue Revision angefügt.',
+      confirmLabel: 'Wiederherstellen',
+      danger: false,
+    }))) return;
+
+    const restoreResponse = await fetch(
+      `${this._apiBase()}/api/messages/${noteId}/revisions/${revisionId}/restore`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          base_revision_id: history.current_revision_id,
+          edit_session_id: this.currentEditSessionId,
+        }),
+      }
+    );
+    if (!restoreResponse.ok) {
+      const error = await restoreResponse.json().catch(() => ({}));
+      throw new Error(error.detail?.message || `Restore failed: ${restoreResponse.statusText}`);
+    }
+    await this._applyNote(noteId);
+    this._signal('note-saved');
+    toast.success('Version als neue Revision wiederhergestellt');
+  }
+
   // Public API
-  newNote() {
+  async newNote() {
+    await this.editor.flushAutosave();
     this._history.navigate(null);
-    this._applyNote(null);
-    this.editor.focus();
+    await this._applyNote(null);
+    await this.editor.focus();
     console.log('📄 Neue Notiz erstellen');
   }
 
@@ -451,6 +565,7 @@ class FocusWriterApp {
       case 'forward': return this._goForward();
       case 'new-session': return this.editor.newSession();
       case 'import': return this.editor.openFileUpload();
+      case 'history': return this.openRevisionHistory();
       case 'delete': return this.deleteCurrentNote();
     }
   }

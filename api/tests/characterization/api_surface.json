@@ -263,6 +263,12 @@
       "GET",
       "PUT"
     ],
+    "/api/messages/{message_id}/revisions": [
+      "GET"
+    ],
+    "/api/messages/{message_id}/revisions/{revision_id}/restore": [
+      "POST"
+    ],
     "/api/wellness/sessions": [
       "GET"
     ],

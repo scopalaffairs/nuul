@@ -67,6 +67,8 @@ export class FocusWriter {
     this.autosaveTimer = null;
     this.currentNoteId = null;
     this.isDirty = false;
+    this.changeVersion = 0;
+    this._saveInFlight = null;
 
     /**
      * Resolves once init() has finished — i.e. once `this.editor` exists.
@@ -332,6 +334,7 @@ export class FocusWriter {
       },
       onUpdate: ({ editor }) => {
         this.isDirty = true;
+        this.changeVersion += 1;
         this.updateSaveIndicator("unsaved");
         this.scheduleAutosave();
         this._noteLinkAutocomplete?.checkTrigger();
@@ -1470,46 +1473,76 @@ export class FocusWriter {
 
     this.autosaveTimer = setTimeout(() => {
       if (this.isDirty) {
-        this.save();
+        this.save("autosave");
       }
     }, this.autosaveDelay);
   }
 
-  async save() {
-    if (!(await this._whenReady())) return;
+  async flushAutosave() {
+    clearTimeout(this.autosaveTimer);
+    this.autosaveTimer = null;
+    if (this.isDirty) {
+      const saved = await this.save("autosave");
+      if (saved === false) {
+        throw new Error("Autosave failed; note switch cancelled");
+      }
+    }
+  }
+
+  async save(saveKind = "checkpoint") {
+    if (this._saveInFlight) {
+      const previousResult = await this._saveInFlight;
+      if (!this.isDirty) return previousResult;
+    }
+
+    const operation = this._saveOnce(saveKind);
+    this._saveInFlight = operation;
+    try {
+      return await operation;
+    } finally {
+      if (this._saveInFlight === operation) this._saveInFlight = null;
+    }
+  }
+
+  async _saveOnce(saveKind = "checkpoint") {
+    if (!(await this._whenReady())) return false;
 
     if (!this.isDirty) {
       console.log("No changes to save");
-      return;
+      return true;
     }
 
     // Get Markdown content (best for semantic search)
     const markdown = this.editor.storage.markdown.getMarkdown();
     const plainText = this.editor.getText();
+    const savedVersion = this.changeVersion;
 
     if (!hasSavableContent(this.editor)) {
       console.log("Empty content, skipping save");
-      return;
+      return false;
     }
 
     try {
       this.updateSaveIndicator("saving");
 
       if (this.onSave) {
-        this.currentNoteId = await this.onSave(markdown, plainText);
+        this.currentNoteId = await this.onSave(markdown, plainText, { saveKind });
       } else {
         // Default save to backend
         this.currentNoteId = await this.saveToBackend(markdown);
       }
 
-      this.isDirty = false;
+      this.isDirty = this.changeVersion !== savedVersion;
+      if (this.isDirty) this.scheduleAutosave();
       this.updateSaveIndicator("saved");
 
       console.log("✅ Note saved (Markdown):", this.currentNoteId);
+      return true;
     } catch (error) {
       console.error("Save failed:", error);
       this.updateSaveIndicator("error");
       toast.error("Speichern fehlgeschlagen: " + error.message);
+      return false;
     }
   }
 

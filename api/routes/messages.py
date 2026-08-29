@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import json
 import uuid
 from datetime import datetime
@@ -17,14 +18,50 @@ from models import (
     ClassificationTag,
     Conversation,
     Message,
+    MessageRevision,
     engine,
     get_db,
 )
-from schemas import ConversationResponse, MessageCreate, MessageResponse
+from schemas import (
+    ConversationResponse,
+    MessageCreate,
+    MessageResponse,
+    MessageRestore,
+    MessageUpdate,
+)
 from sqlalchemy import create_engine, func, text
 from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/api/messages")
+
+
+def _canonical_content(content: str) -> str:
+    """Canonicalize transport line endings without rewriting user text."""
+    return content.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _content_hash(content: str) -> str:
+    return hashlib.sha256(content.encode("utf-8")).hexdigest()
+
+
+def _revision_payload(revision: MessageRevision) -> dict:
+    return {
+        "id": str(revision.id),
+        "message_id": str(revision.message_id),
+        "parent_revision_id": (
+            str(revision.parent_revision_id) if revision.parent_revision_id else None
+        ),
+        "content": revision.content,
+        "content_hash": revision.content_hash,
+        "created_at": revision.created_at,
+        "edit_session_id": revision.edit_session_id,
+        "save_kind": revision.save_kind,
+        "restored_from_revision_id": (
+            str(revision.restored_from_revision_id)
+            if revision.restored_from_revision_id
+            else None
+        ),
+    }
 
 
 async def process_classification(message_id: str, content: str, context: Optional[Dict] = None):
@@ -809,8 +846,15 @@ async def get_message(
     if not message:
         raise HTTPException(status_code=404, detail="Message not found")
 
-    # Get content
-    content = message.content or ''
+    revision = None
+    if message.current_revision_id:
+        revision = db.query(MessageRevision).filter(
+            MessageRevision.id == message.current_revision_id
+        ).first()
+
+    # Revisions are authoritative. The message column is retained as a
+    # compatibility projection for query paths that have not migrated yet.
+    content = revision.content if revision else (message.content or '')
 
     # PHASE 3: Smart TiddlyWiki conversion
     # Detect and convert TiddlyWiki format to Markdown for editor
@@ -826,11 +870,134 @@ async def get_message(
         "message_type": message.message_type,
         "created_at": message.created_at,
         "updated_at": message.updated_at,
-        "meta": message.meta or {}
+        "meta": message.meta or {},
+        "revision_id": str(revision.id) if revision else None,
+        "content_hash": revision.content_hash if revision else _content_hash(content),
     }
 
 
-async def process_edge_building(message_id: str):
+@router.get("/{message_id}/revisions", response_model=dict)
+async def get_message_revisions(
+    message_id: str,
+    db: Session = Depends(get_db),
+):
+    """Return the immutable snapshot history for a stable note ID."""
+    from uuid import UUID
+
+    try:
+        msg_uuid = UUID(message_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid message ID format")
+
+    message = db.query(Message).filter(Message.id == msg_uuid).first()
+    if not message:
+        raise HTTPException(status_code=404, detail="Message not found")
+
+    revisions = (
+        db.query(MessageRevision)
+        .filter(MessageRevision.message_id == msg_uuid)
+        .order_by(MessageRevision.created_at.desc(), MessageRevision.id.desc())
+        .all()
+    )
+    return {
+        "message_id": message_id,
+        "current_revision_id": (
+            str(message.current_revision_id) if message.current_revision_id else None
+        ),
+        "revisions": [_revision_payload(revision) for revision in revisions],
+    }
+
+
+@router.post("/{message_id}/revisions/{revision_id}/restore", response_model=dict)
+async def restore_message_revision(
+    message_id: str,
+    revision_id: str,
+    restore: MessageRestore,
+    background_tasks: BackgroundTasks,
+    auto_embed: bool = Query(True),
+    auto_build_edges: bool = Query(True),
+    embed_delay: int = Query(3, ge=0, le=30),
+    db: Session = Depends(get_db),
+):
+    """Restore old content by appending a new revision; never move HEAD back."""
+    from datetime import datetime
+    from uuid import UUID
+
+    try:
+        msg_uuid = UUID(message_id)
+        restore_uuid = UUID(revision_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid ID format")
+
+    message = (
+        db.query(Message)
+        .filter(Message.id == msg_uuid)
+        .with_for_update()
+        .first()
+    )
+    if not message:
+        raise HTTPException(status_code=404, detail="Message not found")
+    if restore.base_revision_id != message.current_revision_id:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "revision_conflict",
+                "message": "The note changed after history was opened",
+                "current_revision_id": str(message.current_revision_id),
+            },
+        )
+
+    source_revision = db.query(MessageRevision).filter(
+        MessageRevision.id == restore_uuid,
+        MessageRevision.message_id == msg_uuid,
+    ).first()
+    if not source_revision:
+        raise HTTPException(status_code=404, detail="Revision not found")
+
+    revision = MessageRevision(
+        message_id=msg_uuid,
+        parent_revision_id=message.current_revision_id,
+        content=source_revision.content,
+        content_hash=source_revision.content_hash,
+        edit_session_id=restore.edit_session_id,
+        save_kind="restore",
+        restored_from_revision_id=source_revision.id,
+    )
+    db.add(revision)
+    db.flush()
+    message.current_revision_id = revision.id
+    message.content = source_revision.content
+    message.updated_at = datetime.utcnow()
+    message.embedding = None
+    message.embedded_at = None
+    message.deep_analyzed_at = None
+    db.commit()
+
+    if auto_embed and message.role == "user":
+        background_tasks.add_task(
+            process_embedding_with_debounce,
+            message_id,
+            source_revision.content,
+            embed_delay,
+            auto_build_edges,
+            str(revision.id),
+        )
+
+    return {
+        "success": True,
+        "status": "restored",
+        "message_id": message_id,
+        "revision_id": str(revision.id),
+        "restored_from_revision_id": str(source_revision.id),
+        "content": source_revision.content,
+        "embedding_scheduled": auto_embed and message.role == "user",
+        "edge_building_scheduled": (
+            auto_embed and auto_build_edges and message.role == "user"
+        ),
+    }
+
+
+async def process_edge_building(message_id: str, revision_id: Optional[str] = None):
     """
     Background task for building knowledge graph edges after embedding.
 
@@ -849,6 +1016,10 @@ async def process_edge_building(message_id: str):
 
         if not message:
             print(f"⚠️  Message {message_id} not found, skipping edge building")
+            return
+
+        if revision_id and str(message.current_revision_id) != revision_id:
+            print(f"⚠️  Revision changed for {message_id}, skipping stale edge build")
             return
 
         if message.embedding is None:
@@ -914,7 +1085,8 @@ async def process_embedding_with_debounce(
     message_id: str,
     content: str,
     delay_seconds: int = 3,
-    auto_build_edges: bool = True
+    auto_build_edges: bool = True,
+    revision_id: Optional[str] = None,
 ):
     """
     Background task for embedding generation with debouncing.
@@ -954,6 +1126,11 @@ async def process_embedding_with_debounce(
             print(f"⚠️  Message {message_id} not found, skipping embedding")
             return
 
+
+        if revision_id and str(message.current_revision_id) != revision_id:
+            print(f"⚠️  Revision changed for {message_id}, skipping stale embedding")
+            return
+
         # Skip if content changed (user is still editing)
         if message.content != content:
             print(f"⚠️  Content changed for {message_id}, skipping embedding (still editing)")
@@ -966,7 +1143,11 @@ async def process_embedding_with_debounce(
 
         # Generate embedding using existing service
         service = MessageIntelligenceService()
-        result = await service.embed_message(msg_uuid, force_reembed=False)
+        result = await service.embed_message(
+            msg_uuid,
+            force_reembed=False,
+            revision_id=UUID(revision_id) if revision_id else None,
+        )
 
         if "error" in result:
             print(f"❌ Embedding failed for {message_id}: {result['error']}")
@@ -974,14 +1155,14 @@ async def process_embedding_with_debounce(
             print(f"✅ Message {message_id} already embedded, skipped")
             # Still build edges if missing (edge case: embedding exists but edges don't)
             if auto_build_edges:
-                await process_edge_building(message_id)
+                await process_edge_building(message_id, revision_id)
         else:
             print(f"✅ Embedded message {message_id} ({result.get('embedding_dimensions', 0)} dims)")
 
             # NEW: Automatically build edges after successful embedding
             if auto_build_edges:
                 print(f"🔗 Building edges for {message_id}...")
-                await process_edge_building(message_id)
+                await process_edge_building(message_id, revision_id)
 
     except Exception as e:
         print(f"❌ Embedding error for {message_id}: {e}")
@@ -994,7 +1175,7 @@ async def process_embedding_with_debounce(
 async def update_message(
     message_id: str,
     background_tasks: BackgroundTasks,
-    content: str = Body(..., embed=True),
+    update: MessageUpdate = Body(...),
     auto_classify: bool = Query(False, description="Automatically classify message content (costs money!)"),
     force_reclassify: bool = Query(False, description="Force re-classification even for minor edits"),
     auto_embed: bool = Query(True, description="Automatically generate pgvector embedding after save"),
@@ -1023,18 +1204,76 @@ async def update_message(
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid message ID format")
 
-    message = db.query(Message).filter(Message.id == msg_uuid).first()
+    message = (
+        db.query(Message)
+        .filter(Message.id == msg_uuid)
+        .with_for_update()
+        .first()
+    )
 
     if not message:
         raise HTTPException(status_code=404, detail="Message not found")
 
-    # Store original content for re-classification decision
-    original_content = message.content
+    current_revision = db.query(MessageRevision).filter(
+        MessageRevision.id == message.current_revision_id
+    ).first()
+    if not current_revision:
+        raise HTTPException(status_code=500, detail="Current revision is missing")
 
-    # Update content and mark as edited
+    content = _canonical_content(update.content)
+    content_hash = _content_hash(content)
+    original_content = current_revision.content
+
+    # Autosave is intentionally allowed to call this endpoint repeatedly.
+    # An identical payload is not an edit: keep the original timestamp and do
+    # not enqueue classification, embedding, or edge work.
+    if content_hash == current_revision.content_hash:
+        return {
+            "success": True,
+            "status": "unchanged",
+            "message_id": str(message.id),
+            "revision_id": str(current_revision.id),
+            "content": message.content,
+            "updated": False,
+            "classification_triggered": False,
+            "embedding_scheduled": False,
+            "edge_building_scheduled": False,
+            "embedding_delay_seconds": 0,
+        }
+
+    if update.base_revision_id and update.base_revision_id != current_revision.id:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "revision_conflict",
+                "message": "The note changed after this editor loaded it",
+                "current_revision_id": str(current_revision.id),
+            },
+        )
+
+    # Append an immutable snapshot and advance the stable note's HEAD in the
+    # same transaction. Older revision rows are never updated.
     from datetime import datetime
+    revision = MessageRevision(
+        message_id=message.id,
+        parent_revision_id=current_revision.id,
+        content=content,
+        content_hash=content_hash,
+        edit_session_id=update.edit_session_id,
+        save_kind=update.save_kind,
+        restored_from_revision_id=update.restored_from_revision_id,
+    )
+    db.add(revision)
+    db.flush()
     message.content = content
+    message.current_revision_id = revision.id
     message.updated_at = datetime.utcnow()
+    # Derived data belongs to the old snapshot until the new revision has
+    # been processed. Clearing the compatibility projection prevents the
+    # existing service from treating a stale embedding as current.
+    message.embedding = None
+    message.embedded_at = None
+    message.deep_analyzed_at = None
     db.commit()
     db.refresh(message)
 
@@ -1055,12 +1294,15 @@ async def update_message(
             str(message.id),
             content,
             embed_delay,
-            auto_build_edges  # Pass through to embedding function
+            auto_build_edges,  # Pass through to embedding function
+            str(revision.id),
         )
 
     return {
         "success": True,
+        "status": "updated",
         "message_id": str(message.id),
+        "revision_id": str(revision.id),
         "content": message.content,
         "updated": True,
         "classification_triggered": auto_classify,
@@ -1152,9 +1394,13 @@ async def create_message(
         .first()
     )
     if existing_message:
+        existing_revision_id = existing_message.current_revision_id
         return {
             "success": True,
             "message_id": str(existing_message.id),
+            "revision_id": (
+                str(existing_revision_id) if existing_revision_id else None
+            ),
             "conversation_id": str(conversation.id),
             "content": existing_message.content,
             "created_at": existing_message.created_at,
@@ -1165,15 +1411,28 @@ async def create_message(
             "embedding_delay_seconds": 0,
         }
 
-    # Create message
+    # Create the stable note shell and its first immutable snapshot in one
+    # transaction. Explicit IDs avoid a circular insert dependency between
+    # Message.current_revision_id and MessageRevision.message_id.
+    canonical_content = _canonical_content(message.content)
+    message_id = uuid.uuid4()
+    revision_id = uuid.uuid4()
     db_message = Message(
+        id=message_id,
         conversation_id=conversation.id,
         role=message.role,
-        content=message.content,
+        content=canonical_content,
         message_type=message.message_type,
         meta=message.meta,
+        current_revision_id=revision_id,
     )
     db.add(db_message)
+    db.flush()
+    # Migration 006's insert trigger creates the initial revision for every
+    # producer, including legacy bulk imports and direct SQL ingestion.
+    initial_revision = db.query(MessageRevision).filter(
+        MessageRevision.id == revision_id
+    ).one()
     db.commit()
     db.refresh(db_message)
 
@@ -1188,7 +1447,8 @@ async def create_message(
             str(db_message.id),
             message.content,
             embed_delay,
-            auto_build_edges  # Pass through to embedding function
+            auto_build_edges,  # Pass through to embedding function
+            str(initial_revision.id),
         )
 
     # Clustering is deliberately NOT triggered per save — it was the dominant
@@ -1198,6 +1458,7 @@ async def create_message(
     return {
         "success": True,
         "message_id": str(db_message.id),
+        "revision_id": str(initial_revision.id),
         "conversation_id": str(conversation.id),
         "content": db_message.content,
         "created_at": db_message.created_at,
@@ -1542,5 +1803,3 @@ async def chat_with_ai(
             },
             "conversation_id": str(conversation.id),
         }
-
-

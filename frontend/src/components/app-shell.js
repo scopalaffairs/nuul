@@ -111,6 +111,7 @@ export class AppShell {
         { id: "forward", icon: "→", label: "Vorwärts" },
         { id: "new-session", icon: "＋", label: "Neue Session" },
         { id: "import", icon: "⬆", label: "Dateien importieren" },
+        { id: "history", icon: "↺", label: "Versionsverlauf" },
         { id: "delete", icon: "🗑", label: "Notiz löschen", danger: true },
       ],
     });

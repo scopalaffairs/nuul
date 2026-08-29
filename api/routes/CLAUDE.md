@@ -62,13 +62,29 @@ routes/
 
 #### `POST /api/messages`
 
-**Purpose**: Create and classify user messages
+**Purpose**: Create a stable note/message identity and its initial immutable revision
 
 ```python
 @router.post("", response_model=dict)
 async def create_message(message: MessageCreate, background_tasks: BackgroundTasks):
     # Creates message, triggers classification, updates analytics
 ```
+
+#### `PUT /api/messages/{message_id}`
+
+**Purpose**: Append a full-content revision and advance the stable message ID.
+Identical content is a no-op; `base_revision_id` protects against stale-editor
+overwrites with HTTP 409.
+
+#### `GET /api/messages/{message_id}/revisions`
+
+**Purpose**: Return the immutable revision chain, newest first, including edit
+session and save-kind metadata used to group autosaves in the UI.
+
+#### `POST /api/messages/{message_id}/revisions/{revision_id}/restore`
+
+**Purpose**: Restore historical content by appending a new `restore` revision.
+It never rewinds or mutates the existing chain.
 
 #### `POST /api/messages/chat`
 

@@ -1,5 +1,6 @@
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
+from uuid import UUID
 
 from pydantic import BaseModel
 
@@ -11,6 +12,19 @@ class MessageCreate(BaseModel):
     role: str = "user"
     message_type: str = "text"
     meta: Optional[dict] = {}
+
+
+class MessageUpdate(BaseModel):
+    content: str
+    base_revision_id: Optional[UUID] = None
+    edit_session_id: Optional[str] = None
+    save_kind: Literal["autosave", "checkpoint", "restore"] = "autosave"
+    restored_from_revision_id: Optional[UUID] = None
+
+
+class MessageRestore(BaseModel):
+    base_revision_id: UUID
+    edit_session_id: Optional[str] = None
 
 
 class ClassificationCreate(BaseModel):
