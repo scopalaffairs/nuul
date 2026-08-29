@@ -4,11 +4,24 @@ import uuid
 from pathlib import Path
 
 import pytest
-from sqlalchemy import create_engine, text
+from pydantic import ValidationError
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
 import models
+from apps.work_composition import (
+    InvalidWork,
+    WorkConflict,
+    canonical_hash,
+    create_work,
+    get_work,
+    list_works,
+    replace_work,
+    soft_delete_work,
+    validate_nodes,
+)
+from schemas import WorkDocumentInput, WorkNodeInput
 
 
 pytestmark = pytest.mark.integration
@@ -42,6 +55,10 @@ def work_schema_db():
         with engine.begin() as conn:
             conn.execute(text(migration_sql))
             conn.execute(text(migration_sql))
+            # The service deliberately queries only Message identities when it
+            # validates Note references. Keep this disposable fixture focused
+            # on the Work schema while still exercising that real query.
+            conn.execute(text("CREATE TABLE messages (id UUID PRIMARY KEY)"))
         yield sessionmaker(bind=engine, autoflush=False)
     finally:
         engine.dispose()
@@ -131,4 +148,184 @@ def test_work_revision_rejects_duplicate_canonical_hash_for_one_work(work_schema
             db.commit()
     finally:
         db.rollback()
+        db.close()
+
+
+def _uuid(name):
+    return uuid.uuid5(uuid.NAMESPACE_URL, f"nuul-work-test:{name}")
+
+
+def _node(name, position, *, parent=None, note=None, **overrides):
+    values = {
+        "node_id": _uuid(name),
+        "parent_node_id": _uuid(parent) if parent else None,
+        "note_id": _uuid(note) if note else None,
+        "position": position,
+        "kind": "section",
+        "title_override": None,
+        "synopsis": None,
+        "node_status": "idea",
+        "target_words": None,
+        "include_in_compile": True,
+        "metadata": {},
+    }
+    values.update(overrides)
+    return WorkNodeInput(**values)
+
+
+def _document(*, title="Essay", nodes=None, **overrides):
+    values = {
+        "title": title,
+        "work_type": "essay",
+        "status": "active",
+        "nodes": nodes or [],
+    }
+    values.update(overrides)
+    return WorkDocumentInput(**values)
+
+
+def test_work_input_contracts_reject_invalid_positions_and_apply_defaults():
+    document = WorkDocumentInput(title="Draft")
+    assert document.work_type == "essay"
+    assert document.status == "active"
+    assert document.nodes == []
+
+    with pytest.raises(ValidationError):
+        _node("bad-position", -1)
+
+
+def test_canonical_hash_ignores_input_node_order_but_not_sibling_position():
+    left = _document(nodes=[_node("b", 1), _node("a", 0)])
+    right = _document(nodes=[_node("a", 0), _node("b", 1)])
+    assert canonical_hash(left) == canonical_hash(right)
+
+    moved = right.model_copy(deep=True)
+    moved.nodes[0].position = 2
+    assert canonical_hash(left) != canonical_hash(moved)
+
+
+def test_canonical_hash_normalises_crlf_and_recursively_sorts_metadata_keys():
+    left = _document(
+        title="Line one\r\nLine two",
+        nodes=[_node(
+            "a",
+            0,
+            synopsis="A\r\nB",
+            metadata={"z": {"b": "C\r\nD", "a": 1}, "a": ["E\r\nF"]},
+        )],
+    )
+    right = _document(
+        title="Line one\nLine two",
+        nodes=[_node(
+            "a",
+            0,
+            synopsis="A\nB",
+            metadata={"a": ["E\nF"], "z": {"a": 1, "b": "C\nD"}},
+        )],
+    )
+    assert canonical_hash(left) == canonical_hash(right)
+
+
+@pytest.mark.parametrize(
+    ("nodes", "message"),
+    [
+        ([_node("a", 0), _node("a", 1)], "duplicate node"),
+        ([_node("a", 0, parent="missing")], "missing parent"),
+        ([_node("a", 0, parent="b"), _node("b", 0, parent="a")], "cycle"),
+        ([_node("a", 0), _node("b", 0)], "sibling position"),
+    ],
+)
+def test_validate_nodes_rejects_invalid_trees(nodes, message):
+    with pytest.raises(InvalidWork, match=message):
+        validate_nodes(nodes)
+
+
+def test_create_get_list_replace_noop_conflict_and_soft_delete(work_schema_db):
+    db = work_schema_db()
+    try:
+        created = create_work(db, _document(title="Research\r\nEssay"))
+        work_id = uuid.UUID(created["work_id"])
+        first_revision_id = uuid.UUID(created["revision_id"])
+        assert created["title"] == "Research\nEssay"
+        assert created["nodes"] == []
+        assert get_work(db, work_id) == created
+        assert str(work_id) in {
+            item["work_id"] for item in list_works(db, 20, 0)
+        }
+
+        unchanged = replace_work(
+            db,
+            work_id,
+            first_revision_id,
+            _document(title="Research\nEssay"),
+        )
+        assert unchanged == {"work": created, "changed": False}
+        assert db.query(models.WorkRevision).filter(
+            models.WorkRevision.work_id == work_id
+        ).count() == 1
+
+        changed = replace_work(
+            db,
+            work_id,
+            first_revision_id,
+            _document(title="Revised Essay"),
+        )
+        assert changed["changed"] is True
+        assert changed["work"]["title"] == "Revised Essay"
+        assert changed["work"]["revision_id"] != str(first_revision_id)
+        current = db.query(models.Work).filter(models.Work.id == work_id).one()
+        assert str(current.current_revision_id) == changed["work"]["revision_id"]
+
+        with pytest.raises(WorkConflict) as conflict:
+            replace_work(db, work_id, first_revision_id, _document(title="Stale"))
+        assert conflict.value.current_revision_id == current.current_revision_id
+
+        assert soft_delete_work(db, work_id) is True
+        assert get_work(db, work_id) is None
+        assert str(work_id) not in {
+            item["work_id"] for item in list_works(db, 20, 0)
+        }
+        assert soft_delete_work(db, work_id) is False
+    finally:
+        db.close()
+
+
+def test_create_validates_all_note_ids_in_one_query(work_schema_db):
+    note_ids = [_uuid("note-one"), _uuid("note-two")]
+    db = work_schema_db()
+    try:
+        db.execute(
+            text("INSERT INTO messages (id) VALUES (:first), (:second)"),
+            {"first": note_ids[0], "second": note_ids[1]},
+        )
+        db.commit()
+        note_selects = []
+
+        def capture_note_select(_conn, _cursor, statement, _params, _context, _many):
+            if "FROM messages" in statement:
+                note_selects.append(statement)
+
+        event.listen(db.bind, "before_cursor_execute", capture_note_select)
+        try:
+            created = create_work(
+                db,
+                _document(nodes=[
+                    _node("one", 0, note="note-one"),
+                    _node("two", 1, note="note-two"),
+                ]),
+            )
+        finally:
+            event.remove(db.bind, "before_cursor_execute", capture_note_select)
+
+        assert len(note_selects) == 1
+        assert {node["note_id"] for node in created["nodes"]} == {
+            str(note_id) for note_id in note_ids
+        }
+
+        with pytest.raises(InvalidWork, match="missing Note"):
+            create_work(
+                db,
+                _document(title="Missing", nodes=[_node("missing-note", 0, note="absent")]),
+            )
+    finally:
         db.close()

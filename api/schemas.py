@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Literal, Optional
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 # Request Models
@@ -32,6 +32,33 @@ class ClassificationCreate(BaseModel):
     confidence: Optional[int] = None
     summary: Optional[str] = None
     tags: List[str] = []
+
+
+class WorkNodeInput(BaseModel):
+    node_id: UUID
+    parent_node_id: Optional[UUID] = None
+    note_id: Optional[UUID] = None
+    position: int = Field(ge=0)
+    kind: Literal[
+        "section", "chapter", "scene", "sequence", "material", "frontmatter"
+    ]
+    title_override: Optional[str] = None
+    synopsis: Optional[str] = None
+    node_status: Literal["idea", "draft", "revision", "done"] = "idea"
+    target_words: Optional[int] = Field(default=None, ge=0)
+    include_in_compile: bool = True
+    metadata: Dict[str, Any] = Field(default_factory=dict)
+
+
+class WorkDocumentInput(BaseModel):
+    title: str = Field(min_length=1, max_length=300)
+    work_type: Literal["research", "essay", "book", "film"] = "essay"
+    status: Literal["active", "paused", "complete"] = "active"
+    nodes: List[WorkNodeInput] = Field(default_factory=list)
+
+
+class WorkReplaceInput(WorkDocumentInput):
+    base_revision_id: UUID
 
 
 # Response Models
