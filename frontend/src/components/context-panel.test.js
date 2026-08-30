@@ -47,6 +47,23 @@ describe("ContextPanel chrome", () => {
     expect(onInstrumentChange).toHaveBeenCalledWith("context");
   });
 
+  it("activates the adjacent right-rail tab with Arrow keys", () => {
+    const onInstrumentChange = vi.fn();
+    document.body.innerHTML = '<div id="context-panel-container"></div>';
+    const panel = new ContextPanel({ onInstrumentChange });
+    panel.setInstrumentNavigation({ visible: true, active: "context" });
+
+    const contextTab = document.querySelector('[data-instrument="context"]');
+    const workTab = document.querySelector('[data-instrument="work-node"]');
+    contextTab.focus();
+    contextTab.dispatchEvent(new KeyboardEvent("keydown", {
+      key: "ArrowRight", bubbles: true, cancelable: true,
+    }));
+
+    expect(document.activeElement).toBe(workTab);
+    expect(onInstrumentChange).toHaveBeenCalledWith("work-node");
+  });
+
   it("hides Knowledge context semantically while preserving the shared tab strip", () => {
     const panel = makeRenderedPanel();
     panel.setInstrumentNavigation({ visible: true, active: "work-node" });

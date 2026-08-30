@@ -112,6 +112,48 @@ describe("opening a note cannot retarget a pending autosave", () => {
     ]);
   });
 
+  it("clears the Work Inspector selection before opening an unbound history Note", async () => {
+    const app = Object.create(FocusWriterApp.prototype);
+    app._activeWorkNodeId = "work-node";
+    app._activeWorkNode = { nodeId: "work-node", noteId: "work-note" };
+    app.setRightInstrument = vi.fn();
+    app.editor = { flushAutosave: vi.fn(), setNavigationState: vi.fn() };
+    app._history = {
+      canGoBack: () => true,
+      canGoForward: () => false,
+      goBack: () => "unbound-history-note",
+    };
+    app._applyNote = vi.fn();
+
+    await app._goBack();
+
+    expect(app._activeWorkNodeId).toBeNull();
+    expect(app._activeWorkNode).toBeNull();
+    expect(app.setRightInstrument).toHaveBeenCalledWith("context");
+    expect(app._applyNote).toHaveBeenCalledWith("unbound-history-note");
+  });
+
+  it("clears the Work Inspector selection before advancing to an unbound history Note", async () => {
+    const app = Object.create(FocusWriterApp.prototype);
+    app._activeWorkNodeId = "work-node";
+    app._activeWorkNode = { nodeId: "work-node", noteId: "work-note" };
+    app.setRightInstrument = vi.fn();
+    app.editor = { flushAutosave: vi.fn(), setNavigationState: vi.fn() };
+    app._history = {
+      canGoBack: () => false,
+      canGoForward: () => true,
+      goForward: () => "unbound-history-note",
+    };
+    app._applyNote = vi.fn();
+
+    await app._goForward();
+
+    expect(app._activeWorkNodeId).toBeNull();
+    expect(app._activeWorkNode).toBeNull();
+    expect(app.setRightInstrument).toHaveBeenCalledWith("context");
+    expect(app._applyNote).toHaveBeenCalledWith("unbound-history-note");
+  });
+
   it("ignores a second back tap while the first note transition is in flight", async () => {
     let release;
     const pending = new Promise((resolve) => { release = resolve; });
@@ -165,6 +207,9 @@ describe("opening a note cannot retarget a pending autosave", () => {
     const app = Object.create(FocusWriterApp.prototype);
     app.currentEditingNoteId = "old-note";
     app.currentRevisionId = "old-revision";
+    app._activeWorkNodeId = "work-node";
+    app._activeWorkNode = { nodeId: "work-node", noteId: "work-note" };
+    app.setRightInstrument = vi.fn();
     app.editor = {
       newSession: vi.fn(async () => true),
       setNavigationState: vi.fn(),
@@ -182,6 +227,9 @@ describe("opening a note cannot retarget a pending autosave", () => {
 
     expect(app.currentEditingNoteId).toBeNull();
     expect(app.currentRevisionId).toBeNull();
+    expect(app._activeWorkNodeId).toBeNull();
+    expect(app._activeWorkNode).toBeNull();
+    expect(app.setRightInstrument).toHaveBeenCalledWith("context");
     expect(app._history.navigate).toHaveBeenCalledWith(null);
     expect(app.shell.setNoteState).toHaveBeenCalledWith({ canDelete: false });
   });

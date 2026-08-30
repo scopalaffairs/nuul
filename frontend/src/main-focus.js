@@ -351,11 +351,7 @@ class FocusWriterApp {
   // command palette). Always records the navigation in the back/forward
   // history stack — see _goBack()/_goForward().
   async loadNote(noteId, { fromWork = false } = {}) {
-    if (!fromWork) {
-      this._activeWorkNodeId = null;
-      this._activeWorkNode = null;
-      this.setRightInstrument('context');
-    }
+    if (!fromWork) this._clearWorkInstrument();
     return this._runNoteTransition(async () => {
       await this.editor.flushAutosave();
       this._history.navigate(noteId);
@@ -364,14 +360,18 @@ class FocusWriterApp {
     });
   }
 
+  _clearWorkInstrument() {
+    this._activeWorkNodeId = null;
+    this._activeWorkNode = null;
+    this.setRightInstrument('context');
+  }
+
   // Loads `noteId` into the editor without touching history. Used by
   // loadNote() (after recording history) and by _goBack()/_goForward()
   // (which manage history themselves).
   async _applyNote(noteId) {
     if (noteId === null) {
-      this._activeWorkNodeId = null;
-      this._activeWorkNode = null;
-      this.setRightInstrument('context');
+      this._clearWorkInstrument();
       await this.editor.clear();
       this.contextPanel.clear();
       this._noteDates = null;
@@ -430,6 +430,7 @@ class FocusWriterApp {
     return this._runNoteTransition(async () => {
       await this.editor.flushAutosave();
       const noteId = this._history.goBack();
+      this._clearWorkInstrument();
       this._syncNavigationState();
       await this._applyNote(noteId);
     });
@@ -440,6 +441,7 @@ class FocusWriterApp {
     return this._runNoteTransition(async () => {
       await this.editor.flushAutosave();
       const noteId = this._history.goForward();
+      this._clearWorkInstrument();
       this._syncNavigationState();
       await this._applyNote(noteId);
     });
@@ -624,6 +626,7 @@ class FocusWriterApp {
     return this._runNoteTransition(async () => {
       const started = await this.editor.newSession();
       if (!started) return;
+      this._clearWorkInstrument();
       this._history.navigate(null);
       this.contextPanel.clear();
       this._noteDates = null;

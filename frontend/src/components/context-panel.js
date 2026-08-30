@@ -115,6 +115,27 @@ export class ContextPanel {
       this.render();
     });
 
+    container.addEventListener("keydown", (event) => {
+      const current = event.target.closest('[role="tab"]');
+      if (!current) return;
+      const tabs = [...container.querySelectorAll('[role="tab"]')];
+      const index = tabs.indexOf(current);
+      if (index < 0) return;
+      const targetIndex = {
+        ArrowRight: (index + 1) % tabs.length,
+        ArrowDown: (index + 1) % tabs.length,
+        ArrowLeft: (index - 1 + tabs.length) % tabs.length,
+        ArrowUp: (index - 1 + tabs.length) % tabs.length,
+        Home: 0,
+        End: tabs.length - 1,
+      }[event.key];
+      if (targetIndex === undefined) return;
+      event.preventDefault();
+      const target = tabs[targetIndex];
+      target.focus();
+      this.onInstrumentChange?.(target.dataset.instrument);
+    });
+
     // Long-press path for the neighborhood-graph nodes on touch — mirrors the
     // mouseenter/mouseleave hover-card path attached per-node in
     // _attachGraphHoverListeners() for pointer devices. Delegated on `container`
