@@ -670,14 +670,30 @@ class FocusWriterApp {
    * boot path and does not issue a Works request.
    */
   openWorkBinder() {
-    if (this._workBinder) {
-      this._setView('editor');
-      this._workBinder.show();
-      return Promise.resolve(this._workBinder);
-    }
     if (this._workOpening) return this._workOpening;
     this._workOpening = this._chooseAndOpenWork().finally(() => { this._workOpening = null; });
     return this._workOpening;
+  }
+
+  /**
+   * Tears down whatever Work is currently open (Binder, Inspector, and the
+   * store backing them) so a different Work can be opened cleanly. WorkStore
+   * itself holds no external listeners or timers — only the subscribers Set
+   * that Binder/Inspector.destroy() already empty via their unsubscribe — so
+   * it needs no destroy() of its own; dropping every reference here (this
+   * method, `window.workStore`) is enough for it to be collected.
+   */
+  _teardownWork() {
+    this._workBinder?.destroy();
+    this._workInspector?.destroy();
+    this._workBinder = null;
+    this._workInspector = null;
+    this._workStore = null;
+    this._activeWorkNodeId = null;
+    this._activeWorkNode = null;
+    delete window.workStore;
+    delete window.workBinder;
+    delete window.workInspector;
   }
 
   async _chooseAndOpenWork() {
@@ -702,7 +718,28 @@ class FocusWriterApp {
           })),
         ],
       });
-      if (!choice) return null;
+      if (!choice) {
+        // Cancelling the picker must not close a Work that is already open.
+        if (this._workBinder) {
+          await this._setView('editor');
+          this._workBinder.show();
+          return this._workBinder;
+        }
+        return null;
+      }
+
+      if (choice !== createId && this._workStore?.work?.workId === choice) {
+        // Re-selecting the Work that is already open: just bring it forward,
+        // no teardown/rebuild needed.
+        await this._setView('editor');
+        this._workBinder.show();
+        return this._workBinder;
+      }
+
+      // Switching to a different Work (or creating a new one) while one is
+      // already open: tear down the old Binder/Inspector/Store first so
+      // their listeners and store subscriptions don't leak.
+      this._teardownWork();
 
       const store = new WorkStore({ apiBase: this._apiBase(), client: workClient });
       if (choice === createId) {
@@ -893,9 +930,13 @@ class FocusWriterApp {
     if (mode === 'work-node' && !this._activeWorkNodeId) return false;
 
     this._rightInstrument = mode;
-    const hasBoundWorkNote = Boolean(this._activeWorkNode?.noteId && !this._activeWorkNode?.noteMissing);
+    // The switcher's visibility is "is a Work open at all" — it must stay
+    // reachable in work-overview mode (no node selected yet) so the user
+    // always has a way back to Kontext. Which *content* the switch shows
+    // (work-node vs work-overview) is the only thing that depends on
+    // _activeWorkNode.
     this.contextPanel?.setInstrumentNavigation?.({
-      visible: hasBoundWorkNote,
+      visible: Boolean(this._workInspector),
       active: mode,
       workMode: 'work-node',
     });

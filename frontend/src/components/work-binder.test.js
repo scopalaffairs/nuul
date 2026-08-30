@@ -467,4 +467,102 @@ describe("Work command", () => {
     document.querySelector('[data-node-id="node-1"] [data-action="show-on-canvas"]').click();
     await vi.waitFor(() => expect(canvas.showNote).toHaveBeenCalledWith("note-1"));
   });
+
+  it("keeps the Inspector/Kontext switcher visible in work-overview mode, before any node is selected", async () => {
+    const FocusWriterApp = (await import("../main-focus.js")).default;
+    const app = Object.create(FocusWriterApp.prototype);
+    app.loadNote = vi.fn();
+    app._setView = vi.fn(async () => {});
+    app._live = new Map();
+    app._apiBase = () => "";
+    app.editor = { focus: vi.fn() };
+    app.root = document.querySelector(".app-container");
+    app.contextPanel = {
+      hide: vi.fn(() => { document.querySelector(".context-panel").hidden = true; }),
+      show: vi.fn(() => { document.querySelector(".context-panel").hidden = false; }),
+      expand: vi.fn(),
+      setInstrumentNavigation: vi.fn(),
+    };
+    const response = (body) => ({ ok: true, status: 200, json: async () => body });
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce(response([{
+        work_id: "work-1", revision_id: "revision-1", title: "Essay", work_type: "essay", status: "active",
+      }]))
+      .mockResolvedValueOnce(response({
+        work_id: "work-1", revision_id: "revision-1", title: "Essay", work_type: "essay", status: "active",
+        nodes: [],
+      }));
+
+    const opening = app.openWorkBinder();
+    await vi.waitFor(() => expect(document.querySelector('[data-sheet-item="work-1"]')).toBeTruthy());
+    document.querySelector('[data-sheet-item="work-1"]').click();
+    await opening;
+
+    // No node is selected yet (work-overview mode, _activeWorkNode is null),
+    // but the switcher must stay reachable so the user has a way back to
+    // Kontext — visibility tracks "a Work is open", not "a node is bound".
+    expect(app.contextPanel.setInstrumentNavigation).toHaveBeenCalledWith({
+      visible: true,
+      active: "work-overview",
+      workMode: "work-node",
+    });
+  });
+
+  it("switches to a different Work by tearing down the old Binder/Inspector/Store first", async () => {
+    const FocusWriterApp = (await import("../main-focus.js")).default;
+    const app = Object.create(FocusWriterApp.prototype);
+    app.loadNote = vi.fn();
+    app._setView = vi.fn(async () => {});
+    app._live = new Map();
+    app._apiBase = () => "";
+    app.editor = { focus: vi.fn() };
+    app.root = document.querySelector(".app-container");
+    app.contextPanel = {
+      hide: vi.fn(() => { document.querySelector(".context-panel").hidden = true; }),
+      show: vi.fn(() => { document.querySelector(".context-panel").hidden = false; }),
+      expand: vi.fn(),
+      setInstrumentNavigation: vi.fn(),
+    };
+    const response = (body) => ({ ok: true, status: 200, json: async () => body });
+
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce(response([{
+        work_id: "work-1", revision_id: "revision-1", title: "Essay", work_type: "essay", status: "active",
+      }]))
+      .mockResolvedValueOnce(response({
+        work_id: "work-1", revision_id: "revision-1", title: "Essay", work_type: "essay", status: "active",
+        nodes: [],
+      }));
+    const firstOpen = app.openWorkBinder();
+    await vi.waitFor(() => expect(document.querySelector('[data-sheet-item="work-1"]')).toBeTruthy());
+    document.querySelector('[data-sheet-item="work-1"]').click();
+    await firstOpen;
+
+    const firstBinder = app._workBinder;
+    const firstStore = app._workStore;
+    expect(document.querySelector("#ws-editor > .work-binder")).toBeTruthy();
+
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce(response([
+        { work_id: "work-1", revision_id: "revision-1", title: "Essay", work_type: "essay", status: "active" },
+        { work_id: "work-2", revision_id: "revision-2", title: "Novel", work_type: "book", status: "active" },
+      ]))
+      .mockResolvedValueOnce(response({
+        work_id: "work-2", revision_id: "revision-2", title: "Novel", work_type: "book", status: "active",
+        nodes: [],
+      }));
+    const secondOpen = app.openWorkBinder();
+    await vi.waitFor(() => expect(document.querySelector('[data-sheet-item="work-2"]')).toBeTruthy());
+    document.querySelector('[data-sheet-item="work-2"]').click();
+    await secondOpen;
+
+    // A fresh Binder/Store were built for the newly chosen Work — not a
+    // re-show of the first one — and the old Binder's DOM was torn down
+    // rather than left behind.
+    expect(app._workBinder).not.toBe(firstBinder);
+    expect(app._workStore).not.toBe(firstStore);
+    expect(app._workStore.work.workId).toBe("work-2");
+    expect(document.querySelectorAll("#ws-editor > .work-binder").length).toBe(1);
+    expect(document.querySelector("#ws-editor > .work-binder .work-binder-title").textContent).toBe("Novel");
+  });
 });
