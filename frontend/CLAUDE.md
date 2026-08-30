@@ -434,14 +434,19 @@ forced delete leaves the Work node in place as a dangling reference — the
 next load of that Work marks the node `noteMissing: true` rather than
 erroring or silently dropping it.
 
-**Canvas's link to Work is explicit and one-directional at a time.** A
-Canvas board may carry an optional board-level `workId` (mapped from the
-wire's `work_id`; see `api/routes/CLAUDE.md` → "Canvas Routes"). Binder's
-"Auf Canvas zeigen" switches to the Canvas workspace and calls its public
+**Canvas's link to Work runs through Notes, not through the board itself.**
+A Canvas board may carry an optional board-level `workId` (mapped from the
+wire's `work_id`; see `api/routes/CLAUDE.md` → "Canvas Routes") — a plumbed,
+tested seam with no UI action that currently sets it. Binder's "Auf Canvas
+zeigen" switches to the Canvas workspace and calls its public
 `showNote(noteId)`; a Canvas card's "Zum Werk hinzufügen" calls the
 `onAddNoteToWork(noteId)` callback the shell injects, which delegates to
-`WorkStore.insertNote` — the only place a Canvas gesture is allowed to
-mutate a Work. Neither direction is implicit: dragging a card, opening a
+`WorkStore.insertNote` — this adds that Note as a node inside the open Work,
+the only mutation a Canvas gesture is allowed to make, and it never touches
+the board's own `workId`. Grep `frontend/src` for `workId` to confirm: every
+writer of that field is a `normalizeWorkId(...)` round-trip of a value
+already read back from the server or localStorage, never a fresh
+assignment. Neither direction is implicit: dragging a card, opening a
 board, or a `CanvasView` hydration never dispatches a Work mutation on its
 own, and moving a card on Canvas never reorders the Binder (nor the
 reverse) — the two projections stay independent, matching the pattern for

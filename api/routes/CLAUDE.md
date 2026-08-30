@@ -298,13 +298,16 @@ disabled* rule (`copy`) is also refused — both 400. Changing a saved board's
 membership is a 409, because that is a migration rather than an edit.
 
 **Optional `work_id`**: a Canvas document may carry an optional board-level
-`work_id` (validated as a UUID string) pointing at a Work — set by "Zum Werk
-hinzufügen" in the frontend, never written implicitly by card movement or
-hydration. `PUT` preserves the existing `work_id` when the field is omitted
-from the request body and clears it only when the client sends `work_id:
-null` explicitly. A document saved before this field existed (version 1)
-remains valid with `work_id: null`; the Canvas document version did not
-change to add it.
+`work_id` (validated as a UUID string) pointing at a Work. This is a
+plumbed, tested seam — schema, routes, and wire mapping all support it —
+but no shipped frontend action currently sets it: "Zum Werk hinzufügen" on
+a Canvas card calls `WorkStore.insertNote`, which adds that Note as a node
+inside the Work, and never assigns the board's `work_id`. It is also never
+written implicitly by card movement or hydration. `PUT` preserves the
+existing `work_id` when the field is omitted from the request body and
+clears it only when the client sends `work_id: null` explicitly. A document
+saved before this field existed (version 1) remains valid with `work_id:
+null`; the Canvas document version did not change to add it.
 
 ## Lookup Routes
 

@@ -70,8 +70,9 @@ knowing:
 - **Installable PWA**, precached shell, prompted updates
 - **Work composition foundation**: immutable, versioned Note-reference
   outlines (`/api/works`, `api/apps/work_composition.py`), a lazy Binder and
-  Work Inspector in the Write workspace, and an explicit, optional Canvas
-  `work_id` link — see `frontend/CLAUDE.md` → "Work composition" and
+  Work Inspector in the Write workspace, and an optional board-level Canvas
+  `work_id` field that is fully plumbed and tested but not yet set by any
+  shipped UI action — see `frontend/CLAUDE.md` → "Work composition" and
   `api/routes/CLAUDE.md` → "Works Routes". **Deployment is blocked** until
   migration 007 runs against the live database (see "Testing Strategy"
   below).
@@ -232,11 +233,14 @@ Load-bearing rules:
 - The connection model is a **multigraph** keyed on connection `id`, not on
   `{source, target}` — two notes may carry both `supports` and `contrasts`.
 - A board may carry an optional board-level `work_id` linking it to a Work
-  (`api/apps/canvas_membership.py`, `api/routes/canvas.py`). It is explicit
-  and never written by card movement, drag, or hydration — only the "Zum
-  Werk hinzufügen" UI action sets it. A document saved before this field
-  existed remains valid with `work_id: null`; the Canvas document version
-  did not change to add it.
+  (`api/apps/canvas_membership.py`, `api/routes/canvas.py`). The field is
+  fully implemented end-to-end — schema, `build_doc`, routes, wire mapping,
+  backend tests — but no shipped UI action currently sets it. "Zum Werk
+  hinzufügen" on a Canvas card adds that Note as a node inside the Work
+  (`WorkStore.insertNote`); it does not touch the board's `work_id`. It is
+  never written implicitly by card movement or hydration either. A document
+  saved before this field existed remains valid with `work_id: null`; the
+  Canvas document version did not change to add it.
 
 Frontend detail, gesture ownership and rendering are in `frontend/CLAUDE.md`
 → "Canvas boards" and "Work composition: Binder, Work Inspector, and the
