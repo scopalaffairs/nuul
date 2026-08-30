@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { ContextPanel } from "./context-panel.js";
 import viewport from "../services/viewport.js";
 
@@ -27,6 +27,53 @@ describe("ContextPanel chrome", () => {
     makeRenderedPanel();
     expect(document.querySelector(".context-header h3").textContent).toContain("Sidebar");
     expect(document.getElementById("refreshContext").getAttribute("aria-label")).toContain("Sidebar");
+  });
+
+  it("shows deliberate Knowledge and Work tabs only for a bound Work Note", () => {
+    const onInstrumentChange = vi.fn();
+    document.body.innerHTML = '<div id="context-panel-container"></div>';
+    const panel = new ContextPanel({ onInstrumentChange });
+
+    const tabs = document.querySelector(".right-instrument-tabs");
+    expect(tabs.hidden).toBe(true);
+
+    panel.setInstrumentNavigation({ visible: true, active: "work-node" });
+
+    expect(tabs.hidden).toBe(false);
+    expect(tabs.getAttribute("role")).toBe("tablist");
+    expect(tabs.querySelector('[data-instrument="work-node"]').getAttribute("aria-selected")).toBe("true");
+    tabs.querySelector('[data-instrument="context"]').click();
+    expect(onInstrumentChange).toHaveBeenCalledOnce();
+    expect(onInstrumentChange).toHaveBeenCalledWith("context");
+  });
+
+  it("activates the adjacent right-rail tab with Arrow keys", () => {
+    const onInstrumentChange = vi.fn();
+    document.body.innerHTML = '<div id="context-panel-container"></div>';
+    const panel = new ContextPanel({ onInstrumentChange });
+    panel.setInstrumentNavigation({ visible: true, active: "context" });
+
+    const contextTab = document.querySelector('[data-instrument="context"]');
+    const workTab = document.querySelector('[data-instrument="work-node"]');
+    contextTab.focus();
+    contextTab.dispatchEvent(new KeyboardEvent("keydown", {
+      key: "ArrowRight", bubbles: true, cancelable: true,
+    }));
+
+    expect(document.activeElement).toBe(workTab);
+    expect(onInstrumentChange).toHaveBeenCalledWith("work-node");
+  });
+
+  it("hides Knowledge context semantically while preserving the shared tab strip", () => {
+    const panel = makeRenderedPanel();
+    panel.setInstrumentNavigation({ visible: true, active: "work-node" });
+
+    panel.hide();
+
+    expect(document.querySelector(".context-panel").hidden).toBe(true);
+    expect(document.querySelector(".right-instrument-tabs").hidden).toBe(false);
+    panel.show();
+    expect(document.querySelector(".context-panel").hidden).toBe(false);
   });
 });
 

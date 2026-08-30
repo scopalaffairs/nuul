@@ -46,6 +46,7 @@ knowing:
 | `hybrid_search.py` | RRF-ranked lexical + semantic search. |
 | `canvas_membership.py` | **Owns the Canvas copy-vs-reference decision.** Read its docstring before touching Canvas persistence. |
 | `canvas_connections.py` | Canvas-local connection vocabulary and the promotion seam that deliberately does not exist yet. |
+| `work_composition.py` | Immutable Work schema: canonical hashing, node-tree validation, optimistic-concurrency `replace_work`. Behind `/api/works`; see `api/routes/CLAUDE.md` → "Works Routes". |
 | `conversational_agent.py` | GPT chat behind `POST /api/messages/chat`. Slated for removal under the Supermemory direction — still live. |
 | `memory_prelude.py` | Injects persona/preferences as a system message in the chat path. |
 | `galaxy_graph.py`, `cluster_lookup.py`, `cluster_labeling.py` | Feed `GET /api/kb/galaxy` and cluster labels. |
@@ -67,6 +68,14 @@ knowing:
 - **Bulk import** for ChatGPT/Claude exports, Markdown, ZIP folders
 - **Classification** — opt-in per request, not automatic (a cost decision)
 - **Installable PWA**, precached shell, prompted updates
+- **Work composition foundation**: immutable, versioned Note-reference
+  outlines (`/api/works`, `api/apps/work_composition.py`), a lazy Binder and
+  Work Inspector in the Write workspace, and an optional board-level Canvas
+  `work_id` field that is fully plumbed and tested but not yet set by any
+  shipped UI action — see `frontend/CLAUDE.md` → "Work composition" and
+  `api/routes/CLAUDE.md` → "Works Routes". **Deployment is blocked** until
+  migration 007 runs against the live database (see "Testing Strategy"
+  below).
 
 ### Not implemented, despite what older docs may say
 
@@ -76,6 +85,12 @@ knowing:
   `/upload`, `/stats`, `/sessions`, `/trends`; `frontend/src/wellness-dashboard.js`
   is deliberately unwired.
 - No real-time collaboration.
+- No Composite (assembling multiple Works together) or Compile (Markdown/
+  export rendering of a Work) — both are separate, not-yet-started plans:
+  `docs/superpowers/plans/2026-08-29-composite-writer.md` and
+  `docs/superpowers/plans/2026-08-29-writer-snapshots-markdown-compile.md`.
+  The Work composition foundation above is only the versioned outline and
+  its editing UI.
 
 ## 🛠️ Development Stack
 
@@ -106,7 +121,7 @@ KaTeX 0.16 / lowlight 3.1      # Formulas and code highlighting (lazy, desktop o
 DOMPurify 3.2.6                # XSS protection for user content
 Marked 16.2.0                  # Markdown parsing (lazy)
 vite-plugin-pwa 0.20           # Installable PWA, precached shell, prompted updates
-Vitest 2.1 + jsdom             # 573 tests in 54 files, incl. the guard suite
+Vitest 2.1 + jsdom             # 656 tests in 61 files, incl. the guard suite
 ```
 
 Force-Graph was removed in 2026-08 — nothing imported it. Font Awesome's CDN
@@ -217,9 +232,19 @@ Load-bearing rules:
   deliberately unbuilt, in `api/apps/canvas_connections.py`.
 - The connection model is a **multigraph** keyed on connection `id`, not on
   `{source, target}` — two notes may carry both `supports` and `contrasts`.
+- A board may carry an optional board-level `work_id` linking it to a Work
+  (`api/apps/canvas_membership.py`, `api/routes/canvas.py`). The field is
+  fully implemented end-to-end — schema, `build_doc`, routes, wire mapping,
+  backend tests — but no shipped UI action currently sets it. "Zum Werk
+  hinzufügen" on a Canvas card adds that Note as a node inside the Work
+  (`WorkStore.insertNote`); it does not touch the board's `work_id`. It is
+  never written implicitly by card movement or hydration either. A document
+  saved before this field existed remains valid with `work_id: null`; the
+  Canvas document version did not change to add it.
 
 Frontend detail, gesture ownership and rendering are in `frontend/CLAUDE.md`
-→ "Canvas boards".
+→ "Canvas boards" and "Work composition: Binder, Work Inspector, and the
+Canvas handshake".
 
 ## Dead code removed 2026-08-11
 
@@ -467,7 +492,7 @@ be transcribed here and drifted from the script; the script is the reference.
 There are two real suites. `api/scripts/test_*.py` are **not** among them —
 those are manual smoke scripts that curl a running server.
 
-### Frontend — `npm test` (52 files, 554 tests)
+### Frontend — `npm test` (61 files, 656 tests)
 
 ```bash
 cd frontend
@@ -498,11 +523,35 @@ ssh scopallab 'docker run --rm --network agentic_agentic-network \
 Re-run the rsync after every `api/` edit. `OPENAI_API_KEY` must be set to
 *something* or `tests/test_openai_gateway.py` fails at client construction.
 
-**The suite is green: 207 passed, 0 failed, 0 skipped (2026-08-11).** There are
-no known-failing tests and no blanket-skipped suites. A red run is your change.
+**As of 2026-08-30, the suite is red against the live `agentic` database —
+by design, not by regression.** Migration
+`api/migrations/007_work_compositions.sql` (the Work-composition schema —
+see `frontend/CLAUDE.md` → "Work composition" and `api/routes/CLAUDE.md` →
+"Works Routes") has been verified via an idempotent dry run on a throwaway
+database but **has deliberately not been applied to the live `agentic`
+database.** Numbered SQL migrations here are a manual pre-deploy operator
+step, never an application-startup side effect, so deployment stays blocked
+until an operator runs it:
+
+```bash
+ssh scopallab "docker exec -i agentic-postgres psql -U agent -d agentic -v ON_ERROR_STOP=1" \
+  < api/migrations/007_work_compositions.sql
+```
+
+Until that runs, `python -m pytest tests/ -q` against `agentic` is 236
+passed / 13 failed (249 collected): 11 failures are `relation "works" does
+not exist` — any test that deletes a Message trips `routes/messages.py`'s
+unconditional `current_work_references()` lookup — and 2 are
+`tests/characterization/test_contract.py` snapshot tests not yet
+regenerated for the new `/api/works/*` paths and the changed root-endpoint
+payload. None of the 13 are in `test_work_composition.py`,
+`test_works_routes.py`, `test_canvas_membership.py`, `test_canvas_routes.py`
+or `test_router_registry.py` — those five files' 83 tests, and the writer
+foundation more broadly, are fully green. A red run outside that exact set
+of 13 is your change.
 
 `api/tests/test_canvas_routes.py` skips itself when no database is reachable, so
-a green run outside the compose network may mean 21 canvas tests never ran.
+a green run outside the compose network may mean 24 canvas tests never ran.
 
 ### Manual smoke checklist
 

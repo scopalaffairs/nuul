@@ -18,6 +18,7 @@ export class ContextPanel {
   constructor(options = {}) {
     this.containerId = options.containerId || "context-panel-container";
     this.onItemClick = options.onItemClick || null;
+    this.onInstrumentChange = options.onInstrumentChange || null;
 
     this.currentNoteId = null;
     this.contextData = null;
@@ -55,7 +56,15 @@ export class ContextPanel {
     // above). Emitting it here set a class that nothing ever removed, since
     // applyRailState never touches this element.
     container.innerHTML = `
-      <div class="context-panel">
+      <div class="right-instrument-tabs" role="tablist" aria-label="Rechtes Werkzeug" hidden>
+        <button type="button" role="tab" data-instrument="context" aria-controls="knowledge-context-instrument" aria-selected="true">
+          ${icon("circle-info")}<span>Kontext</span>
+        </button>
+        <button type="button" role="tab" data-instrument="work-node" aria-controls="work-inspector-instrument" aria-selected="false">
+          ${icon("list-check")}<span>Werk</span>
+        </button>
+      </div>
+      <div class="context-panel" id="knowledge-context-instrument">
         <div class="context-header">
           <h3>Sidebar & Assoziationen</h3>
           <div style="display: flex; gap: 0.5rem; align-items: center;">
@@ -93,12 +102,38 @@ export class ContextPanel {
     // is delegated on `container` (which persists) instead of bound per-header —
     // one listener, never re-attached, never leaked.
     container.addEventListener("click", (e) => {
+      const instrument = e.target.closest("[data-instrument]")?.dataset.instrument;
+      if (instrument) {
+        this.onInstrumentChange?.(instrument);
+        return;
+      }
       const head = e.target.closest("[data-section]");
       if (!head) return;
       const key = head.dataset.section;
       if (this._openSections.has(key)) this._openSections.delete(key);
       else this._openSections.add(key);
       this.render();
+    });
+
+    container.addEventListener("keydown", (event) => {
+      const current = event.target.closest('[role="tab"]');
+      if (!current) return;
+      const tabs = [...container.querySelectorAll('[role="tab"]')];
+      const index = tabs.indexOf(current);
+      if (index < 0) return;
+      const targetIndex = {
+        ArrowRight: (index + 1) % tabs.length,
+        ArrowDown: (index + 1) % tabs.length,
+        ArrowLeft: (index - 1 + tabs.length) % tabs.length,
+        ArrowUp: (index - 1 + tabs.length) % tabs.length,
+        Home: 0,
+        End: tabs.length - 1,
+      }[event.key];
+      if (targetIndex === undefined) return;
+      event.preventDefault();
+      const target = tabs[targetIndex];
+      target.focus();
+      this.onInstrumentChange?.(target.dataset.instrument);
     });
 
     // Long-press path for the neighborhood-graph nodes on touch — mirrors the
@@ -1525,14 +1560,30 @@ export class ContextPanel {
   hide() {
     const panel = document.querySelector(".context-panel");
     if (panel) {
-      panel.style.display = "none";
+      panel.hidden = true;
+      panel.setAttribute("aria-hidden", "true");
     }
   }
 
   show() {
     const panel = document.querySelector(".context-panel");
     if (panel) {
-      panel.style.display = "block";
+      panel.hidden = false;
+      panel.setAttribute("aria-hidden", "false");
+    }
+  }
+
+  setInstrumentNavigation({ visible, active, workMode = "work-node" }) {
+    const container = document.getElementById(this.containerId);
+    const tabs = container?.querySelector(".right-instrument-tabs");
+    if (!tabs) return;
+    tabs.hidden = !visible;
+    const workTab = tabs.querySelector('[data-instrument="work-node"], [data-instrument="work-overview"]');
+    if (workTab) workTab.dataset.instrument = workMode;
+    for (const tab of tabs.querySelectorAll('[role="tab"]')) {
+      const selected = tab.dataset.instrument === active;
+      tab.setAttribute("aria-selected", String(selected));
+      tab.tabIndex = selected ? 0 : -1;
     }
   }
 

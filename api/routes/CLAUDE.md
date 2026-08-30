@@ -8,12 +8,12 @@ One controller module per feature. Routers are registered through a
 loudly instead of silently 404-ing. Only `routes.analytics.duplicates` is
 `optional=True` (known-absent in this codebase).
 
-Registered routers (19 required): `analytics/conversation_intelligence`,
+Registered routers (20 required): `analytics/conversation_intelligence`,
 `analytics/conversation_batch_management`, `analytics/message_intelligence`,
 `wellness`, `knowledge_graph`, **`lookup`**, `kb_suggestions`, `memory`,
 `deep_analysis`, `analytics/tags`, `analytics/stats`, `analytics/analytics`,
 `bulk_import`, `conversations`, **`canvas`**, `messages`,
-`analytics/qdrant_export`, `media`, `analytics/clusters`,
+`analytics/qdrant_export`, `media`, `analytics/clusters`, **`works`**,
 (`analytics/duplicates` — optional/absent).
 
 **This file documents a subset.** There are ~108 endpoints; the sections below
@@ -32,6 +32,7 @@ routes/
 ├── messages.py              # Message CRUD, chat, insights, timeline feeds
 ├── conversations.py         # Conversation retrieval & management
 ├── canvas.py                # Canvas boards (a board IS a conversation)
+├── works.py                 # Work compositions: versioned Note-reference outlines
 ├── lookup.py                # External term lookup + lookup_cache
 ├── bulk_import.py           # File upload & batch processing
 ├── media.py                 # Media upload, retrieval, presigned URLs
@@ -137,6 +138,15 @@ async def get_session_insights(session_id: str, limit: int = Query(10)):
     # Returns cross-domain connections, project ideas, recurring themes
 ```
 
+#### `DELETE /api/messages/{message_id}?force=false`
+
+**Purpose**: Delete a Note. If any live Work currently references it,
+returns `409 {"detail": {"code": "note_referenced_by_work", "references":
+[{"work_id", "work_title", "node_id"}, ...]}}` unless `?force=true`. A forced
+delete proceeds and leaves the Work node as a dangling reference — reads of
+that Work annotate it `note_missing: true`. Deleting a Note never deletes or
+mutates a Work; see `works.py` below.
+
 ### Key Features
 
 - **GPT-Powered Insights**: Uses GPT-4 for intelligent insight extraction
@@ -217,6 +227,44 @@ curl http://localhost:8000/api/conversations/user_123
 curl http://localhost:8000/api/conversations/550e8400-e29b-41d4-a716-446655440000
 ```
 
+## Works Routes
+
+**File**: `works.py`
+**Prefix**: `/api/works`
+**Purpose**: Immutable, versioned Note-reference compositions — the writing
+foundation for a Binder-driven project (essay, book, film treatment). A
+Work **node** references a Note by ID; it never owns, copies or reparents
+it, mirroring Canvas's reference-membership rule.
+
+| Method | Path | Notes |
+|---|---|---|
+| `POST` | `/api/works` | Create; 201, first revision `change_kind="initial"`. |
+| `GET` | `/api/works` | List current (non-deleted) Works, `limit`/`offset`. |
+| `GET` | `/api/works/references/note/{note_id}` | Live Works currently referencing one Note — powers the delete-confirmation warning. |
+| `GET` | `/api/works/{work_id}` | Current revision's title/type/status/node tree; a node whose Note was force-deleted carries `note_missing: true`. |
+| `PUT` | `/api/works/{work_id}` | Full-document replace. Body must include `base_revision_id`; stale base → 409 `{detail, current_revision_id}`. Canonically identical resubmission is a no-op: `{"changed": false, "work": ...}`, no new revision row. |
+| `DELETE` | `/api/works/{work_id}` | Soft delete (`deleted_at`); never touches `messages`. |
+
+Three things worth knowing:
+
+1. **Every structural write is optimistic-concurrency protected.** The
+   client always sends the revision ID it started from; a 409 means someone
+   else (or another tab) changed the Work first, and the response carries
+   the live `current_revision_id` to re-base on.
+2. **A canonical no-op never grows the revision chain.** Node input order
+   and canonicalized formatting don't matter; sibling `position` does.
+3. **Reverting to an earlier state is a normal write.** Replacing a Work
+   back to content matching an *earlier* (non-current) revision — not just
+   its immediate predecessor, e.g. add a node then remove it — persists as
+   a normal new revision, same as any other structural change; it does not
+   raise or 500. The DB only indexes `(work_id, content_hash)` for lookups
+   now, it does not enforce uniqueness across history — see
+   `apps/work_composition.py`'s note in `api/CLAUDE.md` for detail (fixed in
+   final review, 2026-08-30).
+
+**Composite** (assembling multiple Works) and **Compile** (Markdown export)
+are separate, not-yet-started plans — do not expect their endpoints here.
+
 ## Canvas Routes
 
 **File**: `canvas.py`
@@ -248,6 +296,18 @@ Three things about this module are load-bearing and easy to break:
 `membership` is validated twice: unknown names are refused, and a *known but
 disabled* rule (`copy`) is also refused — both 400. Changing a saved board's
 membership is a 409, because that is a migration rather than an edit.
+
+**Optional `work_id`**: a Canvas document may carry an optional board-level
+`work_id` (validated as a UUID string) pointing at a Work. This is a
+plumbed, tested seam — schema, routes, and wire mapping all support it —
+but no shipped frontend action currently sets it: "Zum Werk hinzufügen" on
+a Canvas card calls `WorkStore.insertNote`, which adds that Note as a node
+inside the Work, and never assigns the board's `work_id`. It is also never
+written implicitly by card movement or hydration. `PUT` preserves the
+existing `work_id` when the field is omitted from the request body and
+clears it only when the client sends `work_id: null` explicitly. A document
+saved before this field existed (version 1) remains valid with `work_id:
+null`; the Canvas document version did not change to add it.
 
 ## Lookup Routes
 

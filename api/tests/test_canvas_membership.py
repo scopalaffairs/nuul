@@ -69,6 +69,37 @@ def test_document_round_trips_camera_and_cards():
     assert [(c.x, c.y) for c in parsed["cards"]] == [(1.0, 2.0), (3.0, 4.0)]
 
 
+def test_document_round_trips_an_optional_work_id():
+    work_id = "c0a8012e-7f04-4da4-9ad7-9cab885a7f16"
+    doc = build_doc(get_membership(None), None, [], work_id=work_id)
+
+    assert doc["canvas"]["work_id"] == work_id
+    assert read_doc(FakeConversation(doc))["work_id"] == work_id
+
+
+def test_version_one_document_without_work_id_reads_as_unbound():
+    legacy = {
+        "kind": CANVAS_KIND,
+        "canvas": {
+            "v": CANVAS_DOC_VERSION,
+            "membership": "reference",
+            "camera": None,
+            "cards": [],
+        },
+    }
+
+    parsed = read_doc(FakeConversation(legacy))
+
+    assert parsed is not None
+    assert parsed["work_id"] is None
+
+
+@pytest.mark.parametrize("work_id", ["not-a-uuid", "", 42])
+def test_document_refuses_a_non_uuid_work_id(work_id):
+    with pytest.raises(ValueError):
+        build_doc(get_membership(None), None, [], work_id=work_id)
+
+
 def test_document_preserves_card_order_as_paint_order():
     cards = [_card(x=float(i)) for i in range(5)]
     parsed = read_doc(FakeConversation(build_doc(get_membership(None), None, cards)))

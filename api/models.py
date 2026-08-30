@@ -1,8 +1,8 @@
 import os
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 
-from sqlalchemy import JSON, ARRAY, Column, DDL, DateTime, Float, ForeignKey, Integer, String, Text, create_engine, event
+from sqlalchemy import ARRAY, JSON, Boolean, Column, DDL, DateTime, Float, ForeignKey, Index, Integer, String, Text, create_engine, event
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
@@ -114,6 +114,87 @@ class MessageRevision(Base):
     embedding = Column(Vector(1536), nullable=True)
     embedded_at = Column(DateTime, nullable=True)
     deep_analyzed_at = Column(DateTime, nullable=True)
+
+
+class Work(Base):
+    """Stable Work identity; only its current revision pointer may change."""
+
+    __tablename__ = "works"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    current_revision_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey(
+            "work_revisions.id",
+            name="fk_works_current_revision",
+            deferrable=True,
+            initially="DEFERRED",
+        ),
+        nullable=False,
+    )
+    created_at = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+    deleted_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class WorkRevision(Base):
+    """An immutable full structure snapshot for a Work."""
+
+    __tablename__ = "work_revisions"
+    __table_args__ = (
+        Index("idx_work_revisions_work_content_hash", "work_id", "content_hash"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    work_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("works.id", name="fk_work_revisions_work"),
+        nullable=False,
+        index=True,
+    )
+    parent_revision_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("work_revisions.id", name="fk_work_revisions_parent"),
+        nullable=True,
+    )
+    title = Column(Text, nullable=False)
+    work_type = Column(String(32), nullable=False)
+    status = Column(String(32), nullable=False)
+    content_hash = Column(String(64), nullable=False)
+    change_kind = Column(String(32), nullable=False)
+    created_at = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+
+
+class WorkRevisionNode(Base):
+    """One node in a complete immutable Work revision outline."""
+
+    __tablename__ = "work_revision_nodes"
+
+    revision_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("work_revisions.id", name="fk_work_revision_nodes_revision"),
+        primary_key=True,
+    )
+    node_id = Column(UUID(as_uuid=True), primary_key=True)
+    parent_node_id = Column(UUID(as_uuid=True), nullable=True)
+    # This deliberately remains a plain nullable ID: referenced Notes can be
+    # deleted while historical Work structure stays readable.
+    note_id = Column(UUID(as_uuid=True), nullable=True, index=True)
+    position = Column(Integer, nullable=False)
+    kind = Column(String(32), nullable=False)
+    title_override = Column(Text, nullable=True)
+    synopsis = Column(Text, nullable=True)
+    node_status = Column(String(32), nullable=False, default="idea")
+    target_words = Column(Integer, nullable=True)
+    include_in_compile = Column(Boolean, nullable=False, default=True)
+    metadata_json = Column("metadata", JSON, nullable=False, default=dict)
 
 
 class Classification(Base):

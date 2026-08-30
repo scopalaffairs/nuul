@@ -40,6 +40,17 @@ function documentedModules() {
 const liveModules = () =>
   [...walkLiveSources()].filter((f) => f.endsWith(".js")).sort();
 
+function staticImportSpecifiers(source) {
+  const found = [];
+  for (const pattern of [
+    /^\s*import\s+[^'";]*?\bfrom\s+["']([^"']+)["']\s*;?/gm,
+    /^\s*import\s+["']([^"']+)["']\s*;?/gm,
+  ]) {
+    for (const match of source.matchAll(pattern)) found.push({ index: match.index, path: match[1] });
+  }
+  return found.sort((left, right) => left.index - right.index).map(({ path }) => path);
+}
+
 describe("frontend/CLAUDE.md documents the live module set", () => {
   it("documents every live module", () => {
     const documented = new Set(documentedModules());
@@ -94,6 +105,25 @@ describe("frontend/CLAUDE.md documents the live module set", () => {
       "CLAUDE.md never connects index.html to src/main-focus.js, so the entry " +
         "point is still something a reader has to discover"
     ).toBe(true);
+  });
+
+  it("keeps Writer JavaScript behind the explicit Work command", () => {
+    const main = readFileSync(resolve(process.cwd(), "src/main-focus.js"), "utf8");
+    const staticImports = staticImportSpecifiers(main);
+    expect(staticImports.some((path) => /work-(binder|store|client)\.js$/.test(path))).toBe(false);
+    expect(main).toMatch(/import\(["']\.\/components\/work-binder\.js["']\)/);
+  });
+
+  it("recognizes side-effect static imports without mistaking import() for one", () => {
+    const fixture = `
+      import "./services/work-store.js";
+      import { safe } from "./safe.js";
+      const lazy = import("./components/work-binder.js");
+    `;
+    expect(staticImportSpecifiers(fixture)).toEqual([
+      "./services/work-store.js",
+      "./safe.js",
+    ]);
   });
 
   /**

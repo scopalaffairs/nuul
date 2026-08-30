@@ -212,6 +212,38 @@ def test_moving_a_card_actually_reaches_the_database(canvas_app, note):
     assert reread["camera"] == {"x": 1.0, "y": 2.0, "k": 2.0}
 
 
+def test_canvas_move_preserves_optional_work_id(canvas_app, note):
+    client, _Session, _models = canvas_app
+    work_id = "c0a8012e-7f04-4da4-9ad7-9cab885a7f16"
+    body = client.post("/api/canvas", json={
+        "cards": _cards(note), "work_id": work_id,
+    }).json()
+
+    moved = client.put(f"/api/canvas/{body['canvas_id']}", json={
+        "cards": body["cards"], "work_id": work_id,
+        "camera": {"x": 4, "y": 5, "k": 1},
+    })
+
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["work_id"] == work_id
+
+
+def test_canvas_update_with_explicit_null_clears_work_id(canvas_app, note):
+    client, _Session, _models = canvas_app
+    created = client.post("/api/canvas", json={
+        "cards": _cards(note),
+        "work_id": "c0a8012e-7f04-4da4-9ad7-9cab885a7f16",
+    }).json()
+
+    cleared = client.put(f"/api/canvas/{created['canvas_id']}", json={
+        "cards": created["cards"],
+        "work_id": None,
+    })
+
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["work_id"] is None
+
+
 def test_removing_a_card_leaves_the_note_alone(canvas_app, note):
     client, Session, models = canvas_app
     canvas_id = client.post("/api/canvas", json={"cards": _cards(note)}).json()["canvas_id"]

@@ -134,10 +134,50 @@ describe("canvas conversation client", () => {
     expect(saved.membership).toBe("copy");
   });
 
+  it("round-trips an optional board work id without putting it on cards", async () => {
+    const calls = fakeApi({
+      canvasDoc: {
+        canvas_id: "c-9", title: "B", membership: "reference",
+        work_id: "c0a8012e-7f04-4da4-9ad7-9cab885a7f16", camera: null, cards: [],
+      },
+    });
+    const saved = await saveCanvas("", {
+      canvasId: null, title: "B", camera: null, cards: new Map(),
+      workId: "c0a8012e-7f04-4da4-9ad7-9cab885a7f16",
+    });
+
+    expect(calls.at(-1).body.work_id).toBe("c0a8012e-7f04-4da4-9ad7-9cab885a7f16");
+    expect(saved.workId).toBe("c0a8012e-7f04-4da4-9ad7-9cab885a7f16");
+    expect(calls.at(-1).body.cards).toEqual([]);
+  });
+
+  it("sends an explicit null work id to clear a saved board binding", async () => {
+    const calls = fakeApi({
+      canvasDoc: { canvas_id: "c-9", title: "B", membership: "reference", work_id: null, camera: null, cards: [] },
+    });
+
+    const saved = await saveCanvas("", {
+      canvasId: "c-9", title: "B", camera: null, cards: new Map(), workId: null,
+    });
+
+    expect(calls.at(-1).body).toHaveProperty("work_id", null);
+    expect(saved.workId).toBeNull();
+  });
+
+  it("normalizes an invalid work id from the canvas wire to null", async () => {
+    fakeApi({
+      canvasDoc: { canvas_id: "c-9", title: "B", membership: "reference", work_id: "not-a-uuid", camera: null, cards: [] },
+    });
+
+    const saved = await saveCanvas("", { canvasId: null, title: "B", camera: null, cards: new Map() });
+
+    expect(saved.workId).toBeNull();
+  });
+
   it("maps a listing into the view's vocabulary", async () => {
     fakeApi({ canvases: [{ canvas_id: "c-1", title: "Board", card_count: 3, membership: "reference" }] });
     expect(await listCanvases("")).toEqual([
-      { canvasId: "c-1", title: "Board", cardCount: 3, membership: "reference", updatedAt: null },
+      { canvasId: "c-1", title: "Board", cardCount: 3, membership: "reference", workId: null, updatedAt: null },
     ]);
   });
 
@@ -162,7 +202,7 @@ describe("CanvasView saving and reopening a board", () => {
     const view = await boardWith(["n1", "n2"]);
     await view._persist({ canvasId: null, title: "Mein Board" });
 
-    expect(view.state.canvas).toEqual({ id: "c-1", title: "Mein Board", membership: "reference" });
+    expect(view.state.canvas).toEqual({ id: "c-1", title: "Mein Board", membership: "reference", workId: null });
     expect(view.boardNameEl.textContent).toBe("Mein Board");
     expect(JSON.parse(localStorage.getItem("agentic_canvas_layout")).canvas.id).toBe("c-1");
   });
@@ -201,7 +241,7 @@ describe("CanvasView saving and reopening a board", () => {
     expect(view.worldEl.querySelectorAll(".cv-card").length).toBe(1);
     expect(view.state.cards.get("n9")).toMatchObject({ x: 70, y: 80 });
     expect(view.state.camera).toEqual({ x: 5, y: 6, k: 1.25 });
-    expect(view.state.canvas).toEqual({ id: "c-2", title: "Anderes Board", membership: "reference" });
+    expect(view.state.canvas).toEqual({ id: "c-2", title: "Anderes Board", membership: "reference", workId: null });
   });
 
   it("reopening the same board twice does not duplicate its notes", async () => {

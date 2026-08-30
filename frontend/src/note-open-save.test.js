@@ -1,8 +1,68 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { confirmAction } = vi.hoisted(() => ({ confirmAction: vi.fn() }));
+vi.mock("./utils/confirm.js", () => ({ confirmAction }));
 import FocusWriterApp from "./main-focus.js";
 import { FocusWriter } from "./components/focus-writer.js";
 
+beforeEach(() => {
+  confirmAction.mockReset();
+});
+
 describe("opening a note cannot retarget a pending autosave", () => {
+  it("chooses Knowledge context and clears Work binding for an unbound Note", async () => {
+    const app = Object.create(FocusWriterApp.prototype);
+    app._activeWorkNodeId = "node-1";
+    app._activeWorkNode = { nodeId: "node-1", noteId: "note-1" };
+    app.setRightInstrument = vi.fn();
+    app.editor = { flushAutosave: vi.fn(), setNavigationState: vi.fn() };
+    app._history = {
+      navigate: vi.fn(),
+      canGoBack: () => false,
+      canGoForward: () => false,
+    };
+    app._applyNote = vi.fn();
+
+    await app.loadNote("unbound-note");
+
+    expect(app._activeWorkNodeId).toBeNull();
+    expect(app._activeWorkNode).toBeNull();
+    expect(app.setRightInstrument).toHaveBeenCalledWith("context");
+  });
+
+  it("keeps exactly one right-hand instrument visible while switching modes", () => {
+    document.body.innerHTML = `
+      <div class="app-container">
+        <div id="context-panel-container">
+          <section class="context-panel"></section>
+          <section class="work-inspector" hidden></section>
+        </div>
+      </div>`;
+    const app = Object.create(FocusWriterApp.prototype);
+    app.root = document.querySelector(".app-container");
+    app._activeWorkNodeId = "node-1";
+    app._activeWorkNode = { nodeId: "node-1", noteId: "note-1" };
+    app.contextPanel = {
+      show: () => { document.querySelector(".context-panel").hidden = false; },
+      hide: () => { document.querySelector(".context-panel").hidden = true; },
+      expand: vi.fn(),
+      setInstrumentNavigation: vi.fn(),
+    };
+    app._workInspector = {
+      showNode: vi.fn(() => { document.querySelector(".work-inspector").hidden = false; }),
+      showWork: vi.fn(() => { document.querySelector(".work-inspector").hidden = false; }),
+      hide: vi.fn(() => { document.querySelector(".work-inspector").hidden = true; }),
+    };
+
+    app.setRightInstrument("work-node");
+    expect(document.querySelectorAll("#context-panel-container > :not([hidden])")).toHaveLength(1);
+    expect(document.querySelector(".work-inspector").hidden).toBe(false);
+
+    app.setRightInstrument("context");
+    expect(document.querySelectorAll("#context-panel-container > :not([hidden])")).toHaveLength(1);
+    expect(document.querySelector(".context-panel").hidden).toBe(false);
+  });
+
   it("flushes the current editor before changing navigation or note identity", async () => {
     const order = [];
     const app = Object.create(FocusWriterApp.prototype);
@@ -50,6 +110,48 @@ describe("opening a note cannot retarget a pending autosave", () => {
       "history-back",
       "open:previous-note",
     ]);
+  });
+
+  it("clears the Work Inspector selection before opening an unbound history Note", async () => {
+    const app = Object.create(FocusWriterApp.prototype);
+    app._activeWorkNodeId = "work-node";
+    app._activeWorkNode = { nodeId: "work-node", noteId: "work-note" };
+    app.setRightInstrument = vi.fn();
+    app.editor = { flushAutosave: vi.fn(), setNavigationState: vi.fn() };
+    app._history = {
+      canGoBack: () => true,
+      canGoForward: () => false,
+      goBack: () => "unbound-history-note",
+    };
+    app._applyNote = vi.fn();
+
+    await app._goBack();
+
+    expect(app._activeWorkNodeId).toBeNull();
+    expect(app._activeWorkNode).toBeNull();
+    expect(app.setRightInstrument).toHaveBeenCalledWith("context");
+    expect(app._applyNote).toHaveBeenCalledWith("unbound-history-note");
+  });
+
+  it("clears the Work Inspector selection before advancing to an unbound history Note", async () => {
+    const app = Object.create(FocusWriterApp.prototype);
+    app._activeWorkNodeId = "work-node";
+    app._activeWorkNode = { nodeId: "work-node", noteId: "work-note" };
+    app.setRightInstrument = vi.fn();
+    app.editor = { flushAutosave: vi.fn(), setNavigationState: vi.fn() };
+    app._history = {
+      canGoBack: () => false,
+      canGoForward: () => true,
+      goForward: () => "unbound-history-note",
+    };
+    app._applyNote = vi.fn();
+
+    await app._goForward();
+
+    expect(app._activeWorkNodeId).toBeNull();
+    expect(app._activeWorkNode).toBeNull();
+    expect(app.setRightInstrument).toHaveBeenCalledWith("context");
+    expect(app._applyNote).toHaveBeenCalledWith("unbound-history-note");
   });
 
   it("ignores a second back tap while the first note transition is in flight", async () => {
@@ -105,6 +207,9 @@ describe("opening a note cannot retarget a pending autosave", () => {
     const app = Object.create(FocusWriterApp.prototype);
     app.currentEditingNoteId = "old-note";
     app.currentRevisionId = "old-revision";
+    app._activeWorkNodeId = "work-node";
+    app._activeWorkNode = { nodeId: "work-node", noteId: "work-note" };
+    app.setRightInstrument = vi.fn();
     app.editor = {
       newSession: vi.fn(async () => true),
       setNavigationState: vi.fn(),
@@ -122,6 +227,9 @@ describe("opening a note cannot retarget a pending autosave", () => {
 
     expect(app.currentEditingNoteId).toBeNull();
     expect(app.currentRevisionId).toBeNull();
+    expect(app._activeWorkNodeId).toBeNull();
+    expect(app._activeWorkNode).toBeNull();
+    expect(app.setRightInstrument).toHaveBeenCalledWith("context");
     expect(app._history.navigate).toHaveBeenCalledWith(null);
     expect(app.shell.setNoteState).toHaveBeenCalledWith({ canDelete: false });
   });
@@ -267,5 +375,76 @@ describe("revision-aware saves", () => {
       { revision: revisions[1], revisionIds: ["r3", "r2"], count: 2 },
       { revision: revisions[3], revisionIds: ["r1"], count: 1 },
     ]);
+  });
+});
+
+describe("referenced Note deletion", () => {
+  function appForDelete() {
+    const app = Object.create(FocusWriterApp.prototype);
+    app.currentEditingNoteId = "note-1";
+    app._apiBase = () => "";
+    app._signal = vi.fn();
+    app.newNote = vi.fn();
+    app._workStore = { work: { workId: "work-1", revisionId: "revision-1" } };
+    return app;
+  }
+
+  it("names deduplicated Works and retries exactly once with force=true after confirmation", async () => {
+    const app = appForDelete();
+    const originalWork = structuredClone(app._workStore.work);
+    confirmAction.mockResolvedValueOnce(true).mockResolvedValueOnce(true);
+    global.fetch = vi.fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 409,
+        json: async () => ({
+          detail: {
+            code: "note_referenced_by_work",
+            references: [
+              { work_id: "work-1", work_title: "Essay", node_id: "node-1" },
+              { work_id: "work-1", work_title: "Essay", node_id: "node-2" },
+              { work_id: "work-2", work_title: "Research", node_id: "node-3" },
+            ],
+          },
+        }),
+      })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ deleted: "note-1" }) });
+
+    await app.deleteCurrentNote();
+
+    expect(confirmAction).toHaveBeenCalledTimes(2);
+    expect(confirmAction.mock.calls[1][0].message).toContain("Essay");
+    expect(confirmAction.mock.calls[1][0].message).toContain("Research");
+    expect(confirmAction.mock.calls[1][0].message.match(/Essay/g)).toHaveLength(1);
+    expect(global.fetch.mock.calls).toEqual([
+      ["/api/messages/note-1", { method: "DELETE" }],
+      ["/api/messages/note-1?force=true", { method: "DELETE" }],
+    ]);
+    expect(app._workStore.work).toEqual(originalWork);
+    expect(app.newNote).toHaveBeenCalledOnce();
+  });
+
+  it("leaves both Note and Work untouched when forced deletion is cancelled", async () => {
+    const app = appForDelete();
+    const originalWork = structuredClone(app._workStore.work);
+    confirmAction.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    global.fetch = vi.fn().mockResolvedValueOnce({
+      ok: false,
+      status: 409,
+      json: async () => ({
+        detail: {
+          code: "note_referenced_by_work",
+          references: [{ work_id: "work-1", work_title: "Essay", node_id: "node-1" }],
+        },
+      }),
+    });
+
+    await app.deleteCurrentNote();
+
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(app.currentEditingNoteId).toBe("note-1");
+    expect(app._workStore.work).toEqual(originalWork);
+    expect(app._signal).not.toHaveBeenCalled();
+    expect(app.newNote).not.toHaveBeenCalled();
   });
 });

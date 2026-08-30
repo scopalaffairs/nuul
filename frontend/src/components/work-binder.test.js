@@ -1,0 +1,568 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+import { AppShell } from "./app-shell.js";
+import { closeAllSheets } from "./sheet.js";
+import { moveWorkNode, WorkBinder } from "./work-binder.js";
+
+function node(overrides = {}) {
+  return {
+    nodeId: "node-1",
+    parentNodeId: null,
+    noteId: "note-1",
+    position: 0,
+    kind: "section",
+    titleOverride: "Einleitung",
+    synopsis: null,
+    nodeStatus: "draft",
+    targetWords: null,
+    includeInCompile: true,
+    metadata: {},
+    noteMissing: false,
+    ...overrides,
+  };
+}
+
+function workWithNodes(nodes) {
+  return {
+    workId: "work-1",
+    revisionId: "revision-1",
+    title: "Essay",
+    workType: "essay",
+    status: "active",
+    nodes,
+  };
+}
+
+function fakeStore(initialWork) {
+  const listeners = new Set();
+  const store = {
+    work: structuredClone(initialWork),
+    subscribe: vi.fn((listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    }),
+    mutate: vi.fn(async (mutator) => {
+      const draft = structuredClone(store.work);
+      await mutator(draft);
+      store.work = draft;
+      for (const listener of listeners) listener({ type: "work-changed", work: store.work });
+      return store.work;
+    }),
+    removeNode: vi.fn(async (nodeId) => {
+      const removed = new Set([nodeId]);
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (const entry of store.work.nodes) {
+          if (!removed.has(entry.nodeId) && removed.has(entry.parentNodeId)) {
+            removed.add(entry.nodeId);
+            changed = true;
+          }
+        }
+      }
+      store.work.nodes = store.work.nodes.filter((entry) => !removed.has(entry.nodeId));
+      for (const listener of listeners) listener({ type: "work-changed", work: store.work });
+      return store.work;
+    }),
+    listenerCount: () => listeners.size,
+    emit: () => {
+      for (const listener of listeners) listener({ type: "work-changed", work: store.work });
+    },
+  };
+  return store;
+}
+
+function mountBinder(options = {}) {
+  const store = options.store || fakeStore(workWithNodes([node()]));
+  const onOpenNote = options.onOpenNote || vi.fn();
+  const binder = new WorkBinder({
+    store,
+    onOpenNote,
+    onSelectNode: options.onSelectNode || vi.fn(),
+    onShowOnCanvas: options.onShowOnCanvas || vi.fn(),
+    onClose: options.onClose || vi.fn(),
+  });
+  binder.mount(document.getElementById("ws-editor"));
+  return { binder, store, onOpenNote };
+}
+
+let originalFetch;
+
+beforeEach(() => {
+  originalFetch = globalThis.fetch;
+  document.body.innerHTML = `
+    <div class="app-container">
+      <header class="app-header" id="appHeader"></header>
+      <div class="editor-area">
+        <div id="workspace-host"><div class="workspace is-active" id="ws-editor"><div class="focus-writer"></div></div></div>
+        <div id="context-panel-container"><div class="context-panel"></div></div>
+      </div>
+      <nav class="bottom-nav" id="bottomNav"></nav>
+    </div>`;
+});
+
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+  closeAllSheets();
+  document.querySelectorAll("style[data-work-binder-layout-test]").forEach((style) => style.remove());
+});
+
+describe("WorkBinder", () => {
+  it("wins the real desktop cascade as a 280px side rail beside a shrinkable writer", () => {
+    const shell = readFileSync(resolve(process.cwd(), "src/styles/shell.css"), "utf8");
+    const binderCss = readFileSync(resolve(process.cwd(), "src/styles/work-binder.css"), "utf8");
+    const mediaBodies = (css) => {
+      const bodies = [];
+      for (const match of css.matchAll(/@media\s*\(min-width:\s*(640|1024)px\)/g)) {
+        const open = css.indexOf("{", match.index);
+        let depth = 0;
+        for (let index = open; index < css.length; index += 1) {
+          if (css[index] === "{") depth += 1;
+          if (css[index] === "}") depth -= 1;
+          if (depth === 0) {
+            bodies.push(css.slice(open + 1, index));
+            break;
+          }
+        }
+      }
+      return bodies.join("\n");
+    };
+    const style = document.createElement("style");
+    style.dataset.workBinderLayoutTest = "";
+    // Preserve the linked-file cascade: all effective shell rules precede all
+    // effective Binder rules, exactly as index.html loads them at desktop.
+    style.textContent = `${shell}\n${mediaBodies(shell)}\n${binderCss}\n${mediaBodies(binderCss)}`;
+    document.head.appendChild(style);
+    const store = fakeStore(workWithNodes([node()]));
+
+    mountBinder({ store });
+
+    const workspace = document.getElementById("ws-editor");
+    const rail = document.querySelector(".work-binder");
+    const writer = document.querySelector(".focus-writer");
+    const rowRule = [...style.sheet.cssRules]
+      .filter((rule) => rule.selectorText && rule.style?.getPropertyValue("flex-direction") === "row")
+      .find((rule) => rule.selectorText.includes("has-work-binder"));
+    expect(
+      rowRule?.selectorText,
+      "the Binder row rule must meet or exceed the active workspace selector's specificity"
+    ).toBe("#workspace-host > .workspace.is-active.has-work-binder");
+    expect(getComputedStyle(workspace).flexDirection).toBe("row");
+    expect(getComputedStyle(rail).width).toBe("280px");
+    expect(getComputedStyle(rail).flexBasis).toBe("280px");
+    expect(getComputedStyle(writer).minWidth).toBe("0");
+    style.remove();
+  });
+
+  it("prepends an accessible tree without replacing the editor", () => {
+    const store = fakeStore(workWithNodes([
+      node({ nodeId: "section", noteId: null, titleOverride: "Teil" }),
+      node({ nodeId: "child", parentNodeId: "section", position: 0, titleOverride: "Kapitel" }),
+    ]));
+
+    mountBinder({ store });
+
+    const editor = document.querySelector(".focus-writer");
+    const tree = document.querySelector('[role="tree"]');
+    const items = [...tree.querySelectorAll('[role="treeitem"]')];
+    expect(document.getElementById("ws-editor").firstElementChild.classList).toContain("work-binder");
+    expect(editor).toBeTruthy();
+    expect(tree.getAttribute("aria-label")).toBe("Werkstruktur");
+    expect(items.map((item) => item.getAttribute("aria-level"))).toEqual(["1", "2"]);
+    expect(items[0].getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("selects a Note-backed node and opens it through the injected editor flow", () => {
+    const onOpenNote = vi.fn();
+    const { binder } = mountBinder({ onOpenNote });
+
+    binder.selectNode("node-1");
+
+    expect(document.querySelector('[data-node-id="node-1"]').getAttribute("aria-selected")).toBe("true");
+    expect(onOpenNote).toHaveBeenCalledWith("note-1");
+  });
+
+  it("does not open a Note when a structural container is selected", () => {
+    const onOpenNote = vi.fn();
+    const store = fakeStore(workWithNodes([
+      node({ nodeId: "section", noteId: null, titleOverride: "Teil" }),
+    ]));
+    const { binder } = mountBinder({ store, onOpenNote });
+
+    binder.selectNode("section");
+
+    expect(onOpenNote).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-node-id="section"]').getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("reports every accepted programmatic selection exactly once before opening a Note", () => {
+    const onSelectNode = vi.fn();
+    const onOpenNote = vi.fn();
+    const section = node({ nodeId: "section", noteId: null, titleOverride: "Teil" });
+    const noteNode = node({ nodeId: "chapter", parentNodeId: "section" });
+    const store = fakeStore(workWithNodes([section, noteNode]));
+    const { binder } = mountBinder({ store, onSelectNode, onOpenNote });
+
+    expect(binder.selectNode("section")).toBe(true);
+    expect(binder.selectNode("chapter")).toBe(true);
+    expect(binder.selectNode("missing")).toBe(false);
+
+    expect(onSelectNode.mock.calls).toEqual([
+      ["section", section],
+      ["chapter", noteNode],
+    ]);
+    expect(onOpenNote).toHaveBeenCalledTimes(1);
+    expect(onOpenNote).toHaveBeenCalledWith("note-1");
+  });
+
+  it("does not loop a pointer selection back through the Binder callback", () => {
+    const onSelectNode = vi.fn();
+    const { binder } = mountBinder({ onSelectNode });
+
+    document.querySelector('[data-node-id="node-1"] [data-action="select-node"]').click();
+
+    expect(onSelectNode).toHaveBeenCalledTimes(1);
+    expect(binder._selectedNodeId).toBe("node-1");
+  });
+
+  it("removing a node updates only the Work store and focuses a surviving row", async () => {
+    globalThis.fetch = vi.fn();
+    const store = fakeStore(workWithNodes([
+      node(),
+      node({ nodeId: "node-2", noteId: "note-2", position: 1, titleOverride: "Schluss" }),
+    ]));
+    mountBinder({ store });
+
+    document.querySelector('[data-node-id="node-1"] [data-action="remove-node"]').click();
+    await vi.waitFor(() => expect(store.removeNode).toHaveBeenCalledWith("node-1"));
+
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+    expect(document.activeElement.closest('[data-node-id]')?.dataset.nodeId).toBe("node-2");
+  });
+
+  it("focuses outside a removed container branch", async () => {
+    const store = fakeStore(workWithNodes([
+      node({ nodeId: "section", noteId: null, titleOverride: "Teil" }),
+      node({ nodeId: "child", parentNodeId: "section", position: 0 }),
+      node({ nodeId: "after", noteId: "note-2", position: 1, titleOverride: "Schluss" }),
+    ]));
+    mountBinder({ store });
+
+    document.querySelector('[data-node-id="section"] [data-action="remove-node"]').click();
+
+    await vi.waitFor(() => {
+      expect(store.removeNode).toHaveBeenCalledWith("section");
+      expect(document.activeElement.closest('[data-node-id]')?.dataset.nodeId).toBe("after");
+    });
+  });
+
+  it("offers keyboard movement beside drag movement and uses one mutation", async () => {
+    const store = fakeStore(workWithNodes([
+      node({ nodeId: "node-1", position: 0 }),
+      node({ nodeId: "node-2", noteId: "note-2", position: 1, titleOverride: "Schluss" }),
+    ]));
+    mountBinder({ store });
+
+    const second = document.querySelector('[data-node-id="node-2"]');
+    expect(second.querySelector('[data-action="move-up"]')).toBeTruthy();
+    expect(second.querySelector('[data-action="indent"]')).toBeTruthy();
+    expect(second.querySelector('[data-action="outdent"]')).toBeTruthy();
+    expect(second.getAttribute("draggable")).toBe("true");
+
+    second.querySelector('[data-action="move-up"]').click();
+    await vi.waitFor(() => {
+      expect(store.mutate).toHaveBeenCalledTimes(1);
+      expect(document.activeElement.closest('[data-node-id]')?.dataset.nodeId).toBe("node-2");
+    });
+
+    expect(store.work.nodes.find((entry) => entry.nodeId === "node-2").position).toBe(0);
+  });
+
+  it("supports Alt+Arrow keyboard reordering through the same mutation path", async () => {
+    const store = fakeStore(workWithNodes([
+      node({ nodeId: "node-1", position: 0 }),
+      node({ nodeId: "node-2", noteId: "note-2", position: 1, titleOverride: "Schluss" }),
+    ]));
+    mountBinder({ store });
+
+    const secondLabel = document.querySelector('[data-node-id="node-2"] [data-action="select-node"]');
+    secondLabel.dispatchEvent(new KeyboardEvent("keydown", {
+      key: "ArrowUp", altKey: true, bubbles: true, cancelable: true,
+    }));
+    await vi.waitFor(() => {
+      expect(store.mutate).toHaveBeenCalledTimes(1);
+      expect(document.activeElement.closest('[data-node-id]')?.dataset.nodeId).toBe("node-2");
+    });
+
+    expect(store.work.nodes.find((entry) => entry.nodeId === "node-2").position).toBe(0);
+  });
+
+  it("commits one mutation for one pointer drop", async () => {
+    const store = fakeStore(workWithNodes([
+      node({ nodeId: "node-1", position: 0 }),
+      node({ nodeId: "node-2", noteId: "note-2", position: 1, titleOverride: "Schluss" }),
+    ]));
+    mountBinder({ store });
+    const first = document.querySelector('[data-node-id="node-1"]');
+    const second = document.querySelector('[data-node-id="node-2"]');
+    const transfer = { setData: vi.fn(), getData: vi.fn(() => "node-2"), effectAllowed: "" };
+    const drag = new Event("dragstart", { bubbles: true, cancelable: true });
+    Object.defineProperty(drag, "dataTransfer", { value: transfer });
+    second.dispatchEvent(drag);
+    const drop = new Event("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(drop, "dataTransfer", { value: transfer });
+    first.dispatchEvent(drop);
+    await vi.waitFor(() => expect(store.mutate).toHaveBeenCalledTimes(1));
+
+    expect(store.work.nodes.find((entry) => entry.nodeId === "node-2").position).toBe(0);
+  });
+
+  it("renders user titles as text and uses only local monochrome SVG icons", () => {
+    const store = fakeStore(workWithNodes([
+      node({ titleOverride: '<img src=x onerror="alert(1)">', noteMissing: true }),
+    ]));
+    mountBinder({ store });
+
+    expect(document.querySelector(".work-binder img")).toBeNull();
+    expect(document.querySelector(".work-binder").textContent).toContain('<img src=x onerror="alert(1)">');
+    expect(document.querySelector(".work-binder .icon-file-lines")).toBeTruthy();
+    expect(document.querySelector(".work-binder").textContent).not.toMatch(/[📁🗑️]/u);
+  });
+
+  it("has deterministic show, hide, and close focus behavior", () => {
+    const onClose = vi.fn();
+    const { binder } = mountBinder({ onClose });
+    binder.hide();
+    expect(document.querySelector(".work-binder").hidden).toBe(true);
+
+    binder.show();
+    expect(document.querySelector(".work-binder").hidden).toBe(false);
+    expect(document.activeElement).toBe(document.querySelector('[data-action="close-binder"]'));
+
+    document.querySelector('[data-action="close-binder"]').click();
+    expect(document.querySelector(".work-binder").hidden).toBe(true);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("releases subscriptions and DOM listeners, then remounts without stale ownership", () => {
+    const store = fakeStore(workWithNodes([node()]));
+    const onOpenNote = vi.fn();
+    const { binder } = mountBinder({ store, onOpenNote });
+    const firstRoot = binder.root;
+    expect(store.listenerCount()).toBe(1);
+
+    binder.hide();
+    binder.show();
+    expect(store.listenerCount(), "hide/show should preserve the active projection").toBe(1);
+
+    binder.destroy();
+    expect(store.listenerCount()).toBe(0);
+    expect(document.body.contains(firstRoot)).toBe(false);
+    firstRoot.querySelector('[data-action="select-node"]').click();
+    expect(onOpenNote, "the detached root retained a click listener").not.toHaveBeenCalled();
+
+    binder.mount(document.getElementById("ws-editor"));
+    expect(store.listenerCount()).toBe(1);
+    expect(document.querySelectorAll("#ws-editor > .work-binder")).toHaveLength(1);
+    store.work.title = "Neu geladen";
+    store.emit();
+    expect(document.querySelector(".work-binder-title").textContent).toBe("Neu geladen");
+  });
+});
+
+describe("moveWorkNode", () => {
+  it("indents after existing children and outdents immediately after the parent", () => {
+    const draft = workWithNodes([
+      node({ nodeId: "a", noteId: null, position: 0 }),
+      node({ nodeId: "a-child", parentNodeId: "a", position: 0 }),
+      node({ nodeId: "b", noteId: null, position: 1 }),
+    ]);
+
+    expect(moveWorkNode(draft, "b", "indent")).toBe(true);
+    expect(draft.nodes.find(({ nodeId }) => nodeId === "b")).toMatchObject({ parentNodeId: "a", position: 1 });
+    expect(moveWorkNode(draft, "a-child", "outdent")).toBe(true);
+    expect(draft.nodes.find(({ nodeId }) => nodeId === "a-child")).toMatchObject({ parentNodeId: null, position: 1 });
+  });
+
+  it("moves across parents without cycles and refuses a drop into its own branch", () => {
+    const draft = workWithNodes([
+      node({ nodeId: "a", noteId: null, position: 0 }),
+      node({ nodeId: "a-child", parentNodeId: "a", position: 0 }),
+      node({ nodeId: "b", noteId: null, position: 1 }),
+      node({ nodeId: "b-child", parentNodeId: "b", position: 0 }),
+    ]);
+
+    expect(moveWorkNode(draft, "a-child", "before", "b-child")).toBe(true);
+    expect(draft.nodes.find(({ nodeId }) => nodeId === "a-child")).toMatchObject({ parentNodeId: "b", position: 0 });
+    expect(draft.nodes.find(({ nodeId }) => nodeId === "b-child")).toMatchObject({ parentNodeId: "b", position: 1 });
+    const beforeCycleAttempt = structuredClone(draft);
+    expect(moveWorkNode(draft, "b", "before", "a-child")).toBe(false);
+    expect(draft).toEqual(beforeCycleAttempt);
+  });
+});
+
+describe("Work command", () => {
+  it("is an explicit local-icon shell command", async () => {
+    const onCommand = vi.fn();
+    new AppShell({ onCommand });
+
+    document.getElementById("shellMore").click();
+    const command = document.querySelector('[data-sheet-item="work"]');
+    expect(command.querySelector(".icon-folder-open")).toBeTruthy();
+    command.click();
+
+    await vi.waitFor(() => expect(onCommand).toHaveBeenCalledWith("work"));
+  });
+
+  it("opens a chosen Work and routes Binder selection through loadNote", async () => {
+    const FocusWriterApp = (await import("../main-focus.js")).default;
+    const app = Object.create(FocusWriterApp.prototype);
+    app.loadNote = vi.fn();
+    const canvas = { showNote: vi.fn() };
+    app._setView = vi.fn(async () => canvas);
+    app._live = new Map([["canvas", canvas]]);
+    app._apiBase = () => "";
+    app.editor = { focus: vi.fn() };
+    app.root = document.querySelector(".app-container");
+    app.contextPanel = {
+      hide: vi.fn(() => { document.querySelector(".context-panel").hidden = true; }),
+      show: vi.fn(() => { document.querySelector(".context-panel").hidden = false; }),
+      expand: vi.fn(),
+      setInstrumentNavigation: vi.fn(),
+    };
+    const response = (body) => ({ ok: true, status: 200, json: async () => body });
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce(response([{
+        work_id: "work-1", revision_id: "revision-1", title: "Essay", work_type: "essay", status: "active",
+      }]))
+      .mockResolvedValueOnce(response({
+        work_id: "work-1", revision_id: "revision-1", title: "Essay", work_type: "essay", status: "active",
+        nodes: [{
+          node_id: "node-1", parent_node_id: null, note_id: "note-1", position: 0,
+          kind: "section", title_override: "Einleitung", synopsis: null, node_status: "draft",
+          target_words: null, include_in_compile: true, metadata: {}, note_missing: false,
+        }],
+      }));
+
+    const opening = app.openWorkBinder();
+    await vi.waitFor(() => expect(document.querySelector('[data-sheet-item="work-1"]')).toBeTruthy());
+    document.querySelector('[data-sheet-item="work-1"]').click();
+    await opening;
+
+    expect(globalThis.fetch.mock.calls.map(([url]) => url)).toEqual(["/api/works", "/api/works/work-1"]);
+    expect(document.querySelector("#ws-editor > .work-binder")).toBeTruthy();
+    expect(document.querySelector(".work-inspector:not([hidden]) [data-view=work-overview]")).toBeTruthy();
+    expect(document.querySelector(".context-panel").hidden).toBe(true);
+    document.querySelector('[data-node-id="node-1"] [data-action="select-node"]').click();
+    expect(app.loadNote).toHaveBeenCalledWith("note-1", { fromWork: true });
+    expect(document.querySelector(".work-inspector:not([hidden]) [data-view=work-node]")).toBeTruthy();
+    expect(document.querySelector(".context-panel").hidden).toBe(true);
+    expect(app.contextPanel.setInstrumentNavigation).toHaveBeenLastCalledWith({
+      visible: true,
+      active: "work-node",
+      workMode: "work-node",
+    });
+    document.querySelector('[data-node-id="node-1"] [data-action="show-on-canvas"]').click();
+    await vi.waitFor(() => expect(canvas.showNote).toHaveBeenCalledWith("note-1"));
+  });
+
+  it("keeps the Inspector/Kontext switcher visible in work-overview mode, before any node is selected", async () => {
+    const FocusWriterApp = (await import("../main-focus.js")).default;
+    const app = Object.create(FocusWriterApp.prototype);
+    app.loadNote = vi.fn();
+    app._setView = vi.fn(async () => {});
+    app._live = new Map();
+    app._apiBase = () => "";
+    app.editor = { focus: vi.fn() };
+    app.root = document.querySelector(".app-container");
+    app.contextPanel = {
+      hide: vi.fn(() => { document.querySelector(".context-panel").hidden = true; }),
+      show: vi.fn(() => { document.querySelector(".context-panel").hidden = false; }),
+      expand: vi.fn(),
+      setInstrumentNavigation: vi.fn(),
+    };
+    const response = (body) => ({ ok: true, status: 200, json: async () => body });
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce(response([{
+        work_id: "work-1", revision_id: "revision-1", title: "Essay", work_type: "essay", status: "active",
+      }]))
+      .mockResolvedValueOnce(response({
+        work_id: "work-1", revision_id: "revision-1", title: "Essay", work_type: "essay", status: "active",
+        nodes: [],
+      }));
+
+    const opening = app.openWorkBinder();
+    await vi.waitFor(() => expect(document.querySelector('[data-sheet-item="work-1"]')).toBeTruthy());
+    document.querySelector('[data-sheet-item="work-1"]').click();
+    await opening;
+
+    // No node is selected yet (work-overview mode, _activeWorkNode is null),
+    // but the switcher must stay reachable so the user has a way back to
+    // Kontext — visibility tracks "a Work is open", not "a node is bound".
+    expect(app.contextPanel.setInstrumentNavigation).toHaveBeenCalledWith({
+      visible: true,
+      active: "work-overview",
+      workMode: "work-node",
+    });
+  });
+
+  it("switches to a different Work by tearing down the old Binder/Inspector/Store first", async () => {
+    const FocusWriterApp = (await import("../main-focus.js")).default;
+    const app = Object.create(FocusWriterApp.prototype);
+    app.loadNote = vi.fn();
+    app._setView = vi.fn(async () => {});
+    app._live = new Map();
+    app._apiBase = () => "";
+    app.editor = { focus: vi.fn() };
+    app.root = document.querySelector(".app-container");
+    app.contextPanel = {
+      hide: vi.fn(() => { document.querySelector(".context-panel").hidden = true; }),
+      show: vi.fn(() => { document.querySelector(".context-panel").hidden = false; }),
+      expand: vi.fn(),
+      setInstrumentNavigation: vi.fn(),
+    };
+    const response = (body) => ({ ok: true, status: 200, json: async () => body });
+
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce(response([{
+        work_id: "work-1", revision_id: "revision-1", title: "Essay", work_type: "essay", status: "active",
+      }]))
+      .mockResolvedValueOnce(response({
+        work_id: "work-1", revision_id: "revision-1", title: "Essay", work_type: "essay", status: "active",
+        nodes: [],
+      }));
+    const firstOpen = app.openWorkBinder();
+    await vi.waitFor(() => expect(document.querySelector('[data-sheet-item="work-1"]')).toBeTruthy());
+    document.querySelector('[data-sheet-item="work-1"]').click();
+    await firstOpen;
+
+    const firstBinder = app._workBinder;
+    const firstStore = app._workStore;
+    expect(document.querySelector("#ws-editor > .work-binder")).toBeTruthy();
+
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce(response([
+        { work_id: "work-1", revision_id: "revision-1", title: "Essay", work_type: "essay", status: "active" },
+        { work_id: "work-2", revision_id: "revision-2", title: "Novel", work_type: "book", status: "active" },
+      ]))
+      .mockResolvedValueOnce(response({
+        work_id: "work-2", revision_id: "revision-2", title: "Novel", work_type: "book", status: "active",
+        nodes: [],
+      }));
+    const secondOpen = app.openWorkBinder();
+    await vi.waitFor(() => expect(document.querySelector('[data-sheet-item="work-2"]')).toBeTruthy());
+    document.querySelector('[data-sheet-item="work-2"]').click();
+    await secondOpen;
+
+    // A fresh Binder/Store were built for the newly chosen Work — not a
+    // re-show of the first one — and the old Binder's DOM was torn down
+    // rather than left behind.
+    expect(app._workBinder).not.toBe(firstBinder);
+    expect(app._workStore).not.toBe(firstStore);
+    expect(app._workStore.work.workId).toBe("work-2");
+    expect(document.querySelectorAll("#ws-editor > .work-binder").length).toBe(1);
+    expect(document.querySelector("#ws-editor > .work-binder .work-binder-title").textContent).toBe("Novel");
+  });
+});

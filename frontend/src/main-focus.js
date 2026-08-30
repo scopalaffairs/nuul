@@ -48,6 +48,13 @@ class FocusWriterApp {
     this._live = new Map();      // id -> workspace instance
     this._mounting = new Map();  // id -> Promise<instance>
     this._activeView = DEFAULT_WORKSPACE;
+    this._workBinder = null;
+    this._workStore = null;
+    this._workInspector = null;
+    this._activeWorkNodeId = null;
+    this._activeWorkNode = null;
+    this._rightInstrument = 'context';
+    this._workOpening = null;
     this.root = document.querySelector('.app-container');
 
     this.init();
@@ -80,7 +87,8 @@ class FocusWriterApp {
       containerId: 'context-panel-container',
       onItemClick: (type, id) => {
         this.handleContextItemClick(type, id);
-      }
+      },
+      onInstrumentChange: (mode) => this.setRightInstrument(mode),
     });
 
     // Boot is the second place data-panel-open and the rail can disagree (the
@@ -293,7 +301,28 @@ class FocusWriterApp {
 
     const id = this.currentEditingNoteId;
     try {
-      const response = await fetch(`${this._apiBase()}/api/messages/${id}`, { method: 'DELETE' });
+      let response = await fetch(`${this._apiBase()}/api/messages/${id}`, { method: 'DELETE' });
+      if (response.status === 409) {
+        const payload = await response.json().catch(() => null);
+        const detail = payload?.detail;
+        if (detail?.code === 'note_referenced_by_work' && Array.isArray(detail.references)) {
+          const workTitles = [...new Set(detail.references
+            .map((reference) => String(reference?.work_title || '').trim())
+            .filter(Boolean))];
+          const namedWorks = workTitles.length
+            ? `\n\nBetroffene Werke:\n${workTitles.map((title) => `• ${title}`).join('\n')}`
+            : '';
+          const force = await confirmAction({
+            title: 'Verknüpfte Notiz löschen?',
+            message: `Die Notiz bleibt in den Werken als fehlende Referenz bestehen.${namedWorks}`,
+            confirmLabel: 'Trotzdem löschen',
+            cancelLabel: 'Abbrechen',
+            danger: true,
+          });
+          if (!force) return;
+          response = await fetch(`${this._apiBase()}/api/messages/${id}?force=true`, { method: 'DELETE' });
+        }
+      }
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       toast.success('Notiz gelöscht');
       // A delete is a write like any other. Without this the timeline — which
@@ -321,7 +350,8 @@ class FocusWriterApp {
   // Public entry point for jumping to a note (context panel, graph view,
   // command palette). Always records the navigation in the back/forward
   // history stack — see _goBack()/_goForward().
-  async loadNote(noteId) {
+  async loadNote(noteId, { fromWork = false } = {}) {
+    if (!fromWork) this._clearWorkInstrument();
     return this._runNoteTransition(async () => {
       await this.editor.flushAutosave();
       this._history.navigate(noteId);
@@ -330,11 +360,18 @@ class FocusWriterApp {
     });
   }
 
+  _clearWorkInstrument() {
+    this._activeWorkNodeId = null;
+    this._activeWorkNode = null;
+    this.setRightInstrument('context');
+  }
+
   // Loads `noteId` into the editor without touching history. Used by
   // loadNote() (after recording history) and by _goBack()/_goForward()
   // (which manage history themselves).
   async _applyNote(noteId) {
     if (noteId === null) {
+      this._clearWorkInstrument();
       await this.editor.clear();
       this.contextPanel.clear();
       this._noteDates = null;
@@ -393,6 +430,7 @@ class FocusWriterApp {
     return this._runNoteTransition(async () => {
       await this.editor.flushAutosave();
       const noteId = this._history.goBack();
+      this._clearWorkInstrument();
       this._syncNavigationState();
       await this._applyNote(noteId);
     });
@@ -403,6 +441,7 @@ class FocusWriterApp {
     return this._runNoteTransition(async () => {
       await this.editor.flushAutosave();
       const noteId = this._history.goForward();
+      this._clearWorkInstrument();
       this._syncNavigationState();
       await this._applyNote(noteId);
     });
@@ -587,6 +626,7 @@ class FocusWriterApp {
     return this._runNoteTransition(async () => {
       const started = await this.editor.newSession();
       if (!started) return;
+      this._clearWorkInstrument();
       this._history.navigate(null);
       this.contextPanel.clear();
       this._noteDates = null;
@@ -616,10 +656,137 @@ class FocusWriterApp {
       case 'theme-light': return this._applyTheme('light');
       case 'theme-system': return this._applyTheme('system');
       case 'theme-dark': return this._applyTheme('dark');
+      case 'work': return this.openWorkBinder();
       case 'new-session': return this.newSession();
       case 'import': return this.editor.openFileUpload();
       case 'history': return this.openRevisionHistory();
       case 'delete': return this.deleteCurrentNote();
+    }
+  }
+
+  /**
+   * Enters project writing only after an explicit command. All Work modules
+   * stay behind import() so opening Nuul for a single Note keeps the existing
+   * boot path and does not issue a Works request.
+   */
+  openWorkBinder() {
+    if (this._workOpening) return this._workOpening;
+    this._workOpening = this._chooseAndOpenWork().finally(() => { this._workOpening = null; });
+    return this._workOpening;
+  }
+
+  /**
+   * Tears down whatever Work is currently open (Binder, Inspector, and the
+   * store backing them) so a different Work can be opened cleanly. WorkStore
+   * itself holds no external listeners or timers — only the subscribers Set
+   * that Binder/Inspector.destroy() already empty via their unsubscribe — so
+   * it needs no destroy() of its own; dropping every reference here (this
+   * method, `window.workStore`) is enough for it to be collected.
+   */
+  _teardownWork() {
+    this._workBinder?.destroy();
+    this._workInspector?.destroy();
+    this._workBinder = null;
+    this._workInspector = null;
+    this._workStore = null;
+    this._activeWorkNodeId = null;
+    this._activeWorkNode = null;
+    delete window.workStore;
+    delete window.workBinder;
+    delete window.workInspector;
+  }
+
+  async _chooseAndOpenWork() {
+    try {
+      const [{ WorkBinder }, { WorkInspector }, { WorkStore }, workClient] = await Promise.all([
+        import("./components/work-binder.js"),
+        import("./components/work-inspector.js"),
+        import("./services/work-store.js"),
+        import("./services/work-client.js"),
+      ]);
+      const works = await workClient.listWorks(this._apiBase());
+      const createId = "create-work";
+      const choice = await openSheet({
+        title: "Werk öffnen",
+        items: [
+          { id: createId, iconName: "plus", label: "Neues Werk", section: "Werk" },
+          ...works.map((work) => ({
+            id: work.workId,
+            iconName: "folder-open",
+            label: work.title,
+            section: "Vorhandene Werke",
+          })),
+        ],
+      });
+      if (!choice) {
+        // Cancelling the picker must not close a Work that is already open.
+        if (this._workBinder) {
+          await this._setView('editor');
+          this._workBinder.show();
+          return this._workBinder;
+        }
+        return null;
+      }
+
+      if (choice !== createId && this._workStore?.work?.workId === choice) {
+        // Re-selecting the Work that is already open: just bring it forward,
+        // no teardown/rebuild needed.
+        await this._setView('editor');
+        this._workBinder.show();
+        return this._workBinder;
+      }
+
+      // Switching to a different Work (or creating a new one) while one is
+      // already open: tear down the old Binder/Inspector/Store first so
+      // their listeners and store subscriptions don't leak.
+      this._teardownWork();
+
+      const store = new WorkStore({ apiBase: this._apiBase(), client: workClient });
+      if (choice === createId) {
+        await store.create({
+          title: "Neues Werk",
+          workType: "essay",
+          status: "active",
+          nodes: [],
+        });
+      } else {
+        await store.open(choice);
+      }
+
+      const inspector = new WorkInspector({ store });
+      inspector.mount(document.getElementById('context-panel-container'));
+      const binder = new WorkBinder({
+        store,
+        onSelectNode: (nodeId, node) => {
+          this._activeWorkNodeId = nodeId;
+          this._activeWorkNode = node;
+          this.setRightInstrument('work-node');
+        },
+        onOpenNote: (noteId) => {
+          this.loadNote(noteId, { fromWork: true });
+          this._setView('editor');
+        },
+        onShowOnCanvas: async (noteId) => {
+          await this._setView('canvas');
+          await this._live.get('canvas')?.showNote(noteId);
+        },
+        onClose: () => this.editor?.focus?.(),
+      });
+      binder.mount(document.getElementById('ws-editor'));
+      this._workStore = store;
+      this._workBinder = binder;
+      this._workInspector = inspector;
+      await this._setView('editor');
+      binder.show();
+      this.setRightInstrument('work-overview');
+      window.workStore = store;
+      window.workBinder = binder;
+      window.workInspector = inspector;
+      return binder;
+    } catch (error) {
+      console.error('Werk konnte nicht geöffnet werden:', error);
+      toast.error(`Werk konnte nicht geöffnet werden: ${error.message}`);
+      return null;
     }
   }
 
@@ -694,6 +861,10 @@ class FocusWriterApp {
             if (leave) this._setView('editor');
           },
           onLeave: () => this._setView('editor'),
+          onAddNoteToWork: async (noteId) => {
+            if (!this._workStore?.work) return;
+            await this._workStore.insertNote(noteId);
+          },
         });
       }
       instance.mount(this._workspaceHost());
@@ -751,6 +922,37 @@ class FocusWriterApp {
     const open = this.root.getAttribute('data-panel-open') === id;
     if (open) { this.root.removeAttribute('data-panel-open'); this.contextPanel?.collapse(); }
     else { this.root.setAttribute('data-panel-open', id); this.contextPanel?.expand(); }
+  }
+
+  setRightInstrument(mode) {
+    if (!['context', 'work-node', 'work-overview'].includes(mode)) return false;
+    if (mode !== 'context' && !this._workInspector) return false;
+    if (mode === 'work-node' && !this._activeWorkNodeId) return false;
+
+    this._rightInstrument = mode;
+    // The switcher's visibility is "is a Work open at all" — it must stay
+    // reachable in work-overview mode (no node selected yet) so the user
+    // always has a way back to Kontext. Which *content* the switch shows
+    // (work-node vs work-overview) is the only thing that depends on
+    // _activeWorkNode.
+    this.contextPanel?.setInstrumentNavigation?.({
+      visible: Boolean(this._workInspector),
+      active: mode,
+      workMode: 'work-node',
+    });
+
+    if (mode === 'context') {
+      this._workInspector?.hide();
+      this.contextPanel?.show();
+    } else {
+      this.contextPanel?.hide();
+      if (mode === 'work-node') this._workInspector.showNode(this._activeWorkNodeId);
+      else this._workInspector.showWork();
+    }
+
+    this.root?.setAttribute('data-panel-open', 'context');
+    this.contextPanel?.expand?.();
+    return true;
   }
 
   _setSave(state) {
@@ -833,6 +1035,7 @@ class FocusWriterApp {
       { group: 'Navigation', icon: '←', title: 'Zurück', run: () => this._goBack() },
       { group: 'Navigation', icon: '→', title: 'Vorwärts', run: () => this._goForward() },
       { group: 'Aktionen', icon: '＋', title: 'Neue Notiz', hint: '⌘N', run: () => this.newNote() },
+      { group: 'Aktionen', iconName: 'folder-open', title: 'Werk öffnen', run: () => this.openWorkBinder() },
       { group: 'Aktionen', iconName: 'floppy-disk', title: 'Notiz speichern', hint: '⌘S', run: () => this.saveNote() },
       { group: 'Aktionen', iconName: 'link', title: 'KB-Edges für aktuelle Notiz bauen', run: () => this._buildEdgesForCurrent() },
       { group: 'Aktionen', iconName: 'sync', title: 'Clustering neu berechnen', run: () => this._refreshClustering() },

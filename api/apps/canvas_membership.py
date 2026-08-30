@@ -210,7 +210,8 @@ def writable_membership_names() -> List[str]:
 
 def build_doc(membership: CanvasMembership, camera: Dict[str, Any] | None,
               cards: List[CanvasCard],
-              connections: Iterable[CanvasConnection] = ()) -> Dict[str, Any]:
+              connections: Iterable[CanvasConnection] = (),
+              work_id: str | None = None) -> Dict[str, Any]:
     """The canvas document as it is stored under conversations.meta.
 
     Cards are stored as a list, and the list order IS the paint order — index
@@ -226,11 +227,20 @@ def build_doc(membership: CanvasMembership, camera: Dict[str, Any] | None,
 
     Connections are pruned to the card list here because the card list is
     authoritative on every write — see prune_connections."""
+    if work_id is not None:
+        if not isinstance(work_id, str):
+            raise ValueError("work_id must be a UUID string")
+        try:
+            work_id = str(uuid.UUID(work_id))
+        except ValueError as err:
+            raise ValueError("work_id must be a UUID string") from err
+
     return {
         "kind": CANVAS_KIND,
         "canvas": {
             "v": CANVAS_DOC_VERSION,
             "membership": membership.name,
+            "work_id": work_id,
             "camera": _clean_camera(camera),
             "cards": [c.to_dict() for c in cards],
             "connections": [
@@ -268,10 +278,20 @@ def read_doc(conversation: Conversation) -> Dict[str, Any] | None:
     )
     return {
         "membership": doc["membership"],
+        "work_id": _read_work_id(doc.get("work_id")),
         "camera": _clean_camera(doc.get("camera")),
         "cards": cards,
         "connections": connections,
     }
+
+
+def _read_work_id(work_id: Any) -> str | None:
+    if not isinstance(work_id, str):
+        return None
+    try:
+        return str(uuid.UUID(work_id))
+    except ValueError:
+        return None
 
 
 def _clean_camera(camera: Any) -> Dict[str, float] | None:

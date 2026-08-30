@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional
 import httpx
 from apps.smart_classifier import classify_with_context, should_reclassify  # Smart classifier
 from apps.conversational_agent import get_ai_response, get_user_insights
+from apps.work_composition import current_work_references
 # Clustering imports intentionally absent: clustering is not auto-triggered on
 # save. The cache producer is POST /api/analytics/clusters/refresh.
 from config import OPENAI_MODEL
@@ -1315,6 +1316,7 @@ async def update_message(
 @router.delete("/{message_id}", response_model=dict)
 async def delete_message(
     message_id: str,
+    force: bool = Query(False, description="Delete even when live Works reference the Note"),
     db: Session = Depends(get_db),
 ):
     """
@@ -1333,9 +1335,26 @@ async def delete_message(
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid message ID format")
 
-    message = db.query(Message).filter(Message.id == msg_uuid).first()
+    message = (
+        db.query(Message)
+        .filter(Message.id == msg_uuid)
+        .with_for_update()
+        .first()
+    )
     if not message:
         raise HTTPException(status_code=404, detail="Message not found")
+
+    references = current_work_references(db, msg_uuid)
+    if references and not force:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "note_referenced_by_work",
+                "message": "The note is referenced by one or more Works",
+                "references": references,
+            },
+        )
 
     db.delete(message)
     db.commit()
