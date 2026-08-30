@@ -21,7 +21,6 @@ CREATE TABLE IF NOT EXISTS work_revisions (
     content_hash VARCHAR(64) NOT NULL,
     change_kind VARCHAR(32) NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT uq_work_revisions_work_content_hash UNIQUE (work_id, content_hash),
     CONSTRAINT ck_work_revisions_work_type
         CHECK (work_type IN ('research', 'essay', 'book', 'film')),
     CONSTRAINT ck_work_revisions_status
@@ -52,14 +51,16 @@ CREATE TABLE IF NOT EXISTS work_revision_nodes (
 
 CREATE INDEX IF NOT EXISTS idx_work_revisions_work_id
     ON work_revisions(work_id);
+CREATE INDEX IF NOT EXISTS idx_work_revisions_work_content_hash
+    ON work_revisions(work_id, content_hash);
 CREATE INDEX IF NOT EXISTS idx_work_revision_nodes_note_id
     ON work_revision_nodes(note_id);
 
 DO $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'uq_work_revisions_work_content_hash') THEN
+    IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'uq_work_revisions_work_content_hash') THEN
         ALTER TABLE work_revisions
-            ADD CONSTRAINT uq_work_revisions_work_content_hash UNIQUE (work_id, content_hash);
+            DROP CONSTRAINT uq_work_revisions_work_content_hash;
     END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_work_revisions_work') THEN
         ALTER TABLE work_revisions

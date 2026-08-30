@@ -253,12 +253,14 @@ Three things worth knowing:
    the live `current_revision_id` to re-base on.
 2. **A canonical no-op never grows the revision chain.** Node input order
    and canonicalized formatting don't matter; sibling `position` does.
-3. **Known gap**: replacing a Work back to a state matching an *earlier*
-   (non-current) revision — not just its immediate predecessor — currently
-   raises an unhandled `IntegrityError` (HTTP 500) instead of a clean
-   response, because the append-only uniqueness check only compares against
-   the current revision. See `apps/work_composition.py`'s docstring-adjacent
-   note in `api/CLAUDE.md` for detail; not yet fixed as of this writing.
+3. **Reverting to an earlier state is a normal write.** Replacing a Work
+   back to content matching an *earlier* (non-current) revision — not just
+   its immediate predecessor, e.g. add a node then remove it — persists as
+   a normal new revision, same as any other structural change; it does not
+   raise or 500. The DB only indexes `(work_id, content_hash)` for lookups
+   now, it does not enforce uniqueness across history — see
+   `apps/work_composition.py`'s note in `api/CLAUDE.md` for detail (fixed in
+   final review, 2026-08-30).
 
 **Composite** (assembling multiple Works) and **Compile** (Markdown export)
 are separate, not-yet-started plans — do not expect their endpoints here.

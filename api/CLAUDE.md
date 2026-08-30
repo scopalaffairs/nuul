@@ -151,19 +151,21 @@ reference-membership rule.
   sibling positions, and parent cycles before anything touches the DB.
 - A Note deleted with `force=true` leaves its Work node as a dangling
   reference; reads annotate it `note_missing: true` rather than erroring.
-- **Known gap, not yet handled**: `work_revisions` has a
-  `UNIQUE (work_id, content_hash)` constraint, but `replace_work` only
-  compares the incoming hash against the *current* revision's hash before
-  deciding whether to insert a new row. If an edit reverts the document to
-  a state that matches an *earlier* (non-current) revision in that Work's
-  history — e.g. add a node, then remove it again — the insert hits that
-  unique constraint and raises an unhandled `IntegrityError`, which the
-  route does not catch, producing an HTTP 500 instead of a no-op or a
-  clean conflict. Confirmed live via the Task 8 HTTP dry-run (2026-08-30);
-  no existing test exercises this path. Do not "fix" this by relaxing the
-  constraint — the constraint is intentional (see
-  `test_work_revision_rejects_duplicate_canonical_hash_for_one_work`); the
-  gap is in `replace_work`'s comparison scope.
+- `work_revisions(work_id, content_hash)` is a plain non-unique index, not a
+  uniqueness constraint. Final review (2026-08-30) found the original
+  `UNIQUE (work_id, content_hash)` constraint over-strict: it enforced
+  uniqueness across a Work's *entire* history, while `replace_work`'s no-op
+  check only ever needs to compare the incoming hash against the *current*
+  revision's hash. Reverting a Work's content to match an earlier
+  (non-current) revision — e.g. add a node then remove it, or move a node
+  down then back up — is a real structural change relative to the current
+  revision and now persists as a normal new revision, as it should; it no
+  longer raises `IntegrityError`/HTTP 500. See
+  `test_replace_work_may_revert_to_an_earlier_non_current_revisions_state`
+  and `test_replace_work_may_revert_a_sibling_move_back_to_an_earlier_state`
+  in `api/tests/test_work_composition.py`. This also unblocks the planned
+  `restore` `change_kind` (already reserved in the CHECK constraint) for the
+  follow-on snapshots/compile plan.
 
 ### ChatGPT Parser (`apps/chatgpt_parser.py`)
 

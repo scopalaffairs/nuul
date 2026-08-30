@@ -6,7 +6,6 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 from sqlalchemy import DateTime, create_engine, event, text
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
 import models
@@ -132,8 +131,16 @@ def test_work_revision_cycle_persists_and_reads_back(work_schema_db):
         db.close()
 
 
-def test_work_revision_rejects_duplicate_canonical_hash_for_one_work(work_schema_db):
-    """A canonical no-op cannot be persisted as a second revision."""
+def test_work_revision_history_may_reuse_an_earlier_content_hash(work_schema_db):
+    """The DB permits repeating a hash across a Work's history.
+
+    `replace_work`'s no-op check (below) only compares the incoming hash
+    against the *current* revision — it is what actually stops a canonical
+    no-op from being persisted as a second revision. There is no DB-level
+    uniqueness across a Work's whole history: a real structural change that
+    happens to land back on an earlier state (e.g. add a node, then remove
+    it) must be a normal new revision, not an IntegrityError.
+    """
     work_id, first_revision_id = uuid.uuid4(), uuid.uuid4()
     db = work_schema_db()
     try:
@@ -159,8 +166,11 @@ def test_work_revision_rejects_duplicate_canonical_hash_for_one_work(work_schema
             content_hash="b" * 64,
             change_kind="structure",
         ))
-        with pytest.raises(IntegrityError):
-            db.commit()
+        db.commit()
+
+        assert db.query(models.WorkRevision).filter(
+            models.WorkRevision.work_id == work_id
+        ).count() == 2
     finally:
         db.rollback()
         db.close()
@@ -301,6 +311,98 @@ def test_create_get_list_replace_noop_conflict_and_soft_delete(work_schema_db):
             item["work_id"] for item in list_works(db, 20, 0)
         }
         assert soft_delete_work(db, work_id) is False
+    finally:
+        db.close()
+
+
+def test_replace_work_may_revert_to_an_earlier_non_current_revisions_state(
+    work_schema_db,
+):
+    """Reverting content to match an earlier (non-current) revision works.
+
+    revision A (empty) -> revision B (one node) -> revision C (empty again,
+    matching A's canonical hash exactly). The no-op check in `replace_work`
+    only compares against the *current* revision (B), so C is a real
+    structural change and must persist as a normal new revision rather than
+    raising IntegrityError against the old over-strict unique constraint.
+    """
+    db = work_schema_db()
+    try:
+        created = create_work(db, _document(title="Revert test"))
+        work_id = uuid.UUID(created["work_id"])
+        revision_a = uuid.UUID(created["revision_id"])
+
+        added = replace_work(
+            db,
+            work_id,
+            revision_a,
+            _document(title="Revert test", nodes=[_node("a", 0)]),
+        )
+        assert added["changed"] is True
+        revision_b = uuid.UUID(added["work"]["revision_id"])
+
+        removed = replace_work(
+            db,
+            work_id,
+            revision_b,
+            _document(title="Revert test", nodes=[]),
+        )
+        assert removed["changed"] is True
+        revision_c = uuid.UUID(removed["work"]["revision_id"])
+        assert revision_c not in (revision_a, revision_b)
+        assert removed["work"]["nodes"] == []
+
+        assert db.query(models.WorkRevision).filter(
+            models.WorkRevision.work_id == work_id
+        ).count() == 3
+
+        current = db.query(models.Work).filter(models.Work.id == work_id).one()
+        assert current.current_revision_id == revision_c
+    finally:
+        db.close()
+
+
+def test_replace_work_may_revert_a_sibling_move_back_to_an_earlier_state(
+    work_schema_db,
+):
+    """Moving a node down, then back up, must not raise IntegrityError.
+
+    The resulting canonical content (and hash) after the second move is
+    identical to the pre-move state, but not the current (post-first-move)
+    revision, exercising the same non-current-hash-reuse path as the
+    add/remove case above via `position` instead of node presence.
+    """
+    db = work_schema_db()
+    try:
+        created = create_work(
+            db,
+            _document(title="Move test", nodes=[_node("a", 0), _node("b", 1)]),
+        )
+        work_id = uuid.UUID(created["work_id"])
+        revision_a = uuid.UUID(created["revision_id"])
+
+        moved_down = replace_work(
+            db,
+            work_id,
+            revision_a,
+            _document(title="Move test", nodes=[_node("a", 1), _node("b", 0)]),
+        )
+        assert moved_down["changed"] is True
+        revision_b = uuid.UUID(moved_down["work"]["revision_id"])
+
+        moved_back = replace_work(
+            db,
+            work_id,
+            revision_b,
+            _document(title="Move test", nodes=[_node("a", 0), _node("b", 1)]),
+        )
+        assert moved_back["changed"] is True
+        revision_c = uuid.UUID(moved_back["work"]["revision_id"])
+        assert revision_c not in (revision_a, revision_b)
+
+        assert db.query(models.WorkRevision).filter(
+            models.WorkRevision.work_id == work_id
+        ).count() == 3
     finally:
         db.close()
 
