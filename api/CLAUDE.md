@@ -127,6 +127,44 @@ deletes its interpretations and writes nothing to `kb_edge`. A test asserts
 exactly that. The module also documents the promotion seam a future "promote
 connection to knowledge" would use — which does not exist today, deliberately.
 
+### Work composition (`apps/work_composition.py`)
+
+Owns the immutable Work schema: a stable `works` row points at an
+append-only `work_revisions` snapshot whose outline lives in
+`work_revision_nodes`. A Work **node** references a Note (`message_id`) by
+ID only — it never owns, copies or reparents the Note, mirroring the Canvas
+reference-membership rule.
+
+**Key invariants** (see `docs/superpowers/specs/2026-08-29-knowledge-writer-design.md`):
+
+- `canonical_hash()` sorts nodes by `node_id` and normalises text before
+  hashing, so input order is presentation noise, but each node's sibling
+  `position` is still part of the hash — reordering siblings is a real
+  change.
+- `replace_work(db, work_id, base_revision_id, document)` locks the `Work`
+  row, compares `base_revision_id` against the live pointer (stale → raises
+  `WorkConflict`, mapped to HTTP 409 with `current_revision_id`), validates
+  every `note_id` in one query, and appends a full new revision only when
+  the canonical hash changed since the *current* revision — an identical
+  resubmission is a no-op (`{"changed": False}`), never a new row.
+- `validate_nodes()` rejects duplicate node IDs, missing parents, duplicate
+  sibling positions, and parent cycles before anything touches the DB.
+- A Note deleted with `force=true` leaves its Work node as a dangling
+  reference; reads annotate it `note_missing: true` rather than erroring.
+- **Known gap, not yet handled**: `work_revisions` has a
+  `UNIQUE (work_id, content_hash)` constraint, but `replace_work` only
+  compares the incoming hash against the *current* revision's hash before
+  deciding whether to insert a new row. If an edit reverts the document to
+  a state that matches an *earlier* (non-current) revision in that Work's
+  history — e.g. add a node, then remove it again — the insert hits that
+  unique constraint and raises an unhandled `IntegrityError`, which the
+  route does not catch, producing an HTTP 500 instead of a no-op or a
+  clean conflict. Confirmed live via the Task 8 HTTP dry-run (2026-08-30);
+  no existing test exercises this path. Do not "fix" this by relaxing the
+  constraint — the constraint is intentional (see
+  `test_work_revision_rejects_duplicate_canonical_hash_for_one_work`); the
+  gap is in `replace_work`'s comparison scope.
+
 ### ChatGPT Parser (`apps/chatgpt_parser.py`)
 
 **Purpose**: Production-grade ChatGPT conversation import
@@ -169,6 +207,37 @@ use-cases or go through a container.
 - Classification processing (calls `apps/classifier.py` / `apps/smart_classifier.py`)
 - GPT-powered insight extraction
 - Knowledge document generation (Markdown/JSON)
+
+### Works (`routes/works.py`)
+
+**Prefix**: `/api/works`
+**Purpose**: HTTP boundary for immutable Work compositions — versioned
+Note-reference outlines (essays, books, film treatments). See
+`apps/work_composition.py` above for the invariants; this router is a thin
+mapping of `InvalidWork` → 400, malformed UUID → 400, missing/deleted Work →
+404, `WorkConflict` → 409 (`{detail, current_revision_id}`).
+
+| Method | Path | Notes |
+|---|---|---|
+| `POST` | `/api/works` | Create; 201. |
+| `GET` | `/api/works` | List current (non-deleted) Works, paginated. |
+| `GET` | `/api/works/references/note/{note_id}` | Live Works currently referencing one Note — feeds the delete-confirmation UI. |
+| `GET` | `/api/works/{work_id}` | Current revision + node tree; missing-Note nodes carry `note_missing: true`. |
+| `PUT` | `/api/works/{work_id}` | Full-document replace; requires `base_revision_id`. |
+| `DELETE` | `/api/works/{work_id}` | Soft delete (`deleted_at`); never touches Message rows. |
+
+This is the foundation the plan shipped — **Composite** (multi-Work
+assembly) and **Compile** (Markdown export) are separate, not-yet-started
+plans (`docs/superpowers/plans/2026-08-29-composite-writer.md`,
+`docs/superpowers/plans/2026-08-29-writer-snapshots-markdown-compile.md`).
+Do not treat their endpoints as existing.
+
+`routes/messages.py`'s `DELETE /api/messages/{message_id}` calls
+`current_work_references()` before deleting: a Note referenced by a live
+Work returns 409 (`{"detail": {"code": "note_referenced_by_work",
+"references": [...]}}`) unless the caller passes `?force=true`, in which
+case the delete proceeds and the Work node is left dangling
+(`note_missing: true` on next read).
 
 ### Analytics (`routes/analytics/analytics.py`)
 
@@ -214,10 +283,13 @@ feeding the graph view's node coloring. (2026-07: `run-analysis`,
 **Tables**:
 
 ```sql
-conversations       # Session-based conversation containers
-messages            # Individual messages with metadata
-classifications     # AI-generated intent and confidence
-classification_tags # Extracted tags (separate table for flexibility)
+conversations        # Session-based conversation containers
+messages             # Individual messages with metadata
+classifications      # AI-generated intent and confidence
+classification_tags  # Extracted tags (separate table for flexibility)
+works                # Stable Work identity; current_revision_id is the only mutable pointer
+work_revisions        # Append-only full-document snapshots (migration 007)
+work_revision_nodes   # One outline per revision; note_id points at messages.id, never a FK
 ```
 
 **Key Design Decisions**:
@@ -289,10 +361,43 @@ ssh scopallab 'docker run --rm --network agentic_agentic-network \
 
 Two things worth knowing before you read a result:
 
-- **The suite is green**: 207 passed, 0 failed, 0 skipped (2026-08-11). No
-  known-failing tests. A red run is your change.
+- **Migration 007 (`api/migrations/007_work_compositions.sql`) has not been
+  applied to the live `agentic` database as of 2026-08-30.** Numbered SQL
+  migrations in this repo are a deliberate pre-deploy operator step, never an
+  application-startup side effect (see `api/apps/CLAUDE.md`-adjacent ruling in
+  the Task 3 ledger). Until an operator runs migration 007 against the real
+  `agentic` database, `python -m pytest tests/ -q` against it is **red**: 13
+  failures — 11 are `relation "works" does not exist` (any test that deletes a
+  Message trips `routes/messages.py`'s unconditional
+  `current_work_references()` call), and 2 are `tests/characterization/
+  test_contract.py` snapshot tests that have not been regenerated for the new
+  `/api/works/*` paths and the changed root-endpoint payload. This is expected
+  and does not mean your working tree is broken — it means deployment is
+  blocked pending that one manual step:
+
+  ```bash
+  ssh scopallab "docker exec -i agentic-postgres psql -U agent -d agentic -v ON_ERROR_STOP=1" \
+    < api/migrations/007_work_compositions.sql
+  ```
+
+  A **throwaway** database is safe to migrate freely for a dry run — never run
+  DDL against `agentic` itself outside a deliberate deploy step:
+
+  ```bash
+  ssh scopallab 'docker exec agentic-postgres psql -U agent -d agentic -c "CREATE DATABASE agentic_dryrun;"'
+  # apply tables.sql / migrations 001-007 against agentic_dryrun, verify, then:
+  ssh scopallab 'docker exec agentic-postgres psql -U agent -d agentic -c "DROP DATABASE agentic_dryrun;"'
+  ```
+
+- **Before migration 007 runs on `agentic`, focused writer/canvas gates stay
+  green**: `python -m pytest tests/test_work_composition.py
+  tests/test_works_routes.py tests/test_canvas_membership.py
+  tests/test_canvas_routes.py tests/test_router_registry.py -q` — 236 of 249
+  collected tests pass; only the 13 above fail, all attributable to the
+  pending migration or its unregenerated contract snapshot. A red run outside
+  that list is your change.
 - **`test_canvas_routes.py` skips itself when no database is reachable**, so a
-  clean run outside the compose network can mean 22 canvas tests never ran.
+  clean run outside the compose network can mean 24 canvas tests never ran.
 - There is **no** conftest opt-out for the ML background pipeline. `TESTING=true`
   is set in `tests/conftest.py` but nothing reads it. Tests that create messages
   should pass `auto_embed=false` / `auto_tag=false`, or TestClient will run the

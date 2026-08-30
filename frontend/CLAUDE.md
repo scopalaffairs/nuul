@@ -94,6 +94,15 @@ import { walkLiveSources } from './src/styles/live-sources.js';
 | `src/components/graph-semantics.js` | Edge/type labelling shared by graph and panels. |
 | `src/components/cluster-colors.js` | Cluster colour assignment. |
 
+**Writer (lazy, behind an explicit Work command)**
+
+| Module | Role |
+|---|---|
+| `src/components/work-binder.js` | The Binder: accessible outline tree (`role="tree"`) for the Work open in `main-focus.js`. Pointer drag and keyboard move/indent/outdent both funnel through one pure tree operation and one `store.mutate` call. Prepended inside `#ws-editor`, not a second workspace or a second right panel. |
+| `src/components/work-inspector.js` | The Work Inspector: the right rail's second instrument (alongside Kontext), for a selected Work node's metadata — `titleOverride`, `synopsis`, `nodeStatus`, `kind`, `targetWords`, `includeInCompile`. Only one right-rail instrument is ever visible; see "Workspaces and panels" below. |
+| `src/services/work-client.js` | Wire mapping for `/api/works/*` — camelCase in, snake_case at the HTTP boundary only. A 409 throws `WorkConflictError` (carries `currentRevisionId`); other non-2xx throws `WorkRequestError`. |
+| `src/services/work-store.js` | Current Work state and serialized optimistic mutations (`open`, `create`, `mutate`, `removeNode`, `insertNote`, `subscribe`). `mutate` clones with `structuredClone`, replays the server's response, and fires `work-changed` only when the API reports a real structural change — not on a canonical no-op. |
+
 **Services**
 
 | Module | Role |
@@ -370,6 +379,74 @@ byte-identical content within a conversation and returns the existing
 `message_id` — a placeholder-first flow would give two ghosts one card and a
 self-edge.
 
+### Work composition: Binder, Work Inspector, and the Canvas handshake
+
+A **Work** is a versioned, Note-referencing outline — the foundation for
+writing a project (essay, book, film) out of existing Notes, backed by
+`/api/works` (`api/routes/works.py`, `api/apps/work_composition.py`). It is
+a *composition* on top of Notes, not a fourth workspace: Sessions, Notes and
+Works stay separate identities, and a Work node references a Note by ID —
+it never owns, copies or reparents it. **Composite** (assembling multiple
+Works) and **Compile** (Markdown export) are separate, not-yet-started
+plans; nothing below implements either.
+
+**Getting there is deliberately lazy.** Choosing the "Work" command (palette
+or the Write workspace) is the only path in — `main-focus.js`'s
+`_chooseAndOpenWork()` is the sole caller of
+`import("./components/work-binder.js")`,
+`import("./components/work-inspector.js")`,
+`import("./services/work-store.js")` and
+`import("./services/work-client.js")`. `doc-truth.test.js`'s
+`"keeps Writer JavaScript behind the explicit Work command"` check fails on
+a static import of any of the four from `main-focus.js`, which is what keeps
+them off the boot path and out of the 700 KiB budget (see "Bundle
+discipline").
+
+**Binder** (`work-binder.js`) is Write-workspace navigation, not a
+workspace of its own: it is prepended as `<aside class="work-binder">`
+*inside* `#ws-editor`, beside the editor, not a `#workspace-host` entry and
+not a second right panel. It renders the current Work's outline as a
+semantic tree (`role="tree"`/`role="treeitem"`/`aria-level`/`aria-expanded`)
+with monochrome icons from `assets/icons.js`. One pointer drop and every
+keyboard move/indent/outdent action funnel through the same pure tree
+operation, then one `store.mutate` call — never a direct fetch, so removing
+a node from the Binder updates only the Work store and **never** calls
+`/api/messages/*`. Selecting a Binder node routes through `loadNote` to open
+it in the editor and switches the right rail to Work Inspector.
+
+**Work Inspector** (`work-inspector.js`) is the right rail's second
+instrument, mounted beside — not replacing — `context-panel.js` inside the
+existing `#context-panel-container`. `main-focus.js` owns
+`setRightInstrument("context" | "work-node" | "work-overview")`; exactly one
+instrument is visible at a time (the other carries `hidden`), so a Work Note
+gets visible tabs to switch deliberately between Kontext and Work metadata
+rather than both stacking. It edits `titleOverride`, `synopsis`,
+`nodeStatus`, `kind`, `targetWords` and `includeInCompile` through one
+`store.mutate` call per save.
+
+**Deleting a Note that a Work references** is a second confirmation, not a
+silent block: `DELETE /api/messages/{id}` returns 409
+`{"detail": {"code": "note_referenced_by_work", "references": [...]}}` with
+the referencing Works' titles; `main-focus.js`'s `deleteCurrentNote` shows
+them in a confirm sheet and retries only with `?force=true` on explicit
+confirmation. Cancelling leaves both the Note and every Work untouched. A
+forced delete leaves the Work node in place as a dangling reference — the
+next load of that Work marks the node `noteMissing: true` rather than
+erroring or silently dropping it.
+
+**Canvas's link to Work is explicit and one-directional at a time.** A
+Canvas board may carry an optional board-level `workId` (mapped from the
+wire's `work_id`; see `api/routes/CLAUDE.md` → "Canvas Routes"). Binder's
+"Auf Canvas zeigen" switches to the Canvas workspace and calls its public
+`showNote(noteId)`; a Canvas card's "Zum Werk hinzufügen" calls the
+`onAddNoteToWork(noteId)` callback the shell injects, which delegates to
+`WorkStore.insertNote` — the only place a Canvas gesture is allowed to
+mutate a Work. Neither direction is implicit: dragging a card, opening a
+board, or a `CanvasView` hydration never dispatches a Work mutation on its
+own, and moving a card on Canvas never reorders the Binder (nor the
+reverse) — the two projections stay independent, matching the pattern for
+copy-vs-reference membership above.
+
 ### Session identity
 
 Notes are grouped into a **session**, stored under `localStorage.agentic_session_id`.
@@ -461,13 +538,15 @@ Installable, with a precached shell. Configured in `vite.config.js` via
 The initial JS payload is capped at **700 KB uncompressed** (spec §12),
 measured as the entry chunk **plus its transitive static imports** — not the
 entry chunk alone, which `manualChunks` can satisfy by moving bytes into
-siblings that are still modulepreloaded. Current: 681.11 KiB.
+siblings that are still modulepreloaded. Current: 693.71 KiB.
 
 `bundle-budget.test.js` enforces it, cross-checks the walk against
 `index.html`'s modulepreloads, and asserts the boot path is exactly
 `main` + `vendor-tiptap`. Anything else on it is a deliberate decision, not an
 accident. Surfaces that must stay behind `import()`: graph, timeline, canvas,
-drawing, file upload, lookup card, katex, lowlight, marked.
+drawing, file upload, lookup card, katex, lowlight, marked, and the four
+Writer modules (`work-binder.js`, `work-inspector.js`, `work-client.js`,
+`work-store.js`) — see "Work composition" above.
 
 ---
 
@@ -603,6 +682,12 @@ Session id is `localStorage.agentic_session_id`; theme is
 | `PUT` | `/api/canvas/{id}` | Replace a board's arrangement |
 | `DELETE` | `/api/canvas/{id}` | Delete a board — never the notes on it |
 | `POST` | `/api/media/upload` | File upload |
+| `POST` | `/api/works` | Create a Work |
+| `GET` | `/api/works` | List current Works |
+| `GET` | `/api/works/{id}` | Load a Work (current revision + node tree) |
+| `PUT` | `/api/works/{id}` | Full-document replace; requires `base_revision_id`, 409 on stale |
+| `DELETE` | `/api/works/{id}` | Soft-delete a Work — never touches the Notes it references |
+| `GET` | `/api/works/references/note/{note_id}` | Live Works referencing one Note (delete-confirmation warning) |
 
 Valid `search_type`: `hybrid`, `quick`, `lexical`, `qdrant`.
 
