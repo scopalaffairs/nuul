@@ -77,6 +77,23 @@ def test_document_round_trips_an_optional_work_id():
     assert read_doc(FakeConversation(doc))["work_id"] == work_id
 
 
+def test_version_one_document_without_work_id_reads_as_unbound():
+    legacy = {
+        "kind": CANVAS_KIND,
+        "canvas": {
+            "v": CANVAS_DOC_VERSION,
+            "membership": "reference",
+            "camera": None,
+            "cards": [],
+        },
+    }
+
+    parsed = read_doc(FakeConversation(legacy))
+
+    assert parsed is not None
+    assert parsed["work_id"] is None
+
+
 @pytest.mark.parametrize("work_id", ["not-a-uuid", "", 42])
 def test_document_refuses_a_non_uuid_work_id(work_id):
     with pytest.raises(ValueError):

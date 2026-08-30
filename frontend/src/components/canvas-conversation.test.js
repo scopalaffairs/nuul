@@ -151,6 +151,29 @@ describe("canvas conversation client", () => {
     expect(calls.at(-1).body.cards).toEqual([]);
   });
 
+  it("sends an explicit null work id to clear a saved board binding", async () => {
+    const calls = fakeApi({
+      canvasDoc: { canvas_id: "c-9", title: "B", membership: "reference", work_id: null, camera: null, cards: [] },
+    });
+
+    const saved = await saveCanvas("", {
+      canvasId: "c-9", title: "B", camera: null, cards: new Map(), workId: null,
+    });
+
+    expect(calls.at(-1).body).toHaveProperty("work_id", null);
+    expect(saved.workId).toBeNull();
+  });
+
+  it("normalizes an invalid work id from the canvas wire to null", async () => {
+    fakeApi({
+      canvasDoc: { canvas_id: "c-9", title: "B", membership: "reference", work_id: "not-a-uuid", camera: null, cards: [] },
+    });
+
+    const saved = await saveCanvas("", { canvasId: null, title: "B", camera: null, cards: new Map() });
+
+    expect(saved.workId).toBeNull();
+  });
+
   it("maps a listing into the view's vocabulary", async () => {
     fakeApi({ canvases: [{ canvas_id: "c-1", title: "Board", card_count: 3, membership: "reference" }] });
     expect(await listCanvases("")).toEqual([

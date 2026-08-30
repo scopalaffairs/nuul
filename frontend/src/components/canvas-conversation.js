@@ -36,6 +36,15 @@ async function request(url, options = {}) {
   return res.status === 204 ? null : res.json();
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The Canvas boundary treats foreign or stale Work ids as an unbound board.
+ *  It must not propagate arbitrary localStorage or wire values back to the
+ *  API, where they would turn a recoverable stale reference into a 400. */
+export function normalizeWorkId(workId) {
+  return typeof workId === "string" && UUID.test(workId) ? workId.toLowerCase() : null;
+}
+
 /** view cards (Map noteId → {x,y,…}) → wire cards. Only the id and the
  *  geometry cross; title and snippet are refetched per card on load, which is
  *  the same path a locally persisted board already takes. */
@@ -114,7 +123,7 @@ function toCanvas(body) {
     title: body.title || "Canvas",
     // Read, never assumed. See the module comment.
     membership: body.membership || null,
-    workId: body.work_id || null,
+    workId: normalizeWorkId(body.work_id),
     camera: body.camera ?? null,
     cards: fromWireCards(body.cards),
     connections: fromWireConnections(body.connections),
@@ -129,7 +138,7 @@ export async function listCanvases(apiBase) {
     title: r.title || "Canvas",
     cardCount: Number(r.card_count) || 0,
     membership: r.membership || null,
-    workId: r.work_id || null,
+    workId: normalizeWorkId(r.work_id),
     updatedAt: r.updated_at || null,
   }));
 }
@@ -146,7 +155,8 @@ export async function loadCanvas(apiBase, canvasId) {
  * default, so there is exactly one place the answer lives. The parameter
  * exists so that choosing per-board later needs no change here.
  */
-export async function saveCanvas(apiBase, { canvasId = null, title, camera, cards, connections, membership, workId }) {
+export async function saveCanvas(apiBase, options) {
+  const { canvasId = null, title, camera, cards, connections, membership, workId } = options;
   const body = {
     title: title ?? null,
     camera: camera ?? null,
@@ -154,7 +164,7 @@ export async function saveCanvas(apiBase, { canvasId = null, title, camera, card
     connections: toWireConnections(connections),
   };
   if (membership) body.membership = membership;
-  if (workId) body.work_id = workId;
+  if (Object.hasOwn(options, "workId")) body.work_id = normalizeWorkId(workId);
 
   const created = !canvasId;
   return toCanvas(await request(

@@ -43,6 +43,20 @@ describe("CanvasView chrome", () => {
 const worldTransform = (view) => view.worldEl.style.transform;
 
 describe("CanvasView plane and camera", () => {
+  it("normalizes an invalid persisted board work id to null", () => {
+    saveLayout({
+      camera: null,
+      cards: {},
+      canvas: { id: "canvas-1", title: "Board", workId: "not-a-uuid" },
+    });
+
+    const view = mountedView();
+
+    expect(view.state.canvas.workId).toBeNull();
+    view._flushSave();
+    expect(JSON.parse(localStorage.getItem("agentic_canvas_layout")).canvas.workId).toBeNull();
+  });
+
   it("restores the persisted camera on mount", () => {
     saveLayout({ camera: { x: 12, y: -40, k: 1.5 }, cards: {} });
     const view = mountedView();

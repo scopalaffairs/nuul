@@ -22,7 +22,7 @@ import toast from "../utils/toast.js";
 import { confirmAction } from "../utils/confirm.js";
 import { openSheet } from "./sheet.js";
 import { loadLayout, saveLayout } from "./canvas-store.js";
-import { deleteCanvas, listCanvases, loadCanvas, saveCanvas } from "./canvas-conversation.js";
+import { deleteCanvas, listCanvases, loadCanvas, normalizeWorkId, saveCanvas } from "./canvas-conversation.js";
 import { icon } from "../assets/icons.js";
 import {
   DEFAULT_RELATION,
@@ -176,7 +176,7 @@ export class CanvasView {
     const layout = loadLayout();
     this.state.camera = layout.camera;
     this.state.canvas = layout.canvas
-      ? { id: layout.canvas.id, title: layout.canvas.title || "Canvas", membership: layout.canvas.membership || null, workId: layout.canvas.workId || null }
+      ? { id: layout.canvas.id, title: layout.canvas.title || "Canvas", membership: layout.canvas.membership || null, workId: normalizeWorkId(layout.canvas.workId) }
       : null;
     this._applyCamera();
     this._updateBoardName();
@@ -476,7 +476,7 @@ export class CanvasView {
       // the same board, not to an anonymous copy of its contents. Only the
       // reference is local; the board itself lives on the server.
       canvas: this.state.canvas
-        ? { id: this.state.canvas.id, title: this.state.canvas.title, membership: this.state.canvas.membership, workId: this.state.canvas.workId }
+        ? { id: this.state.canvas.id, title: this.state.canvas.title, membership: this.state.canvas.membership, workId: normalizeWorkId(this.state.canvas.workId) }
         : null,
     });
   }
@@ -1252,7 +1252,7 @@ export class CanvasView {
         camera: this.state.camera,
         cards: this.state.cards,
         connections: this.state.connections,
-        workId: this.state.canvas?.workId ?? null,
+        workId: normalizeWorkId(this.state.canvas?.workId),
       });
       this.state.canvas = { id: saved.canvasId, title: saved.title, membership: saved.membership, workId: saved.workId };
       this._updateBoardName();

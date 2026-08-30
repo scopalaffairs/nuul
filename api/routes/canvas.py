@@ -299,7 +299,11 @@ async def update_canvas(canvas_id: str, payload: CanvasWrite, db: Session = Depe
     # build_doc prunes the connections against `stored`, so a card that left
     # the board takes its edges with it without this route knowing what a
     # dangling edge is.
-    work_id = _parse_work_id(payload.work_id) if payload.work_id is not None else previous.get("work_id")
+    work_id = (
+        _parse_work_id(payload.work_id)
+        if "work_id" in payload.model_fields_set
+        else previous.get("work_id")
+    )
     _write_doc(conversation, build_doc(membership, camera, stored, connections, work_id))
     conversation.updated_at = datetime.utcnow()
 
