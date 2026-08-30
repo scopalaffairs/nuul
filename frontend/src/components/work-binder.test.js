@@ -80,6 +80,7 @@ function mountBinder(options = {}) {
   const binder = new WorkBinder({
     store,
     onOpenNote,
+    onSelectNode: options.onSelectNode || vi.fn(),
     onShowOnCanvas: options.onShowOnCanvas || vi.fn(),
     onClose: options.onClose || vi.fn(),
   });
@@ -96,6 +97,7 @@ beforeEach(() => {
       <header class="app-header" id="appHeader"></header>
       <div class="editor-area">
         <div id="workspace-host"><div class="workspace is-active" id="ws-editor"><div class="focus-writer"></div></div></div>
+        <div id="context-panel-container"><div class="context-panel"></div></div>
       </div>
       <nav class="bottom-nav" id="bottomNav"></nav>
     </div>`;
@@ -193,6 +195,36 @@ describe("WorkBinder", () => {
 
     expect(onOpenNote).not.toHaveBeenCalled();
     expect(document.querySelector('[data-node-id="section"]').getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("reports every accepted programmatic selection exactly once before opening a Note", () => {
+    const onSelectNode = vi.fn();
+    const onOpenNote = vi.fn();
+    const section = node({ nodeId: "section", noteId: null, titleOverride: "Teil" });
+    const noteNode = node({ nodeId: "chapter", parentNodeId: "section" });
+    const store = fakeStore(workWithNodes([section, noteNode]));
+    const { binder } = mountBinder({ store, onSelectNode, onOpenNote });
+
+    expect(binder.selectNode("section")).toBe(true);
+    expect(binder.selectNode("chapter")).toBe(true);
+    expect(binder.selectNode("missing")).toBe(false);
+
+    expect(onSelectNode.mock.calls).toEqual([
+      ["section", section],
+      ["chapter", noteNode],
+    ]);
+    expect(onOpenNote).toHaveBeenCalledTimes(1);
+    expect(onOpenNote).toHaveBeenCalledWith("note-1");
+  });
+
+  it("does not loop a pointer selection back through the Binder callback", () => {
+    const onSelectNode = vi.fn();
+    const { binder } = mountBinder({ onSelectNode });
+
+    document.querySelector('[data-node-id="node-1"] [data-action="select-node"]').click();
+
+    expect(onSelectNode).toHaveBeenCalledTimes(1);
+    expect(binder._selectedNodeId).toBe("node-1");
   });
 
   it("removing a node updates only the Work store and focuses a surviving row", async () => {
@@ -391,6 +423,13 @@ describe("Work command", () => {
     app._setView = vi.fn();
     app._apiBase = () => "";
     app.editor = { focus: vi.fn() };
+    app.root = document.querySelector(".app-container");
+    app.contextPanel = {
+      hide: vi.fn(() => { document.querySelector(".context-panel").hidden = true; }),
+      show: vi.fn(() => { document.querySelector(".context-panel").hidden = false; }),
+      expand: vi.fn(),
+      setInstrumentNavigation: vi.fn(),
+    };
     const response = (body) => ({ ok: true, status: 200, json: async () => body });
     globalThis.fetch = vi.fn()
       .mockResolvedValueOnce(response([{
@@ -412,7 +451,16 @@ describe("Work command", () => {
 
     expect(globalThis.fetch.mock.calls.map(([url]) => url)).toEqual(["/api/works", "/api/works/work-1"]);
     expect(document.querySelector("#ws-editor > .work-binder")).toBeTruthy();
+    expect(document.querySelector(".work-inspector:not([hidden]) [data-view=work-overview]")).toBeTruthy();
+    expect(document.querySelector(".context-panel").hidden).toBe(true);
     document.querySelector('[data-node-id="node-1"] [data-action="select-node"]').click();
-    expect(app.loadNote).toHaveBeenCalledWith("note-1");
+    expect(app.loadNote).toHaveBeenCalledWith("note-1", { fromWork: true });
+    expect(document.querySelector(".work-inspector:not([hidden]) [data-view=work-node]")).toBeTruthy();
+    expect(document.querySelector(".context-panel").hidden).toBe(true);
+    expect(app.contextPanel.setInstrumentNavigation).toHaveBeenLastCalledWith({
+      visible: true,
+      active: "work-node",
+      workMode: "work-node",
+    });
   });
 });

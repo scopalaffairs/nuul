@@ -45,6 +45,7 @@ const liveModules = () =>
 // than weakening the live/dead comparison for unrelated modules.
 const WRITER_MODULES_AWAITING_TASK_8_DOCS = new Set([
   "src/components/work-binder.js",
+  "src/components/work-inspector.js",
   "src/services/work-client.js",
   "src/services/work-store.js",
 ]);

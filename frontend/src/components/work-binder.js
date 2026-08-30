@@ -133,10 +133,17 @@ function nodeTitle(node) {
 }
 
 export class WorkBinder {
-  constructor({ store, onOpenNote = () => {}, onShowOnCanvas = () => {}, onClose = () => {} }) {
+  constructor({
+    store,
+    onOpenNote = () => {},
+    onSelectNode = () => {},
+    onShowOnCanvas = () => {},
+    onClose = () => {},
+  }) {
     if (!store) throw new Error("WorkBinder requires a WorkStore");
     this.store = store;
     this.onOpenNote = onOpenNote;
+    this.onSelectNode = onSelectNode;
     this.onShowOnCanvas = onShowOnCanvas;
     this.onClose = onClose;
     this.root = null;
@@ -201,6 +208,7 @@ export class WorkBinder {
     this._selectedNodeId = nodeId;
     this._render();
     this._focusNode(nodeId);
+    this.onSelectNode(nodeId, node);
     if (node.noteId && !node.noteMissing) this.onOpenNote(node.noteId);
     return true;
   }

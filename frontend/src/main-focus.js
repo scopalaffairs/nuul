@@ -50,6 +50,10 @@ class FocusWriterApp {
     this._activeView = DEFAULT_WORKSPACE;
     this._workBinder = null;
     this._workStore = null;
+    this._workInspector = null;
+    this._activeWorkNodeId = null;
+    this._activeWorkNode = null;
+    this._rightInstrument = 'context';
     this._workOpening = null;
     this.root = document.querySelector('.app-container');
 
@@ -83,7 +87,8 @@ class FocusWriterApp {
       containerId: 'context-panel-container',
       onItemClick: (type, id) => {
         this.handleContextItemClick(type, id);
-      }
+      },
+      onInstrumentChange: (mode) => this.setRightInstrument(mode),
     });
 
     // Boot is the second place data-panel-open and the rail can disagree (the
@@ -296,7 +301,28 @@ class FocusWriterApp {
 
     const id = this.currentEditingNoteId;
     try {
-      const response = await fetch(`${this._apiBase()}/api/messages/${id}`, { method: 'DELETE' });
+      let response = await fetch(`${this._apiBase()}/api/messages/${id}`, { method: 'DELETE' });
+      if (response.status === 409) {
+        const payload = await response.json().catch(() => null);
+        const detail = payload?.detail;
+        if (detail?.code === 'note_referenced_by_work' && Array.isArray(detail.references)) {
+          const workTitles = [...new Set(detail.references
+            .map((reference) => String(reference?.work_title || '').trim())
+            .filter(Boolean))];
+          const namedWorks = workTitles.length
+            ? `\n\nBetroffene Werke:\n${workTitles.map((title) => `• ${title}`).join('\n')}`
+            : '';
+          const force = await confirmAction({
+            title: 'Verknüpfte Notiz löschen?',
+            message: `Die Notiz bleibt in den Werken als fehlende Referenz bestehen.${namedWorks}`,
+            confirmLabel: 'Trotzdem löschen',
+            cancelLabel: 'Abbrechen',
+            danger: true,
+          });
+          if (!force) return;
+          response = await fetch(`${this._apiBase()}/api/messages/${id}?force=true`, { method: 'DELETE' });
+        }
+      }
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       toast.success('Notiz gelöscht');
       // A delete is a write like any other. Without this the timeline — which
@@ -324,7 +350,12 @@ class FocusWriterApp {
   // Public entry point for jumping to a note (context panel, graph view,
   // command palette). Always records the navigation in the back/forward
   // history stack — see _goBack()/_goForward().
-  async loadNote(noteId) {
+  async loadNote(noteId, { fromWork = false } = {}) {
+    if (!fromWork) {
+      this._activeWorkNodeId = null;
+      this._activeWorkNode = null;
+      this.setRightInstrument('context');
+    }
     return this._runNoteTransition(async () => {
       await this.editor.flushAutosave();
       this._history.navigate(noteId);
@@ -338,6 +369,9 @@ class FocusWriterApp {
   // (which manage history themselves).
   async _applyNote(noteId) {
     if (noteId === null) {
+      this._activeWorkNodeId = null;
+      this._activeWorkNode = null;
+      this.setRightInstrument('context');
       await this.editor.clear();
       this.contextPanel.clear();
       this._noteDates = null;
@@ -645,8 +679,9 @@ class FocusWriterApp {
 
   async _chooseAndOpenWork() {
     try {
-      const [{ WorkBinder }, { WorkStore }, workClient] = await Promise.all([
+      const [{ WorkBinder }, { WorkInspector }, { WorkStore }, workClient] = await Promise.all([
         import("./components/work-binder.js"),
+        import("./components/work-inspector.js"),
         import("./services/work-store.js"),
         import("./services/work-client.js"),
       ]);
@@ -678,10 +713,17 @@ class FocusWriterApp {
         await store.open(choice);
       }
 
+      const inspector = new WorkInspector({ store });
+      inspector.mount(document.getElementById('context-panel-container'));
       const binder = new WorkBinder({
         store,
+        onSelectNode: (nodeId, node) => {
+          this._activeWorkNodeId = nodeId;
+          this._activeWorkNode = node;
+          this.setRightInstrument('work-node');
+        },
         onOpenNote: (noteId) => {
-          this.loadNote(noteId);
+          this.loadNote(noteId, { fromWork: true });
           this._setView('editor');
         },
         onShowOnCanvas: () => this._setView('canvas'),
@@ -690,10 +732,13 @@ class FocusWriterApp {
       binder.mount(document.getElementById('ws-editor'));
       this._workStore = store;
       this._workBinder = binder;
+      this._workInspector = inspector;
       await this._setView('editor');
       binder.show();
+      this.setRightInstrument('work-overview');
       window.workStore = store;
       window.workBinder = binder;
+      window.workInspector = inspector;
       return binder;
     } catch (error) {
       console.error('Werk konnte nicht geöffnet werden:', error);
@@ -830,6 +875,33 @@ class FocusWriterApp {
     const open = this.root.getAttribute('data-panel-open') === id;
     if (open) { this.root.removeAttribute('data-panel-open'); this.contextPanel?.collapse(); }
     else { this.root.setAttribute('data-panel-open', id); this.contextPanel?.expand(); }
+  }
+
+  setRightInstrument(mode) {
+    if (!['context', 'work-node', 'work-overview'].includes(mode)) return false;
+    if (mode !== 'context' && !this._workInspector) return false;
+    if (mode === 'work-node' && !this._activeWorkNodeId) return false;
+
+    this._rightInstrument = mode;
+    const hasBoundWorkNote = Boolean(this._activeWorkNode?.noteId && !this._activeWorkNode?.noteMissing);
+    this.contextPanel?.setInstrumentNavigation?.({
+      visible: hasBoundWorkNote,
+      active: mode,
+      workMode: 'work-node',
+    });
+
+    if (mode === 'context') {
+      this._workInspector?.hide();
+      this.contextPanel?.show();
+    } else {
+      this.contextPanel?.hide();
+      if (mode === 'work-node') this._workInspector.showNode(this._activeWorkNodeId);
+      else this._workInspector.showWork();
+    }
+
+    this.root?.setAttribute('data-panel-open', 'context');
+    this.contextPanel?.expand?.();
+    return true;
   }
 
   _setSave(state) {
