@@ -40,16 +40,6 @@ function documentedModules() {
 const liveModules = () =>
   [...walkLiveSources()].filter((f) => f.endsWith(".js")).sort();
 
-// Foundation Tasks 4-7 make these modules reachable before Task 8 updates the
-// guarded handbook inventory. Keep the exception exact and temporary rather
-// than weakening the live/dead comparison for unrelated modules.
-const WRITER_MODULES_AWAITING_TASK_8_DOCS = new Set([
-  "src/components/work-binder.js",
-  "src/components/work-inspector.js",
-  "src/services/work-client.js",
-  "src/services/work-store.js",
-]);
-
 function staticImportSpecifiers(source) {
   const found = [];
   for (const pattern of [
@@ -64,9 +54,7 @@ function staticImportSpecifiers(source) {
 describe("frontend/CLAUDE.md documents the live module set", () => {
   it("documents every live module", () => {
     const documented = new Set(documentedModules());
-    const missing = liveModules().filter(
-      (f) => !documented.has(f) && !WRITER_MODULES_AWAITING_TASK_8_DOCS.has(f)
-    );
+    const missing = liveModules().filter((f) => !documented.has(f));
     expect(
       missing,
       `live but undocumented: ${missing.join(", ")}. A reader looking for where ` +
