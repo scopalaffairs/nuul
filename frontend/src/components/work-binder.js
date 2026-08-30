@@ -1,0 +1,344 @@
+import { icon } from "../assets/icons.js";
+
+function byPosition(left, right) {
+  return left.position - right.position || String(left.nodeId).localeCompare(String(right.nodeId));
+}
+
+function siblings(nodes, parentNodeId) {
+  return nodes
+    .filter((node) => (node.parentNodeId ?? null) === (parentNodeId ?? null))
+    .sort(byPosition);
+}
+
+function normalizePositions(nodes) {
+  const parents = new Set(nodes.map((node) => node.parentNodeId ?? null));
+  for (const parentNodeId of parents) {
+    siblings(nodes, parentNodeId).forEach((node, position) => { node.position = position; });
+  }
+}
+
+function descendantsOf(nodes, nodeId) {
+  const descendants = new Set();
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const node of nodes) {
+      if (!descendants.has(node.nodeId)
+        && (node.parentNodeId === nodeId || descendants.has(node.parentNodeId))) {
+        descendants.add(node.nodeId);
+        changed = true;
+      }
+    }
+  }
+  return descendants;
+}
+
+/**
+ * Mutates one Work draft using the operation shared by pointer and keyboard UI.
+ * Returns false when the requested move is not valid for the current tree.
+ */
+export function moveWorkNode(draft, nodeId, operation, targetNodeId = null) {
+  const nodes = draft?.nodes;
+  if (!Array.isArray(nodes)) return false;
+  normalizePositions(nodes);
+  const moving = nodes.find((node) => node.nodeId === nodeId);
+  if (!moving) return false;
+
+  if (operation === "up" || operation === "down") {
+    const peers = siblings(nodes, moving.parentNodeId);
+    const from = peers.indexOf(moving);
+    const to = operation === "up" ? from - 1 : from + 1;
+    if (from < 0 || to < 0 || to >= peers.length) return false;
+    [moving.position, peers[to].position] = [peers[to].position, moving.position];
+    normalizePositions(nodes);
+    return true;
+  }
+
+  if (operation === "indent") {
+    const peers = siblings(nodes, moving.parentNodeId);
+    const from = peers.indexOf(moving);
+    if (from <= 0) return false;
+    const parent = peers[from - 1];
+    moving.parentNodeId = parent.nodeId;
+    moving.position = siblings(nodes, parent.nodeId).filter((node) => node !== moving).length;
+    normalizePositions(nodes);
+    return true;
+  }
+
+  if (operation === "outdent") {
+    if (moving.parentNodeId == null) return false;
+    const parent = nodes.find((node) => node.nodeId === moving.parentNodeId);
+    if (!parent) return false;
+    const destination = siblings(nodes, parent.parentNodeId).filter((node) => node !== moving);
+    moving.parentNodeId = parent.parentNodeId ?? null;
+    for (const peer of destination) {
+      if (peer.position > parent.position) peer.position += 1;
+    }
+    moving.position = parent.position + 1;
+    normalizePositions(nodes);
+    return true;
+  }
+
+  if (operation === "before") {
+    const target = nodes.find((node) => node.nodeId === targetNodeId);
+    if (!target || target === moving || descendantsOf(nodes, moving.nodeId).has(target.nodeId)) return false;
+    const destinationParent = target.parentNodeId ?? null;
+    const destination = siblings(nodes, destinationParent).filter((node) => node !== moving);
+    const targetIndex = destination.indexOf(target);
+    if (targetIndex < 0) return false;
+    moving.parentNodeId = destinationParent;
+    destination.splice(targetIndex, 0, moving);
+    destination.forEach((node, position) => { node.position = position; });
+    normalizePositions(nodes);
+    return true;
+  }
+
+  return false;
+}
+
+function orderedTree(nodes) {
+  const ordered = [];
+  const visit = (parentNodeId, level) => {
+    for (const node of siblings(nodes, parentNodeId)) {
+      ordered.push({ node, level });
+      visit(node.nodeId, level + 1);
+    }
+  };
+  visit(null, 1);
+  return ordered;
+}
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function nodeTitle(node) {
+  if (node.titleOverride?.trim()) return node.titleOverride.trim();
+  if (node.noteMissing) return "Fehlende Notiz";
+  if (node.noteId) return "Notiz";
+  const kindLabels = {
+    section: "Abschnitt",
+    chapter: "Kapitel",
+    scene: "Szene",
+    sequence: "Sequenz",
+    material: "Material",
+    frontmatter: "Vorspann",
+  };
+  return kindLabels[node.kind] || "Abschnitt";
+}
+
+export class WorkBinder {
+  constructor({ store, onOpenNote = () => {}, onShowOnCanvas = () => {}, onClose = () => {} }) {
+    if (!store) throw new Error("WorkBinder requires a WorkStore");
+    this.store = store;
+    this.onOpenNote = onOpenNote;
+    this.onShowOnCanvas = onShowOnCanvas;
+    this.onClose = onClose;
+    this.root = null;
+    this._selectedNodeId = null;
+    this._unsubscribe = null;
+    this._draggedNodeId = null;
+  }
+
+  mount(host) {
+    if (this.root) return;
+    this.root = document.createElement("aside");
+    this.root.className = "work-binder";
+    this.root.setAttribute("aria-label", "Werk-Binder");
+    host.prepend(this.root);
+    host.classList.add("has-work-binder");
+    this._attach();
+    this._unsubscribe = this.store.subscribe(() => this._render());
+    this._render();
+  }
+
+  show() {
+    if (!this.root) return;
+    this.root.hidden = false;
+    this.root.classList.add("is-open");
+    this.root.setAttribute("aria-hidden", "false");
+    this.root.querySelector('[data-action="close-binder"]')?.focus();
+  }
+
+  hide() {
+    if (!this.root) return;
+    this.root.hidden = true;
+    this.root.classList.remove("is-open");
+    this.root.setAttribute("aria-hidden", "true");
+  }
+
+  selectNode(nodeId) {
+    const node = this.store.work?.nodes?.find((entry) => entry.nodeId === nodeId);
+    if (!node) return false;
+    this._selectedNodeId = nodeId;
+    this._render();
+    this._focusNode(nodeId);
+    if (node.noteId && !node.noteMissing) this.onOpenNote(node.noteId);
+    return true;
+  }
+
+  _attach() {
+    this.root.addEventListener("click", (event) => this._handleClick(event));
+    this.root.addEventListener("keydown", (event) => this._handleKeydown(event));
+    this.root.addEventListener("dragstart", (event) => {
+      const item = event.target.closest("[data-node-id]");
+      if (!item) return;
+      this._draggedNodeId = item.dataset.nodeId;
+      event.dataTransfer?.setData("text/plain", this._draggedNodeId);
+      if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+    });
+    this.root.addEventListener("dragover", (event) => {
+      if (event.target.closest("[data-node-id]")) event.preventDefault();
+    });
+    this.root.addEventListener("drop", (event) => {
+      const target = event.target.closest("[data-node-id]");
+      const movingId = event.dataTransfer?.getData("text/plain") || this._draggedNodeId;
+      this._draggedNodeId = null;
+      if (!target || !movingId) return;
+      event.preventDefault();
+      this._commitMove(movingId, "before", target.dataset.nodeId);
+    });
+  }
+
+  async _handleClick(event) {
+    const action = event.target.closest("[data-action]")?.dataset.action;
+    if (!action) return;
+    if (action === "close-binder") {
+      this.hide();
+      this.onClose();
+      return;
+    }
+    const item = event.target.closest("[data-node-id]");
+    if (!item) return;
+    const nodeId = item.dataset.nodeId;
+    if (action === "select-node") {
+      this.selectNode(nodeId);
+    } else if (action === "show-on-canvas") {
+      const note = this.store.work?.nodes?.find((node) => node.nodeId === nodeId);
+      if (note?.noteId && !note.noteMissing) this.onShowOnCanvas(note.noteId);
+    } else if (action === "remove-node") {
+      await this._removeNode(nodeId);
+    } else {
+      const operation = {
+        "move-up": "up",
+        "move-down": "down",
+        indent: "indent",
+        outdent: "outdent",
+      }[action];
+      if (operation) await this._commitMove(nodeId, operation);
+    }
+  }
+
+  _handleKeydown(event) {
+    if (!event.altKey) return;
+    const item = event.target.closest("[data-node-id]");
+    if (!item) return;
+    const operation = {
+      ArrowUp: "up",
+      ArrowDown: "down",
+      ArrowRight: "indent",
+      ArrowLeft: "outdent",
+    }[event.key];
+    if (!operation) return;
+    event.preventDefault();
+    this._commitMove(item.dataset.nodeId, operation);
+  }
+
+  async _removeNode(nodeId) {
+    const nodes = this.store.work?.nodes || [];
+    const ordered = orderedTree(nodes).map(({ node }) => node.nodeId);
+    const index = ordered.indexOf(nodeId);
+    const removed = descendantsOf(nodes, nodeId);
+    removed.add(nodeId);
+    const nextFocus = ordered.slice(index + 1).find((id) => !removed.has(id))
+      || ordered.slice(0, index).reverse().find((id) => !removed.has(id))
+      || null;
+    await this.store.removeNode(nodeId);
+    if (this._selectedNodeId === nodeId) this._selectedNodeId = nextFocus;
+    this._render();
+    if (nextFocus) this._focusNode(nextFocus);
+    else this.root.querySelector('[data-action="close-binder"]')?.focus();
+  }
+
+  async _commitMove(nodeId, operation, targetNodeId = null) {
+    const preview = structuredClone(this.store.work);
+    if (!moveWorkNode(preview, nodeId, operation, targetNodeId)) return false;
+    await this.store.mutate((draft) => {
+      moveWorkNode(draft, nodeId, operation, targetNodeId);
+    });
+    this._selectedNodeId = nodeId;
+    this._render();
+    this._focusNode(nodeId);
+    return true;
+  }
+
+  _focusNode(nodeId) {
+    const item = [...(this.root?.querySelectorAll("[data-node-id]") || [])]
+      .find((entry) => entry.dataset.nodeId === nodeId);
+    item?.querySelector('[data-action="select-node"]')?.focus();
+  }
+
+  _render() {
+    if (!this.root) return;
+    const work = this.store.work;
+    const flat = orderedTree(work?.nodes || []);
+    if (this._selectedNodeId && !flat.some(({ node }) => node.nodeId === this._selectedNodeId)) {
+      this._selectedNodeId = null;
+    }
+    const selectedId = this._selectedNodeId;
+    const childParents = new Set((work?.nodes || []).map((node) => node.parentNodeId).filter(Boolean));
+    this.root.innerHTML = `
+      <div class="work-binder-header">
+        <div>
+          <span class="work-binder-kicker">Werk</span>
+          <h2 class="work-binder-title">${escapeHtml(work?.title || "Kein Werk geöffnet")}</h2>
+        </div>
+        <button class="work-binder-close" data-action="close-binder" type="button" aria-label="Binder schließen" title="Binder schließen">
+          ${icon("xmark")}
+        </button>
+      </div>
+      <div class="work-binder-body">
+        ${flat.length ? `
+          <ul class="work-binder-tree" role="tree" aria-label="Werkstruktur">
+            ${flat.map(({ node, level }) => this._nodeMarkup(node, level, childParents, selectedId)).join("")}
+          </ul>` : '<p class="work-binder-empty">Dieses Werk hat noch keine Einträge.</p>'}
+      </div>`;
+  }
+
+  _nodeMarkup(node, level, childParents, selectedId) {
+    const hasChildren = childParents.has(node.nodeId);
+    const selected = selectedId === node.nodeId;
+    const canMoveUp = siblings(this.store.work.nodes, node.parentNodeId)[0]?.nodeId !== node.nodeId;
+    const peers = siblings(this.store.work.nodes, node.parentNodeId);
+    const canMoveDown = peers[peers.length - 1]?.nodeId !== node.nodeId;
+    const canIndent = canMoveUp;
+    const canOutdent = node.parentNodeId != null;
+    const title = escapeHtml(nodeTitle(node));
+    return `
+      <li class="work-binder-item${node.noteMissing ? " is-missing" : ""}"
+          role="treeitem" aria-level="${level}" aria-selected="${selected}"
+          ${hasChildren ? 'aria-expanded="true"' : ""} data-node-id="${escapeHtml(node.nodeId)}"
+          draggable="true" style="--binder-level:${level}">
+        <div class="work-binder-row">
+          <button class="work-binder-node" data-action="select-node" type="button" tabindex="${selected || (!selectedId && level === 1) ? "0" : "-1"}">
+            <span class="work-binder-node-icon">${icon(node.noteId ? "file-lines" : "folder-open")}</span>
+            <span class="work-binder-node-title">${title}</span>
+            ${node.noteMissing ? '<span class="work-binder-missing">Fehlt</span>' : ""}
+          </button>
+          <div class="work-binder-actions" role="group" aria-label="Eintrag verschieben und verwalten">
+            <button data-action="move-up" type="button" ${canMoveUp ? "" : "disabled"}>Hoch</button>
+            <button data-action="move-down" type="button" ${canMoveDown ? "" : "disabled"}>Runter</button>
+            <button data-action="indent" type="button" ${canIndent ? "" : "disabled"}>Einrücken</button>
+            <button data-action="outdent" type="button" ${canOutdent ? "" : "disabled"}>Ausrücken</button>
+            ${node.noteId && !node.noteMissing ? '<button data-action="show-on-canvas" type="button">Canvas</button>' : ""}
+            <button class="work-binder-remove" data-action="remove-node" type="button" aria-label="Aus Werk entfernen" title="Aus Werk entfernen">${icon("trash")}</button>
+          </div>
+        </div>
+      </li>`;
+  }
+}

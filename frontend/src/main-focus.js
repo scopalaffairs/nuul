@@ -48,6 +48,9 @@ class FocusWriterApp {
     this._live = new Map();      // id -> workspace instance
     this._mounting = new Map();  // id -> Promise<instance>
     this._activeView = DEFAULT_WORKSPACE;
+    this._workBinder = null;
+    this._workStore = null;
+    this._workOpening = null;
     this.root = document.querySelector('.app-container');
 
     this.init();
@@ -616,10 +619,86 @@ class FocusWriterApp {
       case 'theme-light': return this._applyTheme('light');
       case 'theme-system': return this._applyTheme('system');
       case 'theme-dark': return this._applyTheme('dark');
+      case 'work': return this.openWorkBinder();
       case 'new-session': return this.newSession();
       case 'import': return this.editor.openFileUpload();
       case 'history': return this.openRevisionHistory();
       case 'delete': return this.deleteCurrentNote();
+    }
+  }
+
+  /**
+   * Enters project writing only after an explicit command. All Work modules
+   * stay behind import() so opening Nuul for a single Note keeps the existing
+   * boot path and does not issue a Works request.
+   */
+  openWorkBinder() {
+    if (this._workBinder) {
+      this._setView('editor');
+      this._workBinder.show();
+      return Promise.resolve(this._workBinder);
+    }
+    if (this._workOpening) return this._workOpening;
+    this._workOpening = this._chooseAndOpenWork().finally(() => { this._workOpening = null; });
+    return this._workOpening;
+  }
+
+  async _chooseAndOpenWork() {
+    try {
+      const [{ WorkBinder }, { WorkStore }, workClient] = await Promise.all([
+        import("./components/work-binder.js"),
+        import("./services/work-store.js"),
+        import("./services/work-client.js"),
+      ]);
+      const works = await workClient.listWorks(this._apiBase());
+      const createId = "create-work";
+      const choice = await openSheet({
+        title: "Werk öffnen",
+        items: [
+          { id: createId, iconName: "plus", label: "Neues Werk", section: "Werk" },
+          ...works.map((work) => ({
+            id: work.workId,
+            iconName: "folder-open",
+            label: work.title,
+            section: "Vorhandene Werke",
+          })),
+        ],
+      });
+      if (!choice) return null;
+
+      const store = new WorkStore({ apiBase: this._apiBase(), client: workClient });
+      if (choice === createId) {
+        await store.create({
+          title: "Neues Werk",
+          workType: "essay",
+          status: "active",
+          nodes: [],
+        });
+      } else {
+        await store.open(choice);
+      }
+
+      const binder = new WorkBinder({
+        store,
+        onOpenNote: (noteId) => {
+          this.loadNote(noteId);
+          this._setView('editor');
+        },
+        onShowOnCanvas: () => this._setView('canvas'),
+        onClose: () => this.editor?.focus?.(),
+      });
+      binder.mount(document.getElementById('ws-editor'));
+      this._workStore = store;
+      this._workBinder = binder;
+      await this._setView('editor');
+      binder.show();
+      window.workStore = store;
+      window.workBinder = binder;
+      return binder;
+    } catch (error) {
+      console.error('Werk konnte nicht geöffnet werden:', error);
+      toast.error(`Werk konnte nicht geöffnet werden: ${error.message}`);
+      return null;
     }
   }
 
@@ -833,6 +912,7 @@ class FocusWriterApp {
       { group: 'Navigation', icon: '←', title: 'Zurück', run: () => this._goBack() },
       { group: 'Navigation', icon: '→', title: 'Vorwärts', run: () => this._goForward() },
       { group: 'Aktionen', icon: '＋', title: 'Neue Notiz', hint: '⌘N', run: () => this.newNote() },
+      { group: 'Aktionen', iconName: 'folder-open', title: 'Werk öffnen', run: () => this.openWorkBinder() },
       { group: 'Aktionen', iconName: 'floppy-disk', title: 'Notiz speichern', hint: '⌘S', run: () => this.saveNote() },
       { group: 'Aktionen', iconName: 'link', title: 'KB-Edges für aktuelle Notiz bauen', run: () => this._buildEdgesForCurrent() },
       { group: 'Aktionen', iconName: 'sync', title: 'Clustering neu berechnen', run: () => this._refreshClustering() },

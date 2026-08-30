@@ -105,6 +105,7 @@ export class AppShell {
     const choice = await openSheet({
       title: "Aktionen",
       items: [
+        { id: "work", iconName: "folder-open", label: "Werk öffnen", section: "Werk" },
         { id: "theme-light", icon: "☼", label: "Helles Design", section: "Darstellung" },
         { id: "theme-system", icon: "◐", label: "Systemeinstellung folgen", section: "Darstellung" },
         { id: "theme-dark", icon: "●", label: "Dunkles Design", section: "Darstellung" },
