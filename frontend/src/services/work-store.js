@@ -40,7 +40,7 @@ export class WorkStore {
     this.idFactory = idFactory;
     this._work = null;
     this._subscribers = new Set();
-    this._writeQueue = Promise.resolve();
+    this._stateQueue = Promise.resolve();
   }
 
   get work() {
@@ -52,19 +52,25 @@ export class WorkStore {
     return () => this._subscribers.delete(listener);
   }
 
-  async open(id) {
-    this._setWork(await this.client.loadWork(this.apiBase, id), "work-opened");
-    return this.work;
+  open(id) {
+    return this._enqueue(async () => {
+      this._setWork(await this.client.loadWork(this.apiBase, id), "work-opened");
+      return this.work;
+    });
   }
 
-  async create(document) {
-    this._setWork(await this.client.createWork(this.apiBase, document), "work-created");
-    return this.work;
+  create(document) {
+    return this._enqueue(async () => {
+      this._setWork(await this.client.createWork(this.apiBase, document), "work-created");
+      return this.work;
+    });
   }
 
   mutate(mutator) {
-    const operation = async () => {
-      if (!this._work) throw new Error("No Work is open");
+    const workId = this._work?.workId ?? null;
+    return this._enqueue(async () => {
+      if (!workId) throw new Error("No Work is open");
+      if (this._work?.workId !== workId) throw new Error("Work changed before mutation started");
       const draft = structuredClone(this._work);
       const replacement = await mutator(draft);
       const document = replacement === undefined ? draft : structuredClone(replacement);
@@ -72,10 +78,12 @@ export class WorkStore {
       this._work = immutableClone(result.work);
       if (result.changed) this._notify("work-changed");
       return this.work;
-    };
+    });
+  }
 
-    const queued = this._writeQueue.then(operation);
-    this._writeQueue = queued.catch(() => undefined);
+  _enqueue(operation) {
+    const queued = this._stateQueue.then(operation);
+    this._stateQueue = queued.catch(() => undefined);
     return queued;
   }
 

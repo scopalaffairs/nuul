@@ -32,6 +32,12 @@ function client(overrides = {}) {
   };
 }
 
+function deferred() {
+  let resolve;
+  const promise = new Promise((resolvePromise) => { resolve = resolvePromise; });
+  return { promise, resolve };
+}
+
 describe("WorkStore", () => {
   it("opens and creates Works through the configured boundary", async () => {
     const api = client();
@@ -144,6 +150,71 @@ describe("WorkStore", () => {
       title: "Essay",
       status: "paused",
     });
+  });
+
+  it("keeps a later open selected after an earlier pending mutation completes", async () => {
+    const mutation = deferred();
+    const workA = work({ workId: "work-a", title: "A" });
+    const workB = work({ workId: "work-b", title: "B" });
+    const replaceWork = vi.fn(() => mutation.promise);
+    const store = new WorkStore({
+      client: client({
+        loadWork: vi.fn().mockResolvedValueOnce(workA).mockResolvedValueOnce(workB),
+        replaceWork,
+      }),
+    });
+    await store.open(workA.workId);
+
+    const saveA = store.mutate((draft) => { draft.title = "A revised"; });
+    await vi.waitFor(() => expect(replaceWork).toHaveBeenCalledTimes(1));
+    const openB = store.open(workB.workId);
+    mutation.resolve({ changed: true, work: { ...replaceWork.mock.calls[0][1], revisionId: REVISION_2 } });
+
+    await Promise.all([saveA, openB]);
+
+    expect(store.work).toMatchObject({ workId: "work-b", title: "B" });
+  });
+
+  it("keeps the latest concurrent open selected", async () => {
+    const loadA = deferred();
+    const loadB = deferred();
+    const store = new WorkStore({
+      client: client({
+        loadWork: vi.fn().mockImplementationOnce(() => loadA.promise).mockImplementationOnce(() => loadB.promise),
+      }),
+    });
+
+    const openA = store.open("work-a");
+    const openB = store.open("work-b");
+    loadB.resolve(work({ workId: "work-b", title: "B" }));
+    loadA.resolve(work({ workId: "work-a", title: "A" }));
+
+    await Promise.all([openA, openB]);
+
+    expect(store.work).toMatchObject({ workId: "work-b", title: "B" });
+  });
+
+  it("rejects a mutation captured during a Work switch without writing across Works", async () => {
+    const loadB = deferred();
+    const replaceWork = vi.fn();
+    const store = new WorkStore({
+      client: client({
+        loadWork: vi.fn()
+          .mockResolvedValueOnce(work({ workId: "work-a", title: "A" }))
+          .mockImplementationOnce(() => loadB.promise),
+        replaceWork,
+      }),
+    });
+    await store.open("work-a");
+
+    const openB = store.open("work-b");
+    const saveDuringSwitch = store.mutate((draft) => { draft.title = "wrong target"; });
+    loadB.resolve(work({ workId: "work-b", title: "B" }));
+
+    await openB;
+    await expect(saveDuringSwitch).rejects.toThrow("Work changed before mutation started");
+    expect(replaceWork).not.toHaveBeenCalled();
+    expect(store.work).toMatchObject({ workId: "work-b", title: "B" });
   });
 
   it("removes a complete node branch and deterministically normalizes sibling positions", async () => {

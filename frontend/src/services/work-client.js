@@ -24,17 +24,28 @@ function endpoint(apiBase, suffix = "") {
 }
 
 async function readJson(response) {
-  if (response.status === 204) return null;
-  return response.json().catch(() => null);
+  if (response.status === 204) return { body: null, parsed: false };
+  try {
+    return { body: await response.json(), parsed: true };
+  } catch {
+    return { body: null, parsed: false };
+  }
 }
 
-async function request(url, options = {}) {
+function isObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+async function request(url, options = {}, expected = isObject, expectedDetail = "Expected a JSON Work API response") {
   const response = await fetch(url, {
     ...options,
     headers: options.body ? { "Content-Type": "application/json" } : undefined,
   });
-  const body = await readJson(response);
-  if (response.ok) return body;
+  const { body, parsed } = await readJson(response);
+  if (response.ok) {
+    if (!parsed || !expected(body)) throw new WorkRequestError(response.status, expectedDetail);
+    return body;
+  }
 
   const envelope = body?.detail;
   if (response.status === 409) {
@@ -115,8 +126,8 @@ export async function createWork(apiBase, document) {
 }
 
 export async function listWorks(apiBase) {
-  const rows = await request(endpoint(apiBase));
-  return (Array.isArray(rows) ? rows : []).map(fromWireWork);
+  const rows = await request(endpoint(apiBase), {}, Array.isArray, "Expected a JSON array of Works");
+  return rows.map(fromWireWork);
 }
 
 export async function loadWork(apiBase, id) {

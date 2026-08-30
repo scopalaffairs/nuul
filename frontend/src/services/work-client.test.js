@@ -43,6 +43,15 @@ function response(body, { status = 200, statusText = "OK" } = {}) {
   };
 }
 
+function malformedJsonResponse({ status = 200, statusText = "OK" } = {}) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    statusText,
+    json: vi.fn().mockRejectedValue(new SyntaxError("Unexpected end of JSON input")),
+  };
+}
+
 function wireNode(overrides = {}) {
   return {
     node_id: NODE.nodeId,
@@ -211,5 +220,35 @@ describe("Work HTTP boundary", () => {
     expect(error).not.toBeInstanceOf(WorkConflictError);
     expect(error.status).toBe(400);
     expect(error.detail).toEqual(detail);
+  });
+
+  it("rejects malformed JSON from a successful Work response as a protocol error", async () => {
+    globalThis.fetch.mockResolvedValue(malformedJsonResponse());
+
+    const error = await loadWork("", WORK.workId).catch((caught) => caught);
+
+    expect(error).toBeInstanceOf(WorkRequestError);
+    expect(error.status).toBe(200);
+    expect(error.detail).toBe("Expected a JSON Work API response");
+  });
+
+  it("rejects a successful 204 Work response as a protocol error", async () => {
+    globalThis.fetch.mockResolvedValue(response(null, { status: 204, statusText: "No Content" }));
+
+    const error = await deleteWork("", WORK.workId).catch((caught) => caught);
+
+    expect(error).toBeInstanceOf(WorkRequestError);
+    expect(error.status).toBe(204);
+    expect(error.detail).toBe("Expected a JSON Work API response");
+  });
+
+  it("rejects a successful non-array Work list as a protocol error", async () => {
+    globalThis.fetch.mockResolvedValue(response({ works: [] }));
+
+    const error = await listWorks("").catch((caught) => caught);
+
+    expect(error).toBeInstanceOf(WorkRequestError);
+    expect(error.status).toBe(200);
+    expect(error.detail).toBe("Expected a JSON array of Works");
   });
 });
