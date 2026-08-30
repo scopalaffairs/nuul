@@ -19,7 +19,8 @@
     "conversations": "/api/conversations",
     "docs": "/docs",
     "health": "/health",
-    "messages": "/api/messages"
+    "messages": "/api/messages",
+    "works": "/api/works"
   },
   "message": "Agentic Knowledge API - Simplified Hybrid Architecture",
   "philosophy": "Pragmatic over Purist",

@@ -281,6 +281,18 @@
     "/api/wellness/upload": [
       "POST"
     ],
+    "/api/works": [
+      "GET",
+      "POST"
+    ],
+    "/api/works/references/note/{note_id}": [
+      "GET"
+    ],
+    "/api/works/{work_id}": [
+      "DELETE",
+      "GET",
+      "PUT"
+    ],
     "/health": [
       "GET"
     ]
