@@ -420,7 +420,9 @@ describe("Work command", () => {
     const FocusWriterApp = (await import("../main-focus.js")).default;
     const app = Object.create(FocusWriterApp.prototype);
     app.loadNote = vi.fn();
-    app._setView = vi.fn();
+    const canvas = { showNote: vi.fn() };
+    app._setView = vi.fn(async () => canvas);
+    app._live = new Map([["canvas", canvas]]);
     app._apiBase = () => "";
     app.editor = { focus: vi.fn() };
     app.root = document.querySelector(".app-container");
@@ -462,5 +464,7 @@ describe("Work command", () => {
       active: "work-node",
       workMode: "work-node",
     });
+    document.querySelector('[data-node-id="node-1"] [data-action="show-on-canvas"]').click();
+    await vi.waitFor(() => expect(canvas.showNote).toHaveBeenCalledWith("note-1"));
   });
 });

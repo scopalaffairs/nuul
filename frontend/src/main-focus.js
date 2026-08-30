@@ -729,7 +729,10 @@ class FocusWriterApp {
           this.loadNote(noteId, { fromWork: true });
           this._setView('editor');
         },
-        onShowOnCanvas: () => this._setView('canvas'),
+        onShowOnCanvas: async (noteId) => {
+          await this._setView('canvas');
+          await this._live.get('canvas')?.showNote(noteId);
+        },
         onClose: () => this.editor?.focus?.(),
       });
       binder.mount(document.getElementById('ws-editor'));
@@ -821,6 +824,10 @@ class FocusWriterApp {
             if (leave) this._setView('editor');
           },
           onLeave: () => this._setView('editor'),
+          onAddNoteToWork: async (noteId) => {
+            if (!this._workStore?.work) return;
+            await this._workStore.insertNote(noteId);
+          },
         });
       }
       instance.mount(this._workspaceHost());

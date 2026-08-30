@@ -96,9 +96,10 @@ export class CanvasView {
    *  stays generic. `onLeave` is accepted for uniformity and dropped: opening
    *  a card goes through onOpenNote(id, { leave: true }) — reading happens in
    *  the editor. */
-  constructor({ apiBase = "", onOpenNote = null, onLeave = null } = {}) {
+  constructor({ apiBase = "", onOpenNote = null, onAddNoteToWork = () => {}, onLeave = null } = {}) {
     this.apiBase = apiBase;
     this.onOpenNote = onOpenNote;
+    this.onAddNoteToWork = onAddNoteToWork;
 
     /** User state — the camera the user placed and the cards they arranged.
      *  It survives every workspace switch, which is why it lives on the
@@ -175,7 +176,7 @@ export class CanvasView {
     const layout = loadLayout();
     this.state.camera = layout.camera;
     this.state.canvas = layout.canvas
-      ? { id: layout.canvas.id, title: layout.canvas.title || "Canvas", membership: layout.canvas.membership || null }
+      ? { id: layout.canvas.id, title: layout.canvas.title || "Canvas", membership: layout.canvas.membership || null, workId: layout.canvas.workId || null }
       : null;
     this._applyCamera();
     this._updateBoardName();
@@ -224,6 +225,9 @@ export class CanvasView {
       white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:36px}
     .cv-card-snippet{font-size:12px;color:var(--text-muted);margin-top:4px;
       display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+    .cv-card-add-work{margin-top:10px;min-height:44px;padding:0 10px;border-radius:8px;
+      border:1px solid var(--border-subtle);background:transparent;color:var(--text-secondary);
+      font-size:12px;cursor:pointer}
     .cv-card-remove{position:absolute;top:0;right:0;min-width:var(--touch-min);min-height:var(--touch-min);
       border:0;background:transparent;color:var(--text-muted);font-size:12px;cursor:pointer;
       border-radius:0 12px 0 8px}
@@ -472,7 +476,7 @@ export class CanvasView {
       // the same board, not to an anonymous copy of its contents. Only the
       // reference is local; the board itself lives on the server.
       canvas: this.state.canvas
-        ? { id: this.state.canvas.id, title: this.state.canvas.title, membership: this.state.canvas.membership }
+        ? { id: this.state.canvas.id, title: this.state.canvas.title, membership: this.state.canvas.membership, workId: this.state.canvas.workId }
         : null,
     });
   }
@@ -563,6 +567,7 @@ export class CanvasView {
       <div class="cv-card-title">${esc(card.title || "Ohne Titel")}</div>
       <div class="cv-card-snippet">${esc(card.snippet)}</div>
       <button class="cv-card-remove" aria-label="Vom Board entfernen">✕</button>
+      <button class="cv-card-add-work" data-action="add-note-to-work" type="button">Zum Werk hinzufügen</button>
       <button class="cv-conn-handle" aria-label="Verbindung ziehen"
         ><span class="cv-conn-dot" aria-hidden="true"></span></button>`;
     el.style.transform = `translate(${card.x}px, ${card.y}px)`;
@@ -575,6 +580,12 @@ export class CanvasView {
     el.querySelector(".cv-card-remove").addEventListener("click", (ev) => {
       ev.stopPropagation();
       this._removeCard(noteId);
+    });
+    const addToWork = el.querySelector(".cv-card-add-work");
+    addToWork.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+    addToWork.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      this.onAddNoteToWork(noteId);
     });
     this.worldEl.appendChild(el);
     if (noteId === this._currentNoteId) el.classList.add("is-current");
@@ -1241,8 +1252,9 @@ export class CanvasView {
         camera: this.state.camera,
         cards: this.state.cards,
         connections: this.state.connections,
+        workId: this.state.canvas?.workId ?? null,
       });
-      this.state.canvas = { id: saved.canvasId, title: saved.title, membership: saved.membership };
+      this.state.canvas = { id: saved.canvasId, title: saved.title, membership: saved.membership, workId: saved.workId };
       this._updateBoardName();
       this._dirty = false;
       this._flushSave();
@@ -1320,7 +1332,7 @@ export class CanvasView {
     if (!saved) return;
 
     this._clearBoard();
-    this.state.canvas = { id: saved.canvasId, title: saved.title, membership: saved.membership };
+    this.state.canvas = { id: saved.canvasId, title: saved.title, membership: saved.membership, workId: saved.workId };
     this.state.camera = saved.camera;
     this._applyCamera();
     this._restoreCamera();
@@ -1370,6 +1382,16 @@ export class CanvasView {
     this._restoreCamera();
     this._markCurrent();
     if (this._stale) { this._stale = false; return this._revalidate(); }
+  }
+
+  /** Explicit Binder hand-off: put its note on this spatial board, or focus
+   *  the existing card. No Work state is read or written here. */
+  async showNote(noteId) {
+    if (typeof noteId !== "string" || !noteId) return false;
+    this._currentNoteId = noteId;
+    const added = await this._addNote(noteId);
+    this._markCurrent();
+    return added || this.state.cards.has(noteId);
   }
 
   /** The current note's card carries the mark; the camera never moves for it

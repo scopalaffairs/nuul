@@ -78,6 +78,7 @@ class CanvasWrite(BaseModel):
     # Carried on the wire so the choice is explicit and per-board rather than a
     # server-wide constant someone has to grep for. Unknown values are refused.
     membership: str = DEFAULT_MEMBERSHIP
+    work_id: Optional[str] = None
 
 
 class CanvasResponse(BaseModel):
@@ -85,6 +86,7 @@ class CanvasResponse(BaseModel):
     session_id: str
     title: str
     membership: str
+    work_id: Optional[str] = None
     camera: Optional[Dict[str, float]] = None
     cards: List[Dict[str, Any]] = Field(default_factory=list)
     connections: List[Dict[str, Any]] = Field(default_factory=list)
@@ -97,6 +99,7 @@ class CanvasSummary(BaseModel):
     title: str
     card_count: int
     membership: str
+    work_id: Optional[str] = None
     updated_at: Optional[str] = None
 
 
@@ -121,6 +124,15 @@ def _parse_connections(connections: List[ConnectionIn]) -> List[CanvasConnection
         return parse_connections([c.model_dump() for c in connections], strict=True)
     except ValueError as err:
         raise HTTPException(status_code=400, detail=str(err))
+
+
+def _parse_work_id(work_id: Optional[str]) -> Optional[str]:
+    if work_id is None:
+        return None
+    try:
+        return str(uuid.UUID(work_id))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="work_id must be a UUID string")
 
 
 def _resolve_membership(name: Optional[str]):
@@ -168,6 +180,7 @@ def _respond(conversation: Conversation) -> CanvasResponse:
         session_id=conversation.session_id,
         title=conversation.title or "Canvas",
         membership=doc.get("membership", DEFAULT_MEMBERSHIP),
+        work_id=doc.get("work_id"),
         camera=doc.get("camera"),
         cards=[c.to_dict() for c in doc.get("cards", [])],
         connections=[c.to_dict() for c in doc.get("connections", [])],
@@ -208,7 +221,9 @@ async def create_canvas(payload: CanvasWrite, db: Session = Depends(get_db)):
 
     stored = membership.attach(db, conversation, cards)
     camera = payload.camera.model_dump() if payload.camera else None
-    _write_doc(conversation, build_doc(membership, camera, stored, connections))
+    _write_doc(conversation, build_doc(
+        membership, camera, stored, connections, _parse_work_id(payload.work_id)
+    ))
 
     db.commit()
     db.refresh(conversation)
@@ -240,6 +255,7 @@ async def list_canvases(
             title=conversation.title or "Canvas",
             card_count=len(doc["cards"]),
             membership=doc["membership"],
+            work_id=doc.get("work_id"),
             updated_at=_iso(conversation.updated_at),
         ))
     return summaries
@@ -283,7 +299,8 @@ async def update_canvas(canvas_id: str, payload: CanvasWrite, db: Session = Depe
     # build_doc prunes the connections against `stored`, so a card that left
     # the board takes its edges with it without this route knowing what a
     # dangling edge is.
-    _write_doc(conversation, build_doc(membership, camera, stored, connections))
+    work_id = _parse_work_id(payload.work_id) if payload.work_id is not None else previous.get("work_id")
+    _write_doc(conversation, build_doc(membership, camera, stored, connections, work_id))
     conversation.updated_at = datetime.utcnow()
 
     db.commit()

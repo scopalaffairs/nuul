@@ -114,6 +114,7 @@ function toCanvas(body) {
     title: body.title || "Canvas",
     // Read, never assumed. See the module comment.
     membership: body.membership || null,
+    workId: body.work_id || null,
     camera: body.camera ?? null,
     cards: fromWireCards(body.cards),
     connections: fromWireConnections(body.connections),
@@ -128,6 +129,7 @@ export async function listCanvases(apiBase) {
     title: r.title || "Canvas",
     cardCount: Number(r.card_count) || 0,
     membership: r.membership || null,
+    workId: r.work_id || null,
     updatedAt: r.updated_at || null,
   }));
 }
@@ -144,7 +146,7 @@ export async function loadCanvas(apiBase, canvasId) {
  * default, so there is exactly one place the answer lives. The parameter
  * exists so that choosing per-board later needs no change here.
  */
-export async function saveCanvas(apiBase, { canvasId = null, title, camera, cards, connections, membership }) {
+export async function saveCanvas(apiBase, { canvasId = null, title, camera, cards, connections, membership, workId }) {
   const body = {
     title: title ?? null,
     camera: camera ?? null,
@@ -152,6 +154,7 @@ export async function saveCanvas(apiBase, { canvasId = null, title, camera, card
     connections: toWireConnections(connections),
   };
   if (membership) body.membership = membership;
+  if (workId) body.work_id = workId;
 
   const created = !canvasId;
   return toCanvas(await request(

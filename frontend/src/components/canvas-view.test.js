@@ -208,4 +208,36 @@ describe("CanvasView cards", () => {
     expect(view.state.cards.get("n1").x).toBeGreaterThan(before.x);
     expect(view.state.cards.get("n1").y).toBeGreaterThan(before.y);
   });
+
+  it("moving a canvas card never calls the work endpoint", async () => {
+    const onAddNoteToWork = vi.fn();
+    const view = viewWithFetch(() => okJson(NOTE), { onAddNoteToWork });
+    await view._addNote("n1");
+    const ev = (x, y) => ({ pointerId: 1, clientX: x, clientY: y, stopPropagation() {}, preventDefault() {} });
+
+    view._onCardPointerDown("n1", ev(100, 100));
+    view._onCardPointerMove("n1", ev(180, 140));
+    view._onCardPointerUp("n1", ev(180, 140));
+
+    expect(globalThis.fetch.mock.calls.some(([url]) => String(url).includes("/api/works"))).toBe(false);
+    expect(onAddNoteToWork).not.toHaveBeenCalled();
+  });
+
+  it("adds a card note to the work only when its explicit action is pressed", async () => {
+    const onAddNoteToWork = vi.fn();
+    const view = viewWithFetch(() => okJson(NOTE), { onAddNoteToWork });
+    await view._addNote("n1");
+
+    view._cardEl("n1").querySelector('[data-action="add-note-to-work"]').click();
+
+    expect(onAddNoteToWork).toHaveBeenCalledWith("n1");
+  });
+
+  it("showNote adds an absent note to the board", async () => {
+    const view = viewWithFetch(() => okJson(NOTE));
+
+    await view.showNote("n1");
+
+    expect(view.state.cards.has("n1")).toBe(true);
+  });
 });
