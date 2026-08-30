@@ -173,9 +173,9 @@
 }
 
 @media (min-width: 1024px) {
-  .workspace.has-work-binder { flex-direction: row; }
+  #workspace-host > .workspace.is-active.has-work-binder { flex-direction: row; }
 
-  .workspace.has-work-binder > .focus-writer {
+  #workspace-host > .workspace.is-active.has-work-binder > .focus-writer {
     flex: 1;
     min-width: 0;
   }

@@ -143,18 +143,41 @@ export class WorkBinder {
     this._selectedNodeId = null;
     this._unsubscribe = null;
     this._draggedNodeId = null;
+    this._host = null;
+    this._onClick = (event) => this._handleClick(event);
+    this._onKeydown = (event) => this._handleKeydown(event);
+    this._onDragStart = (event) => this._handleDragStart(event);
+    this._onDragOver = (event) => this._handleDragOver(event);
+    this._onDrop = (event) => this._handleDrop(event);
+    this._onStoreChange = () => this._render();
   }
 
   mount(host) {
-    if (this.root) return;
+    if (!host) throw new Error("WorkBinder requires a mount host");
+    if (this.root && this._host === host && this.root.isConnected) return;
+    if (this.root || this._unsubscribe) this.destroy();
     this.root = document.createElement("aside");
     this.root.className = "work-binder";
     this.root.setAttribute("aria-label", "Werk-Binder");
     host.prepend(this.root);
     host.classList.add("has-work-binder");
+    this._host = host;
     this._attach();
-    this._unsubscribe = this.store.subscribe(() => this._render());
+    this._unsubscribe = this.store.subscribe(this._onStoreChange);
     this._render();
+  }
+
+  destroy() {
+    this._detach();
+    this._unsubscribe?.();
+    this._unsubscribe = null;
+    const host = this._host;
+    this.root?.remove();
+    if (host && !host.querySelector(".work-binder")) host.classList.remove("has-work-binder");
+    this.root = null;
+    this._host = null;
+    this._selectedNodeId = null;
+    this._draggedNodeId = null;
   }
 
   show() {
@@ -183,26 +206,41 @@ export class WorkBinder {
   }
 
   _attach() {
-    this.root.addEventListener("click", (event) => this._handleClick(event));
-    this.root.addEventListener("keydown", (event) => this._handleKeydown(event));
-    this.root.addEventListener("dragstart", (event) => {
-      const item = event.target.closest("[data-node-id]");
-      if (!item) return;
-      this._draggedNodeId = item.dataset.nodeId;
-      event.dataTransfer?.setData("text/plain", this._draggedNodeId);
-      if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
-    });
-    this.root.addEventListener("dragover", (event) => {
-      if (event.target.closest("[data-node-id]")) event.preventDefault();
-    });
-    this.root.addEventListener("drop", (event) => {
-      const target = event.target.closest("[data-node-id]");
-      const movingId = event.dataTransfer?.getData("text/plain") || this._draggedNodeId;
-      this._draggedNodeId = null;
-      if (!target || !movingId) return;
-      event.preventDefault();
-      this._commitMove(movingId, "before", target.dataset.nodeId);
-    });
+    this.root.addEventListener("click", this._onClick);
+    this.root.addEventListener("keydown", this._onKeydown);
+    this.root.addEventListener("dragstart", this._onDragStart);
+    this.root.addEventListener("dragover", this._onDragOver);
+    this.root.addEventListener("drop", this._onDrop);
+  }
+
+  _detach() {
+    if (!this.root) return;
+    this.root.removeEventListener("click", this._onClick);
+    this.root.removeEventListener("keydown", this._onKeydown);
+    this.root.removeEventListener("dragstart", this._onDragStart);
+    this.root.removeEventListener("dragover", this._onDragOver);
+    this.root.removeEventListener("drop", this._onDrop);
+  }
+
+  _handleDragStart(event) {
+    const item = event.target.closest("[data-node-id]");
+    if (!item) return;
+    this._draggedNodeId = item.dataset.nodeId;
+    event.dataTransfer?.setData("text/plain", this._draggedNodeId);
+    if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+  }
+
+  _handleDragOver(event) {
+    if (event.target.closest("[data-node-id]")) event.preventDefault();
+  }
+
+  _handleDrop(event) {
+    const target = event.target.closest("[data-node-id]");
+    const movingId = event.dataTransfer?.getData("text/plain") || this._draggedNodeId;
+    this._draggedNodeId = null;
+    if (!target || !movingId) return;
+    event.preventDefault();
+    this._commitMove(movingId, "before", target.dataset.nodeId);
   }
 
   async _handleClick(event) {
@@ -262,7 +300,7 @@ export class WorkBinder {
     if (this._selectedNodeId === nodeId) this._selectedNodeId = nextFocus;
     this._render();
     if (nextFocus) this._focusNode(nextFocus);
-    else this.root.querySelector('[data-action="close-binder"]')?.focus();
+    else this.root?.querySelector('[data-action="close-binder"]')?.focus();
   }
 
   async _commitMove(nodeId, operation, targetNodeId = null) {

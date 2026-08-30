@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 import { AppShell } from "./app-shell.js";
 import { closeAllSheets } from "./sheet.js";
-import { WorkBinder } from "./work-binder.js";
+import { moveWorkNode, WorkBinder } from "./work-binder.js";
 
 function node(overrides = {}) {
   return {
@@ -64,6 +66,10 @@ function fakeStore(initialWork) {
       for (const listener of listeners) listener({ type: "work-changed", work: store.work });
       return store.work;
     }),
+    listenerCount: () => listeners.size,
+    emit: () => {
+      for (const listener of listeners) listener({ type: "work-changed", work: store.work });
+    },
   };
   return store;
 }
@@ -98,9 +104,56 @@ beforeEach(() => {
 afterEach(() => {
   globalThis.fetch = originalFetch;
   closeAllSheets();
+  document.querySelectorAll("style[data-work-binder-layout-test]").forEach((style) => style.remove());
 });
 
 describe("WorkBinder", () => {
+  it("wins the real desktop cascade as a 280px side rail beside a shrinkable writer", () => {
+    const shell = readFileSync(resolve(process.cwd(), "src/styles/shell.css"), "utf8");
+    const binderCss = readFileSync(resolve(process.cwd(), "src/styles/work-binder.css"), "utf8");
+    const mediaBodies = (css) => {
+      const bodies = [];
+      for (const match of css.matchAll(/@media\s*\(min-width:\s*(640|1024)px\)/g)) {
+        const open = css.indexOf("{", match.index);
+        let depth = 0;
+        for (let index = open; index < css.length; index += 1) {
+          if (css[index] === "{") depth += 1;
+          if (css[index] === "}") depth -= 1;
+          if (depth === 0) {
+            bodies.push(css.slice(open + 1, index));
+            break;
+          }
+        }
+      }
+      return bodies.join("\n");
+    };
+    const style = document.createElement("style");
+    style.dataset.workBinderLayoutTest = "";
+    // Preserve the linked-file cascade: all effective shell rules precede all
+    // effective Binder rules, exactly as index.html loads them at desktop.
+    style.textContent = `${shell}\n${mediaBodies(shell)}\n${binderCss}\n${mediaBodies(binderCss)}`;
+    document.head.appendChild(style);
+    const store = fakeStore(workWithNodes([node()]));
+
+    mountBinder({ store });
+
+    const workspace = document.getElementById("ws-editor");
+    const rail = document.querySelector(".work-binder");
+    const writer = document.querySelector(".focus-writer");
+    const rowRule = [...style.sheet.cssRules]
+      .filter((rule) => rule.selectorText && rule.style?.getPropertyValue("flex-direction") === "row")
+      .find((rule) => rule.selectorText.includes("has-work-binder"));
+    expect(
+      rowRule?.selectorText,
+      "the Binder row rule must meet or exceed the active workspace selector's specificity"
+    ).toBe("#workspace-host > .workspace.is-active.has-work-binder");
+    expect(getComputedStyle(workspace).flexDirection).toBe("row");
+    expect(getComputedStyle(rail).width).toBe("280px");
+    expect(getComputedStyle(rail).flexBasis).toBe("280px");
+    expect(getComputedStyle(writer).minWidth).toBe("0");
+    style.remove();
+  });
+
   it("prepends an accessible tree without replacing the editor", () => {
     const store = fakeStore(workWithNodes([
       node({ nodeId: "section", noteId: null, titleOverride: "Teil" }),
@@ -259,6 +312,62 @@ describe("WorkBinder", () => {
     document.querySelector('[data-action="close-binder"]').click();
     expect(document.querySelector(".work-binder").hidden).toBe(true);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("releases subscriptions and DOM listeners, then remounts without stale ownership", () => {
+    const store = fakeStore(workWithNodes([node()]));
+    const onOpenNote = vi.fn();
+    const { binder } = mountBinder({ store, onOpenNote });
+    const firstRoot = binder.root;
+    expect(store.listenerCount()).toBe(1);
+
+    binder.hide();
+    binder.show();
+    expect(store.listenerCount(), "hide/show should preserve the active projection").toBe(1);
+
+    binder.destroy();
+    expect(store.listenerCount()).toBe(0);
+    expect(document.body.contains(firstRoot)).toBe(false);
+    firstRoot.querySelector('[data-action="select-node"]').click();
+    expect(onOpenNote, "the detached root retained a click listener").not.toHaveBeenCalled();
+
+    binder.mount(document.getElementById("ws-editor"));
+    expect(store.listenerCount()).toBe(1);
+    expect(document.querySelectorAll("#ws-editor > .work-binder")).toHaveLength(1);
+    store.work.title = "Neu geladen";
+    store.emit();
+    expect(document.querySelector(".work-binder-title").textContent).toBe("Neu geladen");
+  });
+});
+
+describe("moveWorkNode", () => {
+  it("indents after existing children and outdents immediately after the parent", () => {
+    const draft = workWithNodes([
+      node({ nodeId: "a", noteId: null, position: 0 }),
+      node({ nodeId: "a-child", parentNodeId: "a", position: 0 }),
+      node({ nodeId: "b", noteId: null, position: 1 }),
+    ]);
+
+    expect(moveWorkNode(draft, "b", "indent")).toBe(true);
+    expect(draft.nodes.find(({ nodeId }) => nodeId === "b")).toMatchObject({ parentNodeId: "a", position: 1 });
+    expect(moveWorkNode(draft, "a-child", "outdent")).toBe(true);
+    expect(draft.nodes.find(({ nodeId }) => nodeId === "a-child")).toMatchObject({ parentNodeId: null, position: 1 });
+  });
+
+  it("moves across parents without cycles and refuses a drop into its own branch", () => {
+    const draft = workWithNodes([
+      node({ nodeId: "a", noteId: null, position: 0 }),
+      node({ nodeId: "a-child", parentNodeId: "a", position: 0 }),
+      node({ nodeId: "b", noteId: null, position: 1 }),
+      node({ nodeId: "b-child", parentNodeId: "b", position: 0 }),
+    ]);
+
+    expect(moveWorkNode(draft, "a-child", "before", "b-child")).toBe(true);
+    expect(draft.nodes.find(({ nodeId }) => nodeId === "a-child")).toMatchObject({ parentNodeId: "b", position: 0 });
+    expect(draft.nodes.find(({ nodeId }) => nodeId === "b-child")).toMatchObject({ parentNodeId: "b", position: 1 });
+    const beforeCycleAttempt = structuredClone(draft);
+    expect(moveWorkNode(draft, "b", "before", "a-child")).toBe(false);
+    expect(draft).toEqual(beforeCycleAttempt);
   });
 });
 
