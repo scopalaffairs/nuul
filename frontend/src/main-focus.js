@@ -55,6 +55,7 @@ class FocusWriterApp {
     this._activeWorkNode = null;
     this._rightInstrument = 'context';
     this._workOpening = null;
+    this._pendingWorkNoteStore = null;
     this.root = document.querySelector('.app-container');
 
     this.init();
@@ -160,6 +161,7 @@ class FocusWriterApp {
         : '';
 
       let noteId;
+      let unchanged = false;
 
       if (isEditing) {
         // UPDATE existing note
@@ -187,18 +189,20 @@ class FocusWriterApp {
         const data = await response.json();
         noteId = data.message_id || data.id || this.currentEditingNoteId;
         this.currentRevisionId = data.revision_id || this.currentRevisionId;
+        unchanged = data.status === 'unchanged';
 
-        if (data.status === 'unchanged') {
+        if (!unchanged) {
+          this._noteDates = {
+            createdAt: this._noteDates?.createdAt || null,
+            updatedAt: new Date().toISOString(),
+          };
+          console.log('✅ Note updated:', noteId);
+        }
+        if (unchanged) {
+          await this._attachPendingWorkNote(noteId);
           this._setSave('saved');
           return noteId;
         }
-
-        this._noteDates = {
-          createdAt: this._noteDates?.createdAt || null,
-          updatedAt: new Date().toISOString(),
-        };
-
-        console.log('✅ Note updated:', noteId);
 
       } else {
         // CREATE new note
@@ -235,6 +239,7 @@ class FocusWriterApp {
       this._syncNavigationState();
       this.updateEditIndicator();
       this.editor.setNoteDates(this._noteDates);
+      await this._attachPendingWorkNote(noteId);
       this._setSave('saved');
       this._signal('note-saved');
 
@@ -351,9 +356,10 @@ class FocusWriterApp {
   // command palette). Always records the navigation in the back/forward
   // history stack — see _goBack()/_goForward().
   async loadNote(noteId, { fromWork = false } = {}) {
-    if (!fromWork) this._clearWorkInstrument();
     return this._runNoteTransition(async () => {
       await this.editor.flushAutosave();
+      this._pendingWorkNoteStore = null;
+      if (!fromWork) this._clearWorkInstrument();
       this._history.navigate(noteId);
       this._syncNavigationState();
       await this._applyNote(noteId);
@@ -361,6 +367,7 @@ class FocusWriterApp {
   }
 
   _clearWorkInstrument() {
+    this._pendingWorkNoteStore = null;
     this._activeWorkNodeId = null;
     this._activeWorkNode = null;
     this.setRightInstrument('context');
@@ -611,15 +618,26 @@ class FocusWriterApp {
   }
 
   // Public API
-  async newNote() {
+  async newNote({ attachToOpenWork = false } = {}) {
+    const targetWorkStore = attachToOpenWork && this._workStore?.work
+      ? this._workStore
+      : null;
     return this._runNoteTransition(async () => {
       await this.editor.flushAutosave();
       this._history.navigate(null);
       this._syncNavigationState();
       await this._applyNote(null);
+      this._pendingWorkNoteStore = targetWorkStore;
       await this.editor.focus();
       console.log('📄 Neue Notiz erstellen');
     });
+  }
+
+  async _attachPendingWorkNote(noteId) {
+    const store = this._pendingWorkNoteStore;
+    if (!store || !noteId) return;
+    await store.insertNote(noteId);
+    if (this._pendingWorkNoteStore === store) this._pendingWorkNoteStore = null;
   }
 
   async newSession() {
@@ -736,11 +754,8 @@ class FocusWriterApp {
         return this._workBinder;
       }
 
-      // Switching to a different Work (or creating a new one) while one is
-      // already open: tear down the old Binder/Inspector/Store first so
-      // their listeners and store subscriptions don't leak.
-      this._teardownWork();
-
+      // Load the replacement before touching the current Work. A network or
+      // validation failure must leave the existing Binder usable.
       const store = new WorkStore({ apiBase: this._apiBase(), client: workClient });
       if (choice === createId) {
         await store.create({
@@ -752,6 +767,9 @@ class FocusWriterApp {
       } else {
         await store.open(choice);
       }
+
+      // The replacement is ready; only now release the previous projection.
+      this._teardownWork();
 
       const inspector = new WorkInspector({ store });
       inspector.mount(document.getElementById('context-panel-container'));
@@ -769,6 +787,16 @@ class FocusWriterApp {
         onShowOnCanvas: async (noteId) => {
           await this._setView('canvas');
           await this._live.get('canvas')?.showNote(noteId);
+        },
+        onCreateNote: () => this.newNote({ attachToOpenWork: true }),
+        onInsertCurrentNote: async () => {
+          if (!this.currentEditingNoteId) {
+            toast.warning('Speichere die aktuelle Notiz zuerst.');
+            return false;
+          }
+          await store.insertNote(this.currentEditingNoteId);
+          toast.success('Notiz zum Werk hinzugefügt');
+          return true;
         },
         onClose: () => this.editor?.focus?.(),
       });
@@ -938,7 +966,7 @@ class FocusWriterApp {
     this.contextPanel?.setInstrumentNavigation?.({
       visible: Boolean(this._workInspector),
       active: mode,
-      workMode: 'work-node',
+      workMode: this._activeWorkNodeId ? 'work-node' : 'work-overview',
     });
 
     if (mode === 'context') {

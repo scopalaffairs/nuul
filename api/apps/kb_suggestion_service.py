@@ -5,6 +5,7 @@ Single bounded prompt to suggest up to 5 connections with reasons.
 SHA256 caching for idempotent, cost-effective suggestions.
 """
 
+import asyncio
 import hashlib
 import json
 import time
@@ -12,7 +13,7 @@ from datetime import datetime, timedelta
 from typing import List, Dict, Optional, Tuple
 from uuid import UUID
 
-from infrastructure.external_apis.openai_gateway import get_openai
+from infrastructure.external_apis.openai_gateway import get_async_openai
 from config import OPENAI_MODEL
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -37,12 +38,13 @@ SUGGESTION_WEIGHT_DAMPING = 0.85
 class KBSuggestionService:
     """Generate LLM-powered connection suggestions with caching"""
 
-    def __init__(self, model: str = OPENAI_MODEL):
+    def __init__(self, model: str = OPENAI_MODEL, llm_timeout_seconds: float = 30.0):
         """
         Args:
             model: OpenAI model to use (configured via OPENAI_MODEL env var)
         """
         self.model = model
+        self.llm_timeout_seconds = llm_timeout_seconds
         self.builder = KBEdgeBuilder()
 
     async def suggest_connections(
@@ -432,16 +434,20 @@ Output ONLY valid JSON array:
 If no good suggestions, return empty array: []"""
 
         # Call OpenAI
+        client = None
         try:
-            client = get_openai()
-            response = client.chat.completions.create(
-                model=self.model,
-                messages=[
-                    {"role": "system", "content": "You are a knowledge graph connection suggester. Output only valid JSON."},
-                    {"role": "user", "content": prompt}
-                ],
-                temperature=0.7,
-                max_tokens=500
+            client = get_async_openai()
+            response = await asyncio.wait_for(
+                client.chat.completions.create(
+                    model=self.model,
+                    messages=[
+                        {"role": "system", "content": "You are a knowledge graph connection suggester. Output only valid JSON."},
+                        {"role": "user", "content": prompt}
+                    ],
+                    temperature=0.7,
+                    max_tokens=500
+                ),
+                timeout=self.llm_timeout_seconds,
             )
 
             # Parse response
@@ -473,9 +479,18 @@ If no good suggestions, return empty array: []"""
 
             return suggestions[:max_suggestions], tokens_used
 
+        except asyncio.TimeoutError as e:
+            print(f"❌ LLM suggestion timed out after {self.llm_timeout_seconds}s")
+            raise TimeoutError("suggestion generation timed out") from e
         except Exception as e:
             print(f"❌ LLM suggestion failed: {e}")
-            return [], 0
+            raise RuntimeError("suggestion generation failed") from e
+        finally:
+            if client is not None:
+                try:
+                    await client.close()
+                except Exception as close_error:
+                    print(f"⚠️ Failed to close LLM suggestion client: {close_error}")
 
     def _get_message_tags(self, db: Session, message_id: UUID) -> List[str]:
         """Get all tags for a message"""

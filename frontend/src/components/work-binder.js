@@ -1,4 +1,5 @@
 import { icon } from "../assets/icons.js";
+import toast from "../utils/toast.js";
 
 function byPosition(left, right) {
   return left.position - right.position || String(left.nodeId).localeCompare(String(right.nodeId));
@@ -138,6 +139,8 @@ export class WorkBinder {
     onOpenNote = () => {},
     onSelectNode = () => {},
     onShowOnCanvas = () => {},
+    onCreateNote = () => {},
+    onInsertCurrentNote = () => {},
     onClose = () => {},
   }) {
     if (!store) throw new Error("WorkBinder requires a WorkStore");
@@ -145,6 +148,8 @@ export class WorkBinder {
     this.onOpenNote = onOpenNote;
     this.onSelectNode = onSelectNode;
     this.onShowOnCanvas = onShowOnCanvas;
+    this.onCreateNote = onCreateNote;
+    this.onInsertCurrentNote = onInsertCurrentNote;
     this.onClose = onClose;
     this.root = null;
     this._selectedNodeId = null;
@@ -259,6 +264,21 @@ export class WorkBinder {
       this.onClose();
       return;
     }
+    if (["create-work-note", "insert-current-note", "add-container"].includes(action)) {
+      const actionButton = event.target.closest("button[data-action]");
+      if (actionButton) actionButton.disabled = true;
+      try {
+        if (action === "create-work-note") await this.onCreateNote();
+        if (action === "insert-current-note") await this.onInsertCurrentNote();
+        if (action === "add-container") await this.store.insertContainer();
+      } catch (error) {
+        console.error("Work action failed:", error);
+        toast.error(`Werk konnte nicht geändert werden: ${error?.message || "Unbekannter Fehler"}`);
+      } finally {
+        if (actionButton?.isConnected) actionButton.disabled = false;
+      }
+      return;
+    }
     const item = event.target.closest("[data-node-id]");
     if (!item) return;
     const nodeId = item.dataset.nodeId;
@@ -347,6 +367,11 @@ export class WorkBinder {
         <button class="work-binder-close" data-action="close-binder" type="button" aria-label="Binder schließen" title="Binder schließen">
           ${icon("xmark")}
         </button>
+      </div>
+      <div class="work-binder-create-actions" role="group" aria-label="Werk erweitern">
+        <button data-action="create-work-note" type="button">${icon("file-circle-plus")}<span>Neue Notiz im Werk</span></button>
+        <button data-action="insert-current-note" type="button">${icon("file-lines")}<span>Aktuelle Notiz</span></button>
+        <button data-action="add-container" type="button">${icon("folder-open")}<span>Abschnitt</span></button>
       </div>
       <div class="work-binder-body">
         ${flat.length ? `

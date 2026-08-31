@@ -289,4 +289,34 @@ describe("WorkStore", () => {
       },
     ]);
   });
+
+  it("inserts a structural container without inventing a Note", async () => {
+    const newNodeId = "10000000-0000-4000-8000-000000000003";
+    const replaceWork = vi.fn(async (_apiBase, document) => ({
+      changed: true,
+      work: { ...document, revisionId: REVISION_2 },
+    }));
+    const store = new WorkStore({
+      client: client({ replaceWork }),
+      idFactory: () => newNodeId,
+    });
+    await store.open(WORK_ID);
+
+    await store.insertContainer({ titleOverride: "Neuer Abschnitt" });
+
+    expect(replaceWork.mock.calls[0][1].nodes).toEqual([{
+      nodeId: newNodeId,
+      parentNodeId: null,
+      noteId: null,
+      position: 0,
+      kind: "section",
+      titleOverride: "Neuer Abschnitt",
+      synopsis: null,
+      nodeStatus: "draft",
+      targetWords: null,
+      includeInCompile: true,
+      metadata: {},
+      noteMissing: false,
+    }]);
+  });
 });

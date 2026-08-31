@@ -99,13 +99,18 @@ async def suggest_links(
     # Generate suggestions
     service = KBSuggestionService()
 
-    result = await service.suggest_connections(
-        db,
-        msg_uuid,
-        force=request.force,
-        k_neighbors=request.k_neighbors,
-        max_suggestions=request.max_suggestions
-    )
+    try:
+        result = await service.suggest_connections(
+            db,
+            msg_uuid,
+            force=request.force,
+            k_neighbors=request.k_neighbors,
+            max_suggestions=request.max_suggestions
+        )
+    except TimeoutError as error:
+        raise HTTPException(status_code=504, detail="Suggestion generation timed out") from error
+    except RuntimeError as error:
+        raise HTTPException(status_code=502, detail="Suggestion generation failed") from error
 
     # Create edges if requested
     if request.create_edges and result.get('suggestions'):
