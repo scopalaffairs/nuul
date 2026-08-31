@@ -4,6 +4,8 @@ const { confirmAction } = vi.hoisted(() => ({ confirmAction: vi.fn() }));
 vi.mock("./utils/confirm.js", () => ({ confirmAction }));
 import FocusWriterApp from "./main-focus.js";
 import { FocusWriter } from "./components/focus-writer.js";
+import { ContextPanel } from "./components/context-panel.js";
+import wsService from "./services/ws-service.js";
 
 beforeEach(() => {
   confirmAction.mockReset();
@@ -28,6 +30,23 @@ describe("opening a note cannot retarget a pending autosave", () => {
     expect(app._activeWorkNodeId).toBeNull();
     expect(app._activeWorkNode).toBeNull();
     expect(app.setRightInstrument).toHaveBeenCalledWith("context");
+  });
+
+  it("cancels an unsaved Work insertion when another Note is opened", async () => {
+    const app = Object.create(FocusWriterApp.prototype);
+    app._pendingWorkNoteStore = { work: { workId: "work-1" } };
+    app._clearWorkInstrument = vi.fn();
+    app.editor = { flushAutosave: vi.fn(), setNavigationState: vi.fn() };
+    app._history = {
+      navigate: vi.fn(),
+      canGoBack: () => false,
+      canGoForward: () => false,
+    };
+    app._applyNote = vi.fn();
+
+    await app.loadNote("different-note");
+
+    expect(app._pendingWorkNoteStore).toBeNull();
   });
 
   it("keeps exactly one right-hand instrument visible while switching modes", () => {
@@ -61,6 +80,32 @@ describe("opening a note cannot retarget a pending autosave", () => {
     app.setRightInstrument("context");
     expect(document.querySelectorAll("#context-panel-container > :not([hidden])")).toHaveLength(1);
     expect(document.querySelector(".context-panel").hidden).toBe(false);
+  });
+
+  it("returns from Kontext to the Work overview when no Work node is selected", () => {
+    document.body.innerHTML = `
+      <div class="app-container">
+        <div id="context-panel-container"></div>
+      </div>`;
+    const app = Object.create(FocusWriterApp.prototype);
+    app.root = document.querySelector(".app-container");
+    app._activeWorkNodeId = null;
+    app._activeWorkNode = null;
+    app._workInspector = {
+      showNode: vi.fn(),
+      showWork: vi.fn(),
+      hide: vi.fn(),
+    };
+    app.contextPanel = new ContextPanel({
+      onInstrumentChange: (mode) => app.setRightInstrument(mode),
+    });
+
+    app.setRightInstrument("work-overview");
+    document.querySelector('[data-instrument="context"]').click();
+    document.querySelector('[data-instrument^="work-"]').click();
+
+    expect(app._rightInstrument).toBe("work-overview");
+    expect(app._workInspector.showWork).toHaveBeenCalledTimes(2);
   });
 
   it("flushes the current editor before changing navigation or note identity", async () => {
@@ -116,6 +161,7 @@ describe("opening a note cannot retarget a pending autosave", () => {
     const app = Object.create(FocusWriterApp.prototype);
     app._activeWorkNodeId = "work-node";
     app._activeWorkNode = { nodeId: "work-node", noteId: "work-note" };
+    app._pendingWorkNoteStore = { work: { workId: "work-1" } };
     app.setRightInstrument = vi.fn();
     app.editor = { flushAutosave: vi.fn(), setNavigationState: vi.fn() };
     app._history = {
@@ -129,6 +175,7 @@ describe("opening a note cannot retarget a pending autosave", () => {
 
     expect(app._activeWorkNodeId).toBeNull();
     expect(app._activeWorkNode).toBeNull();
+    expect(app._pendingWorkNoteStore).toBeNull();
     expect(app.setRightInstrument).toHaveBeenCalledWith("context");
     expect(app._applyNote).toHaveBeenCalledWith("unbound-history-note");
   });
@@ -201,6 +248,48 @@ describe("opening a note cannot retarget a pending autosave", () => {
       "open:null",
       "focus",
     ]);
+  });
+
+  it("does not attach a global new Note merely because a Work is open", async () => {
+    const store = { work: { workId: "work-1" }, insertNote: vi.fn() };
+    const app = Object.create(FocusWriterApp.prototype);
+    app._workStore = store;
+    app.editor = {
+      flushAutosave: vi.fn(),
+      focus: vi.fn(),
+      setNavigationState: vi.fn(),
+    };
+    app._history = {
+      navigate: vi.fn(),
+      canGoBack: () => false,
+      canGoForward: () => false,
+    };
+    app._applyNote = vi.fn();
+
+    await app.newNote();
+
+    expect(app._pendingWorkNoteStore).toBeNull();
+  });
+
+  it("remembers the open Work when its Binder starts a new Note", async () => {
+    const store = { work: { workId: "work-1" }, insertNote: vi.fn() };
+    const app = Object.create(FocusWriterApp.prototype);
+    app._workStore = store;
+    app.editor = {
+      flushAutosave: vi.fn(),
+      focus: vi.fn(),
+      setNavigationState: vi.fn(),
+    };
+    app._history = {
+      navigate: vi.fn(),
+      canGoBack: () => false,
+      canGoForward: () => false,
+    };
+    app._applyNote = vi.fn();
+
+    await app.newNote({ attachToOpenWork: true });
+
+    expect(app._pendingWorkNoteStore).toBe(store);
   });
 
   it("resets app-owned note identity after starting a new session", async () => {
@@ -319,12 +408,48 @@ describe("FocusWriter.flushAutosave", () => {
 });
 
 describe("revision-aware saves", () => {
+  it("adds a newly saved Note to its pending Work exactly once", async () => {
+    const store = { work: { workId: "work-1" }, insertNote: vi.fn(async () => {}) };
+    const app = Object.create(FocusWriterApp.prototype);
+    app.currentEditingNoteId = null;
+    app.currentRevisionId = null;
+    app.currentEditSessionId = "session-1";
+    app._pendingWorkNoteStore = store;
+    app._setSave = vi.fn();
+    app._apiBase = () => "";
+    app.getSessionId = () => "capture-session";
+    app._signal = vi.fn();
+    app.updateEditIndicator = vi.fn();
+    app.editor = { setNoteDates: vi.fn() };
+    app._history = { setCurrent: vi.fn() };
+    app._syncNavigationState = vi.fn();
+    app._syncManualLinks = vi.fn();
+    app.contextPanel = { loadContext: vi.fn(), itemCount: () => 0 };
+    app.shell = { setContextBadge: vi.fn() };
+    global.fetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ message_id: "note-new", revision_id: "revision-new" }),
+    }));
+
+    const saving = app.handleSave("New content", "New content", { saveKind: "autosave" });
+    await vi.waitFor(() => expect(store.insertNote).toHaveBeenCalledWith("note-new"));
+    const contextReady = wsService.listeners.get("context_ready").at(-1);
+    contextReady({ note_id: "note-new" });
+    await saving;
+
+    expect(store.insertNote).toHaveBeenCalledTimes(1);
+    expect(app._pendingWorkNoteStore).toBeNull();
+  });
+
   it("sends the loaded revision and preserves dates for an unchanged save", async () => {
     const app = Object.create(FocusWriterApp.prototype);
     app.currentEditingNoteId = "note-1";
     app.currentRevisionId = "revision-1";
     app.currentEditSessionId = "session-1";
-    app._noteDates = { createdAt: "2025-03-20T10:00:00", updatedAt: null };
+    app._noteDates = {
+      createdAt: "2025-03-20T10:00:00",
+      updatedAt: "2025-03-21T10:00:00",
+    };
     app._setSave = vi.fn();
     app._apiBase = () => "";
     app._signal = vi.fn();
@@ -356,7 +481,7 @@ describe("revision-aware saves", () => {
       save_kind: "autosave",
     });
     expect(result).toBe("note-1");
-    expect(app._noteDates.updatedAt).toBeNull();
+    expect(app._noteDates.updatedAt).toBe("2025-03-21T10:00:00");
     expect(app._signal).not.toHaveBeenCalledWith("note-saved");
     expect(app._syncManualLinks).not.toHaveBeenCalled();
   });

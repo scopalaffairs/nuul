@@ -21,6 +21,7 @@ export class ContextPanel {
     this.onInstrumentChange = options.onInstrumentChange || null;
 
     this.currentNoteId = null;
+    this._suggestionRequest = null;
     this.contextData = null;
     this.isLoading = false;
     // Side-rail visible by default; remember the user's last toggle.
@@ -169,6 +170,7 @@ export class ContextPanel {
   async loadContext(noteId) {
     if (!noteId) return;
 
+    this._suggestionRequest = null;
     this.currentNoteId = noteId;
     this.isLoading = true;
     this.showLoading();
@@ -276,26 +278,44 @@ export class ContextPanel {
 
   async requestSuggestions() {
     if (!this.currentNoteId) return;
+    const noteId = this.currentNoteId;
+    const contextData = this.contextData;
+    const requestToken = Symbol("suggestions-request");
+    this._suggestionRequest = requestToken;
+    const isCurrentRequest = () => (
+      this._suggestionRequest === requestToken
+      && this.currentNoteId === noteId
+      && this.contextData === contextData
+    );
     const API_BASE = window.location.hostname === "localhost" ? "http://localhost:8000" : "";
     const btn = document.getElementById("ctxSuggestBtn");
     if (btn) { btn.disabled = true; btn.textContent = "Suche läuft…"; }
 
     try {
-      await fetch(`${API_BASE}/api/kb/${this.currentNoteId}/suggest-links`, {
+      const generation = await fetch(`${API_BASE}/api/kb/${noteId}/suggest-links`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({}),
       });
+      if (!generation.ok) {
+        const payload = await generation.json().catch(() => ({}));
+        throw new Error(payload.detail || `HTTP ${generation.status}`);
+      }
+      if (!isCurrentRequest()) return;
 
-      const response = await fetch(`${API_BASE}/api/kb/${this.currentNoteId}/pending-suggestions`);
-      const data = response.ok ? await response.json() : { pending_suggestions: [] };
+      const response = await fetch(`${API_BASE}/api/kb/${noteId}/pending-suggestions`);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
+      if (!isCurrentRequest()) return;
       this.contextData.suggestions = data.pending_suggestions || [];
     } catch (error) {
+      if (!isCurrentRequest()) return;
       console.warn("Suggestions request failed:", error);
-      this.contextData.suggestions = this.contextData.suggestions || [];
-      toast.error("Vorschläge konnten nicht geladen werden");
+      toast.error(`Vorschläge konnten nicht geladen werden: ${error.message}`);
     } finally {
-      this._rerenderSuggestions();
+      const shouldRender = isCurrentRequest();
+      if (this._suggestionRequest === requestToken) this._suggestionRequest = null;
+      if (shouldRender) this._rerenderSuggestions();
     }
   }
 
@@ -1544,6 +1564,7 @@ export class ContextPanel {
 
   // Public API
   clear() {
+    this._suggestionRequest = null;
     this.currentNoteId = null;
     this.contextData = null;
 

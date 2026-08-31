@@ -64,6 +64,39 @@
   justify-content: center;
 }
 
+.work-binder-create-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-sm);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.work-binder-create-actions button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-xs);
+  min-width: 0;
+  min-height: var(--touch-min);
+  padding: var(--space-xs);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.work-binder-create-actions button span {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .work-binder-body {
   flex: 1;
   min-height: 0;
@@ -189,6 +222,7 @@
   }
 
   .work-binder-close,
+  .work-binder-create-actions button,
   .work-binder-actions button {
     min-width: 32px;
     min-height: 32px;
@@ -201,6 +235,7 @@
 
 @media (hover: hover) {
   .work-binder-close:hover,
+  .work-binder-create-actions button:hover,
   .work-binder-actions button:not(:disabled):hover,
   .work-binder-node:hover {
     background: var(--surface-glass-hover);
@@ -209,6 +244,7 @@
 }
 
 .work-binder-close:active,
+.work-binder-create-actions button:active,
 .work-binder-actions button:not(:disabled):active,
 .work-binder-node:active {
   background: rgba(var(--accent-rgb), 0.16);

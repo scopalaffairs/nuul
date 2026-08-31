@@ -61,7 +61,9 @@ knowing:
 - **Canvas boards** with typed, board-local connections (see "Canvas" below)
 - **Knowledge graph**: automatic `kb_edge` construction, ego-graph, backlinks
 - **AI connection suggestions** with a confirm/dismiss loop
-  (`api/routes/kb_suggestions.py`) surfaced as *Vorschläge* in Kontext
+  (`api/routes/kb_suggestions.py`) surfaced as *Vorschläge* in Kontext; LLM
+  generation is asynchronous, bounded to 30 seconds, and reports timeout or
+  upstream failure visibly while leaving the action retryable
 - **Semantic search**: `hybrid`, `quick`, `lexical`, `qdrant`
 - **Clustering** as a batch job feeding the graph's node colours — there is no
   Cluster View; it was removed 2026-07-28
@@ -70,12 +72,12 @@ knowing:
 - **Installable PWA**, precached shell, prompted updates
 - **Work composition foundation**: immutable, versioned Note-reference
   outlines (`/api/works`, `api/apps/work_composition.py`), a lazy Binder and
-  Work Inspector in the Write workspace, and an optional board-level Canvas
+  Work Inspector in the Write workspace, Binder actions to create/insert Notes
+  and sections, and an optional board-level Canvas
   `work_id` field that is fully plumbed and tested but not yet set by any
   shipped UI action — see `frontend/CLAUDE.md` → "Work composition" and
-  `api/routes/CLAUDE.md` → "Works Routes". **Deployment is blocked** until
-  migration 007 runs against the live database (see "Testing Strategy"
-  below).
+  `api/routes/CLAUDE.md` → "Works Routes". Migration 007 ran against the
+  live database on 2026-08-30 (see "Testing Strategy" below).
 
 ### Not implemented, despite what older docs may say
 
@@ -121,7 +123,7 @@ KaTeX 0.16 / lowlight 3.1      # Formulas and code highlighting (lazy, desktop o
 DOMPurify 3.2.6                # XSS protection for user content
 Marked 16.2.0                  # Markdown parsing (lazy)
 vite-plugin-pwa 0.20           # Installable PWA, precached shell, prompted updates
-Vitest 2.1 + jsdom             # 656 tests in 61 files, incl. the guard suite
+Vitest 2.1 + jsdom             # 669 tests in 61 files, incl. the guard suite
 ```
 
 Force-Graph was removed in 2026-08 — nothing imported it. Font Awesome's CDN
@@ -492,7 +494,7 @@ be transcribed here and drifted from the script; the script is the reference.
 There are two real suites. `api/scripts/test_*.py` are **not** among them —
 those are manual smoke scripts that curl a running server.
 
-### Frontend — `npm test` (61 files, 656 tests)
+### Frontend — `npm test` (61 files, 669 tests)
 
 ```bash
 cd frontend
@@ -523,32 +525,26 @@ ssh scopallab 'docker run --rm --network agentic_agentic-network \
 Re-run the rsync after every `api/` edit. `OPENAI_API_KEY` must be set to
 *something* or `tests/test_openai_gateway.py` fails at client construction.
 
-**As of 2026-08-30, the suite is red against the live `agentic` database —
-by design, not by regression.** Migration
-`api/migrations/007_work_compositions.sql` (the Work-composition schema —
-see `frontend/CLAUDE.md` → "Work composition" and `api/routes/CLAUDE.md` →
-"Works Routes") has been verified via an idempotent dry run on a throwaway
-database but **has deliberately not been applied to the live `agentic`
-database.** Numbered SQL migrations here are a manual pre-deploy operator
-step, never an application-startup side effect, so deployment stays blocked
-until an operator runs it:
+**Migration `api/migrations/007_work_compositions.sql` (the Work-composition
+schema — see `frontend/CLAUDE.md` → "Work composition" and
+`api/routes/CLAUDE.md` → "Works Routes") was applied to the live `agentic`
+database on 2026-08-30**, after an idempotent dry run on a throwaway
+database and a second live idempotency check (both re-runs exit 0 and
+no-op every object). Numbered SQL migrations here remain a manual
+pre-deploy operator step, never an application-startup side effect — this
+one has now run:
 
 ```bash
 ssh scopallab "docker exec -i agentic-postgres psql -U agent -d agentic -v ON_ERROR_STOP=1" \
   < api/migrations/007_work_compositions.sql
 ```
 
-Until that runs, `python -m pytest tests/ -q` against `agentic` is 236
-passed / 13 failed (249 collected): 11 failures are `relation "works" does
-not exist` — any test that deletes a Message trips `routes/messages.py`'s
-unconditional `current_work_references()` lookup — and 2 are
-`tests/characterization/test_contract.py` snapshot tests not yet
-regenerated for the new `/api/works/*` paths and the changed root-endpoint
-payload. None of the 13 are in `test_work_composition.py`,
-`test_works_routes.py`, `test_canvas_membership.py`, `test_canvas_routes.py`
-or `test_router_registry.py` — those five files' 83 tests, and the writer
-foundation more broadly, are fully green. A red run outside that exact set
-of 13 is your change.
+`python -m pytest tests/ -q` against `agentic` is **256 passed, 0 failed**
+(2026-08-30). The `tests/characterization/test_contract.py` snapshot files
+(`api_surface.json`, `baseline_root.json`) were regenerated for the new
+`/api/works/*` paths and the changed root-endpoint payload as part of this
+run — review their diff the same way for any future route change
+(`python tests/characterization/generate_surface.py`, then `git diff`).
 
 `api/tests/test_canvas_routes.py` skips itself when no database is reachable, so
 a green run outside the compose network may mean 24 canvas tests never ran.

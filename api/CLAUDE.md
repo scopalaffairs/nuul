@@ -363,47 +363,46 @@ ssh scopallab 'docker run --rm --network agentic_agentic-network \
 
 Two things worth knowing before you read a result:
 
-- **Migration 007 (`api/migrations/007_work_compositions.sql`) has not been
-  applied to the live `agentic` database as of 2026-08-30.** Numbered SQL
-  migrations in this repo are a deliberate pre-deploy operator step, never an
+- **Migration 007 (`api/migrations/007_work_compositions.sql`) was applied to
+  the live `agentic` database on 2026-08-30.** Numbered SQL migrations in this
+  repo remain a deliberate pre-deploy operator step, never an
   application-startup side effect (see `api/apps/CLAUDE.md`-adjacent ruling in
-  the Task 3 ledger). Until an operator runs migration 007 against the real
-  `agentic` database, `python -m pytest tests/ -q` against it is **red**: 13
-  failures — 11 are `relation "works" does not exist` (any test that deletes a
-  Message trips `routes/messages.py`'s unconditional
-  `current_work_references()` call), and 2 are `tests/characterization/
-  test_contract.py` snapshot tests that have not been regenerated for the new
-  `/api/works/*` paths and the changed root-endpoint payload. This is expected
-  and does not mean your working tree is broken — it means deployment is
-  blocked pending that one manual step:
+  the Task 3 ledger) — this one has now run and was verified idempotent with a
+  second live application (exit 0, every object a no-op skip):
 
   ```bash
   ssh scopallab "docker exec -i agentic-postgres psql -U agent -d agentic -v ON_ERROR_STOP=1" \
     < api/migrations/007_work_compositions.sql
   ```
 
-  A **throwaway** database is safe to migrate freely for a dry run — never run
-  DDL against `agentic` itself outside a deliberate deploy step:
+  `python -m pytest tests/ -q` against `agentic` is **256 passed, 0 failed**
+  (2026-08-30). The `tests/characterization/test_contract.py` snapshot files
+  (`api_surface.json`, `baseline_root.json`) were regenerated for the new
+  `/api/works/*` paths and the changed root-endpoint payload as part of this
+  run.
+
+  A **throwaway** database is still the right tool for dry-running any future
+  migration — never run DDL against `agentic` itself outside a deliberate
+  deploy step:
 
   ```bash
   ssh scopallab 'docker exec agentic-postgres psql -U agent -d agentic -c "CREATE DATABASE agentic_dryrun;"'
-  # apply tables.sql / migrations 001-007 against agentic_dryrun, verify, then:
+  # apply tables.sql / migrations 001-00N against agentic_dryrun, verify, then:
   ssh scopallab 'docker exec agentic-postgres psql -U agent -d agentic -c "DROP DATABASE agentic_dryrun;"'
   ```
 
-- **Before migration 007 runs on `agentic`, focused writer/canvas gates stay
-  green**: `python -m pytest tests/test_work_composition.py
-  tests/test_works_routes.py tests/test_canvas_membership.py
-  tests/test_canvas_routes.py tests/test_router_registry.py -q` — 236 of 249
-  collected tests pass; only the 13 above fail, all attributable to the
-  pending migration or its unregenerated contract snapshot. A red run outside
-  that list is your change.
 - **`test_canvas_routes.py` skips itself when no database is reachable**, so a
   clean run outside the compose network can mean 24 canvas tests never ran.
 - There is **no** conftest opt-out for the ML background pipeline. `TESTING=true`
   is set in `tests/conftest.py` but nothing reads it. Tests that create messages
   should pass `auto_embed=false` / `auto_tag=false`, or TestClient will run the
   real embedding pipeline in-process and can OOM-kill pytest.
+
+`POST /api/kb/{message_id}/suggest-links` uses the async OpenAI client and a
+30-second service deadline. A deadline maps to 504; any other upstream LLM
+failure maps to 502. Do not replace either with an empty suggestion list: the
+frontend keeps failures visibly retryable and treats an empty list as a real
+successful result.
 
 ### Database Management (`scripts/init_db.py`)
 

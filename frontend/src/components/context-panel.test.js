@@ -77,6 +77,52 @@ describe("ContextPanel chrome", () => {
   });
 });
 
+describe("ContextPanel suggestions", () => {
+  it("stops after a failed generation request instead of fetching an empty success", async () => {
+    const panel = makeRenderedPanel();
+    panel.currentNoteId = "note-1";
+    panel.contextData = fullFixtureContextData();
+    panel.contextData.suggestions = null;
+    panel.render();
+    globalThis.fetch = vi.fn(async () => ({
+      ok: false,
+      status: 504,
+      json: async () => ({ detail: "Suggestion generation timed out" }),
+    }));
+
+    await panel.requestSuggestions();
+
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    expect(panel.contextData.suggestions).toBeNull();
+    expect(document.getElementById("ctxSuggestBtn").disabled).toBe(false);
+  });
+
+  it("discards a generation result when navigation replaces its Note context", async () => {
+    const panel = makeRenderedPanel();
+    panel.currentNoteId = "note-a";
+    panel.contextData = fullFixtureContextData();
+    panel.contextData.suggestions = null;
+    panel.render();
+    let finishGeneration;
+    globalThis.fetch = vi.fn(() => new Promise((resolve) => {
+      finishGeneration = resolve;
+    }));
+
+    const request = panel.requestSuggestions();
+    const noteBContext = fullFixtureContextData();
+    noteBContext.suggestions = null;
+    panel.currentNoteId = "note-b";
+    panel.contextData = noteBContext;
+    finishGeneration({ ok: true, status: 200, json: async () => ({}) });
+    await request;
+
+    expect(globalThis.fetch).toHaveBeenCalledOnce();
+    expect(globalThis.fetch.mock.calls[0][0]).toContain("/note-a/suggest-links");
+    expect(panel.contextData).toBe(noteBContext);
+    expect(panel.contextData.suggestions).toBeNull();
+  });
+});
+
 /** contextData with every one of the six sections' render conditions
  * satisfied, so a full render() produces all six .section-title headers:
  * deep connections, "Verwandte Notizen" (related), the neighborhood graph,

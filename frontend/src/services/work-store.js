@@ -105,7 +105,26 @@ export class WorkStore {
     });
   }
 
-  insertNote(noteId, { parentNodeId = null, position = null, kind = "section" } = {}) {
+  insertNote(noteId, options = {}) {
+    return this._insertNode({ ...options, noteId });
+  }
+
+  insertContainer({
+    parentNodeId = null,
+    position = null,
+    kind = "section",
+    titleOverride = "Neuer Abschnitt",
+  } = {}) {
+    return this._insertNode({ parentNodeId, position, kind, titleOverride, noteId: null });
+  }
+
+  _insertNode({
+    noteId,
+    parentNodeId = null,
+    position = null,
+    kind = "section",
+    titleOverride = null,
+  }) {
     return this.mutate((draft) => {
       normalizeSiblingPositions(draft.nodes);
       const siblings = draft.nodes
@@ -123,7 +142,7 @@ export class WorkStore {
         noteId,
         position: insertionPosition,
         kind,
-        titleOverride: null,
+        titleOverride,
         synopsis: null,
         nodeStatus: "draft",
         targetWords: null,
