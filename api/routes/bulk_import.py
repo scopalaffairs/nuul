@@ -241,6 +241,13 @@ class BulkImportManager:
     def __init__(self):
         self.processor = FileProcessor()
         self.jobs: Dict[str, BulkImportStatus] = {}
+        # Strong references to in-flight create_job_from_path background
+        # tasks. asyncio.create_task() only stores a WEAK reference on the
+        # event loop — if nothing else holds the Task object, it can be
+        # garbage-collected mid-execution, silently leaving a job stuck at
+        # "processing" forever. See:
+        # https://docs.python.org/3/library/asyncio-task.html#asyncio.create_task
+        self._background_tasks: set = set()
 
     def create_job(self, file_count: int) -> str:
         """Create a new bulk import job"""
@@ -276,9 +283,11 @@ class BulkImportManager:
             started_at=datetime.utcnow(),
             error_log=[],
         )
-        asyncio.create_task(
+        task = asyncio.create_task(
             self._process_streamed_file(job_id, upload_type, file_path, metadata)
         )
+        self._background_tasks.add(task)
+        task.add_done_callback(self._background_tasks.discard)
 
     async def _process_streamed_file(
         self, job_id: str, upload_type: str, file_path: str, metadata: dict

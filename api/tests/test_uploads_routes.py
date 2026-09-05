@@ -1,8 +1,12 @@
+import asyncio
 import json
 from unittest.mock import AsyncMock, patch
 
 from fastapi.testclient import TestClient
 from main import app
+from routes import uploads as uploads_module
+from routes.bulk_import import bulk_manager
+from routes.uploads import _read_tus_info, _remap_path
 
 client = TestClient(app)
 
@@ -93,3 +97,108 @@ def test_replay_endpoint_redispatches_existing_file(tmp_path):
         resp = client.post("/api/uploads/tus-hook/replay/replay-upload-id")
         assert resp.status_code == 200
         mock_dispatch.assert_awaited_once()
+
+
+def test_remap_path_rewrites_data_prefix_to_tus_uploads():
+    """Finding 2a: exercise the actual remap branch of _remap_path — the
+    existing hook test only ever passes a tmp_path-based path (never
+    starting with /data), so only the no-op passthrough branch ran."""
+    assert _remap_path("/data/1234-5678") == "/tus_uploads/1234-5678"
+    assert _remap_path("/data/nested/dir/file.json") == "/tus_uploads/nested/dir/file.json"
+
+
+def test_remap_path_passthrough_when_no_data_prefix():
+    assert _remap_path("/some/other/path") == "/some/other/path"
+
+
+def test_read_tus_info_parses_real_info_file(tmp_path, monkeypatch):
+    """Finding 2b: _read_tus_info does real file I/O + JSON parsing of
+    tusd's .info sidecar. Point API_DATA_PREFIX at a tmp dir and write a
+    real .info file matching tusd's actual shape, then call the function
+    directly (unmocked) and assert on its real return value."""
+    monkeypatch.setattr(uploads_module, "API_DATA_PREFIX", str(tmp_path))
+
+    upload_id = "real-info-upload-id"
+    info_path = tmp_path / f"{upload_id}.info"
+    info_path.write_text(json.dumps({
+        "ID": upload_id,
+        "Size": 42,
+        "MetaData": {"upload_type": "media", "filename": "clip.mp4"},
+    }))
+
+    result = _read_tus_info(upload_id)
+
+    assert result["upload_type"] == "media"
+    assert result["path"] == str(tmp_path / upload_id)
+    assert result["metadata"] == {"upload_type": "media", "filename": "clip.mp4"}
+
+
+def test_create_job_from_path_reaches_completed_status(tmp_path):
+    """Finding 2c: exercise the real create_job_from_path/_process_streamed_file
+    path (no mocking of _dispatch_by_type) so the actual BulkImportStatus
+    construction and job-lifecycle mutation Task 3 added gets coverage.
+
+    We call _process_streamed_file directly and await it rather than going
+    through asyncio.create_task, so the assertion doesn't race the
+    background task (this does not change production behavior — production
+    still schedules via create_task in create_job_from_path)."""
+    job_id = "streamed-job-id"
+    test_file = tmp_path / "streamed-upload"
+    test_file.write_text('{"conversations": []}')
+
+    from routes.bulk_import import BulkImportStatus
+    from datetime import datetime
+
+    bulk_manager.jobs[job_id] = BulkImportStatus(
+        job_id=job_id,
+        status="processing",
+        progress={"processed": 0, "total": 1, "errors": 0},
+        results={},
+        started_at=datetime.utcnow(),
+        error_log=[],
+    )
+
+    asyncio.run(
+        bulk_manager._process_streamed_file(
+            job_id, "media", str(test_file), {"upload_type": "media"}
+        )
+    )
+
+    job = bulk_manager.jobs[job_id]
+    assert job.status == "completed"
+    assert job.progress["processed"] == 1
+    assert job.completed_at is not None
+
+    del bulk_manager.jobs[job_id]
+
+
+def test_create_job_from_path_creates_job_with_expected_shape(tmp_path):
+    """Real (unmocked) call to create_job_from_path itself, verifying the
+    BulkImportStatus it constructs. asyncio.create_task() only runs once we
+    yield control, so we assert the initial shape synchronously right after
+    the call, then drain the scheduled background task (exercising
+    Finding 1's retained-task set) so the loop closes cleanly."""
+    job_id = "shape-job-id"
+    test_file = tmp_path / "shape-upload"
+    test_file.write_text('{"conversations": []}')
+
+    async def _run():
+        bulk_manager.create_job_from_path(
+            job_id=job_id,
+            upload_type="media",
+            file_path=str(test_file),
+            metadata={"upload_type": "media"},
+        )
+
+        job = bulk_manager.jobs[job_id]
+        assert job.job_id == job_id
+        assert job.status == "processing"
+        assert job.progress == {"processed": 0, "total": 1, "errors": 0}
+
+        pending = list(bulk_manager._background_tasks)
+        if pending:
+            await asyncio.gather(*pending)
+
+    asyncio.run(_run())
+
+    del bulk_manager.jobs[job_id]
