@@ -299,9 +299,15 @@ class BulkImportManager:
         `bulk_import` streams via `_process_file_content_from_path` (Task 6),
         which delegates to the same `_process_file_content` /
         `_store_messages` chain the multi-file upload route uses. `media`
-        streams via `MediaService.ingest_file_from_path` (Task 7). The final
-        `else` is a defensive fallback that is unreachable in practice —
-        Task 2's pre-create hook already restricts upload_type to
+        streams via `MediaService.ingest_file_from_path` (Task 7), then
+        persists via `routes.media.persist_media_result` — the same
+        dedup-aware DB-write helper `upload_media` uses — so a tus-uploaded
+        media file is reachable via `/api/media/render/{sha256}` exactly like
+        one uploaded through the direct route (fix round 1: the first cut of
+        this branch called `ingest_file_from_path` and discarded the result,
+        leaving the file on disk with no DB row). The final `else` is a
+        defensive fallback that is unreachable in practice — Task 2's
+        pre-create hook already restricts upload_type to
         {"chatgpt_production", "bulk_import", "media"} — kept rather than
         removed.
         """
@@ -353,21 +359,29 @@ class BulkImportManager:
                 finally:
                     db.close()
             elif upload_type == "media":
-                from routes.media import media_service
+                from routes.media import media_service, persist_media_result
+                from models import SessionLocal
                 from uuid import uuid4
 
-                filename = metadata.get("original_filename", "upload")
-                mime_type = metadata.get("mime_type", "application/octet-stream")
-                await media_service.ingest_file_from_path(
-                    file_path=file_path,
-                    filename=filename,
-                    mime_type=mime_type,
-                    owner_id=uuid4(),
-                    visibility=metadata.get("visibility", "private"),
-                )
-                self.jobs[job_id].status = "completed"
-                self.jobs[job_id].progress["processed"] = 1
-                self.jobs[job_id].completed_at = datetime.utcnow()
+                db = SessionLocal()
+                try:
+                    filename = metadata.get("original_filename", "upload")
+                    mime_type = metadata.get("mime_type", "application/octet-stream")
+                    result = await media_service.ingest_file_from_path(
+                        file_path=file_path,
+                        filename=filename,
+                        mime_type=mime_type,
+                        owner_id=uuid4(),
+                        visibility=metadata.get("visibility", "private"),
+                    )
+                    response = persist_media_result(db, result, filename)
+                    self.jobs[job_id].status = "completed"
+                    self.jobs[job_id].progress["processed"] = 1
+                    self.jobs[job_id].results["media_id"] = response["media_id"]
+                    self.jobs[job_id].results["url"] = response["url"]
+                    self.jobs[job_id].completed_at = datetime.utcnow()
+                finally:
+                    db.close()
             else:
                 # Unreachable in practice — Task 2's pre-create hook already
                 # restricts upload_type to {"chatgpt_production",

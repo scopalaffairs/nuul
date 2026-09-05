@@ -186,6 +186,81 @@ def test_create_job_from_path_reaches_completed_status(tmp_path):
     del bulk_manager.jobs[job_id]
 
 
+def test_process_streamed_file_media_branch_persists_to_database(tmp_path):
+    """Fix round 1: code review found the tus `media` branch called
+    `MediaService.ingest_file_from_path` but discarded the returned
+    ProcessingResult entirely — the file landed on disk with no
+    MediaModel/MediaRendition row, so /api/media/render/{sha256} 404d, no
+    OCR ever triggered, and a polling client had no media_id to retrieve.
+
+    This asserts the real fix: a row exists in the database afterward
+    (queried directly — this test file has no throwaway-DB fixture like
+    test_media_upload.py, so it hits the same real DATABASE_URL the app
+    itself uses, matching the file's other _process_streamed_file tests),
+    and the job's `results` carry the media_id/url a polling client needs."""
+    import hashlib
+    from datetime import datetime
+
+    from routes.bulk_import import BulkImportStatus
+    from models import SessionLocal, Media as MediaModel
+
+    job_id = "media-persist-job-id"
+    content = b"%PDF-1.4 fake pdf bytes for the persistence-fix test"
+    test_file = tmp_path / "media-upload"
+    test_file.write_bytes(content)
+    expected_sha = hashlib.sha256(content).hexdigest()
+
+    def _delete_row():
+        db = SessionLocal()
+        try:
+            db.query(MediaModel).filter(MediaModel.sha256 == expected_sha).delete()
+            db.commit()
+        finally:
+            db.close()
+
+    _delete_row()  # in case a previous failed run left a row behind
+
+    bulk_manager.jobs[job_id] = BulkImportStatus(
+        job_id=job_id,
+        status="processing",
+        progress={"processed": 0, "total": 1, "errors": 0},
+        results={},
+        started_at=datetime.utcnow(),
+        error_log=[],
+    )
+
+    try:
+        asyncio.run(
+            bulk_manager._process_streamed_file(
+                job_id,
+                "media",
+                str(test_file),
+                {
+                    "upload_type": "media",
+                    "mime_type": "application/pdf",
+                    "original_filename": "media-upload.pdf",
+                },
+            )
+        )
+
+        job = bulk_manager.jobs[job_id]
+        assert job.status == "completed"
+        assert job.results["media_id"] == expected_sha
+        assert job.results["url"] == f"/api/media/render/{expected_sha}"
+
+        db = SessionLocal()
+        try:
+            row = db.query(MediaModel).filter(MediaModel.sha256 == expected_sha).first()
+            assert row is not None
+            assert row.mime == "application/pdf"
+            assert row.size_bytes == len(content)
+        finally:
+            db.close()
+    finally:
+        _delete_row()
+        del bulk_manager.jobs[job_id]
+
+
 def test_create_job_from_path_creates_job_with_expected_shape(tmp_path):
     """Real (unmocked) call to create_job_from_path itself, verifying the
     BulkImportStatus it constructs. asyncio.create_task() only runs once we
