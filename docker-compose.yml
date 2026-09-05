@@ -74,6 +74,13 @@ services:
       # headers point at a path nginx isn't proxying.
       - -base-path=/api/uploads/tus/
       - -behind-proxy=true
+      # tusd's own image defaults to :8080 (see its Dockerfile's
+      # ExposedPorts) — without this flag the container never listens on
+      # :1080 at all, so the "ports:" mapping below silently maps to
+      # nothing. Verified live: omitting -port here reproduces a bare
+      # connection failure against 127.0.0.1:1090 (curl exit 56, no
+      # response); adding it returns a real 201 Created.
+      - -port=1080
     ports:
       - "127.0.0.1:1090:1080"
     volumes:
