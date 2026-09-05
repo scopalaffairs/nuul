@@ -127,6 +127,7 @@ export class AppShell {
         { id: "theme-dark", icon: "●", label: "Dunkles Design", section: "Darstellung" },
         { id: "new-session", iconName: "file-circle-plus", label: "Neue Session", section: "Notiz" },
         { id: "import", iconName: "file-arrow-up", label: "Dateien importieren", section: "Notiz" },
+        { id: "export-markdown", iconName: "file-arrow-down", label: "Als Markdown exportieren", section: "Notiz" },
         { id: "history", iconName: "rotate-left", label: "Versionsverlauf", section: "Notiz" },
         { id: "delete", iconName: "trash", label: "Notiz löschen", section: "Danger Zone", danger: true, disabled: !this._canDelete },
       ],
