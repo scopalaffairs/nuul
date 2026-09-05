@@ -9,7 +9,7 @@ import logging
 from pathlib import Path
 from typing import Any, Dict
 
-from fastapi import APIRouter, Header, Request
+from fastapi import APIRouter, Request
 
 from routes.bulk_import import bulk_manager  # existing module-level singleton
 
@@ -110,8 +110,17 @@ async def _handle_post_finish(event: Dict[str, Any]) -> Dict[str, Any]:
 
 
 @router.post("/tus-hook")
-async def tus_hook(request: Request, hook_name: str = Header(..., alias="Hook-Name")):
+async def tus_hook(request: Request):
+    # tusd's HTTP hook protocol names the event purely in the JSON body's
+    # "Type" field — confirmed live against tusd v2.4.0's actual request
+    # (no "Hook-Name" or any other header identifies it; verified by
+    # inspecting a real hook call with a throwaway echo server). Reading it
+    # from a "Hook-Name" header was never correct: every tusd request would
+    # 422 here with "Field required" on that header, which tusd then turns
+    # into a full 500 back to the uploading client, so no upload could ever
+    # get past pre-create until this was fixed.
     payload = await request.json()
+    hook_name = payload.get("Type")
     event = payload.get("Event", {})
 
     if hook_name == "pre-create":
