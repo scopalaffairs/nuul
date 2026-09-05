@@ -9,7 +9,7 @@ from enum import Enum
 from typing import AsyncGenerator, Dict, List, Optional, Tuple
 
 import asyncpg
-from fastapi import UploadFile
+import ijson
 
 
 class ProcessingStrategy(Enum):
@@ -149,14 +149,20 @@ class ProductionChatGPTParser:
 
     async def parse_conversations_production(
         self,
-        json_file: UploadFile,
+        file_path: str,
         session_id: str,
         progress_callback: Optional[callable] = None,
         auto_classify: bool = True,
     ) -> AsyncGenerator[Dict, None]:
         """
-        Production-grade parsing with adaptive strategies and real-time progress
+        Production-grade parsing with adaptive strategies and real-time progress.
+
+        `file_path` points at a file already on disk (written by tusd, or by
+        the direct-upload route below via a temp file) — never a fully
+        buffered UploadFile. Parsing runs in a thread because ijson's
+        iteration is synchronous and must not block the event loop.
         """
+        import os
 
         metrics = ProcessingMetrics(start_time=time.time())
 
@@ -164,19 +170,16 @@ class ProductionChatGPTParser:
 
         try:
             # === PHASE 1: Data Loading & Analysis ===
-            yield {"phase": "loading", "message": "Loading and analyzing JSON data..."}
+            yield {"phase": "loading", "message": "Streaming JSON export from disk..."}
 
-            json_content = await json_file.read()
-            file_size_mb = len(json_content) / 1024 / 1024
-
+            file_size_mb = os.path.getsize(file_path) / 1024 / 1024
             yield {
                 "phase": "parsing",
-                "message": f"Parsing {file_size_mb:.1f}MB JSON file...",
+                "message": f"Parsing {file_size_mb:.1f}MB JSON file (streaming)...",
                 "file_size_mb": file_size_mb,
             }
 
-            data = json.loads(json_content.decode("utf-8", errors="ignore"))
-            conversations = self._extract_conversations_fast(data)
+            conversations = await asyncio.to_thread(self._stream_conversations, file_path)
 
             metrics.conversations_total = len(conversations)
             strategy = self._determine_processing_strategy(len(conversations))
@@ -264,6 +267,72 @@ class ProductionChatGPTParser:
                 "error": str(e),
                 "metrics": metrics.__dict__,
             }
+
+    def _stream_conversations(self, file_path: str) -> List[Dict]:
+        """Runs in a thread (see caller). ijson holds one item at a time, not
+        the whole parsed tree, which is the fix for the RAM-peak half of the
+        Pi's OOM problem; asyncio.to_thread is the fix for the event-loop-
+        blocking half (see docs/superpowers/specs/2026-09-04-upload-streaming-design.md §1).
+
+        Mirrors the three export shapes `_extract_conversations_fast` handled:
+          - a bare top-level list of conversations -> ijson prefix "item"
+          - {"conversations": [...]} -> ijson prefix "conversations.item"
+          - {"mapping": {...}}, a dict that IS ITSELF a single conversation
+            (no "conversations" wrapper) -> falls back to `json.load()` for
+            this one shape only. A single conversation is never the
+            multi-hundred-MB case streaming exists to protect against, so a
+            full parse here does not reintroduce the RAM-peak risk; the peek
+            below is still needed so ijson.items isn't handed a prefix that
+            will never match this shape.
+        """
+        shape = self._peek_top_level_shape(file_path)
+
+        if shape == "mapping":
+            with open(file_path, "rb") as f:
+                data = json.load(f)
+            return [data]
+
+        prefix = "item" if shape == "list" else "conversations.item"
+        with open(file_path, "rb") as f:
+            return list(ijson.items(f, prefix))
+
+    def _peek_top_level_shape(self, file_path: str) -> str:
+        """Cheap, streaming-safe peek at the JSON's top-level shape.
+
+        Uses ijson's low-level event parser (`ijson.parse`) rather than
+        `ijson.items`/`ijson.kvitems` so that finding out *which* top-level
+        key exists never forces the (potentially huge) "conversations" array
+        value to be materialized just to inspect a sibling key — the parser
+        is discarded as soon as the answer is known, before any large value
+        has been consumed.
+
+        Returns "list" (bare top-level array), "conversations" (the
+        `{"conversations": [...]}` wrapper — also the default for an empty
+        or unrecognized file, matching `_extract_conversations_fast`'s
+        `return []` fallback), or "mapping" (a single-conversation dict).
+        """
+        with open(file_path, "rb") as f:
+            parser = ijson.parse(f)
+            try:
+                _, event, _ = next(parser)
+            except StopIteration:
+                return "conversations"
+
+            if event == "start_array":
+                return "list"
+            if event != "start_map":
+                return "conversations"
+
+            for prefix, event, value in parser:
+                if event == "map_key" and prefix == "":
+                    if value == "conversations":
+                        return "conversations"
+                    if value == "mapping":
+                        return "mapping"
+                elif event == "end_map" and prefix == "":
+                    break
+
+        return "conversations"
 
     async def _process_small_batch(
         self,

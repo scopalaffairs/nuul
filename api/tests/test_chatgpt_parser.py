@@ -1,8 +1,13 @@
+import json
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 from contextlib import asynccontextmanager
 
-from apps.chatgpt_parser import ProductionChatGPTParser, ProcessingMetrics
+from apps.chatgpt_parser import (
+    ProductionChatGPTParser,
+    ProcessingMetrics,
+    ProcessingStrategy,
+)
 
 
 @pytest.mark.asyncio
@@ -47,3 +52,41 @@ async def test_small_batch_keeps_earlier_conversations_after_later_failure():
     # committed independently — not rolled back because index 2 raised.
     assert 0 in stored_conversation_ids
     assert 1 in stored_conversation_ids
+
+
+@pytest.mark.asyncio
+async def test_parse_conversations_production_reads_from_path_not_full_read(tmp_path):
+    """The old implementation called `await json_file.read()` then
+    `json.loads()` on the whole thing. This test fails against that
+    implementation because it patches ijson.items and asserts it was used —
+    the old code path never calls it at all."""
+    export_file = tmp_path / "conversations.json"
+    export_file.write_text(json.dumps({"conversations": [{"id": "c1", "mapping": {}}]}))
+
+    parser = ProductionChatGPTParser.__new__(ProductionChatGPTParser)
+    parser.db_pool = MagicMock()
+    parser.enable_classification = False
+    # NOTE: brief's sample used `return_value=None`, which doesn't match
+    # ProcessingStrategy.SMALL/MEDIUM and falls through to the unmocked
+    # _process_large_streaming — which then awaits a plain MagicMock and
+    # raises TypeError before reaching "completed". Since the mocked method
+    # below is _process_small_batch, the strategy must actually be SMALL.
+    parser._determine_processing_strategy = MagicMock(
+        return_value=ProcessingStrategy.SMALL
+    )
+    parser._process_small_batch = MagicMock(return_value=_empty_async_gen())
+    parser._estimate_processing_time = MagicMock(return_value=0)
+
+    with patch("apps.chatgpt_parser.ijson.items") as mock_ijson_items:
+        mock_ijson_items.return_value = iter([{"id": "c1", "mapping": {}}])
+        events = [e async for e in parser.parse_conversations_production(
+            str(export_file), "sess"
+        )]
+
+    mock_ijson_items.assert_called_once()
+    assert any(e.get("phase") == "completed" for e in events)
+
+
+async def _empty_async_gen():
+    return
+    yield

@@ -292,13 +292,55 @@ class BulkImportManager:
     async def _process_streamed_file(
         self, job_id: str, upload_type: str, file_path: str, metadata: dict
     ) -> None:
-        """Filled in by Tasks 5-7 per upload_type; Task 3 only needs the job to
-        reach 'completed' so status polling and the replay path are provable."""
+        """Dispatches a tus-uploaded file (already fully written to disk by
+        tusd) to the real adapter for its upload_type.
+
+        `chatgpt_production` streams via ProductionChatGPTParser (Task 5).
+        `bulk_import` and `media` are not yet implemented (Tasks 6/7) and
+        fall through to the `else` branch below, which preserves the exact
+        placeholder behavior Task 3 shipped (mark the job completed) so
+        those upload_types keep working unchanged until their tasks land.
+        """
         try:
-            # Placeholder until Task 5/6/7 land — real adapters replace this body.
-            self.jobs[job_id].status = "completed"
-            self.jobs[job_id].progress["processed"] = 1
-            self.jobs[job_id].completed_at = datetime.utcnow()
+            if upload_type == "chatgpt_production":
+                from apps.chatgpt_parser import ProductionChatGPTParser
+
+                auto_classify_raw = metadata.get("auto_classify", True)
+                if isinstance(auto_classify_raw, str):
+                    auto_classify = auto_classify_raw.strip().lower() not in (
+                        "false",
+                        "0",
+                        "",
+                    )
+                else:
+                    auto_classify = bool(auto_classify_raw)
+
+                async with ProductionChatGPTParser(
+                    enable_classification=auto_classify
+                ) as parser:
+                    async for event in parser.parse_conversations_production(
+                        file_path, job_id, auto_classify=auto_classify
+                    ):
+                        phase = event.get("phase")
+                        if phase == "completed":
+                            self.jobs[job_id].status = "completed"
+                            self.jobs[job_id].progress["conversations_imported"] = (
+                                event["metrics"]["conversations_processed"]
+                            )
+                            self.jobs[job_id].completed_at = datetime.utcnow()
+                        elif phase == "error":
+                            self.jobs[job_id].status = "failed"
+                            self.jobs[job_id].progress["errors"] = 1
+                            self.jobs[job_id].error_log.append(
+                                event.get("error", "Unknown error")
+                            )
+                            self.jobs[job_id].completed_at = datetime.utcnow()
+            else:
+                # Placeholder until Task 6 (bulk_import) / Task 7 (media)
+                # land — real adapters replace this branch.
+                self.jobs[job_id].status = "completed"
+                self.jobs[job_id].progress["processed"] = 1
+                self.jobs[job_id].completed_at = datetime.utcnow()
         except Exception as exc:
             self.jobs[job_id].status = "failed"
             self.jobs[job_id].progress["errors"] = 1
@@ -1072,11 +1114,25 @@ async def import_chatgpt_production(
     job_id = bulk_manager.create_job(1)
     session_id = f"chatgpt_prod_{job_id}"
 
+    # Stream the upload to a temp file on disk in chunks — never buffer the
+    # whole body in memory. parse_conversations_production takes a
+    # `file_path` (streamed via ijson), not an UploadFile, so this direct
+    # non-tus route and the tus post-finish path (routes/uploads.py) both
+    # converge on path-based parsing.
+    with tempfile.NamedTemporaryFile(delete=False, suffix=".json") as tmp:
+        tmp_path = tmp.name
+        while chunk := await file.read(1024 * 1024):
+            tmp.write(chunk)
+
     async def production_process():
         """Production background processing with comprehensive error handling"""
 
         job = bulk_manager.get_job_status(job_id)
         if not job:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
             return
 
         try:
@@ -1091,7 +1147,7 @@ async def import_chatgpt_production(
 
                 #: auto_classify Parameter durchreichen
                 async for progress in parser.parse_conversations_production(
-                    file, session_id, auto_classify=auto_classify
+                    tmp_path, session_id, auto_classify=auto_classify
                 ):
 
                     # Update job progress
@@ -1171,6 +1227,11 @@ async def import_chatgpt_production(
             import traceback
 
             traceback.print_exc()
+        finally:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
 
     background_tasks.add_task(production_process)
 
