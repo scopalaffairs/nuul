@@ -396,6 +396,19 @@ class BulkImportManager:
             self.jobs[job_id].error_log.append(str(exc))
             self.jobs[job_id].completed_at = datetime.utcnow()
             print(f"❌ Streamed import failed for job {job_id}: {exc}")
+        finally:
+            # tusd already wrote this file to the shared /tus_uploads volume;
+            # once the job has reached completed/failed there is nothing
+            # left that needs it on disk, and leaving it there would grow
+            # the volume unbounded between tusd's 24h expiry sweeps. The
+            # manual replay endpoint (routes/uploads.py) only covers the
+            # case where post-finish never reached the API at all (crash
+            # before this method started) — by the time we get here that
+            # scenario has already passed, so deleting is safe.
+            try:
+                os.remove(file_path)
+            except FileNotFoundError:
+                pass
 
     async def process_preloaded_files(
         self,

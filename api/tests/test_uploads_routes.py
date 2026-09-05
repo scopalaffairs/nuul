@@ -291,3 +291,76 @@ def test_create_job_from_path_creates_job_with_expected_shape(tmp_path):
     asyncio.run(_run())
 
     del bulk_manager.jobs[job_id]
+
+
+def test_processed_upload_file_is_deleted(tmp_path):
+    """_process_streamed_file must delete the tus-uploaded file from disk
+    once it finishes (success or failure) — called directly and awaited,
+    not via create_job_from_path's asyncio.create_task, for the same
+    race-avoidance reason test_create_job_from_path_reaches_completed_status
+    documents (production still schedules via create_task; this doesn't
+    change that)."""
+    test_file = tmp_path / "cleanup-test-id"
+    test_file.write_text("dummy content")
+
+    job_id = "cleanup-test-id"
+    from routes.bulk_import import BulkImportStatus
+    from datetime import datetime
+
+    bulk_manager.jobs[job_id] = BulkImportStatus(
+        job_id=job_id,
+        status="processing",
+        progress={"processed": 0, "total": 1, "errors": 0},
+        results={},
+        started_at=datetime.utcnow(),
+        error_log=[],
+    )
+
+    # An unrecognized upload_type falls through to the `else` placeholder
+    # branch (Task 2's pre-create hook makes this unreachable in real
+    # traffic, but it's the simplest branch for exercising cleanup itself
+    # without needing a real chatgpt/bulk_import/media adapter to succeed).
+    asyncio.run(
+        bulk_manager._process_streamed_file(
+            job_id, "unrecognized_type_for_cleanup_test", str(test_file), {}
+        )
+    )
+
+    assert not test_file.exists()
+    del bulk_manager.jobs[job_id]
+
+
+def test_processed_upload_file_is_deleted_even_on_failure(tmp_path):
+    """Cleanup must run on the except path too, not just success — the
+    plan's own interface spec says "completed or failed"."""
+    test_file = tmp_path / "cleanup-test-id-2"
+    test_file.write_text("dummy content")
+
+    job_id = "cleanup-test-id-2"
+    from routes.bulk_import import BulkImportStatus
+    from datetime import datetime
+
+    bulk_manager.jobs[job_id] = BulkImportStatus(
+        job_id=job_id,
+        status="processing",
+        progress={"processed": 0, "total": 1, "errors": 0},
+        results={},
+        started_at=datetime.utcnow(),
+        error_log=[],
+    )
+
+    # Force the chatgpt_production branch to raise, to exercise the
+    # except-then-finally path specifically.
+    with patch(
+        "apps.chatgpt_parser.ProductionChatGPTParser",
+        side_effect=RuntimeError("simulated failure for cleanup test"),
+    ):
+        asyncio.run(
+            bulk_manager._process_streamed_file(
+                job_id, "chatgpt_production", str(test_file), {}
+            )
+        )
+
+    assert not test_file.exists()
+    assert bulk_manager.jobs[job_id].status == "failed"
+    del bulk_manager.jobs[job_id]
