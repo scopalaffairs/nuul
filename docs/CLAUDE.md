@@ -161,7 +161,7 @@ open http://localhost:5173           # Frontend (Vite dev server)
 open http://localhost:8000/docs      # API documentation  
 open http://localhost:8080           # Database admin (Adminer)
 open http://localhost:6333/dashboard # Qdrant vector DB dashboard
-curl -i http://localhost:1090/files/ # tusd (resumable upload transport)
+curl -i http://localhost:1090/api/uploads/tus/ # tusd (resumable upload transport)
 ```
 
 ### API Testing & Usage
