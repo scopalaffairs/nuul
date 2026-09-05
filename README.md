@@ -55,7 +55,7 @@ The database initializes automatically from `tables.sql` on first run.
 | Service     | Description                                        | Port(s)          |
 |-------------|----------------------------------------------------|------------------|
 | `api`       | FastAPI backend                                    | 8000             |
-| `frontend`  | Vite dev server                                    | 5173             |
+| `frontend`  | Production build served by nginx                   | 5173             |
 | `postgres`  | PostgreSQL 15 + pgvector                           | 5432             |
 | `qdrant`    | Qdrant vector database                             | 6333 (HTTP), 6334 (GRPC) |
 | `adminer`   | Database admin UI                                  | 8080             |

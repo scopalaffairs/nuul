@@ -62,15 +62,9 @@ services:
   frontend:
     build:
       context: ./frontend
-      dockerfile: Dockerfile.dev
+      dockerfile: Dockerfile
     ports:
-      - "127.0.0.1:5173:5173"  # Vite dev server
-    volumes:
-      - ./frontend:/app
-      - /app/node_modules  # Prevent node_modules from being overwritten
-    environment:
-      - NODE_ENV=development
-    command: npm run dev
+      - "127.0.0.1:5173:80"  # nginx serving the production build
     restart: unless-stopped
     networks:
       - agentic-network
