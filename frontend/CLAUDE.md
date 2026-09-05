@@ -121,6 +121,7 @@ import { walkLiveSources } from './src/styles/live-sources.js';
 | `src/utils/virtual-list.js` | Windowed list rendering for the timeline. |
 | `src/utils/graph-node-cap.js` | Node-count cap for the graph. |
 | `src/utils/has-savable-content.js` | Whether the editor holds anything worth saving. |
+| `src/utils/export-markdown.js` | Filename derivation and download for "Als Markdown exportieren". |
 | `src/utils/session-id.js` | **The one rule for session identity.** Daily default vs explicit new session; see "Session identity" below. |
 | `src/utils/sw-register.js` | Service worker registration and the update prompt. |
 | `src/assets/icons.js` | `icon(name, opts)` — the local SVG sprite. |

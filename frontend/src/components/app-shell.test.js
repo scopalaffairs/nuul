@@ -59,6 +59,15 @@ describe("AppShell", () => {
     expect(item.textContent).toContain("Full Focus");
   });
 
+  it("offers Markdown export in More", () => {
+    new AppShell({ onViewChange: () => {} });
+    document.getElementById("shellMore").click();
+
+    const item = document.querySelector('[data-sheet-item="export-markdown"]');
+    expect(item).toBeTruthy();
+    expect(item.textContent).toContain("Als Markdown exportieren");
+  });
+
   it("routes the Full Focus exit control through the shell command boundary", () => {
     const onCommand = vi.fn();
     new AppShell({ onCommand });

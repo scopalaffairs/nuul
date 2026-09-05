@@ -79,6 +79,7 @@ class FocusWriterApp {
       onNavigateForward: () => this._goForward(),
       onNewSession: () => this.newSession(),
       onFocusFullscreen: () => this._toggleFocusFullscreen(),
+      onExportMarkdown: () => this._exportMarkdown(),
       onContentChange: () => {
         this._setSave('dirty');
       }
@@ -677,6 +678,7 @@ class FocusWriterApp {
       case 'theme-system': return this._applyTheme('system');
       case 'theme-dark': return this._applyTheme('dark');
       case 'focus-fullscreen': return this._toggleFocusFullscreen();
+      case 'export-markdown': return this._exportMarkdown();
       case 'work': return this.openWorkBinder();
       case 'new-session': return this.newSession();
       case 'import': return this.editor.openFileUpload();
@@ -758,6 +760,28 @@ class FocusWriterApp {
     });
     this._focusFullscreenTransition = tracked;
     return tracked;
+  }
+
+  /**
+   * Downloads the currently-open note's content as a .md file. The filename
+   * is derived from the note's first line (see utils/export-markdown.js);
+   * an empty editor has nothing to export, so it only surfaces a toast.
+   *
+   * export-markdown.js is behind import() rather than a static import: it is
+   * only ever needed once the user actually fires this command, so keeping
+   * it off the boot path is free bundle-budget headroom (same reasoning as
+   * the Work modules — see "Bundle discipline" in CLAUDE.md).
+   */
+  async _exportMarkdown() {
+    const content = this.editor.getContent();
+    if (!content || !content.trim()) {
+      toast.warning('Nichts zu exportieren.');
+      return;
+    }
+    const { deriveExportFilename, downloadMarkdownFile } = await import('./utils/export-markdown.js');
+    const fallbackDate = this._noteDates?.createdAt ? new Date(this._noteDates.createdAt) : new Date();
+    const filename = deriveExportFilename(content, fallbackDate);
+    downloadMarkdownFile(filename, content);
   }
 
   /**
@@ -1143,6 +1167,7 @@ class FocusWriterApp {
       { group: 'Aktionen', icon: '＋', title: 'Neue Notiz', hint: '⌘N', run: () => this.newNote() },
       { group: 'Aktionen', iconName: 'folder-open', title: 'Werk öffnen', run: () => this.openWorkBinder() },
       { group: 'Aktionen', iconName: 'expand', title: 'Full Focus', run: () => this._toggleFocusFullscreen() },
+      { group: 'Aktionen', iconName: 'file-arrow-down', title: 'Als Markdown exportieren', run: () => this._exportMarkdown() },
       { group: 'Aktionen', iconName: 'floppy-disk', title: 'Notiz speichern', hint: '⌘S', run: () => this.saveNote() },
       { group: 'Aktionen', iconName: 'link', title: 'KB-Edges für aktuelle Notiz bauen', run: () => this._buildEdgesForCurrent() },
       { group: 'Aktionen', iconName: 'sync', title: 'Clustering neu berechnen', run: () => this._refreshClustering() },

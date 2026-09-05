@@ -48,6 +48,7 @@ export const OVERFLOW_ACTIONS = [
   { id: "pdf", label: "PDF einfügen", iconName: "file-pdf" },
   { id: "drawing", label: "Zeichnung einfügen", iconName: "pencil" },
   { id: "focus-fullscreen", label: "Full Focus", iconName: "expand" },
+  { id: "export-markdown", label: "Als Markdown exportieren", iconName: "file-arrow-down" },
   { id: "upload-files", label: "Dateien importieren", iconName: "file-arrow-up" },
   { id: "new-session", label: "Neue Session", iconName: "file-circle-plus" },
 ];

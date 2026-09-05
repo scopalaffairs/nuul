@@ -17,6 +17,7 @@ eraser
 expand
 file
 file-alt
+file-arrow-down
 file-arrow-up
 file-circle-plus
 file-code

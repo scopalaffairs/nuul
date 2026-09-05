@@ -78,6 +78,7 @@ export class FocusWriter {
     this.onNavigateForward = options.onNavigateForward || null;
     this.onNewSession = options.onNewSession || null;
     this.onFocusFullscreen = options.onFocusFullscreen || null;
+    this.onExportMarkdown = options.onExportMarkdown || null;
     this.onContentChange = options.onContentChange || null;
     this.autosaveDelay = options.autosaveDelay || 3000; // 3 seconds
 
@@ -266,6 +267,9 @@ export class FocusWriter {
             <span class="toolbar-divider"></span>
             <button class="toolbar-btn" data-action="focus-fullscreen" aria-label="Full Focus" title="Full Focus">
               ${icon("expand")}
+            </button>
+            <button class="toolbar-btn" data-action="export-markdown" aria-label="Als Markdown exportieren" title="Als Markdown exportieren">
+              ${icon("file-arrow-down")}
             </button>
             <button class="toolbar-btn primary" data-action="save" aria-label="Speichern (Ctrl+S)" title="Speichern (Ctrl+S)">
               ${icon("floppy-disk")}
@@ -707,6 +711,10 @@ export class FocusWriter {
 
       case "focus-fullscreen":
         this.onFocusFullscreen?.();
+        break;
+
+      case "export-markdown":
+        this.onExportMarkdown?.();
         break;
 
       // Save

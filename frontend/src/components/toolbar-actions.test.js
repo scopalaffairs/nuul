@@ -133,6 +133,14 @@ describe("toolbar action inventory", () => {
     });
   });
 
+  it("keeps Markdown export reachable from the phone writing tools", () => {
+    expect(OVERFLOW_ACTIONS).toContainEqual({
+      id: "export-markdown",
+      label: "Als Markdown exportieren",
+      iconName: "file-arrow-down",
+    });
+  });
+
   it("actually located the toolbar's switch (guards the guard)", () => {
     // If the anchor regex ever silently stops matching handleToolbarAction
     // (renamed, moved, reformatted), extractBracedBlock throws — good, loud.
