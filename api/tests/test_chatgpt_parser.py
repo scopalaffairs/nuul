@@ -1,3 +1,4 @@
+import asyncio
 import json
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -140,6 +141,75 @@ async def test_large_strategy_never_materializes_the_full_conversation_list(tmp_
     # The generator really was consumed: both conversations in the file were
     # streamed through and stored.
     assert seen == [{"id": "c1"}, {"id": "c2"}]
+
+
+@pytest.mark.asyncio
+async def test_large_strategy_pulls_batches_via_asyncio_to_thread(tmp_path):
+    """`_process_large_streaming`'s micro-batch pull off `_iter_conversations`
+    (an `itertools.islice` call, previously run bare on the event loop) must
+    now run via `asyncio.to_thread`, like every other ijson call in this
+    file — otherwise ijson's synchronous iteration blocks the event loop,
+    stalling every other concurrent request on this single-process API
+    (spec §4.3).
+
+    `asyncio.to_thread` is patched with a spy that still calls through to
+    the real implementation (so results/behavior are unaffected), and the
+    assertion looks specifically for the batch-pull call site rather than
+    just "was to_thread called at all" — this file already calls
+    `asyncio.to_thread` for `_count_conversations`, so the batch-pull call
+    site is distinguished by function identity: any recorded call whose
+    `func` is not `parser._count_conversations` itself. Without the fix, the
+    only recorded call *is* the `_count_conversations` one, because the
+    batch pull is never routed through `asyncio.to_thread` in the first
+    place.
+    """
+    export_file = tmp_path / "conversations.json"
+    export_file.write_text(
+        json.dumps({"conversations": [{"id": "c1"}, {"id": "c2"}, {"id": "c3"}]})
+    )
+
+    parser = ProductionChatGPTParser.__new__(ProductionChatGPTParser)
+    parser.db_pool = AsyncMock()
+    parser.enable_classification = False
+    parser._estimate_processing_time = MagicMock(return_value=0)
+    parser._count_conversations = MagicMock(return_value=1500)
+
+    seen = []
+
+    async def fake_store(conv_data, session_id, index, conn):
+        seen.append(conv_data)
+        return {"success": True, "message_count": 1, "conversation_id": f"c{index}"}
+
+    parser._process_single_conversation_optimized = fake_store
+
+    real_to_thread = asyncio.to_thread
+    to_thread_calls = []
+
+    async def spy_to_thread(func, *args, **kwargs):
+        to_thread_calls.append((func, args, kwargs))
+        return await real_to_thread(func, *args, **kwargs)
+
+    with patch("apps.chatgpt_parser.asyncio.to_thread", side_effect=spy_to_thread):
+        events = [
+            e
+            async for e in parser.parse_conversations_production(str(export_file), "sess")
+        ]
+
+    assert any(e.get("phase") == "completed" for e in events)
+    # The generator really was consumed via the (now-threaded) batch pulls.
+    assert seen == [{"id": "c1"}, {"id": "c2"}, {"id": "c3"}]
+
+    batch_pull_calls = [
+        call for call in to_thread_calls if call[0] is not parser._count_conversations
+    ]
+    assert batch_pull_calls, (
+        "expected at least one asyncio.to_thread call for the LARGE-path "
+        f"batch pull specifically, distinct from the pre-existing "
+        f"_count_conversations call site (saw {len(to_thread_calls)} "
+        "to_thread call(s) total, all of them the _count_conversations "
+        "call) — the batch pull must go through asyncio.to_thread, not run "
+        "bare on the event loop"
+    )
 
 
 def test_iter_conversations_yields_one_item_at_a_time(tmp_path):

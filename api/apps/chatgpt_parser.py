@@ -160,21 +160,32 @@ class ProductionChatGPTParser:
 
         `file_path` points at a file already on disk (written by tusd, or by
         the direct-upload route below via a temp file) — never a fully
-        buffered UploadFile. Parsing runs in a thread because ijson's
-        iteration is synchronous and must not block the event loop.
+        buffered UploadFile. ijson's iteration is synchronous, and every
+        parsing/generator step in this method runs via `asyncio.to_thread`
+        so it never blocks the event loop — this backend runs as a single
+        API process, and a blocking parse call anywhere on the loop stalls
+        every other concurrent request for its duration.
 
         Two passes over the file, deliberately:
 
         1. `_count_conversations` — an O(1)-memory event-level count that
            materializes nothing, used to pick the strategy *before* anything
-           is parsed into Python objects.
+           is parsed into Python objects. Runs in a thread.
         2. The strategy's own read.
 
         Only the LARGE strategy (1000+ conversations) truly streams item by
         item, via `_iter_conversations` — that is the RAM-peak case this
         plan exists to remove. SMALL and MEDIUM keep materializing a bounded
-        list via `_stream_conversations`: under 1000 conversations is safe to
-        hold in memory, and batch slicing there is simpler than a generator.
+        list via `_stream_conversations`, itself run in a thread: under 1000
+        conversations is safe to hold in memory, and batch slicing there is
+        simpler than a generator. LARGE instead pulls bounded micro-batches
+        off `_iter_conversations` via `itertools.islice`, and — as of this
+        fix — that pull also runs in a thread (`_process_large_streaming`):
+        it was previously driven directly on the event loop, which
+        satisfied the no-single-object-holds-the-whole-list half of this
+        plan's invariant but not the must-not-block-the-event-loop half.
+        With that fixed, all three strategies now keep ijson's synchronous
+        work off the event loop.
         """
         import os
 
@@ -348,9 +359,13 @@ class ProductionChatGPTParser:
         the generator is exhausted or closed. `_process_large_streaming`
         consumes it fully.
 
-        Driven directly on the event loop by `_process_large_streaming`
-        between its async DB calls — per-item ijson work is short, unlike the
-        whole-file materializing parse in `_stream_conversations`.
+        Each pull against this generator (an `itertools.islice` micro-batch,
+        see `_process_large_streaming`) is driven via `asyncio.to_thread`,
+        not directly on the event loop: per-item ijson work is synchronous,
+        and on this single-process API a blocking call anywhere on the loop
+        stalls every other concurrent request for its duration, so the
+        thread-hop applies here the same as it does to the whole-file
+        materializing parse in `_stream_conversations`.
         """
         shape = self._peek_top_level_shape(file_path)
 
@@ -578,6 +593,16 @@ class ProductionChatGPTParser:
         pre-pass in `parse_conversations_production` and is only used for
         progress/ETA reporting — the loop terminates when the iterator runs
         dry, not when the counter reaches it.
+
+        Each micro-batch pull runs via `asyncio.to_thread` (spec §4.3):
+        `conversations_iter` drives ijson's synchronous parser, so pulling
+        from it on the bare event loop would block every other concurrent
+        request for the pull's duration — the same reason every other ijson
+        call in this file (`_count_conversations`, `_stream_conversations`)
+        already runs off-loop. Only one pull against the generator is ever
+        outstanding at a time (this loop is not concurrent with itself), so
+        there is no cross-thread synchronization to add beyond the
+        `to_thread` wrapper itself.
         """
 
         yield {
@@ -595,7 +620,15 @@ class ProductionChatGPTParser:
 
         try:
             while True:
-                batch = list(itertools.islice(conversations_iter, stream_batch_size))
+                # Pulling the micro-batch off the generator drives ijson's
+                # synchronous iteration (see `_iter_conversations`), so it
+                # runs in a thread like every other ijson call in this file
+                # — this loop never has more than one outstanding pull
+                # against the generator at a time, so there is no
+                # thread-safety concern to design around here.
+                batch = await asyncio.to_thread(
+                    lambda: list(itertools.islice(conversations_iter, stream_batch_size))
+                )
                 if not batch:
                     break
                 is_last_batch = len(batch) < stream_batch_size
