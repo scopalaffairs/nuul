@@ -9,7 +9,7 @@
  * and went nowhere, with no error at the call site.
  */
 import { describe, it, expect } from "vitest";
-import { resolveApiBase, AppConfig } from "./app-config.js";
+import { resolveApiBase, resolveTusBaseUrl, AppConfig } from "./app-config.js";
 
 describe("resolveApiBase", () => {
   it("uses the explicit dev port on localhost", () => {
@@ -34,12 +34,28 @@ describe("AppConfig.api.baseUrl", () => {
   });
 });
 
+describe("resolveTusBaseUrl", () => {
+  it("bypasses the proxy on localhost, hitting tusd's host-forwarded port directly", () => {
+    // npm run dev runs as a bare host process (frontend/CLAUDE.md's
+    // "Development" section) — there is no dev-mode frontend service on the
+    // agentic-network Docker bridge, so Vite's proxy target `http://tusd:1080`
+    // (vite.config.js) can never resolve from here. docker-compose.yml maps
+    // the tusd container's port 1080 to the host's 1090, so localhost must
+    // bypass the proxy and hit that forwarded port directly — exactly how
+    // resolveApiBase bypasses it for the API on :8000.
+    expect(resolveTusBaseUrl("localhost")).toBe("http://localhost:1090/api/uploads/tus/");
+  });
+
+  it("is the same-origin path everywhere else, proxied to tusd by nginx", () => {
+    expect(resolveTusBaseUrl("scopallab")).toBe("/api/uploads/tus/");
+    expect(resolveTusBaseUrl("100.64.0.1")).toBe("/api/uploads/tus/");
+    expect(resolveTusBaseUrl("kb.example.com")).toBe("/api/uploads/tus/");
+  });
+});
+
 describe("AppConfig.api.tusBaseUrl", () => {
-  it("is always the same-origin path nginx/Vite proxy to tusd, regardless of host", () => {
-    // Unlike baseUrl, tusBaseUrl never branches on hostname: there is no
-    // FastAPI-side handler for tus traffic to hit directly on :8000, only
-    // the web-server layer (nginx in prod, Vite's dev proxy locally)
-    // reverse-proxies this exact path to tusd.
-    expect(AppConfig.api.tusBaseUrl).toBe("/api/uploads/tus/");
+  it("resolves at access time rather than being frozen at import", () => {
+    // jsdom serves as localhost by default.
+    expect(AppConfig.api.tusBaseUrl).toBe(resolveTusBaseUrl(window.location.hostname));
   });
 });

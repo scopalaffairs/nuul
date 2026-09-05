@@ -26,18 +26,33 @@ export function resolveApiBase(hostname = window.location.hostname) {
   return hostname === "localhost" ? "http://localhost:8000" : "";
 }
 
+/**
+ * The tusd base URL, chosen at runtime.
+ *
+ * Same-origin everywhere *except* localhost — the opposite proxy story from
+ * `resolveApiBase`, but for the same reason it branches at all. In
+ * production, nginx reverse-proxies `/api/uploads/tus/` to the `tusd`
+ * container (see `frontend/nginx.conf`). `npm run dev` (the documented local
+ * workflow, see this package's CLAUDE.md "Development" section) runs as a
+ * bare host process, not inside `docker-compose.yml`'s `agentic-network`
+ * bridge, so `vite.config.js`'s dev-proxy target `http://tusd:1080` cannot
+ * resolve from there no matter what path hits it. `docker-compose.yml` maps
+ * the `tusd` service's container port 1080 to the host's 1090
+ * (`127.0.0.1:1090:1080`), so localhost bypasses the proxy entirely and hits
+ * that host-forwarded port directly — mirroring exactly how
+ * `resolveApiBase` bypasses the proxy for the API on `:8000`.
+ */
+export function resolveTusBaseUrl(hostname = window.location.hostname) {
+  return hostname === "localhost" ? "http://localhost:1090/api/uploads/tus/" : "/api/uploads/tus/";
+}
+
 export const AppConfig = {
   api: {
     get baseUrl() {
       return resolveApiBase();
     },
     get tusBaseUrl() {
-      // Always same-origin: nginx (production) and Vite's dev-server proxy
-      // (local, npm run dev) both reverse-proxy this exact path to tusd —
-      // unlike plain API calls, there is no FastAPI-side handler for tus
-      // traffic to hit directly on :8000, only the web-server layer proxies
-      // it. See frontend/nginx.conf and vite.config.js's server.proxy.
-      return "/api/uploads/tus/";
+      return resolveTusBaseUrl();
     },
     timeout: 30000,
   },
