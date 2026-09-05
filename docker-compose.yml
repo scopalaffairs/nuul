@@ -68,7 +68,12 @@ services:
       - -hooks-enabled-events=pre-create,post-finish
       - -upload-dir=/data
       - -expire-in-seconds=86400
-      - -behind-proxy=false
+      # Reverse-proxied under the frontend's nginx at this same path
+      # (frontend/nginx.conf) so browsers never need a second port —
+      # base-path must match exactly, or tusd's self-generated Location
+      # headers point at a path nginx isn't proxying.
+      - -base-path=/api/uploads/tus/
+      - -behind-proxy=true
     ports:
       - "127.0.0.1:1090:1080"
     volumes:

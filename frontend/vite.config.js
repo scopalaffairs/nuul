@@ -69,6 +69,16 @@ export default defineConfig({
     },
     // Proxy API requests to backend
     proxy: {
+      // More specific than '/api' below — must come first, or every
+      // /api/uploads/tus/* request would match '/api' instead and land on
+      // the api container rather than tusd. Mirrors frontend/nginx.conf's
+      // production proxy; tusd's own -base-path (docker-compose.yml) is set
+      // to this same path so its self-referential URLs stay valid here too.
+      '/api/uploads/tus': {
+        target: 'http://tusd:1080',
+        changeOrigin: true,
+        secure: false,
+      },
       '/api': {
         target: 'http://api:8000',
         changeOrigin: true,
