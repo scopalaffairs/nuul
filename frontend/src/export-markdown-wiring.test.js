@@ -63,4 +63,18 @@ describe("_exportMarkdown", () => {
     expect(downloadMarkdownFile).not.toHaveBeenCalled();
     expect(toast.warning).toHaveBeenCalledWith("Nichts zu exportieren.");
   });
+
+  it("shows a toast instead of failing silently when the derive/download step throws", async () => {
+    app.editor = { getContent: vi.fn(() => "Einkaufsliste") };
+    deriveExportFilename.mockImplementationOnce(() => {
+      throw new Error("boom");
+    });
+    vi.spyOn(toast, "error").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await app._exportMarkdown();
+
+    expect(downloadMarkdownFile).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith("Export fehlgeschlagen: boom");
+  });
 });

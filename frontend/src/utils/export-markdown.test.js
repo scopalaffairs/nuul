@@ -20,6 +20,12 @@ describe("deriveExportFilename", () => {
     expect(deriveExportFilename(longLine, fallbackDate)).toBe("2026-03-05.md");
   });
 
+  it("treats a first line of exactly 60 characters as a title, pinning the <= boundary", () => {
+    const exactlySixty = "A".repeat(60);
+    expect(exactlySixty.length).toBe(60);
+    expect(deriveExportFilename(exactlySixty, fallbackDate)).toBe(`${exactlySixty}.md`);
+  });
+
   it("falls back to the date when the first line ends in sentence punctuation, even if short", () => {
     expect(deriveExportFilename("Das war ein guter Tag.", fallbackDate))
       .toBe("2026-03-05.md");

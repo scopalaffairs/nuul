@@ -778,10 +778,15 @@ class FocusWriterApp {
       toast.warning('Nichts zu exportieren.');
       return;
     }
-    const { deriveExportFilename, downloadMarkdownFile } = await import('./utils/export-markdown.js');
-    const fallbackDate = this._noteDates?.createdAt ? new Date(this._noteDates.createdAt) : new Date();
-    const filename = deriveExportFilename(content, fallbackDate);
-    downloadMarkdownFile(filename, content);
+    try {
+      const { deriveExportFilename, downloadMarkdownFile } = await import('./utils/export-markdown.js');
+      const fallbackDate = this._noteDates?.createdAt ? new Date(this._noteDates.createdAt) : new Date();
+      const filename = deriveExportFilename(content, fallbackDate);
+      downloadMarkdownFile(filename, content);
+    } catch (error) {
+      console.error('Export fehlgeschlagen:', error);
+      toast.error(`Export fehlgeschlagen: ${error.message}`);
+    }
   }
 
   /**
