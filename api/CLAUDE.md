@@ -375,7 +375,7 @@ Two things worth knowing before you read a result:
     < api/migrations/007_work_compositions.sql
   ```
 
-  `python -m pytest tests/ -q` against `agentic` is **251 passed, 0 failed**
+  `python -m pytest tests/ -q` against `agentic` is **256 passed, 0 failed**
   (2026-08-30). The `tests/characterization/test_contract.py` snapshot files
   (`api_surface.json`, `baseline_root.json`) were regenerated for the new
   `/api/works/*` paths and the changed root-endpoint payload as part of this
@@ -390,12 +390,19 @@ Two things worth knowing before you read a result:
   # apply tables.sql / migrations 001-00N against agentic_dryrun, verify, then:
   ssh scopallab 'docker exec agentic-postgres psql -U agent -d agentic -c "DROP DATABASE agentic_dryrun;"'
   ```
+
 - **`test_canvas_routes.py` skips itself when no database is reachable**, so a
   clean run outside the compose network can mean 24 canvas tests never ran.
 - There is **no** conftest opt-out for the ML background pipeline. `TESTING=true`
   is set in `tests/conftest.py` but nothing reads it. Tests that create messages
   should pass `auto_embed=false` / `auto_tag=false`, or TestClient will run the
   real embedding pipeline in-process and can OOM-kill pytest.
+
+`POST /api/kb/{message_id}/suggest-links` uses the async OpenAI client and a
+30-second service deadline. A deadline maps to 504; any other upstream LLM
+failure maps to 502. Do not replace either with an empty suggestion list: the
+frontend keeps failures visibly retryable and treats an empty list as a real
+successful result.
 
 ### Database Management (`scripts/init_db.py`)
 

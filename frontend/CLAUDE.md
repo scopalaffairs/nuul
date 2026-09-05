@@ -72,7 +72,7 @@ import { walkLiveSources } from './src/styles/live-sources.js';
 | Module | Role |
 |---|---|
 | `src/components/app-shell.js` | Header, command pill, workspace segmented control, bottom nav, save state. Renders both navigations from `WORKSPACES`/`PANELS` and names no workspace itself. |
-| `src/components/context-panel.js` | Kontext: related notes, search hits, ego-graph, backlinks, Vorschläge. The rail on desktop, a full-screen view on phone. |
+| `src/components/context-panel.js` | Kontext: related notes, search hits, ego-graph, backlinks, Vorschläge. Suggestion failures stay retryable and surface the server error instead of looking like an empty success. The rail on desktop, a full-screen view on phone. |
 | `src/components/sheet.js` | The bottom-sheet primitive every phone menu and confirm uses. |
 | `src/components/command-palette.js` | ⌘K / Ctrl+K search and commands. Full-screen on phone. |
 | `src/components/conversation-toc.js` | Table of contents for the conversation modal. |
@@ -98,10 +98,10 @@ import { walkLiveSources } from './src/styles/live-sources.js';
 
 | Module | Role |
 |---|---|
-| `src/components/work-binder.js` | The Binder: accessible outline tree (`role="tree"`) for the Work open in `main-focus.js`. Pointer drag and keyboard move/indent/outdent both funnel through one pure tree operation and one `store.mutate` call. Prepended inside `#ws-editor`, not a second workspace or a second right panel. |
+| `src/components/work-binder.js` | The Binder: accessible outline tree (`role="tree"`) for the Work open in `main-focus.js`, with explicit actions for a new Work Note, the current Note and a section. Pointer drag and keyboard move/indent/outdent both funnel through one pure tree operation and one `store.mutate` call. Prepended inside `#ws-editor`, not a second workspace or a second right panel. |
 | `src/components/work-inspector.js` | The Work Inspector: the right rail's second instrument (alongside Kontext), for a selected Work node's metadata — `titleOverride`, `synopsis`, `nodeStatus`, `kind`, `targetWords`, `includeInCompile`. Only one right-rail instrument is ever visible; see "Workspaces and panels" below. |
 | `src/services/work-client.js` | Wire mapping for `/api/works/*` — camelCase in, snake_case at the HTTP boundary only. A 409 throws `WorkConflictError` (carries `currentRevisionId`); other non-2xx throws `WorkRequestError`. |
-| `src/services/work-store.js` | Current Work state and serialized optimistic mutations (`open`, `create`, `mutate`, `removeNode`, `insertNote`, `subscribe`). `mutate` clones with `structuredClone`, replays the server's response, and fires `work-changed` only when the API reports a real structural change — not on a canonical no-op. |
+| `src/services/work-store.js` | Current Work state and serialized optimistic mutations (`open`, `create`, `mutate`, `removeNode`, `insertNote`, `insertContainer`, `subscribe`). `mutate` clones with `structuredClone`, replays the server's response, and fires `work-changed` only when the API reports a real structural change — not on a canonical no-op. |
 
 **Services**
 
@@ -412,7 +412,13 @@ keyboard move/indent/outdent action funnel through the same pure tree
 operation, then one `store.mutate` call — never a direct fetch, so removing
 a node from the Binder updates only the Work store and **never** calls
 `/api/messages/*`. Selecting a Binder node routes through `loadNote` to open
-it in the editor and switches the right rail to Work Inspector.
+it in the editor and switches the right rail to Work Inspector. The Binder's
+three explicit actions create a new Note for this Work, insert the Note already
+open in the editor, or create a container section. A newly created Note is
+attached exactly once after its first successful save; leaving it before that
+save cancels the pending attachment. Opening a replacement Work is transactional
+from the UI's perspective: if loading the replacement fails, the current Work
+and its Binder remain open.
 
 **Work Inspector** (`work-inspector.js`) is the right rail's second
 instrument, mounted beside — not replacing — `context-panel.js` inside the

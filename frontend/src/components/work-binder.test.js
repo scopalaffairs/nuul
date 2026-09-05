@@ -6,6 +6,9 @@ import { AppShell } from "./app-shell.js";
 import { closeAllSheets } from "./sheet.js";
 import { moveWorkNode, WorkBinder } from "./work-binder.js";
 
+const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }));
+vi.mock("../utils/toast.js", () => ({ default: { error: toastError } }));
+
 function node(overrides = {}) {
   return {
     nodeId: "node-1",
@@ -66,6 +69,16 @@ function fakeStore(initialWork) {
       for (const listener of listeners) listener({ type: "work-changed", work: store.work });
       return store.work;
     }),
+    insertContainer: vi.fn(async () => {
+      store.work.nodes.push(node({
+        nodeId: "new-container",
+        noteId: null,
+        position: store.work.nodes.filter((entry) => entry.parentNodeId == null).length,
+        titleOverride: "Neuer Abschnitt",
+      }));
+      for (const listener of listeners) listener({ type: "work-changed", work: store.work });
+      return store.work;
+    }),
     listenerCount: () => listeners.size,
     emit: () => {
       for (const listener of listeners) listener({ type: "work-changed", work: store.work });
@@ -82,6 +95,8 @@ function mountBinder(options = {}) {
     onOpenNote,
     onSelectNode: options.onSelectNode || vi.fn(),
     onShowOnCanvas: options.onShowOnCanvas || vi.fn(),
+    onCreateNote: options.onCreateNote || vi.fn(),
+    onInsertCurrentNote: options.onInsertCurrentNote || vi.fn(),
     onClose: options.onClose || vi.fn(),
   });
   binder.mount(document.getElementById("ws-editor"));
@@ -91,6 +106,7 @@ function mountBinder(options = {}) {
 let originalFetch;
 
 beforeEach(() => {
+  toastError.mockReset();
   originalFetch = globalThis.fetch;
   document.body.innerHTML = `
     <div class="app-container">
@@ -172,6 +188,34 @@ describe("WorkBinder", () => {
     expect(tree.getAttribute("aria-label")).toBe("Werkstruktur");
     expect(items.map((item) => item.getAttribute("aria-level"))).toEqual(["1", "2"]);
     expect(items[0].getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("offers explicit actions to create, insert, and structure Work content", async () => {
+    const onCreateNote = vi.fn();
+    const onInsertCurrentNote = vi.fn();
+    const store = fakeStore(workWithNodes([]));
+    mountBinder({ store, onCreateNote, onInsertCurrentNote });
+
+    document.querySelector('[data-action="create-work-note"]').click();
+    document.querySelector('[data-action="insert-current-note"]').click();
+    document.querySelector('[data-action="add-container"]').click();
+
+    await vi.waitFor(() => expect(document.querySelector('[data-node-id="new-container"]')).toBeTruthy());
+    expect(onCreateNote).toHaveBeenCalledOnce();
+    expect(onInsertCurrentNote).toHaveBeenCalledOnce();
+    expect(store.insertContainer).toHaveBeenCalledOnce();
+  });
+
+  it("reports a rejected Work action and makes it retryable", async () => {
+    const onInsertCurrentNote = vi.fn().mockRejectedValue(new Error("offline"));
+    mountBinder({ onInsertCurrentNote });
+    const button = document.querySelector('[data-action="insert-current-note"]');
+
+    button.click();
+    await vi.waitFor(() => expect(onInsertCurrentNote).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(toastError).toHaveBeenCalledWith("Werk konnte nicht geändert werden: offline"));
+
+    expect(button.disabled).toBe(false);
   });
 
   it("selects a Note-backed node and opens it through the injected editor flow", () => {
@@ -504,7 +548,7 @@ describe("Work command", () => {
     expect(app.contextPanel.setInstrumentNavigation).toHaveBeenCalledWith({
       visible: true,
       active: "work-overview",
-      workMode: "work-node",
+      workMode: "work-overview",
     });
   });
 
@@ -564,5 +608,56 @@ describe("Work command", () => {
     expect(app._workStore.work.workId).toBe("work-2");
     expect(document.querySelectorAll("#ws-editor > .work-binder").length).toBe(1);
     expect(document.querySelector("#ws-editor > .work-binder .work-binder-title").textContent).toBe("Novel");
+  });
+
+  it("keeps the current Work open when loading the replacement fails", async () => {
+    const FocusWriterApp = (await import("../main-focus.js")).default;
+    const app = Object.create(FocusWriterApp.prototype);
+    app.loadNote = vi.fn();
+    app._setView = vi.fn(async () => {});
+    app._live = new Map();
+    app._apiBase = () => "";
+    app.editor = { focus: vi.fn() };
+    app.root = document.querySelector(".app-container");
+    app.contextPanel = {
+      hide: vi.fn(() => { document.querySelector(".context-panel").hidden = true; }),
+      show: vi.fn(() => { document.querySelector(".context-panel").hidden = false; }),
+      expand: vi.fn(),
+      setInstrumentNavigation: vi.fn(),
+    };
+    const response = (body) => ({ ok: true, status: 200, json: async () => body });
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce(response([{
+        work_id: "work-1", revision_id: "revision-1", title: "Essay", work_type: "essay", status: "active",
+      }]))
+      .mockResolvedValueOnce(response({
+        work_id: "work-1", revision_id: "revision-1", title: "Essay", work_type: "essay", status: "active", nodes: [],
+      }));
+    const firstOpen = app.openWorkBinder();
+    await vi.waitFor(() => expect(document.querySelector('[data-sheet-item="work-1"]')).toBeTruthy());
+    document.querySelector('[data-sheet-item="work-1"]').click();
+    await firstOpen;
+    const firstBinder = app._workBinder;
+    const firstStore = app._workStore;
+
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce(response([
+        { work_id: "work-1", revision_id: "revision-1", title: "Essay", work_type: "essay", status: "active" },
+        { work_id: "work-2", revision_id: "revision-2", title: "Novel", work_type: "book", status: "active" },
+      ]))
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+        statusText: "Unavailable",
+        json: async () => ({ detail: "offline" }),
+      });
+    const failedSwitch = app.openWorkBinder();
+    await vi.waitFor(() => expect(document.querySelector('[data-sheet-item="work-2"]')).toBeTruthy());
+    document.querySelector('[data-sheet-item="work-2"]').click();
+    await failedSwitch;
+
+    expect(app._workBinder).toBe(firstBinder);
+    expect(app._workStore).toBe(firstStore);
+    expect(document.querySelector("#ws-editor > .work-binder .work-binder-title").textContent).toBe("Essay");
   });
 });

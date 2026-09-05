@@ -61,7 +61,9 @@ knowing:
 - **Canvas boards** with typed, board-local connections (see "Canvas" below)
 - **Knowledge graph**: automatic `kb_edge` construction, ego-graph, backlinks
 - **AI connection suggestions** with a confirm/dismiss loop
-  (`api/routes/kb_suggestions.py`) surfaced as *Vorschläge* in Kontext
+  (`api/routes/kb_suggestions.py`) surfaced as *Vorschläge* in Kontext; LLM
+  generation is asynchronous, bounded to 30 seconds, and reports timeout or
+  upstream failure visibly while leaving the action retryable
 - **Semantic search**: `hybrid`, `quick`, `lexical`, `qdrant`
 - **Clustering** as a batch job feeding the graph's node colours — there is no
   Cluster View; it was removed 2026-07-28
@@ -70,7 +72,8 @@ knowing:
 - **Installable PWA**, precached shell, prompted updates
 - **Work composition foundation**: immutable, versioned Note-reference
   outlines (`/api/works`, `api/apps/work_composition.py`), a lazy Binder and
-  Work Inspector in the Write workspace, and an optional board-level Canvas
+  Work Inspector in the Write workspace, Binder actions to create/insert Notes
+  and sections, and an optional board-level Canvas
   `work_id` field that is fully plumbed and tested but not yet set by any
   shipped UI action — see `frontend/CLAUDE.md` → "Work composition" and
   `api/routes/CLAUDE.md` → "Works Routes". Migration 007 ran against the
@@ -120,7 +123,7 @@ KaTeX 0.16 / lowlight 3.1      # Formulas and code highlighting (lazy, desktop o
 DOMPurify 3.2.6                # XSS protection for user content
 Marked 16.2.0                  # Markdown parsing (lazy)
 vite-plugin-pwa 0.20           # Installable PWA, precached shell, prompted updates
-Vitest 2.1 + jsdom             # 656 tests in 61 files, incl. the guard suite
+Vitest 2.1 + jsdom             # 669 tests in 61 files, incl. the guard suite
 ```
 
 Force-Graph was removed in 2026-08 — nothing imported it. Font Awesome's CDN
@@ -491,7 +494,7 @@ be transcribed here and drifted from the script; the script is the reference.
 There are two real suites. `api/scripts/test_*.py` are **not** among them —
 those are manual smoke scripts that curl a running server.
 
-### Frontend — `npm test` (61 files, 656 tests)
+### Frontend — `npm test` (61 files, 669 tests)
 
 ```bash
 cd frontend
@@ -536,7 +539,7 @@ ssh scopallab "docker exec -i agentic-postgres psql -U agent -d agentic -v ON_ER
   < api/migrations/007_work_compositions.sql
 ```
 
-`python -m pytest tests/ -q` against `agentic` is **251 passed, 0 failed**
+`python -m pytest tests/ -q` against `agentic` is **256 passed, 0 failed**
 (2026-08-30). The `tests/characterization/test_contract.py` snapshot files
 (`api_surface.json`, `baseline_root.json`) were regenerated for the new
 `/api/works/*` paths and the changed root-endpoint payload as part of this
