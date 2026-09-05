@@ -322,6 +322,56 @@ class LocalStorageAdapter:
         except Exception as e:
             raise RuntimeError(f"Failed to store file locally: {e}")
 
+    async def put_file(
+        self,
+        bucket: str,
+        key: str,
+        file_path: Union[str, Path],
+        content_type: Optional[str] = None,
+        metadata: Optional[dict] = None,
+    ) -> StoredObject:
+        """Store a file already on disk, streaming it into place rather than
+        requiring the caller to have already read it into a `bytes` object.
+
+        Sibling of `put_bytes` for path-based callers (e.g. tus-delivered
+        uploads) — same atomic-write-then-rename pattern, same `.meta`
+        sidecar, same `StoredObject` return shape. Not part of the
+        `StorageAdapter` Protocol; `S3StorageAdapter` is confirmed dead code
+        (see docs/CLAUDE.md -> "Dead code removed 2026-08-11") so there is no
+        second adapter to keep in sync.
+        """
+        dest_path = self._get_file_path(bucket, key)
+        self._ensure_parent_dir(dest_path)
+
+        try:
+            temp_path = dest_path.with_suffix('.tmp')
+            with open(file_path, 'rb') as src, open(temp_path, 'wb') as dst:
+                shutil.copyfileobj(src, dst)
+            temp_path.rename(dest_path)
+
+            if metadata or content_type:
+                meta_path = dest_path.with_suffix('.meta')
+                meta_data = {}
+                if content_type:
+                    meta_data['content_type'] = content_type
+                if metadata:
+                    meta_data.update(metadata)
+
+                import json
+                meta_path.write_text(json.dumps(meta_data))
+
+            stat = dest_path.stat()
+            return StoredObject(
+                bucket=bucket,
+                key=key,
+                size_bytes=stat.st_size,
+                last_modified=datetime.fromtimestamp(stat.st_mtime),
+                content_type=content_type
+            )
+
+        except Exception as e:
+            raise RuntimeError(f"Failed to store file locally: {e}")
+
     async def get_bytes(self, bucket: str, key: str) -> bytes:
         """Retrieve bytes data from local filesystem."""
         file_path = self._get_file_path(bucket, key)

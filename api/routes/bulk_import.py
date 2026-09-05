@@ -298,11 +298,12 @@ class BulkImportManager:
         `chatgpt_production` streams via ProductionChatGPTParser (Task 5).
         `bulk_import` streams via `_process_file_content_from_path` (Task 6),
         which delegates to the same `_process_file_content` /
-        `_store_messages` chain the multi-file upload route uses. `media` is
-        not yet implemented (Task 7) and falls through to the `else` branch
-        below, which preserves the exact placeholder behavior Task 3 shipped
-        (mark the job completed) so that upload_type keeps working unchanged
-        until its task lands.
+        `_store_messages` chain the multi-file upload route uses. `media`
+        streams via `MediaService.ingest_file_from_path` (Task 7). The final
+        `else` is a defensive fallback that is unreachable in practice —
+        Task 2's pre-create hook already restricts upload_type to
+        {"chatgpt_production", "bulk_import", "media"} — kept rather than
+        removed.
         """
         try:
             if upload_type == "chatgpt_production":
@@ -351,9 +352,27 @@ class BulkImportManager:
                     self.jobs[job_id].completed_at = datetime.utcnow()
                 finally:
                     db.close()
+            elif upload_type == "media":
+                from routes.media import media_service
+                from uuid import uuid4
+
+                filename = metadata.get("original_filename", "upload")
+                mime_type = metadata.get("mime_type", "application/octet-stream")
+                await media_service.ingest_file_from_path(
+                    file_path=file_path,
+                    filename=filename,
+                    mime_type=mime_type,
+                    owner_id=uuid4(),
+                    visibility=metadata.get("visibility", "private"),
+                )
+                self.jobs[job_id].status = "completed"
+                self.jobs[job_id].progress["processed"] = 1
+                self.jobs[job_id].completed_at = datetime.utcnow()
             else:
-                # Placeholder until Task 7 (media) lands — real adapter
-                # replaces this branch.
+                # Unreachable in practice — Task 2's pre-create hook already
+                # restricts upload_type to {"chatgpt_production",
+                # "bulk_import", "media"}. Kept as a defensive fallback
+                # rather than removed.
                 self.jobs[job_id].status = "completed"
                 self.jobs[job_id].progress["processed"] = 1
                 self.jobs[job_id].completed_at = datetime.utcnow()

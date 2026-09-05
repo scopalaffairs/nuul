@@ -113,8 +113,18 @@ async def upload_media(
             "url": "/api/media/render/sha256_hash"
         }
     """
-    # Read file data
-    file_data = await file.read()
+    # Stream the upload to a temp file on disk in chunks — never buffer the
+    # whole body in memory. `ingest_file_from_path` hashes and stores from
+    # this path directly, so a large video/audio/PDF upload never has its
+    # full bytes held in one `bytes` object (images still get bytes-loaded
+    # once, internally, for the existing PIL-based metadata/rendition step —
+    # see media_service.py's ingest_file_from_path docstring).
+    import tempfile
+
+    with tempfile.NamedTemporaryFile(delete=False) as tmp:
+        tmp_path = tmp.name
+        while chunk := await file.read(1024 * 1024):
+            tmp.write(chunk)
 
     # Determine MIME type
     mime_type = file.content_type or "application/octet-stream"
@@ -127,8 +137,8 @@ async def upload_media(
     # and come back as 500, which told the client the server was broken when
     # the request was simply not acceptable.
     try:
-        result = await media_service.ingest_file(
-            file_data=file_data,
+        result = await media_service.ingest_file_from_path(
+            file_path=tmp_path,
             filename=file.filename,
             mime_type=mime_type,
             owner_id=owner_id,
@@ -136,6 +146,8 @@ async def upload_media(
         )
     except ValueError as err:
         raise HTTPException(status_code=400, detail=str(err))
+    finally:
+        os.unlink(tmp_path)
 
     try:
 
@@ -204,13 +216,26 @@ async def upload_media(
         db.commit()
 
         # Trigger OCR in background for images and PDFs
+        #
+        # The upload is now streamed to a temp file and stored via
+        # ingest_file_from_path (see above), and that temp file is already
+        # unlinked by the time we get here — there is no `file_data` bytes
+        # object left over the way there was under the old ingest_file(bytes)
+        # path. Read the bytes back from storage instead: the file is already
+        # durably stored at this point, so this is the same approach
+        # `trigger_ocr` (below) already uses to (re-)run OCR for existing
+        # media.
         if background_tasks and media_entity.mime and (
             media_entity.mime.startswith("image/") or media_entity.mime == "application/pdf"
         ):
+            ocr_file_data = await storage_adapter.get_bytes(
+                bucket=media_entity.storage_bucket,
+                key=media_entity.storage_key_original,
+            )
             background_tasks.add_task(
                 _run_ocr_background,
                 media_entity.sha256,
-                file_data,
+                ocr_file_data,
                 media_entity.mime,
             )
 

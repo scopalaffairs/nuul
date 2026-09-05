@@ -141,10 +141,17 @@ def test_create_job_from_path_reaches_completed_status(tmp_path):
     We call _process_streamed_file directly and await it rather than going
     through asyncio.create_task, so the assertion doesn't race the
     background task (this does not change production behavior — production
-    still schedules via create_task in create_job_from_path)."""
+    still schedules via create_task in create_job_from_path).
+
+    Task 7 wired upload_type == "media" to a real
+    MediaService.ingest_file_from_path() call (previously this branch was
+    a placeholder that always completed regardless of file content), so
+    the metadata here now needs a mime_type MediaService actually allows —
+    matching what routes/uploads.py's real tus metadata carries for a media
+    upload — for the job to reach "completed" rather than "failed"."""
     job_id = "streamed-job-id"
     test_file = tmp_path / "streamed-upload"
-    test_file.write_text('{"conversations": []}')
+    test_file.write_text("not really a pdf, just exercising the dispatch path")
 
     from routes.bulk_import import BulkImportStatus
     from datetime import datetime
@@ -160,7 +167,14 @@ def test_create_job_from_path_reaches_completed_status(tmp_path):
 
     asyncio.run(
         bulk_manager._process_streamed_file(
-            job_id, "media", str(test_file), {"upload_type": "media"}
+            job_id,
+            "media",
+            str(test_file),
+            {
+                "upload_type": "media",
+                "mime_type": "application/pdf",
+                "original_filename": "streamed-upload.pdf",
+            },
         )
     )
 

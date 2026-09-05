@@ -9,6 +9,7 @@ import hashlib
 import io
 import json
 import mimetypes
+import os
 from datetime import datetime
 from typing import Dict, List, Optional, Tuple, Any, NamedTuple
 from uuid import UUID, uuid4
@@ -176,6 +177,112 @@ class MediaService:
         
         processing_time = (datetime.now() - start_time).total_seconds() * 1000
         
+        return ProcessingResult(
+            media=media,
+            renditions_created=renditions,
+            processing_time_ms=int(processing_time)
+        )
+
+    async def ingest_file_from_path(
+        self,
+        file_path: str,
+        filename: str,
+        mime_type: str,
+        owner_id: UUID,
+        visibility: str = "private"
+    ) -> ProcessingResult:
+        """Path-based sibling of ingest_file() for tus-delivered uploads.
+
+        Hashes and stores the original file by streaming from disk — no
+        single `bytes` object ever holds the whole file for that path. Image
+        metadata/rendition generation is unavoidably bytes-based (PIL decodes
+        the whole image in memory regardless of input source) and is the one
+        place this function still reads the file fully into memory, exactly
+        as `ingest_file` already does — see
+        docs/superpowers/specs/2026-09-04-upload-streaming-design.md §4.3.
+        Non-image files (video/audio/PDF — typically the larger uploads) never
+        have their bytes materialized by this function at all.
+
+        This intentionally duplicates a small amount of `ingest_file`'s
+        entity-construction logic rather than delegating to it: delegating
+        (`return await self.ingest_file(file_data=<fully-read-bytes>, ...)`)
+        would defeat the entire point, since the whole file would then be
+        materialized in memory before the streaming hash/store path ever ran.
+        """
+        start_time = datetime.now()
+
+        file_size = os.path.getsize(file_path)
+        if file_size > self.max_file_size_bytes:
+            raise ValueError(f"File size exceeds maximum of {self.max_file_size_bytes // (1024*1024)}MB")
+        if mime_type not in self.allowed_mimes:
+            raise ValueError(f"MIME type {mime_type} not allowed")
+
+        sha256 = hashlib.sha256()
+        with open(file_path, "rb") as f:
+            while chunk := f.read(1024 * 1024):
+                sha256.update(chunk)
+        sha256_hash = sha256.hexdigest()
+
+        # Virus scanning is a stub today (`_virus_scan` always returns "clean"
+        # / "skipped") and disabled at the singleton level
+        # (`enable_virus_scan=False` in routes/media.py) — see
+        # docs/superpowers/OPEN-FINDINGS.md. Not wired here: it would need
+        # bytes, same limitation `ingest_file` already has if scanning is ever
+        # turned on. Guard so this doesn't silently skip a real scan if
+        # someone enables it later without revisiting this path.
+        if self.enable_virus_scan:
+            raise NotImplementedError(
+                "ingest_file_from_path does not support virus scanning yet — "
+                "enable_virus_scan is currently False everywhere it's constructed"
+            )
+
+        width, height = None, None
+        exif_data = None
+        file_data_for_renditions = None
+        if mime_type.startswith('image/'):
+            with open(file_path, "rb") as f:
+                file_data_for_renditions = f.read()
+            width, height, exif_data = await self._process_image_metadata(
+                file_data_for_renditions, strip_gps=self.strip_exif
+            )
+
+        storage_key = self._generate_storage_key(sha256_hash, 'original')
+        await self.storage.put_file(
+            bucket=self.default_bucket,
+            key=storage_key,
+            file_path=file_path,
+            content_type=mime_type,
+            metadata={
+                'original_filename': filename,
+                'owner_id': str(owner_id),
+                'visibility': visibility
+            }
+        )
+
+        media = Media(
+            sha256=sha256_hash,
+            mime=mime_type,
+            size_bytes=file_size,
+            width=width,
+            height=height,
+            storage_bucket=self.default_bucket,
+            storage_key_original=storage_key,
+            created_at=datetime.utcnow(),
+            owner_id=owner_id,
+            visibility=Visibility.from_string(visibility),
+            exif=exif_data
+        )
+
+        renditions = []
+        if mime_type.startswith('image/') and file_data_for_renditions is not None:
+            renditions = await self._generate_image_renditions(
+                file_data_for_renditions, sha256_hash, mime_type
+            )
+            for rendition in renditions:
+                media.add_rendition(rendition)
+
+        processing_time = (datetime.now() - start_time).total_seconds() * 1000
+
         return ProcessingResult(
             media=media,
             renditions_created=renditions,
