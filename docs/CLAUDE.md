@@ -109,6 +109,7 @@ Pydantic 2.5.0                 # Data validation and serialization
 Sentence Transformers 2.2.2    # Embedding models (CPU optimized)
 OpenAI 1.102.0                 # GPT-4 for classification and chat
 Dependency Injector 4.48.1     # IoC container (boot config + qdrant_export)
+ijson 3.3.0                    # Streaming JSON parsing for ChatGPT/Claude exports
 ```
 
 ### Frontend (Modern JavaScript + D3)
@@ -136,7 +137,8 @@ Detail lives in `frontend/CLAUDE.md`, which is guarded against drift by
 ```
 Docker Compose                 # Multi-container orchestration
 PostgreSQL 15 + pgvector       # Vector-enabled database
-Qdrant Vector DB              # Dedicated vector storage  
+Qdrant Vector DB              # Dedicated vector storage
+tusd                          # Resumable upload transport (tus protocol)
 Adminer                       # Database admin interface
 Hot Module Reload             # Frontend development
 Volume Mounting               # Development file sync
@@ -159,6 +161,7 @@ open http://localhost:5173           # Frontend (Vite dev server)
 open http://localhost:8000/docs      # API documentation  
 open http://localhost:8080           # Database admin (Adminer)
 open http://localhost:6333/dashboard # Qdrant vector DB dashboard
+curl -i http://localhost:1090/files/ # tusd (resumable upload transport)
 ```
 
 ### API Testing & Usage
