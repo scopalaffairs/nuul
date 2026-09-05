@@ -258,6 +258,45 @@ class BulkImportManager:
 
         return job_id
 
+    def create_job_from_path(
+        self, job_id: str, upload_type: str, file_path: str, metadata: dict
+    ) -> None:
+        """Entry point for tus-based uploads (api/routes/uploads.py).
+
+        Mirrors the job shape `create_job` creates, but starts from a file
+        already on disk instead of buffered UploadFile objects, and uses the
+        caller-supplied job_id (== the tus upload_id) instead of generating
+        one, so status polling and the replay endpoint can address it.
+        """
+        self.jobs[job_id] = BulkImportStatus(
+            job_id=job_id,
+            status="processing",
+            progress={"processed": 0, "total": 1, "errors": 0},
+            results={},
+            started_at=datetime.utcnow(),
+            error_log=[],
+        )
+        asyncio.create_task(
+            self._process_streamed_file(job_id, upload_type, file_path, metadata)
+        )
+
+    async def _process_streamed_file(
+        self, job_id: str, upload_type: str, file_path: str, metadata: dict
+    ) -> None:
+        """Filled in by Tasks 5-7 per upload_type; Task 3 only needs the job to
+        reach 'completed' so status polling and the replay path are provable."""
+        try:
+            # Placeholder until Task 5/6/7 land — real adapters replace this body.
+            self.jobs[job_id].status = "completed"
+            self.jobs[job_id].progress["processed"] = 1
+            self.jobs[job_id].completed_at = datetime.utcnow()
+        except Exception as exc:
+            self.jobs[job_id].status = "failed"
+            self.jobs[job_id].progress["errors"] = 1
+            self.jobs[job_id].error_log.append(str(exc))
+            self.jobs[job_id].completed_at = datetime.utcnow()
+            print(f"❌ Streamed import failed for job {job_id}: {exc}")
+
     async def process_preloaded_files(
         self,
         job_id: str,
