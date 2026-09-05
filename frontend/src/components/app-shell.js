@@ -8,6 +8,7 @@
 import viewport from "../services/viewport.js";
 import { openSheet } from "./sheet.js";
 import { WORKSPACES, PANELS } from "../workspaces/registry.js";
+import { icon } from "../assets/icons.js";
 
 const BRAND = "Nuul";
 
@@ -26,6 +27,7 @@ export class AppShell {
 
     this.header = document.getElementById("appHeader");
     this.nav = document.getElementById("bottomNav");
+    this.root = this.header?.closest(".app-container") || null;
 
     // Bottom nav and the phone format bar both dock at the same spot with
     // the same z-index (see focus-writer.css .bubble-menu.format-bar). They
@@ -45,6 +47,7 @@ export class AppShell {
 
     this._renderHeader();
     this._renderNav();
+    this._renderFocusExit();
     this._attach();
 
     viewport.onKeyboard((state) => this.handleKeyboard(state));
@@ -85,6 +88,17 @@ export class AppShell {
       PANELS.map((p) => item(p, "data-panel")).join("");
   }
 
+  _renderFocusExit() {
+    if (!this.root) return;
+    this.focusExit = document.createElement("button");
+    this.focusExit.className = "focus-fullscreen-exit";
+    this.focusExit.type = "button";
+    this.focusExit.setAttribute("aria-label", "Full Focus beenden");
+    this.focusExit.title = "Full Focus beenden (Esc)";
+    this.focusExit.innerHTML = icon("compress");
+    this.root.appendChild(this.focusExit);
+  }
+
   _attach() {
     const activate = (e) => {
       const panelBtn = e.target.closest("[data-panel]");
@@ -99,6 +113,7 @@ export class AppShell {
     this.nav.addEventListener("click", activate);
     this.header.querySelector("#viewSeg").addEventListener("click", activate);
     this.header.querySelector("#shellMore").addEventListener("click", () => this._openMoreSheet());
+    this.focusExit?.addEventListener("click", () => this.onCommand("focus-fullscreen"));
   }
 
   async _openMoreSheet() {
@@ -106,6 +121,7 @@ export class AppShell {
       title: "Aktionen",
       items: [
         { id: "work", iconName: "folder-open", label: "Werk öffnen", section: "Werk" },
+        { id: "focus-fullscreen", iconName: "expand", label: "Full Focus", section: "Darstellung" },
         { id: "theme-light", icon: "☼", label: "Helles Design", section: "Darstellung" },
         { id: "theme-system", icon: "◐", label: "Systemeinstellung folgen", section: "Darstellung" },
         { id: "theme-dark", icon: "●", label: "Dunkles Design", section: "Darstellung" },

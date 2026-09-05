@@ -77,6 +77,7 @@ export class FocusWriter {
     this.onNavigateBack = options.onNavigateBack || null;
     this.onNavigateForward = options.onNavigateForward || null;
     this.onNewSession = options.onNewSession || null;
+    this.onFocusFullscreen = options.onFocusFullscreen || null;
     this.onContentChange = options.onContentChange || null;
     this.autosaveDelay = options.autosaveDelay || 3000; // 3 seconds
 
@@ -263,6 +264,9 @@ export class FocusWriter {
             </button>
             ${noteNavigationMarkup()}
             <span class="toolbar-divider"></span>
+            <button class="toolbar-btn" data-action="focus-fullscreen" aria-label="Full Focus" title="Full Focus">
+              ${icon("expand")}
+            </button>
             <button class="toolbar-btn primary" data-action="save" aria-label="Speichern (Ctrl+S)" title="Speichern (Ctrl+S)">
               ${icon("floppy-disk")}
             </button>
@@ -699,6 +703,10 @@ export class FocusWriter {
 
       case "note-forward":
         this.onNavigateForward?.();
+        break;
+
+      case "focus-fullscreen":
+        this.onFocusFullscreen?.();
         break;
 
       // Save

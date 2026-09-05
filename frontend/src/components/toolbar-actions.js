@@ -47,6 +47,7 @@ export const OVERFLOW_ACTIONS = [
   { id: "audio", label: "Audio einfügen", iconName: "music" },
   { id: "pdf", label: "PDF einfügen", iconName: "file-pdf" },
   { id: "drawing", label: "Zeichnung einfügen", iconName: "pencil" },
+  { id: "focus-fullscreen", label: "Full Focus", iconName: "expand" },
   { id: "upload-files", label: "Dateien importieren", iconName: "file-arrow-up" },
   { id: "new-session", label: "Neue Session", iconName: "file-circle-plus" },
 ];
