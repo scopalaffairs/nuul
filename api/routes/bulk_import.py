@@ -337,6 +337,12 @@ class BulkImportManager:
                             self.jobs[job_id].progress["conversations_imported"] = (
                                 event["metrics"]["conversations_processed"]
                             )
+                            # One file per tus job — same as the bulk_import and
+                            # media branches below. Without this the frontend's
+                            # completion toast, which formats from `processed`,
+                            # reports "0 Dateien erfolgreich importiert" on a
+                            # fully successful ChatGPT import.
+                            self.jobs[job_id].progress["processed"] = 1
                             self.jobs[job_id].completed_at = datetime.utcnow()
                         elif phase == "error":
                             self.jobs[job_id].status = "failed"
@@ -658,14 +664,15 @@ class BulkImportManager:
     async def _process_file_content_from_path(
         self, file_path: str, filename: str, job: BulkImportStatus, db: Session
     ) -> List:
-        """Path-based sibling of _process_file_content for tus-delivered files —
-        reads in chunks instead of requiring the caller to have already
-        materialized the whole file as bytes.
+        """Path-based sibling of _process_file_content for tus-delivered files.
 
-        Markdown/txt notes are not the RAM-peak source this plan targets (that's
-        the multi-hundred-MB JSON export path, Task 5) — this still removes the
-        double-buffering of holding both the UploadFile's internal buffer and a
-        second `bytes` copy.
+        It reads the file in one `f.read()` — deliberately, not in chunks:
+        `_process_file_content` takes `bytes`, and markdown/txt notes are not
+        the RAM-peak source this plan targets (that's the multi-hundred-MB
+        JSON export path, Task 5, which streams item by item in
+        `apps/chatgpt_parser.py`). What this does remove is the
+        double-buffering of holding both the UploadFile's internal buffer and
+        a second `bytes` copy: only one copy of a small file exists here.
         """
         with open(file_path, "rb") as f:
             content = f.read()

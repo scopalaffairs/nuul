@@ -9,8 +9,23 @@
  * only `_addFiles()` -> `_syncUploadBtn()` clears that, and a disabled
  * button never fires a click in jsdom (matching real browsers).
  */
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { FileUploadModal } from "./file-upload-modal.js";
+import toast from "../utils/toast.js";
+
+vi.mock("../utils/toast.js", () => {
+  const loadingHandle = { update: vi.fn(), remove: vi.fn() };
+  return {
+    default: {
+      loading: vi.fn(() => loadingHandle),
+      success: vi.fn(),
+      error: vi.fn(),
+      warning: vi.fn(),
+      info: vi.fn(),
+      __loadingHandle: loadingHandle,
+    },
+  };
+});
 
 vi.mock("tus-js-client", () => {
   const startMock = vi.fn();
@@ -129,5 +144,111 @@ describe("FileUploadModal upload flow", () => {
       vi.useRealTimers();
       vi.unstubAllGlobals();
     }
+  });
+});
+
+/**
+ * The batch is one user action, so it gets exactly one ending.
+ *
+ * _pollJob used to own the ending itself — it removed the loading toast,
+ * raised a success/error toast and called close() on every terminal branch.
+ * That was correct when one request covered every file; since Task 9's
+ * per-file tus loop it means file 1 of N closes the modal and declares
+ * success while files 2..N keep uploading behind a dismissed toast.
+ */
+describe("FileUploadModal multi-file batch termination", () => {
+  /** Drives the mocked tus.Upload for `count` files, giving each its own job id. */
+  function armTus(tus, count) {
+    for (let n = 1; n <= count; n++) {
+      tus.Upload.mockImplementationOnce((file, opts) => {
+        const upload = {
+          options: opts,
+          url: `http://localhost:1080/api/uploads/tus/job${n}`,
+          // The real client calls onSuccess once the last chunk lands; the
+          // module-level mock never does, so drive it from start().
+          start: () => opts.onSuccess(),
+        };
+        return upload;
+      });
+    }
+  }
+
+  function twoFiles() {
+    return [
+      new File(["a"], "one.md", { type: "text/markdown" }),
+      new File(["b"], "two.md", { type: "text/markdown" }),
+    ];
+  }
+
+  async function runBatch(statusForJob) {
+    const tus = await import("tus-js-client");
+    tus.Upload.mockClear();
+    armTus(tus, 2);
+
+    vi.mocked(toast.success).mockClear();
+    vi.mocked(toast.error).mockClear();
+    vi.mocked(toast.warning).mockClear();
+    toast.__loadingHandle.remove.mockClear();
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url) => ({
+        ok: true,
+        json: async () => statusForJob(url),
+      }))
+    );
+    vi.useFakeTimers();
+
+    const modal = new FileUploadModal();
+    modal.open();
+    modal._addFiles(twoFiles());
+    const closeSpy = vi.spyOn(modal, "close");
+
+    modal.modal.querySelector("#fumUpload").click();
+    // Two files × one 2s poll tick each, plus slack.
+    await vi.advanceTimersByTimeAsync(10000);
+
+    return { modal, closeSpy };
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("ends the batch once — not once per file — when every file succeeds", async () => {
+    const { closeSpy } = await runBatch(() => ({
+      status: "completed",
+      progress: { processed: 1, total: 1, errors: 0 },
+    }));
+
+    expect(closeSpy).toHaveBeenCalledTimes(1);
+    expect(toast.__loadingHandle.remove).toHaveBeenCalledTimes(1);
+    expect(toast.success).toHaveBeenCalledTimes(1);
+    // Aggregated across the whole batch, not reported per file.
+    expect(toast.success).toHaveBeenCalledWith(
+      expect.stringContaining("2 Dateien")
+    );
+  });
+
+  it("keeps the modal open and the toast alive until a failing second file is reached", async () => {
+    const { modal, closeSpy } = await runBatch((url) =>
+      url.includes("job1")
+        ? { status: "completed", progress: { processed: 1, total: 1, errors: 0 } }
+        : { status: "failed", progress: { processed: 0, total: 1, errors: 1 } }
+    );
+
+    // File 1 completing must not have ended anything: no success toast, and
+    // the loading toast survived long enough for file 2 to be attempted.
+    expect(toast.success).not.toHaveBeenCalled();
+    const tus = await import("tus-js-client");
+    expect(tus.Upload).toHaveBeenCalledTimes(2);
+
+    // The failure ends the batch exactly once.
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(toast.__loadingHandle.remove).toHaveBeenCalledTimes(1);
+    // A failed batch leaves the modal open so the user can retry.
+    expect(closeSpy).not.toHaveBeenCalled();
+    expect(modal.modal).not.toBeNull();
   });
 });

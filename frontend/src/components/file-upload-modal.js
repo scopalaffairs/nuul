@@ -249,14 +249,34 @@ export class FileUploadModal {
     );
 
     // Sequential, not parallel: keeps progress reporting and error handling
-    // per-file simple, and matches today's single-request-for-all-files
-    // semantics closely enough that _pollJob's contract doesn't change.
+    // per-file simple.
+    //
+    // Terminal UI — removing the loading toast, the success/error toast and
+    // close() — lives HERE, once per batch, and never inside _pollJob. When
+    // _pollJob owned it (a leftover from the single-request-for-all-files
+    // era) file 1 of N closed the modal and declared success while this loop
+    // silently kept uploading files 2..N with the toast already gone.
+    let processed = 0;
+    let errors = 0;
+    let stillRunning = false;
+
     for (const file of this.pendingFiles) {
       try {
-        await this._uploadOneFile(file, { autoTag, cluster }, loadingToast);
+        const result = await this._uploadOneFile(
+          file,
+          { autoTag, cluster },
+          loadingToast
+        );
+        processed += result.processed;
+        errors += result.errors;
+        if (result.timedOut) stillRunning = true;
       } catch (err) {
         loadingToast.remove();
-        toast.error(`Upload fehlgeschlagen: ${err.message}`);
+        toast.error(
+          err.isImportFailure
+            ? err.message
+            : `Upload fehlgeschlagen: ${err.message}`
+        );
         uploadBtn.disabled = false;
         uploadBtn.innerHTML = `${icon("upload")} Hochladen`;
         return;
@@ -264,7 +284,15 @@ export class FileUploadModal {
     }
 
     loadingToast.remove();
-    toast.success("Dateien erfolgreich importiert.");
+    if (stillRunning) {
+      toast.warning("Import läuft noch im Hintergrund weiter.");
+    } else {
+      const msg =
+        errors > 0
+          ? `${processed} Datei${processed !== 1 ? "en" : ""} importiert, ${errors} Fehler.`
+          : `${processed} Datei${processed !== 1 ? "en" : ""} erfolgreich importiert.`;
+      errors > 0 ? toast.warning(msg) : toast.success(msg);
+    }
     this.close();
   }
 
@@ -290,8 +318,7 @@ export class FileUploadModal {
           const jobId = upload.url.split("/").pop();
           loadingToast.update("Verarbeite Dateien…", "loading");
           try {
-            await this._pollJob(jobId, loadingToast);
-            resolve();
+            resolve(await this._pollJob(jobId, loadingToast));
           } catch (err) {
             reject(err);
           }
@@ -302,6 +329,17 @@ export class FileUploadModal {
     });
   }
 
+  /**
+   * Polls one job to a terminal state and reports it back to _upload().
+   *
+   * Non-terminal by design: it updates the shared loading toast's text but
+   * never removes it, never raises a success/error toast, and never calls
+   * close() — a batch of N files runs this N times, and the batch's own
+   * ending belongs to _upload().
+   *
+   * Resolves `{ processed, errors, timedOut }`; rejects with an
+   * `isImportFailure`-tagged Error when the job reports "failed".
+   */
   async _pollJob(jobId, loadingToast) {
     const maxAttempts = 150; // 150 × 2s = 5 min (LLM-Exporte brauchen länger)
     let attempt = 0;
@@ -335,28 +373,21 @@ export class FileUploadModal {
         }
 
         if (status.status === "completed") {
-          loadingToast.remove();
-          const msg = errors > 0
-            ? `${processed} Datei${processed !== 1 ? "en" : ""} importiert, ${errors} Fehler.`
-            : `${processed} Datei${processed !== 1 ? "en" : ""} erfolgreich importiert.`;
-          errors > 0 ? toast.warning(msg) : toast.success(msg);
-          this.close();
-          return;
+          return { processed, errors, timedOut: false };
         }
 
         if (status.status === "failed") {
-          loadingToast.remove();
-          toast.error("Import fehlgeschlagen. Bitte prüfe die Dateien.");
-          this.close();
-          return;
+          const err = new Error("Import fehlgeschlagen. Bitte prüfe die Dateien.");
+          err.isImportFailure = true;
+          throw err;
         }
-      } catch {
-        // continue polling on transient errors
+      } catch (err) {
+        // A real import failure must propagate; a transient fetch/JSON error
+        // must not — it just means the next poll tick tries again.
+        if (err?.isImportFailure) throw err;
       }
     }
 
-    loadingToast.remove();
-    toast.warning("Import läuft noch im Hintergrund weiter.");
-    this.close();
+    return { processed: 0, errors: 0, timedOut: true };
   }
 }
