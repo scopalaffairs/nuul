@@ -279,49 +279,46 @@ class ProductionChatGPTParser:
             "message": "Using optimized small-batch processing...",
         }
 
-        # Per-conversation commits (asyncpg autocommits outside an explicit
-        # transaction) — matches the LARGE strategy and this plan's
-        # partial-commit requirement. A whole-file wrapping transaction here
-        # rolled back every prior conversation on an uncaught failure (e.g. a
-        # dropped DB connection mid-file), forcing a full re-upload of an
-        # otherwise mostly-successful import.
+        # Process all at once with single transaction
         async with self.db_pool.acquire() as conn:
-            for i, conv_data in enumerate(conversations):
-                try:
-                    result = await self._process_single_conversation_optimized(
-                        conv_data, session_id, i, conn
-                    )
+            async with conn.transaction():
 
-                    if result["success"]:
-                        metrics.conversations_processed += 1
-                        metrics.messages_stored += result["message_count"]
-
-                        if result.get("conversation_id"):
-                            conversation_ids_for_classification.append(
-                                result["conversation_id"]
-                            )
-                    else:
-                        metrics.conversations_failed += 1
-
-                    # Progress every 10 conversations
-                    if i % 10 == 0 or i == len(conversations) - 1:
-                        metrics.processing_rate = (
-                            metrics.conversations_processed / metrics.elapsed_time
+                for i, conv_data in enumerate(conversations):
+                    try:
+                        result = await self._process_single_conversation_optimized(
+                            conv_data, session_id, i, conn
                         )
 
-                        yield {
-                            "phase": "processing",
-                            "progress_percent": ((i + 1) / len(conversations))
-                            * 100,
-                            "conversations_processed": metrics.conversations_processed,
-                            "messages_stored": metrics.messages_stored,
-                            "processing_rate": metrics.processing_rate,
-                            "eta_seconds": metrics.eta_seconds,
-                        }
+                        if result["success"]:
+                            metrics.conversations_processed += 1
+                            metrics.messages_stored += result["message_count"]
 
-                except Exception as e:
-                    metrics.conversations_failed += 1
-                    print(f"❌ Conversation {i} failed: {e}")
+                            if result.get("conversation_id"):
+                                conversation_ids_for_classification.append(
+                                    result["conversation_id"]
+                                )
+                        else:
+                            metrics.conversations_failed += 1
+
+                        # Progress every 10 conversations
+                        if i % 10 == 0 or i == len(conversations) - 1:
+                            metrics.processing_rate = (
+                                metrics.conversations_processed / metrics.elapsed_time
+                            )
+
+                            yield {
+                                "phase": "processing",
+                                "progress_percent": ((i + 1) / len(conversations))
+                                * 100,
+                                "conversations_processed": metrics.conversations_processed,
+                                "messages_stored": metrics.messages_stored,
+                                "processing_rate": metrics.processing_rate,
+                                "eta_seconds": metrics.eta_seconds,
+                            }
+
+                    except Exception as e:
+                        metrics.conversations_failed += 1
+                        print(f"❌ Conversation {i} failed: {e}")
 
     async def _process_medium_batch(
         self,
