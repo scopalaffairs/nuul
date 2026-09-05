@@ -78,6 +78,7 @@ class FocusWriterApp {
       onNavigateBack: () => this._goBack(),
       onNavigateForward: () => this._goForward(),
       onNewSession: () => this.newSession(),
+      onFocusFullscreen: () => this._toggleFocusFullscreen(),
       onContentChange: () => {
         this._setSave('dirty');
       }
@@ -133,6 +134,7 @@ class FocusWriterApp {
     document.getElementById('cmdPill')?.addEventListener('click', () => this.commandPalette?.open());
     document.getElementById('toggleRail')?.addEventListener('click', () => this._togglePanel('context'));
     this._setupThemeSwitch();
+    this._setupFocusFullscreen();
 
     // Expose to window for debugging
     window.focusWriter = this.editor;
@@ -674,12 +676,88 @@ class FocusWriterApp {
       case 'theme-light': return this._applyTheme('light');
       case 'theme-system': return this._applyTheme('system');
       case 'theme-dark': return this._applyTheme('dark');
+      case 'focus-fullscreen': return this._toggleFocusFullscreen();
       case 'work': return this.openWorkBinder();
       case 'new-session': return this.newSession();
       case 'import': return this.editor.openFileUpload();
       case 'history': return this.openRevisionHistory();
       case 'delete': return this.deleteCurrentNote();
     }
+  }
+
+  /**
+   * Full Focus is shell state confirmed by the browser's Fullscreen API. The
+   * attribute is never set optimistically: if the request is denied, the
+   * normal shell stays intact. Escape is handled by the browser and reaches
+   * the same sync path through fullscreenchange.
+   */
+  _setupFocusFullscreen() {
+    if (this._focusFullscreenChangeHandler) return;
+    this._focusFullscreenChangeHandler = () => this._syncFocusFullscreen();
+    document.addEventListener('fullscreenchange', this._focusFullscreenChangeHandler);
+    this._syncFocusFullscreen();
+  }
+
+  _syncFocusFullscreen() {
+    const wasActive = this.root?.hasAttribute('data-focus-fullscreen') || false;
+    const active = document.fullscreenElement === document.documentElement;
+    if (active) this.root?.setAttribute('data-focus-fullscreen', 'true');
+    else this.root?.removeAttribute('data-focus-fullscreen');
+    if (wasActive && !active) {
+      if (this._focusFullscreenReturnState) this._restoreFocusFullscreenState();
+      else this.editor?.focus?.();
+    }
+  }
+
+  _restoreFocusFullscreenState() {
+    const state = this._focusFullscreenReturnState;
+    if (!state) return;
+    this._focusFullscreenReturnState = null;
+
+    // _setView may remove data-panel-open on phone, so restore the exact panel
+    // attribute after its synchronous state changes have run.
+    this._setView(state.view);
+    if (state.panel == null) this.root?.removeAttribute('data-panel-open');
+    else this.root?.setAttribute('data-panel-open', state.panel);
+  }
+
+  _toggleFocusFullscreen() {
+    if (this._focusFullscreenTransition) return this._focusFullscreenTransition;
+
+    const entering = !document.fullscreenElement;
+    const operation = (async () => {
+      try {
+        if (!entering) {
+          await document.exitFullscreen();
+          return;
+        }
+        if (typeof document.documentElement.requestFullscreen !== 'function') {
+          throw new Error('Vollbild wird von diesem Browser nicht unterstützt');
+        }
+
+        this._focusFullscreenReturnState = {
+          view: this._activeView || DEFAULT_WORKSPACE,
+          panel: this.root?.getAttribute('data-panel-open') ?? null,
+        };
+
+        // _setView performs its visible state changes synchronously before its
+        // first await. Do not await it here: requestFullscreen must remain in
+        // the originating click's user-activation window.
+        this._setView(DEFAULT_WORKSPACE);
+        await document.documentElement.requestFullscreen();
+      } catch (error) {
+        if (entering) this._restoreFocusFullscreenState();
+        const action = entering ? 'gestartet' : 'beendet';
+        console.error(`Full Focus konnte nicht ${action} werden:`, error);
+        toast.error(`Full Focus konnte nicht ${action} werden: ${error.message}`);
+      }
+    })();
+
+    const tracked = operation.finally(() => {
+      if (this._focusFullscreenTransition === tracked) this._focusFullscreenTransition = null;
+    });
+    this._focusFullscreenTransition = tracked;
+    return tracked;
   }
 
   /**
@@ -1064,6 +1142,7 @@ class FocusWriterApp {
       { group: 'Navigation', icon: '→', title: 'Vorwärts', run: () => this._goForward() },
       { group: 'Aktionen', icon: '＋', title: 'Neue Notiz', hint: '⌘N', run: () => this.newNote() },
       { group: 'Aktionen', iconName: 'folder-open', title: 'Werk öffnen', run: () => this.openWorkBinder() },
+      { group: 'Aktionen', iconName: 'expand', title: 'Full Focus', run: () => this._toggleFocusFullscreen() },
       { group: 'Aktionen', iconName: 'floppy-disk', title: 'Notiz speichern', hint: '⌘S', run: () => this.saveNote() },
       { group: 'Aktionen', iconName: 'link', title: 'KB-Edges für aktuelle Notiz bauen', run: () => this._buildEdgesForCurrent() },
       { group: 'Aktionen', iconName: 'sync', title: 'Clustering neu berechnen', run: () => this._refreshClustering() },

@@ -9,7 +9,57 @@ body { margin: 0; padding: 0; background: var(--primary-dark); color: var(--text
 
 html, body { overflow-x: hidden; }
 
-.app-container { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
+.app-container { position: relative; display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
+
+/* Full Focus is browser fullscreen plus shell-level chrome hiding. It never
+   turns the editor into a fixed overlay, so workspace state remains mounted
+   and Escape can restore the exact Binder/Sidebar state that was present. */
+.focus-fullscreen-exit {
+  display: none;
+  position: absolute;
+  top: calc(var(--space-sm) + var(--safe-t));
+  right: calc(var(--space-sm) + var(--safe-r));
+  z-index: var(--z-overlay);
+  align-items: center;
+  justify-content: center;
+  min-width: var(--touch-min);
+  min-height: var(--touch-min);
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: rgba(var(--panel-rgb), 0.82);
+  color: var(--text-secondary);
+  box-shadow: var(--shadow-subtle);
+  cursor: pointer;
+  backdrop-filter: var(--blur-panel);
+  touch-action: manipulation;
+}
+
+.app-container[data-focus-fullscreen="true"] .app-header,
+.app-container[data-focus-fullscreen="true"] .bottom-nav,
+.app-container[data-focus-fullscreen="true"] .editor-toolbar,
+.app-container[data-focus-fullscreen="true"] .note-meta,
+.app-container[data-focus-fullscreen="true"] .work-binder,
+.app-container[data-focus-fullscreen="true"] #context-panel-container,
+.app-container[data-focus-fullscreen="true"] .bubble-menu {
+  display: none;
+}
+
+.app-container[data-focus-fullscreen="true"] .focus-fullscreen-exit {
+  display: inline-flex;
+}
+
+.app-container[data-focus-fullscreen="true"] .editor-content {
+  padding: calc(var(--touch-min) + var(--space-lg) + var(--safe-t))
+    calc(var(--space-md) + var(--safe-r))
+    calc(var(--space-lg) + var(--safe-b))
+    calc(var(--space-md) + var(--safe-l));
+}
+
+.focus-fullscreen-exit:active {
+  background: rgba(var(--accent-rgb), 0.16);
+  color: var(--text-primary);
+}
 
 /* ---------- Top bar ---------- */
 .app-header {
@@ -67,6 +117,12 @@ html, body { overflow-x: hidden; }
 #workspace-host { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
 #workspace-host > .workspace { display: none; }
 #workspace-host > .workspace.is-active { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+
+/* This override deliberately follows the containing-block rule above. Besides
+   winning over an open phone Sidebar, keeping the canonical #workspace-host
+   rule first makes its position:relative contract unambiguous to static
+   architecture checks and readers. */
+.app-container[data-focus-fullscreen="true"] #workspace-host { display: block; }
 
 /* Phone: Kontext is a full-bleed panel over the current workspace. Because it
    keys on data-panel-open rather than the active workspace, it now opens over

@@ -50,6 +50,27 @@ describe("AppShell", () => {
       .toBe(deleteItem);
   });
 
+  it("offers Full Focus in More", () => {
+    new AppShell({ onViewChange: () => {} });
+    document.getElementById("shellMore").click();
+
+    const item = document.querySelector('[data-sheet-item="focus-fullscreen"]');
+    expect(item).toBeTruthy();
+    expect(item.textContent).toContain("Full Focus");
+  });
+
+  it("routes the Full Focus exit control through the shell command boundary", () => {
+    const onCommand = vi.fn();
+    new AppShell({ onCommand });
+
+    const exit = document.querySelector(".focus-fullscreen-exit");
+    expect(exit).toBeTruthy();
+    expect(exit.getAttribute("aria-label")).toContain("Full Focus");
+    exit.click();
+
+    expect(onCommand).toHaveBeenCalledWith("focus-fullscreen");
+  });
+
   it("disables delete in More until a saved note is open", () => {
     const shell = new AppShell({ onViewChange: () => {} });
     document.getElementById("shellMore").click();
