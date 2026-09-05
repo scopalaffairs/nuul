@@ -33,3 +33,13 @@ describe("AppConfig.api.baseUrl", () => {
     expect(AppConfig.api.baseUrl).toBe(resolveApiBase(window.location.hostname));
   });
 });
+
+describe("AppConfig.api.tusBaseUrl", () => {
+  it("is always the same-origin path nginx/Vite proxy to tusd, regardless of host", () => {
+    // Unlike baseUrl, tusBaseUrl never branches on hostname: there is no
+    // FastAPI-side handler for tus traffic to hit directly on :8000, only
+    // the web-server layer (nginx in prod, Vite's dev proxy locally)
+    // reverse-proxies this exact path to tusd.
+    expect(AppConfig.api.tusBaseUrl).toBe("/api/uploads/tus/");
+  });
+});

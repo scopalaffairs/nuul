@@ -1,14 +1,17 @@
 /**
  * FileUploadModal - Drag & Drop / File Picker UI for Bulk Import
  *
- * Uploads .md, .txt, .json files to /api/bulk-import/upload
- * and polls for job completion.
+ * Uploads .md, .txt, .json files one at a time via tus-js-client (chunked,
+ * resumable) to AppConfig.api.tusBaseUrl, then polls
+ * GET /api/bulk-import/status/{jobId} for job completion — jobId is the tus
+ * upload id, which the backend reuses as the bulk-import job id.
  */
 
 import toast from "../utils/toast.js";
 import { AppConfig } from "../config/app-config.js";
 import viewport from "../services/viewport.js";
 import { icon } from "../assets/icons.js";
+import * as tus from "tus-js-client";
 
 const API_BASE = AppConfig.api.baseUrl;
 const ACCEPTED_EXTENSIONS = [".md", ".txt", ".json"];
@@ -241,43 +244,62 @@ export class FileUploadModal {
     uploadBtn.disabled = true;
     uploadBtn.innerHTML = `${icon("spinner", { className: "icon-spin" })} Lädt hoch…`;
 
-    const formData = new FormData();
-    this.pendingFiles.forEach((f) => formData.append("files", f));
-    formData.append("auto_tag", autoTag ? "true" : "false");
-    formData.append("cluster", cluster ? "true" : "false");
-
     const loadingToast = toast.loading(
       `${this.pendingFiles.length} Datei${this.pendingFiles.length > 1 ? "en" : ""} wird hochgeladen…`
     );
 
-    try {
-      const res = await fetch(`${API_BASE}/api/bulk-import/upload`, {
-        method: "POST",
-        body: formData,
-      });
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || `HTTP ${res.status}`);
-      }
-
-      const data = await res.json();
-      const jobId = data.job_id;
-
-      if (jobId) {
-        loadingToast.update("Verarbeite Dateien…", "loading");
-        await this._pollJob(jobId, loadingToast);
-      } else {
+    // Sequential, not parallel: keeps progress reporting and error handling
+    // per-file simple, and matches today's single-request-for-all-files
+    // semantics closely enough that _pollJob's contract doesn't change.
+    for (const file of this.pendingFiles) {
+      try {
+        await this._uploadOneFile(file, { autoTag, cluster }, loadingToast);
+      } catch (err) {
         loadingToast.remove();
-        toast.success("Dateien erfolgreich importiert.");
-        this.close();
+        toast.error(`Upload fehlgeschlagen: ${err.message}`);
+        uploadBtn.disabled = false;
+        uploadBtn.innerHTML = `${icon("upload")} Hochladen`;
+        return;
       }
-    } catch (err) {
-      loadingToast.remove();
-      toast.error(`Upload fehlgeschlagen: ${err.message}`);
-      uploadBtn.disabled = false;
-      uploadBtn.innerHTML = `${icon("upload")} Hochladen`;
     }
+
+    loadingToast.remove();
+    toast.success("Dateien erfolgreich importiert.");
+    this.close();
+  }
+
+  _uploadOneFile(file, { autoTag, cluster }, loadingToast) {
+    return new Promise((resolve, reject) => {
+      const uploadType = file.name.endsWith(".json") ? "chatgpt_production" : "bulk_import";
+
+      const upload = new tus.Upload(file, {
+        endpoint: AppConfig.api.tusBaseUrl,
+        chunkSize: 5 * 1024 * 1024,
+        retryDelays: [0, 1000, 3000, 5000, 10000],
+        metadata: {
+          upload_type: uploadType,
+          original_filename: file.name,
+          auto_tag: String(autoTag),
+          cluster: String(cluster),
+        },
+        onProgress: (bytesSent, bytesTotal) => {
+          const pct = Math.round((bytesSent / bytesTotal) * 100);
+          loadingToast.update(`${file.name}: ${pct}%`, "loading");
+        },
+        onSuccess: async () => {
+          const jobId = upload.url.split("/").pop();
+          loadingToast.update("Verarbeite Dateien…", "loading");
+          try {
+            await this._pollJob(jobId, loadingToast);
+            resolve();
+          } catch (err) {
+            reject(err);
+          }
+        },
+        onError: (err) => reject(err),
+      });
+      upload.start();
+    });
   }
 
   async _pollJob(jobId, loadingToast) {

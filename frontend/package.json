@@ -44,6 +44,7 @@
         "lowlight": "^3.1.0",
         "marked": "^16.2.0",
         "paper": "^0.12.17",
-        "tiptap-markdown": "^0.8.10"
+        "tiptap-markdown": "^0.8.10",
+        "tus-js-client": "^4.3.1"
     }
 }
