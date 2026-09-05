@@ -67,7 +67,17 @@ services:
       - -hooks-http=http://api:8000/api/uploads/tus-hook
       - -hooks-enabled-events=pre-create,post-finish
       - -upload-dir=/data
-      - -expire-in-seconds=86400
+      # There is no -expire-in-seconds (or any TTL/cleanup) flag for tusd
+      # v2.4.0's local filestore backend — confirmed against this exact
+      # image's full --help output, not just this one flag. A flag by that
+      # name was in an earlier draft of this file and crash-looped the
+      # container ("flag provided but not defined") the first time this
+      # config actually ran. Abandoned (never-finished) uploads therefore
+      # persist in ./volumes/tus-uploads indefinitely — Task 8's own
+      # cleanup only deletes a file after its job reaches completed/failed,
+      # which never happens for an upload that's simply dropped mid-transfer.
+      # Not a functional blocker; a real, minor operational gap to revisit
+      # (e.g. a cron sweep by mtime) if abandoned uploads start accumulating.
       # Reverse-proxied under the frontend's nginx at this same path
       # (frontend/nginx.conf) so browsers never need a second port —
       # base-path must match exactly, or tusd's self-generated Location
