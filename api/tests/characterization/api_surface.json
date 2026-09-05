@@ -269,6 +269,9 @@
     "/api/messages/{message_id}/revisions/{revision_id}/restore": [
       "POST"
     ],
+    "/api/uploads/tus-hook": [
+      "POST"
+    ],
     "/api/wellness/sessions": [
       "GET"
     ],
@@ -332,6 +335,9 @@
       "GET"
     ],
     "/api/media/ocr/{sha256}": [
+      "POST"
+    ],
+    "/api/uploads/tus-hook/replay/{upload_id}": [
       "POST"
     ]
   }

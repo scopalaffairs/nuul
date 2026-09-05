@@ -8,12 +8,12 @@ One controller module per feature. Routers are registered through a
 loudly instead of silently 404-ing. Only `routes.analytics.duplicates` is
 `optional=True` (known-absent in this codebase).
 
-Registered routers (20 required): `analytics/conversation_intelligence`,
+Registered routers (21 required): `analytics/conversation_intelligence`,
 `analytics/conversation_batch_management`, `analytics/message_intelligence`,
 `wellness`, `knowledge_graph`, **`lookup`**, `kb_suggestions`, `memory`,
 `deep_analysis`, `analytics/tags`, `analytics/stats`, `analytics/analytics`,
 `bulk_import`, `conversations`, **`canvas`**, `messages`,
-`analytics/qdrant_export`, `media`, `analytics/clusters`, **`works`**,
+`analytics/qdrant_export`, `media`, `analytics/clusters`, **`works`**, **`uploads`**,
 (`analytics/duplicates` — optional/absent).
 
 **This file documents a subset.** There are ~108 endpoints; the sections below
@@ -36,6 +36,7 @@ routes/
 ├── lookup.py                # External term lookup + lookup_cache
 ├── bulk_import.py           # File upload & batch processing
 ├── media.py                 # Media upload, retrieval, presigned URLs
+├── uploads.py               # tus protocol hooks for resumable uploads
 ├── wellness.py              # Wellness analytics
 ├── memory.py                # Session memory management
 ├── knowledge_graph.py       # KG visualization data
@@ -264,6 +265,19 @@ Three things worth knowing:
 
 **Composite** (assembling multiple Works) and **Compile** (Markdown export)
 are separate, not-yet-started plans — do not expect their endpoints here.
+
+## Uploads Routes
+
+**File**: `uploads.py`
+**Prefix**: `/api/uploads`
+**Purpose**: tus protocol hooks for resumable uploads. The separate `tusd`
+transport container writes files and calls these endpoints to validate uploads
+and dispatch finished files to processing pipelines.
+
+| Method | Path | Notes |
+|---|---|---|
+| `POST` | `/api/uploads/tus-hook` | Handles `pre-create` and `post-finish` hooks from tusd. Pre-create validates `upload_type` metadata and enforces size limits per type (100MB for bulk/chatgpt, 512MB for media); rejects unknown types. Post-finish dispatches the finished upload by type to the bulk import job queue. |
+| `POST` | `/api/uploads/tus-hook/replay/{upload_id}` | Replay a finished upload hook from stored `.info` metadata. Used for recovery when the post-finish handler fails. |
 
 ## Canvas Routes
 

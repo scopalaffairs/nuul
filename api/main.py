@@ -113,6 +113,7 @@ _ROUTE_REGISTRY = [
     ("routes.analytics.stats", "router", {"tags": ["Search & Analytics"]}, False),
     ("routes.analytics.analytics", "router", {"tags": ["Search & Analytics"]}, False),
     ("routes.bulk_import", "router", {"tags": ["Import & Export"]}, False),
+    ("routes.uploads", "router", {"tags": ["Uploads"]}, False),
     ("routes.conversations", "router", {"tags": ["Conversations"]}, False),
     ("routes.canvas", "router", {"tags": ["Conversations"]}, False),
     ("routes.works", "router", {"tags": ["Works"]}, False),

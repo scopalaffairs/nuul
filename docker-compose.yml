@@ -13,6 +13,7 @@ services:
       - ./volumes/media:/media_storage
       - ./volumes/clustering_cache:/app/data  # Persistent clustering cache
       - /Users/mother/projects/wiki/wiki/tiddlers/images:/app/external_media:ro
+      - ./volumes/tus-uploads:/tus_uploads
     env_file:
       - ./api/.env
     environment:
@@ -57,6 +58,37 @@ services:
           memory: 2G
     # Shared memory für PyTorch
     shm_size: 1gb
+    restart: unless-stopped
+
+  tusd:
+    image: tusproject/tusd:v2.4.0
+    container_name: tusd
+    command:
+      - -hooks-http=http://api:8000/api/uploads/tus-hook
+      - -hooks-enabled-events=pre-create,post-finish
+      - -upload-dir=/data
+      - -expire-in-seconds=86400
+      # Reverse-proxied under the frontend's nginx at this same path
+      # (frontend/nginx.conf) so browsers never need a second port —
+      # base-path must match exactly, or tusd's self-generated Location
+      # headers point at a path nginx isn't proxying.
+      - -base-path=/api/uploads/tus/
+      - -behind-proxy=true
+      # tusd's own image defaults to :8080 (see its Dockerfile's
+      # ExposedPorts) — without this flag the container never listens on
+      # :1080 at all, so the "ports:" mapping below silently maps to
+      # nothing. Verified live: omitting -port here reproduces a bare
+      # connection failure against 127.0.0.1:1090 (curl exit 56, no
+      # response); adding it returns a real 201 Created.
+      - -port=1080
+    ports:
+      - "127.0.0.1:1090:1080"
+    volumes:
+      - ./volumes/tus-uploads:/data
+    depends_on:
+      - api
+    networks:
+      - agentic-network
     restart: unless-stopped
 
   frontend:

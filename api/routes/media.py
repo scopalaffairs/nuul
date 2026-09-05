@@ -13,7 +13,7 @@ from sqlalchemy import func, text
 
 from models import get_db, Media as MediaModel, MediaRendition as MediaRenditionModel
 from domain.value_objects.visibility import Visibility
-from infrastructure.services.media_service import MediaService
+from infrastructure.services.media_service import MediaService, ProcessingResult
 from infrastructure.services.storage_adapters import LocalStorageAdapter
 import os
 import re
@@ -82,6 +82,95 @@ async def _run_ocr_background(sha256: str, file_data: bytes, mime_type: str):
         logging.getLogger(__name__).warning("OCR background task failed for %s: %s", sha256[:12], exc)
 
 
+def persist_media_result(db: Session, result: ProcessingResult, filename: str) -> dict:
+    """Writes a ProcessingResult's Media + renditions to the database
+    (dedup-aware by sha256), returning the same response shape upload_media
+    returns to its caller. Shared by upload_media and the tus media
+    dispatch branch (BulkImportManager._process_streamed_file) so both
+    paths persist identically.
+    """
+    media_entity = result.media
+
+    # Check if media already exists (deduplication by SHA256)
+    existing = db.query(MediaModel).filter(MediaModel.sha256 == media_entity.sha256).first()
+
+    if existing:
+        # File already exists, return existing record
+        existing_renditions = db.query(MediaRenditionModel).filter(
+            MediaRenditionModel.media_sha256 == media_entity.sha256
+        ).all()
+
+        return {
+            "media_id": existing.sha256,
+            "filename": filename,
+            "mime": existing.mime,
+            "size_bytes": existing.size_bytes,
+            "width": existing.width,
+            "height": existing.height,
+            "url": f"/api/media/render/{existing.sha256}",
+            "renditions": [
+                {
+                    "kind": r.kind,
+                    "url": f"/api/media/render/{existing.sha256}/{r.kind}"
+                }
+                for r in existing_renditions
+            ],
+            "processing_time_ms": 0,
+            "deduplicated": True
+        }
+
+    # Create database record
+    db_media = MediaModel(
+        sha256=media_entity.sha256,
+        mime=media_entity.mime,
+        size_bytes=media_entity.size_bytes,
+        width=media_entity.width,
+        height=media_entity.height,
+        storage_bucket=media_entity.storage_bucket,
+        storage_key_original=media_entity.storage_key_original,
+        owner_id=media_entity.owner_id,
+        visibility=media_entity.visibility.value,
+        filename=filename,  # Store original filename for lookups
+        exif=media_entity.exif,
+        ocr_text=media_entity.ocr_text
+    )
+    db.add(db_media)
+
+    # Save renditions
+    for rendition in result.renditions_created:
+        db_rendition = MediaRenditionModel(
+            id=rendition.id,
+            media_sha256=rendition.media_sha256,
+            kind=rendition.kind,
+            storage_bucket=rendition.storage_bucket,
+            storage_key=rendition.storage_key,
+            width=rendition.width,
+            height=rendition.height,
+            size_bytes=rendition.size_bytes
+        )
+        db.add(db_rendition)
+
+    db.commit()
+
+    return {
+        "media_id": media_entity.sha256,
+        "filename": filename,
+        "mime": media_entity.mime,
+        "size_bytes": media_entity.size_bytes,
+        "width": media_entity.width,
+        "height": media_entity.height,
+        "url": f"/api/media/render/{media_entity.sha256}",
+        "renditions": [
+            {
+                "kind": r.kind,
+                "url": f"/api/media/render/{media_entity.sha256}/{r.kind}"
+            }
+            for r in result.renditions_created
+        ],
+        "processing_time_ms": result.processing_time_ms
+    }
+
+
 @router.post("/upload")
 async def upload_media(
     file: UploadFile = File(...),
@@ -113,8 +202,18 @@ async def upload_media(
             "url": "/api/media/render/sha256_hash"
         }
     """
-    # Read file data
-    file_data = await file.read()
+    # Stream the upload to a temp file on disk in chunks — never buffer the
+    # whole body in memory. `ingest_file_from_path` hashes and stores from
+    # this path directly, so a large video/audio/PDF upload never has its
+    # full bytes held in one `bytes` object (images still get bytes-loaded
+    # once, internally, for the existing PIL-based metadata/rendition step —
+    # see media_service.py's ingest_file_from_path docstring).
+    import tempfile
+
+    with tempfile.NamedTemporaryFile(delete=False) as tmp:
+        tmp_path = tmp.name
+        while chunk := await file.read(1024 * 1024):
+            tmp.write(chunk)
 
     # Determine MIME type
     mime_type = file.content_type or "application/octet-stream"
@@ -127,8 +226,8 @@ async def upload_media(
     # and come back as 500, which told the client the server was broken when
     # the request was simply not acceptable.
     try:
-        result = await media_service.ingest_file(
-            file_data=file_data,
+        result = await media_service.ingest_file_from_path(
+            file_path=tmp_path,
             filename=file.filename,
             mime_type=mime_type,
             owner_id=owner_id,
@@ -136,101 +235,47 @@ async def upload_media(
         )
     except ValueError as err:
         raise HTTPException(status_code=400, detail=str(err))
+    finally:
+        os.unlink(tmp_path)
 
     try:
 
-        # Save to database
+        # Save to database (shared with the tus media dispatch branch in
+        # BulkImportManager._process_streamed_file, so both paths persist
+        # identically — see persist_media_result above)
         media_entity = result.media
+        response = persist_media_result(db, result, file.filename)
 
-        # Check if media already exists (deduplication by SHA256)
-        existing = db.query(MediaModel).filter(MediaModel.sha256 == media_entity.sha256).first()
-
-        if existing:
-            # File already exists, return existing record
-            existing_renditions = db.query(MediaRenditionModel).filter(
-                MediaRenditionModel.media_sha256 == media_entity.sha256
-            ).all()
-
-            return {
-                "media_id": existing.sha256,
-                "filename": file.filename,
-                "mime": existing.mime,
-                "size_bytes": existing.size_bytes,
-                "width": existing.width,
-                "height": existing.height,
-                "url": f"/api/media/render/{existing.sha256}",
-                "renditions": [
-                    {
-                        "kind": r.kind,
-                        "url": f"/api/media/render/{existing.sha256}/{r.kind}"
-                    }
-                    for r in existing_renditions
-                ],
-                "processing_time_ms": 0,
-                "deduplicated": True
-            }
-
-        # Create database record
-        db_media = MediaModel(
-            sha256=media_entity.sha256,
-            mime=media_entity.mime,
-            size_bytes=media_entity.size_bytes,
-            width=media_entity.width,
-            height=media_entity.height,
-            storage_bucket=media_entity.storage_bucket,
-            storage_key_original=media_entity.storage_key_original,
-            owner_id=media_entity.owner_id,
-            visibility=media_entity.visibility.value,
-            filename=file.filename,  # Store original filename for lookups
-            exif=media_entity.exif,
-            ocr_text=media_entity.ocr_text
-        )
-        db.add(db_media)
-
-        # Save renditions
-        for rendition in result.renditions_created:
-            db_rendition = MediaRenditionModel(
-                id=rendition.id,
-                media_sha256=rendition.media_sha256,
-                kind=rendition.kind,
-                storage_bucket=rendition.storage_bucket,
-                storage_key=rendition.storage_key,
-                width=rendition.width,
-                height=rendition.height,
-                size_bytes=rendition.size_bytes
-            )
-            db.add(db_rendition)
-
-        db.commit()
-
-        # Trigger OCR in background for images and PDFs
-        if background_tasks and media_entity.mime and (
+        # Trigger OCR in background for images and PDFs — but only for a
+        # fresh insert, matching the previous behavior where the dedup
+        # branch returned immediately and never reached this code. Re-OCRing
+        # already-processed content on every duplicate re-upload would be
+        # pure waste (same bytes, same sha256, OCR already ran the first
+        # time this content was seen).
+        #
+        # The upload is now streamed to a temp file and stored via
+        # ingest_file_from_path (see above), and that temp file is already
+        # unlinked by the time we get here — there is no `file_data` bytes
+        # object left over the way there was under the old ingest_file(bytes)
+        # path. Read the bytes back from storage instead: the file is already
+        # durably stored at this point, so this is the same approach
+        # `trigger_ocr` (below) already uses to (re-)run OCR for existing
+        # media.
+        if not response.get("deduplicated") and background_tasks and media_entity.mime and (
             media_entity.mime.startswith("image/") or media_entity.mime == "application/pdf"
         ):
+            ocr_file_data = await storage_adapter.get_bytes(
+                bucket=media_entity.storage_bucket,
+                key=media_entity.storage_key_original,
+            )
             background_tasks.add_task(
                 _run_ocr_background,
                 media_entity.sha256,
-                file_data,
+                ocr_file_data,
                 media_entity.mime,
             )
 
-        return {
-            "media_id": media_entity.sha256,
-            "filename": file.filename,
-            "mime": media_entity.mime,
-            "size_bytes": media_entity.size_bytes,
-            "width": media_entity.width,
-            "height": media_entity.height,
-            "url": f"/api/media/render/{media_entity.sha256}",
-            "renditions": [
-                {
-                    "kind": r.kind,
-                    "url": f"/api/media/render/{media_entity.sha256}/{r.kind}"
-                }
-                for r in result.renditions_created
-            ],
-            "processing_time_ms": result.processing_time_ms
-        }
+        return response
 
     except Exception as e:
         db.rollback()

@@ -4,6 +4,7 @@ Basic Tests for Media Functionality
 Tests for media storage, upload, and processing features.
 """
 
+import hashlib
 import pytest
 import asyncio
 from unittest.mock import Mock, AsyncMock, patch
@@ -264,6 +265,30 @@ class TestStorageAdapters:
         exists_after_delete = await adapter.exists(bucket, key)
         assert not exists_after_delete
 
+    @pytest.mark.asyncio
+    async def test_local_storage_adapter_put_file(self, tmp_path):
+        """put_file streams a file already on disk into the store; the
+        round-tripped bytes must match the source file, same as put_bytes
+        does for an in-memory buffer."""
+        adapter = LocalStorageAdapter(str(tmp_path / "storage"))
+
+        source_content = b"streamed from disk, not from memory"
+        source_path = tmp_path / "source.bin"
+        source_path.write_bytes(source_content)
+
+        bucket = "test-bucket"
+        key = "test/streamed-file.bin"
+
+        stored_obj = await adapter.put_file(
+            bucket, key, str(source_path), content_type="application/octet-stream"
+        )
+        assert stored_obj.bucket == bucket
+        assert stored_obj.key == key
+        assert stored_obj.size_bytes == len(source_content)
+
+        retrieved_data = await adapter.get_bytes(bucket, key)
+        assert retrieved_data == source_content
+
 
 class TestMimeTypeGuessing:
     """Test MIME type detection."""
@@ -335,6 +360,30 @@ class TestMediaService:
         valid_data = b"small data"
         with pytest.raises(ValueError, match="MIME type .* not allowed"):
             service._validate_file(valid_data, "application/exe")
+
+    @pytest.mark.asyncio
+    async def test_ingest_file_from_path_matches_bytes_based_hash(self, tmp_path):
+        """The path-based ingest must produce the same sha256/size a
+        bytes-based ingest of identical content would — it's a streaming
+        sibling of ingest_file, not a different hashing scheme."""
+        content = b"%PDF-1.4 fake pdf bytes for hashing test"
+        media_file = tmp_path / "doc.pdf"
+        media_file.write_bytes(content)
+        expected_sha = hashlib.sha256(content).hexdigest()
+
+        storage = LocalStorageAdapter(base_path=str(tmp_path / "storage"))
+        service = MediaService(storage_adapter=storage, default_bucket="test-bucket")
+
+        result = await service.ingest_file_from_path(
+            file_path=str(media_file),
+            filename="doc.pdf",
+            mime_type="application/pdf",
+            owner_id=uuid4(),
+            visibility="private",
+        )
+
+        assert result.media.sha256 == expected_sha
+        assert result.media.size_bytes == len(content)
 
 
 # Integration test helpers

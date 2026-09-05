@@ -241,6 +241,13 @@ class BulkImportManager:
     def __init__(self):
         self.processor = FileProcessor()
         self.jobs: Dict[str, BulkImportStatus] = {}
+        # Strong references to in-flight create_job_from_path background
+        # tasks. asyncio.create_task() only stores a WEAK reference on the
+        # event loop — if nothing else holds the Task object, it can be
+        # garbage-collected mid-execution, silently leaving a job stuck at
+        # "processing" forever. See:
+        # https://docs.python.org/3/library/asyncio-task.html#asyncio.create_task
+        self._background_tasks: set = set()
 
     def create_job(self, file_count: int) -> str:
         """Create a new bulk import job"""
@@ -257,6 +264,157 @@ class BulkImportManager:
         )
 
         return job_id
+
+    def create_job_from_path(
+        self, job_id: str, upload_type: str, file_path: str, metadata: dict
+    ) -> None:
+        """Entry point for tus-based uploads (api/routes/uploads.py).
+
+        Mirrors the job shape `create_job` creates, but starts from a file
+        already on disk instead of buffered UploadFile objects, and uses the
+        caller-supplied job_id (== the tus upload_id) instead of generating
+        one, so status polling and the replay endpoint can address it.
+        """
+        self.jobs[job_id] = BulkImportStatus(
+            job_id=job_id,
+            status="processing",
+            progress={"processed": 0, "total": 1, "errors": 0},
+            results={},
+            started_at=datetime.utcnow(),
+            error_log=[],
+        )
+        task = asyncio.create_task(
+            self._process_streamed_file(job_id, upload_type, file_path, metadata)
+        )
+        self._background_tasks.add(task)
+        task.add_done_callback(self._background_tasks.discard)
+
+    async def _process_streamed_file(
+        self, job_id: str, upload_type: str, file_path: str, metadata: dict
+    ) -> None:
+        """Dispatches a tus-uploaded file (already fully written to disk by
+        tusd) to the real adapter for its upload_type.
+
+        `chatgpt_production` streams via ProductionChatGPTParser (Task 5).
+        `bulk_import` streams via `_process_file_content_from_path` (Task 6),
+        which delegates to the same `_process_file_content` /
+        `_store_messages` chain the multi-file upload route uses. `media`
+        streams via `MediaService.ingest_file_from_path` (Task 7), then
+        persists via `routes.media.persist_media_result` — the same
+        dedup-aware DB-write helper `upload_media` uses — so a tus-uploaded
+        media file is reachable via `/api/media/render/{sha256}` exactly like
+        one uploaded through the direct route (fix round 1: the first cut of
+        this branch called `ingest_file_from_path` and discarded the result,
+        leaving the file on disk with no DB row). The final `else` is a
+        defensive fallback that is unreachable in practice — Task 2's
+        pre-create hook already restricts upload_type to
+        {"chatgpt_production", "bulk_import", "media"} — kept rather than
+        removed.
+        """
+        try:
+            if upload_type == "chatgpt_production":
+                from apps.chatgpt_parser import ProductionChatGPTParser
+
+                auto_classify_raw = metadata.get("auto_classify", True)
+                if isinstance(auto_classify_raw, str):
+                    auto_classify = auto_classify_raw.strip().lower() not in (
+                        "false",
+                        "0",
+                        "",
+                    )
+                else:
+                    auto_classify = bool(auto_classify_raw)
+
+                async with ProductionChatGPTParser(
+                    enable_classification=auto_classify
+                ) as parser:
+                    async for event in parser.parse_conversations_production(
+                        file_path, job_id, auto_classify=auto_classify
+                    ):
+                        phase = event.get("phase")
+                        if phase == "completed":
+                            self.jobs[job_id].status = "completed"
+                            self.jobs[job_id].progress["conversations_imported"] = (
+                                event["metrics"]["conversations_processed"]
+                            )
+                            # One file per tus job — same as the bulk_import and
+                            # media branches below. Without this the frontend's
+                            # completion toast, which formats from `processed`,
+                            # reports "0 Dateien erfolgreich importiert" on a
+                            # fully successful ChatGPT import.
+                            self.jobs[job_id].progress["processed"] = 1
+                            self.jobs[job_id].completed_at = datetime.utcnow()
+                        elif phase == "error":
+                            self.jobs[job_id].status = "failed"
+                            self.jobs[job_id].progress["errors"] = 1
+                            self.jobs[job_id].error_log.append(
+                                event.get("error", "Unknown error")
+                            )
+                            self.jobs[job_id].completed_at = datetime.utcnow()
+            elif upload_type == "bulk_import":
+                from models import SessionLocal
+
+                db = SessionLocal()
+                try:
+                    job = self.jobs[job_id]
+                    filename = metadata.get("original_filename", "upload")
+                    await self._process_file_content_from_path(file_path, filename, job, db)
+                    self.jobs[job_id].status = "completed"
+                    self.jobs[job_id].progress["processed"] = 1
+                    self.jobs[job_id].completed_at = datetime.utcnow()
+                finally:
+                    db.close()
+            elif upload_type == "media":
+                from routes.media import media_service, persist_media_result
+                from models import SessionLocal
+                from uuid import uuid4
+
+                db = SessionLocal()
+                try:
+                    filename = metadata.get("original_filename", "upload")
+                    mime_type = metadata.get("mime_type", "application/octet-stream")
+                    result = await media_service.ingest_file_from_path(
+                        file_path=file_path,
+                        filename=filename,
+                        mime_type=mime_type,
+                        owner_id=uuid4(),
+                        visibility=metadata.get("visibility", "private"),
+                    )
+                    response = persist_media_result(db, result, filename)
+                    self.jobs[job_id].status = "completed"
+                    self.jobs[job_id].progress["processed"] = 1
+                    self.jobs[job_id].results["media_id"] = response["media_id"]
+                    self.jobs[job_id].results["url"] = response["url"]
+                    self.jobs[job_id].completed_at = datetime.utcnow()
+                finally:
+                    db.close()
+            else:
+                # Unreachable in practice — Task 2's pre-create hook already
+                # restricts upload_type to {"chatgpt_production",
+                # "bulk_import", "media"}. Kept as a defensive fallback
+                # rather than removed.
+                self.jobs[job_id].status = "completed"
+                self.jobs[job_id].progress["processed"] = 1
+                self.jobs[job_id].completed_at = datetime.utcnow()
+        except Exception as exc:
+            self.jobs[job_id].status = "failed"
+            self.jobs[job_id].progress["errors"] = 1
+            self.jobs[job_id].error_log.append(str(exc))
+            self.jobs[job_id].completed_at = datetime.utcnow()
+            print(f"❌ Streamed import failed for job {job_id}: {exc}")
+        finally:
+            # tusd already wrote this file to the shared /tus_uploads volume;
+            # once the job has reached completed/failed there is nothing
+            # left that needs it on disk, and leaving it there would grow
+            # the volume unbounded between tusd's 24h expiry sweeps. The
+            # manual replay endpoint (routes/uploads.py) only covers the
+            # case where post-finish never reached the API at all (crash
+            # before this method started) — by the time we get here that
+            # scenario has already passed, so deleting is safe.
+            try:
+                os.remove(file_path)
+            except FileNotFoundError:
+                pass
 
     async def process_preloaded_files(
         self,
@@ -502,6 +660,23 @@ class BulkImportManager:
             raise ValueError(f"Unsupported file type: {file_ext}")
 
         return await self._store_messages(filename, messages, job, db)
+
+    async def _process_file_content_from_path(
+        self, file_path: str, filename: str, job: BulkImportStatus, db: Session
+    ) -> List:
+        """Path-based sibling of _process_file_content for tus-delivered files.
+
+        It reads the file in one `f.read()` — deliberately, not in chunks:
+        `_process_file_content` takes `bytes`, and markdown/txt notes are not
+        the RAM-peak source this plan targets (that's the multi-hundred-MB
+        JSON export path, Task 5, which streams item by item in
+        `apps/chatgpt_parser.py`). What this does remove is the
+        double-buffering of holding both the UploadFile's internal buffer and
+        a second `bytes` copy: only one copy of a small file exists here.
+        """
+        with open(file_path, "rb") as f:
+            content = f.read()
+        return await self._process_file_content(filename, content, job, db)
 
     async def _store_llm_conversations(
         self,
@@ -1024,11 +1199,25 @@ async def import_chatgpt_production(
     job_id = bulk_manager.create_job(1)
     session_id = f"chatgpt_prod_{job_id}"
 
+    # Stream the upload to a temp file on disk in chunks — never buffer the
+    # whole body in memory. parse_conversations_production takes a
+    # `file_path` (streamed via ijson), not an UploadFile, so this direct
+    # non-tus route and the tus post-finish path (routes/uploads.py) both
+    # converge on path-based parsing.
+    with tempfile.NamedTemporaryFile(delete=False, suffix=".json") as tmp:
+        tmp_path = tmp.name
+        while chunk := await file.read(1024 * 1024):
+            tmp.write(chunk)
+
     async def production_process():
         """Production background processing with comprehensive error handling"""
 
         job = bulk_manager.get_job_status(job_id)
         if not job:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
             return
 
         try:
@@ -1043,7 +1232,7 @@ async def import_chatgpt_production(
 
                 #: auto_classify Parameter durchreichen
                 async for progress in parser.parse_conversations_production(
-                    file, session_id, auto_classify=auto_classify
+                    tmp_path, session_id, auto_classify=auto_classify
                 ):
 
                     # Update job progress
@@ -1123,6 +1312,11 @@ async def import_chatgpt_production(
             import traceback
 
             traceback.print_exc()
+        finally:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
 
     background_tasks.add_task(production_process)
 

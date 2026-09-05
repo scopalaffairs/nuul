@@ -43,6 +43,10 @@ MAINTENANCE = {
     "/api/media/ocr/{sha256}",
     # Read-only passthrough for the TiddlyWiki image mount (migration legacy).
     "/api/media/external/{filename}",
+    # Manual recovery: re-dispatch a finished tus upload that never reached
+    # _dispatch_by_type (e.g. api restarted mid-post-finish). Operator tool,
+    # not part of the normal upload flow.
+    "/api/uploads/tus-hook/replay/{upload_id}",
 }
 
 
