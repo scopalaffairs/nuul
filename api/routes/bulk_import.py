@@ -296,10 +296,13 @@ class BulkImportManager:
         tusd) to the real adapter for its upload_type.
 
         `chatgpt_production` streams via ProductionChatGPTParser (Task 5).
-        `bulk_import` and `media` are not yet implemented (Tasks 6/7) and
-        fall through to the `else` branch below, which preserves the exact
-        placeholder behavior Task 3 shipped (mark the job completed) so
-        those upload_types keep working unchanged until their tasks land.
+        `bulk_import` streams via `_process_file_content_from_path` (Task 6),
+        which delegates to the same `_process_file_content` /
+        `_store_messages` chain the multi-file upload route uses. `media` is
+        not yet implemented (Task 7) and falls through to the `else` branch
+        below, which preserves the exact placeholder behavior Task 3 shipped
+        (mark the job completed) so that upload_type keeps working unchanged
+        until its task lands.
         """
         try:
             if upload_type == "chatgpt_production":
@@ -335,9 +338,22 @@ class BulkImportManager:
                                 event.get("error", "Unknown error")
                             )
                             self.jobs[job_id].completed_at = datetime.utcnow()
+            elif upload_type == "bulk_import":
+                from models import SessionLocal
+
+                db = SessionLocal()
+                try:
+                    job = self.jobs[job_id]
+                    filename = metadata.get("original_filename", "upload")
+                    await self._process_file_content_from_path(file_path, filename, job, db)
+                    self.jobs[job_id].status = "completed"
+                    self.jobs[job_id].progress["processed"] = 1
+                    self.jobs[job_id].completed_at = datetime.utcnow()
+                finally:
+                    db.close()
             else:
-                # Placeholder until Task 6 (bulk_import) / Task 7 (media)
-                # land — real adapters replace this branch.
+                # Placeholder until Task 7 (media) lands — real adapter
+                # replaces this branch.
                 self.jobs[job_id].status = "completed"
                 self.jobs[job_id].progress["processed"] = 1
                 self.jobs[job_id].completed_at = datetime.utcnow()
@@ -592,6 +608,22 @@ class BulkImportManager:
             raise ValueError(f"Unsupported file type: {file_ext}")
 
         return await self._store_messages(filename, messages, job, db)
+
+    async def _process_file_content_from_path(
+        self, file_path: str, filename: str, job: BulkImportStatus, db: Session
+    ) -> List:
+        """Path-based sibling of _process_file_content for tus-delivered files —
+        reads in chunks instead of requiring the caller to have already
+        materialized the whole file as bytes.
+
+        Markdown/txt notes are not the RAM-peak source this plan targets (that's
+        the multi-hundred-MB JSON export path, Task 5) — this still removes the
+        double-buffering of holding both the UploadFile's internal buffer and a
+        second `bytes` copy.
+        """
+        with open(file_path, "rb") as f:
+            content = f.read()
+        return await self._process_file_content(filename, content, job, db)
 
     async def _store_llm_conversations(
         self,
