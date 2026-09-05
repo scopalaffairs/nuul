@@ -1,4 +1,5 @@
 import asyncio
+import itertools
 import json
 import re
 import time
@@ -161,6 +162,19 @@ class ProductionChatGPTParser:
         the direct-upload route below via a temp file) — never a fully
         buffered UploadFile. Parsing runs in a thread because ijson's
         iteration is synchronous and must not block the event loop.
+
+        Two passes over the file, deliberately:
+
+        1. `_count_conversations` — an O(1)-memory event-level count that
+           materializes nothing, used to pick the strategy *before* anything
+           is parsed into Python objects.
+        2. The strategy's own read.
+
+        Only the LARGE strategy (1000+ conversations) truly streams item by
+        item, via `_iter_conversations` — that is the RAM-peak case this
+        plan exists to remove. SMALL and MEDIUM keep materializing a bounded
+        list via `_stream_conversations`: under 1000 conversations is safe to
+        hold in memory, and batch slicing there is simpler than a generator.
         """
         import os
 
@@ -173,43 +187,60 @@ class ProductionChatGPTParser:
             yield {"phase": "loading", "message": "Streaming JSON export from disk..."}
 
             file_size_mb = os.path.getsize(file_path) / 1024 / 1024
+
+            # Counting pre-pass: parses events, not objects, so a 300MB export
+            # costs nothing in RAM here. The strategy must be known before we
+            # decide whether it is even safe to materialize a list.
+            total_count = await asyncio.to_thread(self._count_conversations, file_path)
+            strategy = self._determine_processing_strategy(total_count)
+            metrics.conversations_total = total_count
+
             yield {
                 "phase": "parsing",
-                "message": f"Parsing {file_size_mb:.1f}MB JSON file (streaming)...",
+                "message": (
+                    f"Parsing {file_size_mb:.1f}MB JSON file "
+                    f"({'streaming item by item' if strategy == ProcessingStrategy.LARGE else 'bounded in-memory read'})..."
+                ),
                 "file_size_mb": file_size_mb,
             }
 
-            conversations = await asyncio.to_thread(self._stream_conversations, file_path)
-
-            metrics.conversations_total = len(conversations)
-            strategy = self._determine_processing_strategy(len(conversations))
-
             yield {
                 "phase": "strategy",
-                "message": f"Processing {len(conversations)} conversations using {strategy.value} strategy",
-                "total_conversations": len(conversations),
+                "message": f"Processing {total_count} conversations using {strategy.value} strategy",
+                "total_conversations": total_count,
                 "strategy": strategy.value,
-                "estimated_time_minutes": self._estimate_processing_time(
-                    len(conversations)
-                ),
+                "estimated_time_minutes": self._estimate_processing_time(total_count),
             }
 
             # === PHASE 2: Adaptive Processing ===
             if strategy == ProcessingStrategy.SMALL:
+                conversations = await asyncio.to_thread(
+                    self._stream_conversations, file_path
+                )
                 async for progress in self._process_small_batch(
                     conversations, session_id, metrics, conversation_ids_for_classification
                 ):
                     yield progress
 
             elif strategy == ProcessingStrategy.MEDIUM:
+                conversations = await asyncio.to_thread(
+                    self._stream_conversations, file_path
+                )
                 async for progress in self._process_medium_batch(
                     conversations, session_id, metrics, conversation_ids_for_classification
                 ):
                     yield progress
 
             else:  # LARGE or STREAMING
+                # No _stream_conversations call here on purpose: this is the
+                # multi-hundred-MB case, and materializing the list is exactly
+                # the RAM peak that OOM-kills the Pi.
                 async for progress in self._process_large_streaming(
-                    conversations, session_id, metrics, conversation_ids_for_classification
+                    self._iter_conversations(file_path),
+                    total_count,
+                    session_id,
+                    metrics,
+                    conversation_ids_for_classification,
                 ):
                     yield progress
 
@@ -268,11 +299,85 @@ class ProductionChatGPTParser:
                 "metrics": metrics.__dict__,
             }
 
+    def _count_conversations(self, file_path: str) -> int:
+        """How many conversations the export holds, without materializing any
+        of them.
+
+        This is the strategy pre-pass: `parse_conversations_production` has to
+        know whether a file is the LARGE (1000+) case *before* it decides
+        whether materializing a list is safe. Counting therefore has to be
+        O(1) in memory itself.
+
+        It uses `ijson.parse` (raw events) rather than `ijson.items` (parsed
+        Python objects) so that not even one conversation dict is ever built:
+        an element of the target array announces itself with a `start_map` /
+        `start_array` event, or — for the degenerate scalar-element case — a
+        scalar event, at exactly the array's item prefix. `map_key`,
+        `end_map` and `end_array` also carry that prefix (they belong to the
+        containing element) and are excluded.
+        """
+        shape = self._peek_top_level_shape(file_path)
+
+        if shape == "mapping":
+            # A `{"mapping": {...}}` dict IS a single conversation.
+            return 1
+
+        prefix = "item" if shape == "list" else "conversations.item"
+        count = 0
+        with open(file_path, "rb") as f:
+            for event_prefix, event, _ in ijson.parse(f):
+                if event_prefix != prefix:
+                    continue
+                if event in ("map_key", "end_map", "end_array"):
+                    continue
+                count += 1
+        return count
+
+    def _iter_conversations(self, file_path: str):
+        """True per-item streaming iterator — the LARGE strategy's reader.
+
+        Holds at most one `conversations.item` in memory at a time (spec
+        §4.3/§6): each dict is yielded to the caller, processed, and dropped
+        before the next is parsed, so peak RAM is one conversation rather
+        than the whole export. This is the RAM-peak half of the Pi's OOM fix;
+        `asyncio.to_thread` around the counting pre-pass is the event-loop
+        half.
+
+        The `with open(...)` deliberately spans the `yield from`: Python keeps
+        the file handle alive for the generator's lifetime and closes it when
+        the generator is exhausted or closed. `_process_large_streaming`
+        consumes it fully.
+
+        Driven directly on the event loop by `_process_large_streaming`
+        between its async DB calls — per-item ijson work is short, unlike the
+        whole-file materializing parse in `_stream_conversations`.
+        """
+        shape = self._peek_top_level_shape(file_path)
+
+        if shape == "mapping":
+            with open(file_path, "rb") as f:
+                yield json.load(f)
+            return
+
+        prefix = "item" if shape == "list" else "conversations.item"
+        with open(file_path, "rb") as f:
+            yield from ijson.items(f, prefix)
+
     def _stream_conversations(self, file_path: str) -> List[Dict]:
-        """Runs in a thread (see caller). ijson holds one item at a time, not
-        the whole parsed tree, which is the fix for the RAM-peak half of the
-        Pi's OOM problem; asyncio.to_thread is the fix for the event-loop-
-        blocking half (see docs/superpowers/specs/2026-09-04-upload-streaming-design.md §1).
+        """Materializing read for the SMALL and MEDIUM strategies only.
+
+        Runs in a thread (see caller) because ijson's iteration is
+        synchronous and would otherwise block the event loop — that half of
+        the fix applies here too (spec
+        docs/superpowers/specs/2026-09-04-upload-streaming-design.md §1).
+
+        It does, however, build the full `list` of parsed conversations, so it
+        is NOT the memory fix and must never be used for a large export.
+        Its callers are bounded by construction: `_determine_processing_strategy`
+        routes fewer than 1000 conversations here, a quantity that is safe to
+        hold in memory. Anything larger goes to `_iter_conversations` /
+        `_process_large_streaming`, which is where the actual item-by-item
+        streaming that removes the Pi's RAM peak lives.
 
         Mirrors the three export shapes `_extract_conversations_fast` handled:
           - a bare top-level list of conversations -> ijson prefix "item"
@@ -458,12 +563,22 @@ class ProductionChatGPTParser:
 
     async def _process_large_streaming(
         self,
-        conversations: List[Dict],
+        conversations_iter,
+        total_count: int,
         session_id: str,
         metrics: ProcessingMetrics,
         conversation_ids_for_classification: List[str],
     ) -> AsyncGenerator[Dict, None]:
-        """Memory-efficient streaming processing for large datasets (1000+ conversations)"""
+        """Memory-efficient streaming processing for large datasets (1000+).
+
+        `conversations_iter` is an *iterator* (see `_iter_conversations`), not
+        a list: micro-batches are pulled off it with `itertools.islice`, so at
+        most `stream_batch_size` conversations exist at once and the full
+        export is never materialized. `total_count` comes from the counting
+        pre-pass in `parse_conversations_production` and is only used for
+        progress/ETA reporting — the loop terminates when the iterator runs
+        dry, not when the counter reaches it.
+        """
 
         yield {
             "phase": "processing",
@@ -476,9 +591,14 @@ class ProductionChatGPTParser:
 
         operations_count = 0
         current_conn = None
+        i = 0  # running index of the first item in the current micro-batch
 
         try:
-            for i in range(0, len(conversations), stream_batch_size):
+            while True:
+                batch = list(itertools.islice(conversations_iter, stream_batch_size))
+                if not batch:
+                    break
+                is_last_batch = len(batch) < stream_batch_size
 
                 # Connection management - refresh periodically
                 if operations_count % connection_reuse_limit == 0:
@@ -486,12 +606,10 @@ class ProductionChatGPTParser:
                         await self.db_pool.release(current_conn)
                     current_conn = await self.db_pool.acquire()
 
-                batch = conversations[i : i + stream_batch_size]
-
                 # Process micro-batch
                 for j, conv_data in enumerate(batch):
+                    actual_index = i + j
                     try:
-                        actual_index = i + j
                         result = await self._process_single_conversation_optimized(
                             conv_data, session_id, actual_index, current_conn
                         )
@@ -520,7 +638,7 @@ class ProductionChatGPTParser:
                     gc.collect()
 
                 # Progress update
-                if i % 50 == 0 or i + stream_batch_size >= len(conversations):
+                if i % 50 == 0 or is_last_batch or i + stream_batch_size >= total_count:
                     metrics.processing_rate = (
                         metrics.conversations_processed / metrics.elapsed_time
                     )
@@ -528,15 +646,18 @@ class ProductionChatGPTParser:
                     yield {
                         "phase": "streaming",
                         "progress_percent": (
-                            (i + stream_batch_size) / len(conversations)
-                        )
-                        * 100,
+                            min((i + len(batch)) / total_count, 1.0) * 100
+                            if total_count
+                            else 100.0
+                        ),
                         "conversations_processed": metrics.conversations_processed,
                         "messages_stored": metrics.messages_stored,
                         "processing_rate": metrics.processing_rate,
                         "eta_seconds": metrics.eta_seconds,
                         "memory_management": "active",
                     }
+
+                i += len(batch)
 
         finally:
             if current_conn:

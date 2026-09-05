@@ -87,6 +87,104 @@ async def test_parse_conversations_production_reads_from_path_not_full_read(tmp_
     assert any(e.get("phase") == "completed" for e in events)
 
 
+@pytest.mark.asyncio
+async def test_large_strategy_never_materializes_the_full_conversation_list(tmp_path):
+    """The LARGE (1000+) strategy is the RAM peak this plan exists to remove.
+
+    `_stream_conversations` builds a `list` of every parsed conversation —
+    for a 300MB export that is the several-hundred-MB Python object that
+    OOM-kills the Pi. The LARGE path must therefore never call it, and must
+    instead drive `_iter_conversations`, which holds one conversation at a
+    time (spec §4.3/§6).
+
+    The count is mocked rather than backed by a real 1000-conversation file:
+    what is under test is the branch, not ijson's arithmetic.
+    """
+    export_file = tmp_path / "conversations.json"
+    export_file.write_text(
+        json.dumps({"conversations": [{"id": "c1"}, {"id": "c2"}]})
+    )
+
+    parser = ProductionChatGPTParser.__new__(ProductionChatGPTParser)
+    parser.db_pool = AsyncMock()
+    parser.enable_classification = False
+    parser._estimate_processing_time = MagicMock(return_value=0)
+    parser._count_conversations = MagicMock(return_value=1500)
+    parser._stream_conversations = MagicMock(
+        side_effect=AssertionError(
+            "_stream_conversations must not be called for the LARGE strategy"
+        )
+    )
+
+    seen = []
+
+    async def fake_store(conv_data, session_id, index, conn):
+        seen.append(conv_data)
+        return {"success": True, "message_count": 1, "conversation_id": f"c{index}"}
+
+    parser._process_single_conversation_optimized = fake_store
+
+    events = [
+        e
+        async for e in parser.parse_conversations_production(str(export_file), "sess")
+    ]
+
+    parser._stream_conversations.assert_not_called()
+
+    strategy_event = next(e for e in events if e.get("phase") == "strategy")
+    assert strategy_event["strategy"] == ProcessingStrategy.LARGE.value
+
+    completed = next(e for e in events if e.get("phase") == "completed")
+    assert completed["metrics"]["conversations_total"] == 1500
+
+    # The generator really was consumed: both conversations in the file were
+    # streamed through and stored.
+    assert seen == [{"id": "c1"}, {"id": "c2"}]
+
+
+def test_iter_conversations_yields_one_item_at_a_time(tmp_path):
+    """`_iter_conversations` must be a generator, not a list builder — the
+    whole point is that the caller can process and drop each conversation
+    before the next is parsed."""
+    export_file = tmp_path / "conversations.json"
+    export_file.write_text(json.dumps({"conversations": [{"id": "a"}, {"id": "b"}]}))
+
+    parser = ProductionChatGPTParser.__new__(ProductionChatGPTParser)
+
+    it = parser._iter_conversations(str(export_file))
+
+    assert next(it) == {"id": "a"}
+    assert next(it) == {"id": "b"}
+    with pytest.raises(StopIteration):
+        next(it)
+
+
+def test_count_conversations_does_not_materialize_items(tmp_path):
+    """The strategy pre-pass counts events, never parsed objects — so
+    `ijson.items` (the object-building API) must not be involved at all."""
+    export_file = tmp_path / "conversations.json"
+    export_file.write_text(
+        json.dumps({"conversations": [{"id": "a"}, {"id": "b"}, {"id": "c"}]})
+    )
+
+    parser = ProductionChatGPTParser.__new__(ProductionChatGPTParser)
+
+    with patch("apps.chatgpt_parser.ijson.items") as mock_items:
+        assert parser._count_conversations(str(export_file)) == 3
+
+    mock_items.assert_not_called()
+
+    # Bare top-level list shape.
+    list_file = tmp_path / "list.json"
+    list_file.write_text(json.dumps([{"id": "a"}, {"id": "b"}]))
+    assert parser._count_conversations(str(list_file)) == 2
+
+    # A single-conversation `{"mapping": {...}}` dict counts as exactly one.
+    single = tmp_path / "single.json"
+    single.write_text(json.dumps({"mapping": {"node1": {}}}))
+    assert parser._count_conversations(str(single)) == 1
+
+
 def test_stream_conversations_bare_top_level_list(tmp_path):
     """Real (unmocked) ijson iteration over the bare-top-level-array shape —
     the shape `parse_conversations_production`'s mocked-ijson.items test
