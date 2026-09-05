@@ -310,6 +310,16 @@ class ProductionChatGPTParser:
         `{"conversations": [...]}` wrapper — also the default for an empty
         or unrecognized file, matching `_extract_conversations_fast`'s
         `return []` fallback), or "mapping" (a single-conversation dict).
+
+        `_extract_conversations_fast` always prefers `"conversations"` over
+        `"mapping"` when a dict happens to carry both top-level keys,
+        regardless of which one appears first in the file text (`if
+        "conversations" in data: ... elif "mapping" in data: ...`). This scans
+        every top-level key before deciding for that reason: a `"mapping"`
+        key seen first is only provisional (`saw_mapping`) — the scan keeps
+        going, and a later `"conversations"` key still wins. Only once the
+        whole top-level object has been scanned without finding
+        `"conversations"` does a provisional `"mapping"` become final.
         """
         with open(file_path, "rb") as f:
             parser = ijson.parse(f)
@@ -323,16 +333,17 @@ class ProductionChatGPTParser:
             if event != "start_map":
                 return "conversations"
 
+            saw_mapping = False
             for prefix, event, value in parser:
                 if event == "map_key" and prefix == "":
                     if value == "conversations":
                         return "conversations"
                     if value == "mapping":
-                        return "mapping"
+                        saw_mapping = True
                 elif event == "end_map" and prefix == "":
                     break
 
-        return "conversations"
+        return "mapping" if saw_mapping else "conversations"
 
     async def _process_small_batch(
         self,

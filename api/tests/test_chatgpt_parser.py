@@ -87,6 +87,58 @@ async def test_parse_conversations_production_reads_from_path_not_full_read(tmp_
     assert any(e.get("phase") == "completed" for e in events)
 
 
+def test_stream_conversations_bare_top_level_list(tmp_path):
+    """Real (unmocked) ijson iteration over the bare-top-level-array shape —
+    the shape `parse_conversations_production`'s mocked-ijson.items test
+    above never exercises for real."""
+    export_file = tmp_path / "list.json"
+    export_file.write_text(json.dumps([{"id": "c1", "mapping": {}}]))
+
+    parser = ProductionChatGPTParser.__new__(ProductionChatGPTParser)
+
+    result = parser._stream_conversations(str(export_file))
+
+    assert result == [{"id": "c1", "mapping": {}}]
+
+
+def test_stream_conversations_single_mapping_dict_falls_back_to_json_load(tmp_path):
+    """The {"mapping": {...}} shape IS a single conversation, not wrapped in
+    a list. _stream_conversations must detect it via _peek_top_level_shape
+    and fall back to a real (unmocked) json.load(), wrapping the result in a
+    one-element list — the third shape _extract_conversations_fast handled."""
+    export_file = tmp_path / "single.json"
+    export_file.write_text(json.dumps({"mapping": {"node1": {}}}))
+
+    parser = ProductionChatGPTParser.__new__(ProductionChatGPTParser)
+
+    result = parser._stream_conversations(str(export_file))
+
+    assert result == [{"mapping": {"node1": {}}}]
+
+
+def test_peek_top_level_shape_prefers_conversations_over_mapping_regardless_of_key_order(
+    tmp_path,
+):
+    """_extract_conversations_fast always prefers "conversations" over
+    "mapping" when a dict happens to carry both top-level keys (`if
+    "conversations" in data: ... elif "mapping" in data: ...`), independent
+    of which key appears first in the file text. Build a file with
+    "mapping" listed BEFORE "conversations" and confirm the peek still
+    resolves to "conversations" — it must not short-circuit on the first
+    top-level key it happens to see while streaming."""
+    export_file = tmp_path / "both_keys.json"
+    export_file.write_text(
+        '{"mapping": {"node1": {}}, "conversations": [{"id": "c1"}]}'
+    )
+
+    parser = ProductionChatGPTParser.__new__(ProductionChatGPTParser)
+
+    assert parser._peek_top_level_shape(str(export_file)) == "conversations"
+
+    result = parser._stream_conversations(str(export_file))
+    assert result == [{"id": "c1"}]
+
+
 async def _empty_async_gen():
     return
     yield
