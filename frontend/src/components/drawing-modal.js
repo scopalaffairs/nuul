@@ -67,6 +67,12 @@ export class DrawingModal {
   constructor(options = {}) {
     this.onSave = options.onSave || null;
     this.canvas = null;
+    // Placeholder only — _sizeCanvasToContainer() overwrites both to match
+    // the actual drawing surface before anything is drawn, so the exported
+    // PNG's aspect ratio always matches what was visibly drawn on (a fixed
+    // 4:3 here used to fight the full-bleed phone/tablet layout, which is
+    // rarely 4:3, stretching the saved image relative to the on-screen
+    // drawing).
     this.canvasWidth = 800;
     this.canvasHeight = 600;
     this.currentColor = "#1a1a1a";
@@ -91,47 +97,48 @@ export class DrawingModal {
       <div class="drawing-modal-content">
         <div class="drawing-header">
           <h3>${icon("pencil")} Zeichnen</h3>
+
+          <div class="drawing-toolbar">
+            <button class="toolbar-toggle" id="toolbarToggle" title="Werkzeuge" aria-label="Werkzeuge" aria-expanded="false" aria-controls="toolbarPanel">
+              ${icon("ellipsis")}
+              <span class="toolbar-toggle-swatch" id="toolbarSwatch" style="background:${this.currentColor}"></span>
+            </button>
+
+            <div class="toolbar-panel" id="toolbarPanel">
+              <div class="tool-group" role="group" aria-label="Pinsel">
+                ${BRUSHES.map(
+                  (b, i) => `
+                  <button class="tool-btn brush-btn${i === 0 ? " active" : ""}" data-brush="${b.id}" title="${b.label}" aria-label="${b.label}">
+                    ${icon(b.icon)}
+                  </button>`
+                ).join("")}
+              </div>
+
+              <div class="tool-group">
+                <button class="tool-btn" data-tool="eraser" title="Radierer" aria-label="Radierer">
+                  ${icon("eraser")}
+                </button>
+                <button class="tool-btn" data-tool="clear" title="Alles löschen" aria-label="Alles löschen">
+                  ${icon("trash")}
+                </button>
+              </div>
+
+              <div class="tool-group">
+                <label for="colorPicker">Farbe:</label>
+                <input type="color" id="colorPicker" value="${this.currentColor}">
+              </div>
+
+              <div class="tool-group drawing-width">
+                <label for="widthSlider">Dicke:</label>
+                <input type="range" id="widthSlider" min="1" max="20" value="${this.currentWidth}">
+                <span id="widthValue">${this.currentWidth}px</span>
+              </div>
+            </div>
+          </div>
+
           <button class="close-btn" id="closeDrawing" aria-label="Schließen">
             ${icon("times")}
           </button>
-        </div>
-
-        <div class="drawing-toolbar">
-          <button class="toolbar-toggle" id="toolbarToggle" title="Werkzeuge" aria-label="Werkzeuge" aria-expanded="false" aria-controls="toolbarPanel">
-            ${icon("ellipsis")}
-            <span class="toolbar-toggle-swatch" id="toolbarSwatch" style="background:${this.currentColor}"></span>
-          </button>
-
-          <div class="toolbar-panel" id="toolbarPanel">
-            <div class="tool-group" role="group" aria-label="Pinsel">
-              ${BRUSHES.map(
-                (b, i) => `
-                <button class="tool-btn brush-btn${i === 0 ? " active" : ""}" data-brush="${b.id}" title="${b.label}" aria-label="${b.label}">
-                  ${icon(b.icon)}
-                </button>`
-              ).join("")}
-            </div>
-
-            <div class="tool-group">
-              <button class="tool-btn" data-tool="eraser" title="Radierer" aria-label="Radierer">
-                ${icon("eraser")}
-              </button>
-              <button class="tool-btn" data-tool="clear" title="Alles löschen" aria-label="Alles löschen">
-                ${icon("trash")}
-              </button>
-            </div>
-
-            <div class="tool-group">
-              <label for="colorPicker">Farbe:</label>
-              <input type="color" id="colorPicker" value="${this.currentColor}">
-            </div>
-
-            <div class="tool-group drawing-width">
-              <label for="widthSlider">Dicke:</label>
-              <input type="range" id="widthSlider" min="1" max="20" value="${this.currentWidth}">
-              <span id="widthValue">${this.currentWidth}px</span>
-            </div>
-          </div>
         </div>
 
         <div class="drawing-canvas-container">
@@ -152,8 +159,7 @@ export class DrawingModal {
     document.body.appendChild(modal);
 
     this.canvas = document.getElementById("drawingCanvas");
-    this.canvas.width = this.canvasWidth;
-    this.canvas.height = this.canvasHeight;
+    this._sizeCanvasToContainer();
 
     registerCustomBrushes();
     brush.load(this.canvas);
@@ -167,6 +173,27 @@ export class DrawingModal {
     this.setupEventListeners();
 
     setTimeout(() => modal.classList.add("active"), 10);
+  }
+
+  /** Matches the canvas's internal pixel resolution to its own rendered CSS
+   *  size (desktop's ~4:3 card, phone/tablet's full-bleed rectangle —
+   *  whatever shape that currently is), scaled by devicePixelRatio (capped
+   *  at 2) for crisp strokes on HiDPI screens. Measures the canvas element
+   *  itself, not .drawing-canvas-container — the container's own box
+   *  includes its desktop padding, which is bigger than what the canvas
+   *  actually renders into; sizing from the container overshot the true
+   *  canvas box and produced the same width:height ratio mismatch this
+   *  exists to fix. Without this at all, a fixed 800x600 canvas gets
+   *  stretched by CSS to fill a differently-shaped box, so the saved PNG
+   *  (which carries the true 800x600 pixels, not the stretched on-screen
+   *  look) comes out a different shape than what was actually drawn. */
+  _sizeCanvasToContainer() {
+    const rect = this.canvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.canvasWidth = Math.max(100, Math.round(rect.width * dpr));
+    this.canvasHeight = Math.max(100, Math.round(rect.height * dpr));
+    this.canvas.width = this.canvasWidth;
+    this.canvas.height = this.canvasHeight;
   }
 
   /** Maps a pointer event's viewport position to the canvas's internal

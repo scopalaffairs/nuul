@@ -66,22 +66,29 @@
   }
 }
 
+/* Header carries the toolbar inline (title — tools — close, one row) rather
+   than the toolbar owning a second full-width bar underneath. That second
+   bar used to cost ~57px of a phone's height for a single toggle button and
+   a colour swatch; folding it into the header row gives that back to the
+   canvas. Desktop restores a visual second row via flex-wrap below, without
+   an actual second element. */
 .drawing-header {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  gap: 0.5rem;
   padding: 0.5rem 0.75rem;
   flex-shrink: 0;
   border-bottom: 1px solid rgba(var(--surface-rgb), 0.1);
 }
 
 .drawing-header h3 {
-  margin: 0;
+  margin: 0 auto 0 0;
   font-size: 1rem;
   color: var(--text-primary);
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  flex-shrink: 0;
 }
 
 .close-btn {
@@ -97,28 +104,29 @@
 
 /* :hover moved to the trailing @media (hover: hover) block. */
 
-/* Drawing Toolbar — a mini collapsible toolset on phone/tablet: only the
-   toggle button + current-colour swatch sit in the bar, the actual controls
-   live in a popover opened on demand so they never eat into canvas space.
-   Desktop restores the classic always-visible inline toolbar. */
+/* Drawing Toolbar — lives inside .drawing-header now (see markup), not as
+   its own bar. Phone/tablet: only the toggle button + current-colour swatch
+   sit inline in the header row; the actual controls live in a popover
+   opened on demand so they never cost permanent header height. Desktop:
+   `flex: 1 1 100%` below forces this element onto its own line within the
+   header's now-wrapping flex row — a second visual row, no second element —
+   restoring the classic always-visible inline toolbar. */
 .drawing-toolbar {
   position: relative;
   display: flex;
-  gap: 0.5rem;
-  padding: 0.375rem 0.75rem;
-  background: rgba(var(--surface-rgb), 0.02);
-  border-bottom: 1px solid rgba(var(--surface-rgb), 0.1);
   align-items: center;
-  flex-direction: row;
-  flex-wrap: nowrap;
   flex-shrink: 0;
 }
 
 @media (min-width: 1024px) {
-  .drawing-toolbar {
-    gap: 1.5rem;
-    padding: 1rem 1.5rem;
+  .drawing-header {
     flex-wrap: wrap;
+    row-gap: 0.75rem;
+  }
+
+  .drawing-toolbar {
+    flex: 1 1 100%;
+    order: 10;
   }
 }
 
@@ -153,9 +161,10 @@
 .toolbar-panel.open {
   display: flex;
   position: absolute;
-  top: calc(100% + 0.375rem);
-  left: 0.75rem;
-  right: 0.75rem;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  left: auto;
+  width: min(300px, calc(100vw - 1.5rem));
   z-index: 1;
   flex-direction: column;
   align-items: stretch;
@@ -184,6 +193,7 @@
     border: none;
     box-shadow: none;
     padding: 0;
+    width: auto;
   }
 }
 

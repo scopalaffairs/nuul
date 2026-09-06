@@ -39,7 +39,7 @@
   align-items: center;
   gap: 0.75rem;
   padding: 0.875rem 1.25rem;
-  background: rgba(26, 29, 33, 0.98);
+  background: rgba(var(--panel-rgb), 0.98);
   border: 1px solid rgba(var(--surface-rgb), 0.1);
   border-radius: 8px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
@@ -149,7 +149,7 @@
 /* Mobile-first: phone keeps clear of the viewport edges with a fluid width;
    tablet/desktop restore the fixed dialog width below. */
 .toast-prompt {
-  background: rgba(26, 29, 33, 0.98);
+  background: rgba(var(--panel-rgb), 0.98);
   border: 1px solid rgba(var(--surface-rgb), 0.1);
   border-radius: 12px;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
