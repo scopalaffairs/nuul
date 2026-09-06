@@ -1,5 +1,58 @@
 # Docker Setup & Dependency Management
 
+## ⚠️ Recurring incident: search breaks after every restart/redeploy (fixed 2026-09-05)
+
+**Symptom**: after any event that recreates the `api` container — a Pi reboot,
+`docker-compose up -d --build`, `--force-recreate`, a `git pull` + redeploy —
+search (and often the whole frontend) is broken for the first 30-60 seconds,
+sometimes long enough that whoever's watching gives up and starts a manual
+"repair session" (`docker-compose logs`, restart again, poke around) even
+though nothing was actually broken — it just needed to finish booting.
+
+**Root cause**: `api/docker-entrypoint.sh` tracked the `requirements.txt`
+hash in `/tmp/.requirements_hash`. `/tmp` inside a container is only as
+durable as the container itself — a **restart** (`docker restart`, `restart:
+unless-stopped` after a crash) keeps it, but a **recreate** (new container:
+reboot-triggered `up -d`, `--force-recreate`, an image rebuild) starts from
+an empty `/tmp` every time. The entrypoint read that as "first run" and
+reinstalled the full — fairly heavy, ML-library-laden — dependency set from
+scratch on *every* recreate, stretching api's boot from ~5-10s to 40-60s.
+Meanwhile `frontend`'s nginx had no way to know api wasn't ready yet and
+would happily 502 against it, which is what actually presented as "search is
+down" — the API itself was fine once it finished booting; it just took a
+long time and nothing was waiting for it.
+
+**Fix** (`api/docker-entrypoint.sh`, `docker-compose.yml`):
+- Hash file moved to `/app/.requirements_hash` — `/app` is the bind-mounted
+  `./api` directory, so the hash now survives container recreation and
+  `pip install` only runs when `requirements.txt` actually changed. (Added to
+  `.gitignore`.)
+- `frontend` now declares `depends_on: api: condition: service_healthy` in
+  `docker-compose.yml`, gating it on the `HEALTHCHECK` already defined in
+  `api/Dockerfile` (`curl -f http://localhost:8000/health`) instead of
+  starting the moment the container exists.
+
+Together these mean a recreate is fast again (hash persists) *and*, on the
+rare occasion api genuinely needs 40-60s (a real `requirements.txt` change),
+frontend now waits for it instead of serving 502s in the meantime.
+
+A second, related fix landed the same night in the frontend's command
+palette (`frontend/src/components/command-palette.js`,
+`frontend/src/main-focus.js`): rapid typing left every keystroke's search
+request running to completion server-side even after a later keystroke
+superseded it — a staleness token already stopped a stale result from being
+*rendered*, but not from being *sent*. A burst of typing (or a slow/cold
+backend) could leave a dozen abandoned searches competing for the same
+API/DB, which independently degraded search's *own* responsiveness under
+load — separate from, but easy to conflate with, the restart issue above.
+Each new keystroke now aborts the previous request via `AbortController`.
+
+**If this pattern shows up again**: check `docker-compose logs api` for
+`🔄 requirements.txt changed - reinstalling dependencies...` right after a
+restart when `requirements.txt` hasn't actually changed — that log line
+reappearing on every recreate is the tell that a hash file has silently
+started living somewhere ephemeral again.
+
 ## 🎯 Automatic Dependency Installation
 
 Both the **API** and **frontend** containers now feature **smart entrypoint scripts** that automatically detect and install dependencies when `requirements.txt` or `package.json` changes.
@@ -9,7 +62,11 @@ Both the **API** and **frontend** containers now feature **smart entrypoint scri
 Each container uses an intelligent entrypoint script that:
 
 1. **Calculates a hash** of dependency files on startup
-2. **Compares** with the last known hash (stored in `/tmp`)
+2. **Compares** with the last known hash (stored under `/app` for api, so it
+   survives container recreation — see the incident note above; frontend's
+   entrypoint script still writes to `/tmp`, but frontend's production
+   Dockerfile doesn't run it at all, so this only matters if you're running
+   frontend some other way)
 3. **Installs dependencies** only if changes are detected
 4. **Caches the hash** for future comparisons
 5. **Starts the application** normally
@@ -138,9 +195,8 @@ ls -la api/docker-entrypoint.sh  # Should show -rwxr-xr-x
 **Solution**:
 ```bash
 # Clear hash cache and restart
-docker-compose exec api rm /tmp/.requirements_hash
-docker-compose exec frontend rm /tmp/.package_hash
-docker-compose restart api frontend
+docker-compose exec api rm /app/.requirements_hash
+docker-compose restart api
 ```
 
 ### Volume Mount Issues
@@ -162,11 +218,16 @@ docker-compose up -d
 ### API Container (`api/docker-entrypoint.sh`)
 
 - **Tracked File**: `requirements.txt`
-- **Hash Storage**: `/tmp/.requirements_hash`
+- **Hash Storage**: `/app/.requirements_hash` (bind-mounted, survives
+  container recreation — moved from `/tmp` 2026-09-05, see incident note above)
 - **Install Command**: `pip install --no-cache-dir -r requirements.txt`
 - **Hash Algorithm**: MD5
 
 ### Frontend Container (`frontend/docker-entrypoint.sh`)
+
+**Dead in production**: `frontend/Dockerfile` is a two-stage build (`node:20`
+builder → `nginx:alpine` runtime) with no `ENTRYPOINT`; this script is never
+invoked. The details below only apply if you run the frontend some other way.
 
 - **Tracked Files**: `package.json` + `package-lock.json`
 - **Hash Storage**: `/tmp/.package_hash`
@@ -191,9 +252,10 @@ docker-compose up -d
 ## 🔐 Security Notes
 
 ### Hash Storage
-- Hashes stored in `/tmp` (ephemeral, cleared on container restart)
-- **Not persisted** between container removals (intentional)
-- Forces dependency check on fresh container creation
+- api's hash lives in `/app/.requirements_hash` (bind-mounted, persists across
+  recreation — this used to be `/tmp`, which caused the incident above)
+- frontend's entrypoint script still writes to `/tmp`, but isn't invoked in
+  production (see above)
 
 ### Dependency Verification
 - Both scripts use `set -e` (exit on error)
@@ -242,10 +304,7 @@ docker-compose logs api | grep "Dependencies installed"
 
 ```bash
 # API container hash
-docker-compose exec api cat /tmp/.requirements_hash
-
-# Frontend container hash
-docker-compose exec frontend cat /tmp/.package_hash
+docker-compose exec api cat /app/.requirements_hash
 
 # Manually calculate hash (for verification)
 md5sum api/requirements.txt

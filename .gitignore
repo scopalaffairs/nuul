@@ -179,6 +179,7 @@ dist
 ### Python ###
 # Byte-compiled / optimized / DLL files
 __pycache__/
+api/.requirements_hash
 *.py[cod]
 *$py.class
 

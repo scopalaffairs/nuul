@@ -3,8 +3,14 @@ set -e
 
 echo "🚀 Starting API container entrypoint..."
 
-# File to track last known requirements.txt hash
-HASH_FILE="/tmp/.requirements_hash"
+# File to track last known requirements.txt hash. Lives under /app (the
+# bind-mounted ./api directory), not /tmp, so it survives container
+# recreation on a rebuild/restart — /tmp is reset every time, which made
+# this always report "first run" and reinstall the full (heavy) dependency
+# set on every startup, stretching api's boot to 40-60s and widening the
+# window where frontend's nginx 502s against an upstream that isn't
+# listening yet.
+HASH_FILE="/app/.requirements_hash"
 REQUIREMENTS_FILE="/app/requirements.txt"
 
 # Function to calculate hash of requirements.txt
