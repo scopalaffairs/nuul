@@ -3,8 +3,17 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { PRIMARY_ACTIONS, OVERFLOW_ACTIONS, allActionIds } from "./toolbar-actions.js";
 
-/** Toolbar chrome, not an editing action — must not appear in either group. */
-const CHROME_ACTIONS = ["overflow", "note-back", "note-forward"];
+/**
+ * Actions the toolbar's shared switch (handleToolbarAction) can dispatch that
+ * must NOT appear in PRIMARY_ACTIONS/OVERFLOW_ACTIONS: either true chrome
+ * (the overflow trigger, note back/forward — not editing actions at all), or
+ * an action reachable only from its own hardcoded desktop toolbar button and
+ * deliberately absent from the phone "Werkzeuge" overflow sheet. Full Focus
+ * is the latter — it duplicated into two menus on phone (the app-shell's
+ * header "..." AND this sheet, one row further down); the header entry is
+ * the one that stays.
+ */
+const CHROME_ACTIONS = ["overflow", "note-back", "note-forward", "focus-fullscreen"];
 
 const src = readFileSync(resolve(process.cwd(), "src/components/focus-writer.js"), "utf8");
 
@@ -125,12 +134,8 @@ describe("toolbar action inventory", () => {
     }
   });
 
-  it("keeps Full Focus reachable from the phone writing tools", () => {
-    expect(OVERFLOW_ACTIONS).toContainEqual({
-      id: "focus-fullscreen",
-      label: "Full Focus",
-      iconName: "expand",
-    });
+  it("keeps Full Focus out of the phone Werkzeuge sheet (reachable via the header's ... menu instead)", () => {
+    expect(OVERFLOW_ACTIONS.map((a) => a.id)).not.toContain("focus-fullscreen");
   });
 
   it("keeps Markdown export reachable from the phone writing tools", () => {

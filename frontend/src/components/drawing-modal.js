@@ -69,7 +69,7 @@ export class DrawingModal {
     this.canvas = null;
     this.canvasWidth = 800;
     this.canvasHeight = 600;
-    this.currentColor = "#3b82f6";
+    this.currentColor = "#1a1a1a";
     this.currentWidth = 3;
     this.currentBrush = BRUSHES[0].id;
     this.isEraser = false;
@@ -200,13 +200,7 @@ export class DrawingModal {
     canvas.addEventListener("pointerdown", (e) => {
       if (e.pointerType === "mouse" && e.button !== 0) return;
       canvas.setPointerCapture(e.pointerId);
-
-      const panel = document.getElementById("toolbarPanel");
-      const toggle = document.getElementById("toolbarToggle");
-      if (panel?.classList.contains("open")) {
-        panel.classList.remove("open");
-        toggle?.setAttribute("aria-expanded", "false");
-      }
+      this._closeToolbarPanel();
 
       const point = this._pointFromEvent(e);
 
@@ -221,6 +215,13 @@ export class DrawingModal {
         brush: this.currentBrush,
         color: this.currentColor,
         weight: this.currentWidth,
+        // p5.brush draws each stroke with its own internal randomness (grain,
+        // scatter, noise); without pinning it, every redraw pass re-rolls that
+        // randomness for every already-committed stroke too, so the whole
+        // sketch visibly crackles while a new stroke is in progress. Seeding
+        // per stroke before it's drawn (see _drawStroke) makes a given
+        // stroke's appearance stable across redraws.
+        seed: Math.floor(Math.random() * 1e9),
         points: [[point.x, point.y, this._pressureFor(e, null, point)]],
       };
       this._redraw(this.activeStroke);
@@ -263,6 +264,19 @@ export class DrawingModal {
     canvas.addEventListener("pointercancel", finish);
   }
 
+  /** Dismisses the mobile/tablet toolbar popover (a no-op at desktop widths,
+   *  where it's always visible and static). Called after any tool pick so a
+   *  leftover open popover never sits over the canvas blocking taps — the
+   *  panel used to only close on the next canvas touch, which read as the
+   *  UI being stuck right after switching brush/eraser. */
+  _closeToolbarPanel() {
+    const panel = document.getElementById("toolbarPanel");
+    const toggle = document.getElementById("toolbarToggle");
+    if (!panel?.classList.contains("open")) return;
+    panel.classList.remove("open");
+    toggle?.setAttribute("aria-expanded", "false");
+  }
+
   _eraseAt(point) {
     const tolerance = Math.max(10, this.currentWidth * 2);
     const idx = this.strokes.findIndex((stroke) => {
@@ -283,6 +297,8 @@ export class DrawingModal {
 
   _drawStroke(stroke) {
     if (stroke.points.length < 2) return;
+    brush.seed(stroke.seed);
+    brush.noiseSeed(stroke.seed);
     brush.set(stroke.brush, stroke.color, stroke.weight);
     brush.spline(stroke.points, 0.35);
   }
@@ -308,6 +324,7 @@ export class DrawingModal {
         document.querySelectorAll("[data-brush]").forEach((b) => b.classList.remove("active"));
         e.currentTarget.classList.add("active");
         document.querySelector('[data-tool="eraser"]')?.classList.remove("active");
+        this._closeToolbarPanel();
       });
     });
 
@@ -315,6 +332,7 @@ export class DrawingModal {
     document.querySelectorAll("[data-tool]").forEach((btn) => {
       btn.addEventListener("click", async (e) => {
         const tool = e.currentTarget.dataset.tool;
+        this._closeToolbarPanel();
 
         if (tool === "clear") {
           if (await confirmAction({

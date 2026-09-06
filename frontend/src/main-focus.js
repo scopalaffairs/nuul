@@ -1079,14 +1079,20 @@ class FocusWriterApp {
     if (mode === 'context') {
       this._workInspector?.hide();
       this.contextPanel?.show();
+      // No forced expand here: _clearWorkInstrument() routes back through
+      // this branch on every note switch, save and new session, and a rail
+      // the user deliberately collapsed must not keep popping back open just
+      // because the right instrument reset to its default. Only navigating
+      // TO a Work instrument (below) is an explicit enough action to justify
+      // auto-revealing the rail.
     } else {
       this.contextPanel?.hide();
       if (mode === 'work-node') this._workInspector.showNode(this._activeWorkNodeId);
       else this._workInspector.showWork();
+      this.root?.setAttribute('data-panel-open', 'context');
+      this.contextPanel?.expand?.();
     }
 
-    this.root?.setAttribute('data-panel-open', 'context');
-    this.contextPanel?.expand?.();
     return true;
   }
 

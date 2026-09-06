@@ -24,9 +24,12 @@ export class ContextPanel {
     this._suggestionRequest = null;
     this.contextData = null;
     this.isLoading = false;
-    // Side-rail visible by default; remember the user's last toggle.
+    // Side-rail collapsed by default; remember the user's last toggle.
     this.isCollapsed = (() => {
-      try { return localStorage.getItem("ctx_rail_collapsed") === "1"; } catch (_) { return false; }
+      try {
+        const stored = localStorage.getItem("ctx_rail_collapsed");
+        return stored === null ? true : stored === "1";
+      } catch (_) { return true; }
     })();
     this.relevanceThreshold = 0.4; // hide weak (<40%) associations by default
 
