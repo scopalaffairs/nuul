@@ -721,7 +721,7 @@ the base, use `resolveApiBase()`; `app-config.test.js` guards it.
 ## Dependencies
 
 **Runtime:** Tiptap 2 (+ ProseMirror), `tiptap-markdown`, `marked` (lazy),
-`d3` (lazy), `paper` (lazy), `katex` (lazy, off-phone), `lowlight` +
+`d3` (lazy), `p5.brush` (lazy, standalone/WebGL2 build — no p5.js), `katex` (lazy, off-phone), `lowlight` +
 `highlight.js` (lazy, off-phone), `dompurify`, `tus-js-client` (lazy,
 `file-upload-modal.js`).
 

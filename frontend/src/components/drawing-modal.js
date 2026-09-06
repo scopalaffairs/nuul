@@ -1,25 +1,88 @@
 /**
- * DrawingModal - Paper.js Canvas Drawing Tool
+ * DrawingModal - p5.brush (standalone/WebGL2) freehand drawing tool
  * Allows drawing and inserting sketches into editor
  */
 
-import paper from "paper";
+import * as brush from "p5.brush/standalone";
 import { confirmAction } from "../utils/confirm.js";
 import { icon } from "../assets/icons.js";
+
+/**
+ * Custom brushes, in the shape `brush.add(name, params)` expects. Design one
+ * visually at https://acamposuribe.github.io/p5.brush/tools/brush-maker.html,
+ * paste its generated config here, then add a matching entry to BRUSHES below
+ * (`custom: true`, any existing icon name). Built-in brushes (see BRUSHES)
+ * need no entry here at all.
+ */
+const CUSTOM_BRUSHES = {
+  artPen: {
+    type: "default",
+    weight: 1.44,
+    scatter: 0.5,
+    sharpness: 0.47,
+    grain: 0.97,
+    opacity: 77,
+    spacing: 0.19,
+    noise: 0.35,
+    pressure: {
+      mode: "gaussian",
+      curve: [0.16, 0.2],
+      min_max: [1.07, 0.8],
+    },
+    rotate: "natural",
+  },
+};
+
+/** Curated brush picker. `id` is a p5.brush brush name (built-in or a key in
+ *  CUSTOM_BRUSHES); `icon` is any name from assets/icons.js. */
+const BRUSHES = [
+  { id: "HB", label: "Bleistift", icon: "pencil" },
+  { id: "pen", label: "Kugelschreiber", icon: "pen" },
+  { id: "marker", label: "Marker", icon: "highlighter" },
+  { id: "artPen", label: "Art Pen", icon: "palette", custom: true },
+];
+
+let customBrushesRegistered = false;
+function registerCustomBrushes() {
+  if (customBrushesRegistered) return;
+  for (const [name, params] of Object.entries(CUSTOM_BRUSHES)) {
+    brush.add(name, params);
+  }
+  customBrushesRegistered = true;
+}
+
+/** Shortest distance from point p ({x,y}) to segment a-b (each [x,y,...]). */
+function distanceToSegment(p, a, b) {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const lenSq = dx * dx + dy * dy;
+  let t = lenSq === 0 ? 0 : ((p.x - a[0]) * dx + (p.y - a[1]) * dy) / lenSq;
+  t = Math.max(0, Math.min(1, t));
+  const cx = a[0] + t * dx;
+  const cy = a[1] + t * dy;
+  return Math.hypot(p.x - cx, p.y - cy);
+}
 
 export class DrawingModal {
   constructor(options = {}) {
     this.onSave = options.onSave || null;
     this.canvas = null;
-    this.tool = null;
-    this.path = null;
+    this.canvasWidth = 800;
+    this.canvasHeight = 600;
     this.currentColor = "#3b82f6";
     this.currentWidth = 3;
+    this.currentBrush = BRUSHES[0].id;
     this.isEraser = false;
+    // Committed strokes: { brush, color, weight, points: [[x, y, pressure], ...] }.
+    // p5.brush's standalone build is immediate-mode WebGL — there is no
+    // retained scene graph to remove a single item from, so every redraw
+    // replays this list from scratch (clear -> each stroke -> render).
+    this.strokes = [];
+    this.activeStroke = null;
+    this.lastPoint = null; // {x, y, t}
   }
 
   open() {
-    // Create modal HTML
     const modal = document.createElement("div");
     modal.id = "drawingModal";
     modal.className = "drawing-modal";
@@ -34,32 +97,45 @@ export class DrawingModal {
         </div>
 
         <div class="drawing-toolbar">
-          <div class="tool-group">
-            <button class="tool-btn active" data-tool="pen" title="Stift" aria-label="Stift">
-              ${icon("pen")}
-            </button>
-            <button class="tool-btn" data-tool="eraser" title="Radierer" aria-label="Radierer">
-              ${icon("eraser")}
-            </button>
-            <button class="tool-btn" data-tool="clear" title="Alles löschen" aria-label="Alles löschen">
-              ${icon("trash")}
-            </button>
-          </div>
+          <button class="toolbar-toggle" id="toolbarToggle" title="Werkzeuge" aria-label="Werkzeuge" aria-expanded="false" aria-controls="toolbarPanel">
+            ${icon("ellipsis")}
+            <span class="toolbar-toggle-swatch" id="toolbarSwatch" style="background:${this.currentColor}"></span>
+          </button>
 
-          <div class="tool-group">
-            <label for="colorPicker">Farbe:</label>
-            <input type="color" id="colorPicker" value="${this.currentColor}">
-          </div>
+          <div class="toolbar-panel" id="toolbarPanel">
+            <div class="tool-group" role="group" aria-label="Pinsel">
+              ${BRUSHES.map(
+                (b, i) => `
+                <button class="tool-btn brush-btn${i === 0 ? " active" : ""}" data-brush="${b.id}" title="${b.label}" aria-label="${b.label}">
+                  ${icon(b.icon)}
+                </button>`
+              ).join("")}
+            </div>
 
-          <div class="tool-group drawing-width">
-            <label for="widthSlider">Dicke:</label>
-            <input type="range" id="widthSlider" min="1" max="20" value="${this.currentWidth}">
-            <span id="widthValue">${this.currentWidth}px</span>
+            <div class="tool-group">
+              <button class="tool-btn" data-tool="eraser" title="Radierer" aria-label="Radierer">
+                ${icon("eraser")}
+              </button>
+              <button class="tool-btn" data-tool="clear" title="Alles löschen" aria-label="Alles löschen">
+                ${icon("trash")}
+              </button>
+            </div>
+
+            <div class="tool-group">
+              <label for="colorPicker">Farbe:</label>
+              <input type="color" id="colorPicker" value="${this.currentColor}">
+            </div>
+
+            <div class="tool-group drawing-width">
+              <label for="widthSlider">Dicke:</label>
+              <input type="range" id="widthSlider" min="1" max="20" value="${this.currentWidth}">
+              <span id="widthValue">${this.currentWidth}px</span>
+            </div>
           </div>
         </div>
 
         <div class="drawing-canvas-container">
-          <canvas id="drawingCanvas" resize></canvas>
+          <canvas id="drawingCanvas"></canvas>
         </div>
 
         <div class="drawing-footer">
@@ -75,95 +151,167 @@ export class DrawingModal {
 
     document.body.appendChild(modal);
 
-    // Initialize Paper.js
     this.canvas = document.getElementById("drawingCanvas");
+    this.canvas.width = this.canvasWidth;
+    this.canvas.height = this.canvasHeight;
 
-    // Set canvas dimensions BEFORE Paper.js setup
-    const canvasWidth = 800;
-    const canvasHeight = 600;
-    this.canvas.width = canvasWidth;
-    this.canvas.height = canvasHeight;
+    registerCustomBrushes();
+    brush.load(this.canvas);
 
-    // Now setup Paper.js
-    paper.setup(this.canvas);
+    this.strokes = [];
+    this.activeStroke = null;
+    this.lastPoint = null;
+    this._redraw();
 
-    // Add white background rectangle
-    const background = new paper.Path.Rectangle({
-      point: [0, 0],
-      size: paper.view.size,
-      fillColor: "white",
-    });
-    background.sendToBack();
-    paper.view.onResize = () => {
-      background.bounds = paper.view.bounds;
-    };
-
-    // Initialize drawing tool
-    this.initializeTool();
-
-    // Activate the tool
-    this.tool.activate();
-
-    // Setup event listeners
+    this._setupPointerEvents();
     this.setupEventListeners();
 
-    // Show modal
     setTimeout(() => modal.classList.add("active"), 10);
   }
 
-  initializeTool() {
-    this.tool = new paper.Tool();
-    this.path = null;
+  /** Maps a pointer event's viewport position to the canvas's internal
+   *  (0..canvasWidth, 0..canvasHeight) coordinate space, independent of how
+   *  large the element is drawn on screen. */
+  _pointFromEvent(e) {
+    const rect = this.canvas.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width) * this.canvasWidth;
+    const y = ((e.clientY - rect.top) / rect.height) * this.canvasHeight;
+    return { x, y, t: e.timeStamp };
+  }
 
-    this.tool.onMouseDown = (event) => {
+  /** Real stylus pressure when available; otherwise a value synthesized from
+   *  drag speed (slow => thicker, fast => thinner), mimicking ink/brush
+   *  behavior for mouse and touch input. */
+  _pressureFor(e, lastPoint, point) {
+    if (e.pointerType === "pen" && e.pressure > 0) {
+      return 0.5 + e.pressure;
+    }
+    if (!lastPoint) return 1;
+    const dist = Math.hypot(point.x - lastPoint.x, point.y - lastPoint.y);
+    const dt = Math.max(1, point.t - lastPoint.t);
+    const speed = dist / dt; // px/ms
+    const t = Math.min(1, speed / 1.2);
+    return 1.3 - t * 0.7;
+  }
+
+  _setupPointerEvents() {
+    const canvas = this.canvas;
+
+    canvas.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      canvas.setPointerCapture(e.pointerId);
+
+      const panel = document.getElementById("toolbarPanel");
+      const toggle = document.getElementById("toolbarToggle");
+      if (panel?.classList.contains("open")) {
+        panel.classList.remove("open");
+        toggle?.setAttribute("aria-expanded", "false");
+      }
+
+      const point = this._pointFromEvent(e);
+
       if (this.isEraser) {
-        // Eraser mode: find and remove paths
-        const hitResult = paper.project.hitTest(event.point, {
-          stroke: true,
-          fill: true,
-          tolerance: 10,
-        });
-        if (hitResult && hitResult.item) {
-          hitResult.item.remove();
-        }
-      } else {
-        // Drawing mode: start new path
-        this.path = new paper.Path();
-        this.path.strokeColor = this.currentColor;
-        this.path.strokeWidth = this.currentWidth;
-        this.path.strokeCap = "round";
-        this.path.strokeJoin = "round";
+        this.lastPoint = point;
+        this._eraseAt(point);
+        return;
       }
-    };
 
-    this.tool.onMouseDrag = (event) => {
+      this.lastPoint = point;
+      this.activeStroke = {
+        brush: this.currentBrush,
+        color: this.currentColor,
+        weight: this.currentWidth,
+        points: [[point.x, point.y, this._pressureFor(e, null, point)]],
+      };
+      this._redraw(this.activeStroke);
+    });
+
+    canvas.addEventListener("pointermove", (e) => {
+      const point = this._pointFromEvent(e);
+
       if (this.isEraser) {
-        // Eraser mode: remove paths while dragging
-        const hitResult = paper.project.hitTest(event.point, {
-          stroke: true,
-          fill: true,
-          tolerance: 10,
-        });
-        if (hitResult && hitResult.item) {
-          hitResult.item.remove();
-        }
-      } else if (this.path) {
-        // Drawing mode: add point to path
-        this.path.add(event.point);
+        if (e.buttons === 0) return;
+        this._eraseAt(point);
+        this.lastPoint = point;
+        return;
       }
-    };
 
-    this.tool.onMouseUp = () => {
-      if (this.path && !this.isEraser) {
-        // Simplify path for smoother curves
-        this.path.simplify(10);
+      if (!this.activeStroke) return;
+      const pressure = this._pressureFor(e, this.lastPoint, point);
+      this.activeStroke.points.push([point.x, point.y, pressure]);
+      this.lastPoint = point;
+      this._redraw(this.activeStroke);
+    });
+
+    const finish = () => {
+      if (this.isEraser) {
+        this.lastPoint = null;
+        return;
       }
-      this.path = null;
+      if (!this.activeStroke) return;
+      if (this.activeStroke.points.length === 1) {
+        // A single tap: nudge a duplicate point so spline() still renders a dot.
+        const [x, y, p] = this.activeStroke.points[0];
+        this.activeStroke.points.push([x + 0.01, y + 0.01, p]);
+      }
+      this.strokes.push(this.activeStroke);
+      this.activeStroke = null;
+      this.lastPoint = null;
+      this._redraw();
     };
+    canvas.addEventListener("pointerup", finish);
+    canvas.addEventListener("pointercancel", finish);
+  }
+
+  _eraseAt(point) {
+    const tolerance = Math.max(10, this.currentWidth * 2);
+    const idx = this.strokes.findIndex((stroke) => {
+      const pts = stroke.points;
+      if (pts.length === 1) {
+        return Math.hypot(pts[0][0] - point.x, pts[0][1] - point.y) <= tolerance;
+      }
+      for (let i = 0; i < pts.length - 1; i++) {
+        if (distanceToSegment(point, pts[i], pts[i + 1]) <= tolerance) return true;
+      }
+      return false;
+    });
+    if (idx !== -1) {
+      this.strokes.splice(idx, 1);
+      this._redraw();
+    }
+  }
+
+  _drawStroke(stroke) {
+    if (stroke.points.length < 2) return;
+    brush.set(stroke.brush, stroke.color, stroke.weight);
+    brush.spline(stroke.points, 0.35);
+  }
+
+  /** Full redraw pass: clear -> every committed stroke -> optional in-progress
+   *  stroke -> flush. Immediate-mode WebGL has no partial-update path. */
+  _redraw(extraStroke = null) {
+    brush.clear("#ffffff");
+    brush.push();
+    brush.translate(-this.canvasWidth / 2, -this.canvasHeight / 2);
+    for (const stroke of this.strokes) this._drawStroke(stroke);
+    if (extraStroke) this._drawStroke(extraStroke);
+    brush.pop();
+    brush.render();
   }
 
   setupEventListeners() {
-    // Tool buttons
+    // Brush picker
+    document.querySelectorAll("[data-brush]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        this.currentBrush = e.currentTarget.dataset.brush;
+        this.isEraser = false;
+        document.querySelectorAll("[data-brush]").forEach((b) => b.classList.remove("active"));
+        e.currentTarget.classList.add("active");
+        document.querySelector('[data-tool="eraser"]')?.classList.remove("active");
+      });
+    });
+
+    // Eraser / clear
     document.querySelectorAll("[data-tool]").forEach((btn) => {
       btn.addEventListener("click", async (e) => {
         const tool = e.currentTarget.dataset.tool;
@@ -174,32 +322,26 @@ export class DrawingModal {
             message: "Alle Zeichnungen werden entfernt.",
             confirmLabel: "Löschen",
           })) {
-            // Keep white background, remove everything else
-            const items = paper.project.activeLayer.children;
-            for (let i = items.length - 1; i >= 0; i--) {
-              if (items[i].fillColor?.toCSS(true) !== "#ffffff") {
-                items[i].remove();
-              }
-            }
+            this.strokes = [];
+            this.activeStroke = null;
+            this._redraw();
           }
           return;
         }
 
-        // Update active button
-        document
-          .querySelectorAll("[data-tool]")
-          .forEach((b) => b.classList.remove("active"));
-        e.currentTarget.classList.add("active");
-
-        // Set tool mode and reset path
-        this.isEraser = tool === "eraser";
-        this.path = null; // Reset path when switching tools
+        if (tool === "eraser") {
+          this.isEraser = true;
+          document.querySelectorAll("[data-brush]").forEach((b) => b.classList.remove("active"));
+          e.currentTarget.classList.add("active");
+        }
       });
     });
 
     // Color picker
     document.getElementById("colorPicker").addEventListener("input", (e) => {
       this.currentColor = e.target.value;
+      const swatch = document.getElementById("toolbarSwatch");
+      if (swatch) swatch.style.background = this.currentColor;
     });
 
     // Width slider
@@ -208,6 +350,14 @@ export class DrawingModal {
     widthSlider.addEventListener("input", (e) => {
       this.currentWidth = parseInt(e.target.value);
       widthValue.textContent = `${this.currentWidth}px`;
+    });
+
+    // Toolbar collapse toggle (mobile/tablet only; always open from desktop up)
+    const toolbarToggle = document.getElementById("toolbarToggle");
+    const toolbarPanel = document.getElementById("toolbarPanel");
+    toolbarToggle.addEventListener("click", () => {
+      const open = toolbarPanel.classList.toggle("open");
+      toolbarToggle.setAttribute("aria-expanded", String(open));
     });
 
     // Close button
@@ -234,7 +384,6 @@ export class DrawingModal {
   }
 
   save() {
-    // Export canvas as data URL
     const dataURL = this.canvas.toDataURL("image/png");
 
     if (this.onSave) {
@@ -249,9 +398,20 @@ export class DrawingModal {
     if (modal) {
       modal.classList.remove("active");
       setTimeout(() => {
+        this._releaseCanvas();
         modal.remove();
       }, 300);
     }
+  }
+
+  /** Explicitly free the WebGL2 context. A fresh <canvas> is created on every
+   *  open(), so without this, repeated open/close cycles leak GL contexts
+   *  until the browser starts refusing new ones. */
+  _releaseCanvas() {
+    if (!this.canvas) return;
+    const gl = this.canvas.getContext("webgl2");
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    this.canvas = null;
   }
 }
 

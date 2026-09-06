@@ -41,7 +41,7 @@ import { Audio } from "./tiptap-audio-extension.js";
 import { PDF } from "./tiptap-pdf-extension.js";
 import { createCodeBlockNodeView } from "./tiptap-codeblock-nodeview.js";
 import toast from "../utils/toast.js";
-// DrawingModal (paper.js), FileUploadModal and LookupCard are loaded on first
+// DrawingModal (p5.brush), FileUploadModal and LookupCard are loaded on first
 // use — see openDrawing(), openFileUpload() and _getLookupCard(). None of them
 // is on the writing path, so they stay out of the entry chunk.
 import { NoteLinkAutocomplete } from "./note-link-autocomplete.js";
