@@ -75,7 +75,13 @@
       "Bash(perl -0pi -e 's{\\\\? \\\\\\(await import\\\\\\(\"\\\\./lowlight-code-block\\\\.js\"\\\\\\)\\\\\\)\\\\.createLowlightCodeBlock\\\\\\(\\\\n          createCodeBlockNodeView\\\\n        \\\\\\)}{? FALSIFY\\(createCodeBlockNodeView\\)}' src/components/focus-writer.js)",
       "Bash(tee /private/tmp/claude-501/-Users-mother-projects-apps-agentic/6d959b02-f6cf-4a2b-a8d2-b8b5e34e3435/scratchpad/icon-names.txt)",
       "Bash(sed -e 's|readFileSync\\(process.argv\\\\[2\\\\], \"utf8\"\\)|readFileSync\\(\"scripts/icon-names.txt\", \"utf8\"\\)|' -e 's|writeFileSync\\(process.argv\\\\[3\\\\], header\\);|writeFileSync\\(\"src/assets/icons.js\", header\\);|' /private/tmp/claude-501/-Users-mother-projects-apps-agentic/6d959b02-f6cf-4a2b-a8d2-b8b5e34e3435/scratchpad/gen-icons.mjs)",
-      "Bash(sed -i '' 's/^fa-//' scripts/icon-names.txt)"
+      "Bash(sed -i '' 's/^fa-//' scripts/icon-names.txt)",
+      "Bash(xargs -I{} sh -c 'echo ==={}===; cat {}')",
+      "Bash(awk '/^  api:/,0{print NR\": \"$0; if\\(NR>4 && /^  [a-z]/ && !/^  api:/\\) exit}' /opt/knowledge/agentic/docker-compose.yml)",
+      "Read(//opt/stacks/homepage/**)",
+      "Bash(tailscale status *)",
+      "Bash(tailscale serve *)",
+      "Bash(tailscale funnel *)"
     ],
     "deny": [],
     "ask": []

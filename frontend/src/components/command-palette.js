@@ -8,10 +8,12 @@
  * palette opens with an empty query (e.g. recently edited notes).
  *
  * Command shape: { id?, icon?, title, hint?, group?, run:()=>void }
- * searchProvider(query, onPartial) -> Promise<Array<command>>
+ * searchProvider(query, onPartial, signal) -> Promise<Array<command>>
  *   onPartial(commands) may be called 0+ times before the promise resolves to
  *   stream early results (e.g. fast lexical hits) while slower ones load. The
- *   final resolved array replaces any partials.
+ *   final resolved array replaces any partials. `signal` aborts when a later
+ *   keystroke supersedes this search — pass it to any `fetch()` so an
+ *   abandoned search stops competing with the one that replaced it.
  * recentProvider() -> Promise<Array<command>>
  *   Called once each time the palette opens with an empty query. Its result
  *   is rendered ahead of the static commands (see `dynamicFirst` in _render).
@@ -32,6 +34,13 @@ export class CommandPalette {
     this._searchToken = 0;
     this._debounce = null;
     this._searching = false;
+    // The in-flight search's AbortController. The staleness token already
+    // stops a superseded search's result from being rendered, but it never
+    // stopped the request itself — every keystroke's fetch ran to completion
+    // server-side regardless, and a burst of typing could leave a dozen
+    // abandoned searches competing for the same backend. Aborting the
+    // previous request when a new one starts fixes that at the source.
+    this._searchAbort = null;
 
     this._injectStyles();
     this._buildDOM();
@@ -70,6 +79,8 @@ export class CommandPalette {
     if (!this.open_) return;
     this.open_ = false;
     this.scrim.classList.remove("cmdp-on");
+    this._searchAbort?.abort();
+    this._searchAbort = null;
   }
 
   toggle() {
@@ -201,6 +212,11 @@ export class CommandPalette {
     clearTimeout(this._debounce);
     const token = ++this._searchToken;
     this._debounce = setTimeout(async () => {
+      // Abort whatever the previous keystroke's search was still doing —
+      // the staleness token below only guards rendering, not the request.
+      this._searchAbort?.abort();
+      const controller = new AbortController();
+      this._searchAbort = controller;
       // Stream early (lexical) results without clearing the spinner — the
       // slower semantic pass replaces them when the promise resolves.
       const onPartial = (partial) => {
@@ -208,7 +224,7 @@ export class CommandPalette {
         this._render(q, partial || []);
       };
       try {
-        const dynamic = await this.searchProvider(q.trim(), onPartial);
+        const dynamic = await this.searchProvider(q.trim(), onPartial, controller.signal);
         if (token !== this._searchToken || !this.open_) return; // stale
         this._setSearching(false);
         this._render(q, dynamic || []);

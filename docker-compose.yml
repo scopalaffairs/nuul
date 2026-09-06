@@ -108,6 +108,9 @@ services:
     ports:
       - "127.0.0.1:5173:80"  # nginx serving the production build
     restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
     networks:
       - agentic-network
 
