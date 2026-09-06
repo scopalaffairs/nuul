@@ -47,12 +47,12 @@ export class DrawingModal {
           </div>
 
           <div class="tool-group">
-            <label>Farbe:</label>
+            <label for="colorPicker">Farbe:</label>
             <input type="color" id="colorPicker" value="${this.currentColor}">
           </div>
 
-          <div class="tool-group">
-            <label>Dicke:</label>
+          <div class="tool-group drawing-width">
+            <label for="widthSlider">Dicke:</label>
             <input type="range" id="widthSlider" min="1" max="20" value="${this.currentWidth}">
             <span id="widthValue">${this.currentWidth}px</span>
           </div>
@@ -90,10 +90,13 @@ export class DrawingModal {
     // Add white background rectangle
     const background = new paper.Path.Rectangle({
       point: [0, 0],
-      size: [canvasWidth, canvasHeight],
+      size: paper.view.size,
       fillColor: "white",
     });
     background.sendToBack();
+    paper.view.onResize = () => {
+      background.bounds = paper.view.bounds;
+    };
 
     // Initialize drawing tool
     this.initializeTool();
