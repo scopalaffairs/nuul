@@ -1116,16 +1116,21 @@ async def process_embedding_with_debounce(
     # Wait for user to stop editing
     await asyncio.sleep(delay_seconds)
 
+    # Run the precondition checks on a short-lived session and release its
+    # connection BEFORE awaiting anything. embed_message() and
+    # process_edge_building() each check out their own connection, so holding
+    # this one across them needs two connections per task: with the pool at
+    # 10+20, a burst of ~15 messages deadlocks the whole API (every task holds
+    # one and waits for a second).
+    msg_uuid = UUID(message_id)
     db = SessionLocal()
     try:
         # Verify message still exists and content hasn't changed
-        msg_uuid = UUID(message_id)
         message = db.query(Message).filter(Message.id == msg_uuid).first()
 
         if not message:
             print(f"⚠️  Message {message_id} not found, skipping embedding")
             return
-
 
         if revision_id and str(message.current_revision_id) != revision_id:
             print(f"⚠️  Revision changed for {message_id}, skipping stale embedding")
@@ -1140,7 +1145,14 @@ async def process_embedding_with_debounce(
         if not content or len(content.strip()) < 10:
             print(f"⚠️  Content too short for {message_id}, skipping embedding")
             return
+    except Exception as e:
+        print(f"❌ Embedding error for {message_id}: {e}")
+        db.rollback()
+        return
+    finally:
+        db.close()
 
+    try:
         # Generate embedding using existing service
         service = MessageIntelligenceService()
         result = await service.embed_message(
@@ -1166,9 +1178,6 @@ async def process_embedding_with_debounce(
 
     except Exception as e:
         print(f"❌ Embedding error for {message_id}: {e}")
-        db.rollback()
-    finally:
-        db.close()
 
 
 @router.put("/{message_id}", response_model=dict)
@@ -1361,6 +1370,20 @@ async def delete_message(
     return {"deleted": message_id, "status": "success"}
 
 
+def _release_request_session(db: Session) -> None:
+    """Return the request's DB connection to the pool before the response goes out.
+
+    FastAPI 0.104 runs yield-dependency teardown (get_db's db.close()) only
+    AFTER background tasks complete. The embedding task sleeps for the debounce
+    delay and then checks out its own connections, so without this every
+    in-flight message pins one pool connection for the whole delay + embedding:
+    ~30 messages inside a few seconds exhaust the 10+20 pool and the API
+    deadlocks (the tasks wait on connections that only they would release).
+    Session.close() is idempotent, so get_db's later close() is harmless.
+    """
+    db.close()
+
+
 @router.post("", response_model=dict)
 async def create_message(
     message: MessageCreate,
@@ -1413,7 +1436,7 @@ async def create_message(
     )
     if existing_message:
         existing_revision_id = existing_message.current_revision_id
-        return {
+        response = {
             "success": True,
             "message_id": str(existing_message.id),
             "revision_id": (
@@ -1428,6 +1451,8 @@ async def create_message(
             "edge_building_scheduled": False,
             "embedding_delay_seconds": 0,
         }
+        _release_request_session(db)
+        return response
 
     # Create the stable note shell and its first immutable snapshot in one
     # transaction. Explicit IDs avoid a circular insert dependency between
@@ -1473,7 +1498,7 @@ async def create_message(
     # cost and latency source on this path. Rebuild the cluster cache explicitly
     # via POST /api/analytics/clusters/refresh (it takes no parameters).
 
-    return {
+    response = {
         "success": True,
         "message_id": str(db_message.id),
         "revision_id": str(initial_revision.id),
@@ -1485,6 +1510,8 @@ async def create_message(
         "edge_building_scheduled": auto_embed and auto_build_edges and message.role == "user",
         "embedding_delay_seconds": embed_delay if auto_embed else 0
     }
+    _release_request_session(db)
+    return response
 
 
 @router.post("/extract-knowledge")
