@@ -47,6 +47,10 @@ services:
 
       # API Settings
       - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:5173}
+      # Monthly OpenAI embedding spend cap (infrastructure/external_apis/embedding_budget.py).
+      # FX 1.0 counts USD as EUR on purpose (conservative); raise to ~1.1 for a tighter estimate.
+      - EMBEDDING_BUDGET_EUR=${EMBEDDING_BUDGET_EUR:-10}
+      - EMBEDDING_USD_PER_EUR=${EMBEDDING_USD_PER_EUR:-1.0}
     depends_on:
       postgres:
         condition: service_healthy
