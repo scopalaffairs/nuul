@@ -30,6 +30,8 @@ MAINTENANCE = {
     "/api/analytics/messages/batch-embed",
     "/api/analytics/messages/embed/{message_id}",
     "/api/analytics/messages/compare-with-tags",
+    # Month-to-date embedding spend vs. EMBEDDING_BUDGET_EUR (operator status).
+    "/api/analytics/messages/embedding-budget",
     # Backfill helpers for imported material.
     "/api/bulk-import/classify-bulk/{session_prefix}",
     "/api/bulk-import/classify-status/{session_prefix}",

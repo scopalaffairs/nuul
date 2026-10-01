@@ -310,6 +310,9 @@
     "/api/analytics/messages/embed/{message_id}": [
       "POST"
     ],
+    "/api/analytics/messages/embedding-budget": [
+      "GET"
+    ],
     "/api/bulk-import/classify-bulk/{session_prefix}": [
       "POST"
     ],
