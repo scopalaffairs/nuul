@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 import httpx
+from apps.browser_sources import browser_source_info
 from apps.smart_classifier import classify_with_context, should_reclassify  # Smart classifier
 from apps.work_composition import current_work_references
 # Clustering imports intentionally absent: clustering is not auto-triggered on
@@ -645,6 +646,7 @@ async def list_recent_messages(
                 "message_id": str(m.id),
                 "content": m.content,
                 "updated_at": (m.updated_at or m.created_at).isoformat(),
+                "source": browser_source_info(m.meta, m.content),
             }
             for m in messages
         ]

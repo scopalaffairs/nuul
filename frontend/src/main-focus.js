@@ -1208,15 +1208,14 @@ class FocusWriterApp {
   async _searchNotes(q, onPartial, signal) {
     const base = this._apiBase();
     const enc = encodeURIComponent(q);
+    const { noteResultPresentation } = await import('./utils/note-search-result.js');
     const toCommands = (data) =>
       (data.results || []).map((r) => {
         const id = r.message_id || r.id;
-        const preview = (r.content || '').replace(/\s+/g, ' ').trim().slice(0, 60);
         return {
           group: 'Notizen',
           iconName: 'file-lines',
-          title: preview || `Notiz ${id}`,
-          hint: typeof r.score === 'number' ? `${Math.round(r.score * 100)}%` : '',
+          ...noteResultPresentation(r),
           run: () => this.loadNote(id),
         };
       });
@@ -1250,13 +1249,13 @@ class FocusWriterApp {
       const res = await fetch(`${this._apiBase()}/api/messages/recent?limit=20`);
       if (!res.ok) return [];
       const data = await res.json();
+      const { noteResultPresentation } = await import('./utils/note-search-result.js');
       return (data.results || []).map((r) => {
         const id = r.message_id || r.id;
-        const preview = (r.content || '').replace(/\s+/g, ' ').trim().slice(0, 60);
         return {
           group: 'Zuletzt bearbeitet',
           iconName: 'rotate-left',
-          title: preview || `Notiz ${id}`,
+          ...noteResultPresentation(r),
           run: () => this.loadNote(id),
         };
       });

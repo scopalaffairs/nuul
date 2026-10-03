@@ -1806,7 +1806,7 @@ export class FocusWriter {
     if (request !== this._sourceRequest) return;
     const host = document.getElementById("browserSourcePreview");
     if (!host) return;
-    this._browserSource ||= new BrowserSourcePreview(host);
+    this._browserSource ||= new BrowserSourcePreview(host, this.editor);
     this._browserSource.setSource(meta);
   }
 

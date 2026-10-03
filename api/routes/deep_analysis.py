@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from apps.browser_sources import is_browser_history
 from apps.deep_connection_analyzer import DeepConnectionAnalyzer
 from apps.message_intelligence import MessageIntelligenceService
 from models import Message, get_db
@@ -59,6 +60,12 @@ async def trigger_deep_analysis(
     message = db.query(Message).filter(Message.id == message_id).first()
     if not message:
         raise HTTPException(status_code=404, detail="Message not found")
+
+    if is_browser_history(message.meta):
+        raise HTTPException(
+            status_code=409,
+            detail="Browser-History bleibt eine Quelle und wird nicht persönlich interpretiert. Eigene Gedanken können als eigenständige Notiz analysiert werden.",
+        )
 
     # Check if message has KB edges (Layer 1 must be done first)
     edges_query = text("""
@@ -164,6 +171,7 @@ async def get_deep_analysis_status(
     return {
         "message_id": str(message_id),
         "is_analyzed": is_analyzed,
+        "eligible": not is_browser_history(message.meta),
         "analyzed_at": message.deep_analyzed_at.isoformat() if message.deep_analyzed_at else None,
         "deep_connections_count": result.deep_connection_count or 0,
         "connection_types": result.connection_types or [],

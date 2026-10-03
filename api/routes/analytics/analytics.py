@@ -1,6 +1,7 @@
 import os
 from datetime import datetime
 
+from apps.browser_sources import attach_browser_sources
 from apps.hybrid_search import hybrid_search
 from apps.message_intelligence import MessageIntelligenceService
 from fastapi import APIRouter, Query
@@ -534,6 +535,9 @@ async def semantic_search(
                 print(f"  📸 Media OCR: {len(media_results)} hits added")
         except Exception as media_err:
             print(f"  ⚠️  Media OCR search failed (non-critical): {media_err}")
+
+        with engine.connect() as conn:
+            attach_browser_sources(results, conn)
 
         print(f"🎯 Final search result: {len(results)} items via {search_method}")
 

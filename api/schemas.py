@@ -91,12 +91,22 @@ class AnalyticsStatus(BaseModel):
     details: Optional[Dict[str, Any]] = None
 
 
+class BrowserSourceResult(BaseModel):
+    kind: str = "browser_history"
+    title: str
+    url: str
+    visited_at: Optional[str] = None
+    provider: Optional[str] = None
+    annotation: str = ""
+
+
 class SearchResult(BaseModel):
     rank: int
     score: float
     type: str
     content: str
     tags: List[str]
+    source: Optional[BrowserSourceResult] = None
     clusters: Optional[List[int]] = None
     session_id: Optional[str] = None
     conversation_id: Optional[str] = None  # Added for frontend navigation

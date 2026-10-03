@@ -2,8 +2,9 @@ import { getEmbeddableUrl, getBrowserFrameUrl } from "../utils/browser-source-ur
 
 /** A view of immutable source metadata; never writes to the Tiptap document. */
 export class BrowserSourcePreview {
-  constructor(host) {
+  constructor(host, editor = null) {
     this.host = host;
+    this.editor = editor;
   }
 
   setSource(meta) {
@@ -39,6 +40,7 @@ export class BrowserSourcePreview {
     hint.textContent = allowed
       ? "Falls die Website die Einbettung sperrt oder eine Anmeldung verlangt: Original öffnen."
       : "Diese lokale oder nicht unterstützte Adresse wird nicht eingebettet.";
+    let collapse = () => {};
     if (allowed) {
       const toggle = document.createElement("button");
       toggle.type = "button";
@@ -56,9 +58,28 @@ export class BrowserSourcePreview {
         frame.setAttribute("src", getBrowserFrameUrl(meta.url));
         frameHost.append(frame);
       };
+      collapse = () => { expanded = false; draw(); };
       toggle.addEventListener("click", () => { expanded = !expanded; draw(); });
       controls.append(toggle);
       draw();
+    }
+    if (this.editor) {
+      const annotate = document.createElement("button");
+      annotate.type = "button";
+      annotate.textContent = "Gedanken notieren";
+      annotate.addEventListener("click", () => {
+        const editor = this.editor;
+        if (editor.isDestroyed) return;
+        collapse();
+        const doc = editor.state.doc;
+        const chain = editor.chain();
+        if (doc.lastChild?.type.name !== "paragraph" || doc.lastChild.content.size) {
+          chain.insertContentAt(doc.content.size, { type: "paragraph" });
+        }
+        chain.focus("end").run();
+        editor.view.dom.scrollIntoView?.({ block: "center", behavior: "smooth" });
+      });
+      controls.append(annotate);
     }
     header.append(controls);
     this.host.append(header);

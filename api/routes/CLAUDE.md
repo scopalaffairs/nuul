@@ -640,3 +640,11 @@ curl -X POST http://localhost:8000/api/bulk-import/chatgpt-production \
 # Check job status
 curl http://localhost:8000/api/bulk-import/status/job-uuid-123
 ```
+
+Search results and recent notes have an additive optional `source` object for
+browser imports (`kind`, `title`, `url`, `visited_at`, `provider`, `annotation`).
+`/api/deep-analysis/analyze/{message_id}` returns 409 for browser-history sources,
+without scheduling work. Search and ordinary note saving remain available.
+
+Deep Analysis status has an additive boolean `eligible` field. The UI hides its
+analysis action when false; the POST and analyzer still enforce the same policy.

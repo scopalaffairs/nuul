@@ -122,6 +122,7 @@ import { walkLiveSources } from './src/styles/live-sources.js';
 | `src/utils/virtual-list.js` | Windowed list rendering for the timeline. |
 | `src/utils/graph-node-cap.js` | Node-count cap for the graph. |
 | `src/utils/has-savable-content.js` | Whether the editor holds anything worth saving. |
+| `src/utils/note-search-result.js` | Lazy source-aware search titles: own annotation, source, visit time; no RRF percentage. |
 | `src/utils/browser-source-url.js` | HTTP(S) source guard: rejects loopback, unspecified local addresses, credentials and non-web URLs; Tailnet hosts remain eligible. Derives a Maps embed without replacing the source URL. |
 | `src/utils/export-markdown.js` | Filename derivation and download for "Als Markdown exportieren". |
 | `src/utils/session-id.js` | **The one rule for session identity.** Daily default vs explicit new session; see "Session identity" below. |
@@ -760,3 +761,12 @@ the original remains available if Google changes it.
 
 There is no proxy, credential injection, vault or persisted browser session.
 The iframe stays sandboxed and cannot navigate the parent window.
+
+Search and recent-note palette entries expose source provenance and the actual visit
+via the optional `source` response field. Own annotation text comes from the full
+note, even when the original URL exceeds the ordinary search preview length.
+“Gedanken notieren” unloads the source frame and focuses a paragraph at the end of
+the same Tiptap document; it never creates a second editor or replaces the source.
+
+The Deep Analysis status response includes `eligible`; false hides the action
+for a browser source. Older responses without this field keep existing behavior.

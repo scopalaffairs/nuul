@@ -544,7 +544,10 @@ export class ContextPanel {
     const btn = document.getElementById("triggerDeepAnalysis");
     if (!btn) return;
 
-    btn.style.display = "block";
+    btn.hidden = deepStatus?.eligible === false;
+    btn.disabled = btn.hidden;
+    btn.style.display = btn.hidden ? "none" : "block";
+    if (btn.hidden) return;
 
     if (deepStatus?.is_analyzed) {
       btn.title = "Tiefenanalyse aktualisieren";

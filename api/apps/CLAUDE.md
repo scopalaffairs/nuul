@@ -6,7 +6,7 @@ Plain Python modules holding ML / AI / business logic, called directly by
 `routes/` controllers. No classes-as-ceremony, no DI — procedural functions.
 This is intentional (the Clean-Architecture service layer was removed).
 
-Modules (18): `canvas_connections`, `canvas_membership`,
+Modules (19): `browser_sources`, `canvas_connections`, `canvas_membership`,
 `chatgpt_parser`, `classifier`, `cluster_labeling`, `cluster_lookup`,
 `conversation_intelligence`, `deep_connection_analyzer`, `galaxy_graph`,
 `hybrid_search`, `kb_edge_builder`, `kb_suggestion_service`,
@@ -198,3 +198,14 @@ cd api && python -m apps.kb_edge_builder --force
 # Fix ChatGPT timestamps (dry run)
 python scripts/fix_chatgpt_timestamps.py /path/to/conversations.json
 ```
+
+### `browser_sources.py` — Source provenance and analysis eligibility
+
+Selects title, original URL, actual visit timestamp, provider and own annotation
+for search/recent results. Annotation is read from the full note, beyond the
+ordinary 500-character search excerpt. Other metadata is not exposed.
+Browser history (type `browsing` or a known browser-history provider) is excluded
+from Layer 2 as both source and target, including direct calls and manual triggers.
+Hourly and neighbor queries filter before LIMIT. Embeddings/Layer 1 are unchanged;
+previous analyses are not deleted. Annotated history remains excluded: a separate
+own note can still receive interpretive analysis.

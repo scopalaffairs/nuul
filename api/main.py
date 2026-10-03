@@ -378,29 +378,6 @@ async def batch_classify_unclassified_messages():
 _DEEP_ANALYSIS_MAX_FAILURES = 3
 
 
-def _deep_analysis_candidates(db, skip_ids):
-    """Newest unanalysed user notes that have KB edges, minus the ones that keep failing."""
-    from sqlalchemy import text
-
-    return db.execute(
-        text(
-            """
-            SELECT DISTINCT m.id, m.content, m.created_at
-            FROM messages m
-            JOIN kb_edge e ON e.source_id = m.id
-            WHERE m.deep_analyzed_at IS NULL
-                AND m.role = 'user'
-                AND LENGTH(TRIM(m.content)) >= 20
-                AND m.embedding IS NOT NULL
-                AND m.id::text != ALL(:skip)
-            ORDER BY m.created_at DESC
-            LIMIT 20
-            """
-        ),
-        {"skip": list(skip_ids)},
-    ).fetchall()
-
-
 # Background task: Deep connection analysis (Layer 2)
 async def batch_deep_analyze_messages():
     """
@@ -410,7 +387,7 @@ async def batch_deep_analyze_messages():
     import asyncio
     from datetime import datetime
 
-    from apps.deep_connection_analyzer import DeepConnectionAnalyzer
+    from apps.deep_connection_analyzer import DeepConnectionAnalyzer, get_pending_deep_analysis_messages
     from apps.message_intelligence import MessageIntelligenceService
     from models import Message, get_db
 
@@ -431,10 +408,8 @@ async def batch_deep_analyze_messages():
 
             db = next(get_db())
             try:
-                # Find messages needing deep analysis
-                # Priority: Messages with KB edges but no deep analysis yet
                 skip = [i for i, n in failures.items() if n >= _DEEP_ANALYSIS_MAX_FAILURES]
-                messages_to_analyze = _deep_analysis_candidates(db, skip)
+                messages_to_analyze = get_pending_deep_analysis_messages(db, skip_ids=skip)
 
                 if messages_to_analyze:
                     logger.info(
