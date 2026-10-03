@@ -36,9 +36,9 @@ import { Markdown } from "tiptap-markdown";
 // it through import(). It is 38 kB of the entry chunk and is only ever used
 // to open an *existing* note, a path that already waits on a fetch.
 import { Video } from "./tiptap-video-extension.js";
-import { Iframe } from "./tiptap-iframe-extension.js";
+// Iframe joins the editor during asynchronous extension setup.
 import { Audio } from "./tiptap-audio-extension.js";
-import { PDF } from "./tiptap-pdf-extension.js";
+// PDF joins the editor during asynchronous extension setup.
 import { createCodeBlockNodeView } from "./tiptap-codeblock-nodeview.js";
 import toast from "../utils/toast.js";
 // DrawingModal (p5.brush), FileUploadModal and LookupCard are loaded on first
@@ -310,7 +310,10 @@ export class FocusWriter {
 
         <div class="note-meta" id="noteMeta" hidden></div>
 
-        <div class="editor-content" id="tiptapEditor"></div>
+        <div class="editor-content">
+          <section class="browser-source-preview" id="browserSourcePreview" hidden></section>
+          <div id="tiptapEditor"></div>
+        </div>
       </div>
     `;
 
@@ -481,6 +484,10 @@ export class FocusWriter {
    * because the extension list cannot be rebuilt under a live Editor.
    */
   async _buildExtensions() {
+    const [{ Iframe }, { PDF }] = await Promise.all([
+      import("./tiptap-iframe-extension.js"),
+      import("./tiptap-pdf-extension.js"),
+    ]);
     const mathematics = this._phoneConfig.loadMathematics
       ? [(await import("./mathematics-extension.js")).createMathematics()]
       : [];
@@ -1642,6 +1649,7 @@ export class FocusWriter {
       if (!proceed) return false;
     }
 
+    await this.setBrowserSource(null);
     startNewSession();
 
     this.currentNoteId = null;
@@ -1789,7 +1797,21 @@ export class FocusWriter {
    * Tiptap's setContent expects HTML, not markdown — the Markdown extension is
    * for OUTPUT (getMarkdown), not input. Hence the conversion.
    */
+  async setBrowserSource(meta) {
+    const request = this._sourceRequest = (this._sourceRequest || 0) + 1;
+    this._browserSource?.setSource(null);
+    if (!meta || meta.type !== "browsing") return;
+    if (!(await this._whenReady())) return;
+    const { BrowserSourcePreview } = await import("./browser-source-preview.js");
+    if (request !== this._sourceRequest) return;
+    const host = document.getElementById("browserSourcePreview");
+    if (!host) return;
+    this._browserSource ||= new BrowserSourcePreview(host);
+    this._browserSource.setSource(meta);
+  }
+
   async setContent(content) {
+    await this.setBrowserSource(null);
     if (!(await this._whenReady())) return;
 
     try {
@@ -1814,6 +1836,7 @@ export class FocusWriter {
   }
 
   async clear() {
+    await this.setBrowserSource(null);
     if (!(await this._whenReady())) return;
 
     this.editor.commands.clearContent();
@@ -1830,6 +1853,8 @@ export class FocusWriter {
   }
 
   destroy() {
+    this._sourceRequest = (this._sourceRequest || 0) + 1;
+    this._browserSource?.setSource(null);
     if (this.editor) {
       this.editor.destroy();
     }

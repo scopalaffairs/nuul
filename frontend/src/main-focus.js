@@ -427,6 +427,10 @@ class FocusWriterApp {
 
       // Set edit mode
       this.currentEditingNoteId = noteId;
+      // Optional preview must never delay or retarget saving the loaded note.
+      this.editor.setBrowserSource?.(note.meta || null).catch(error => {
+        console.warn("Browser preview unavailable:", error);
+      });
       this._signal('note-current');
       this.updateEditIndicator();
 

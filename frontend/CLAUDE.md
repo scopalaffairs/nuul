@@ -57,8 +57,9 @@ import { walkLiveSources } from './src/styles/live-sources.js';
 | `src/components/note-link-autocomplete.js` | The `[[` wikilink dropdown. |
 | `src/components/tiptap-video-extension.js` | Video embeds. |
 | `src/components/tiptap-audio-extension.js` | Audio embeds. |
-| `src/components/tiptap-pdf-extension.js` | PDF embeds. |
-| `src/components/tiptap-iframe-extension.js` | iframe embeds. |
+| `src/components/tiptap-pdf-extension.js` | PDF embeds; loaded during asynchronous editor setup. |
+| `src/components/tiptap-iframe-extension.js` | iframe embeds; loaded during asynchronous editor setup. |
+| `src/components/browser-source-preview.js` | Lazy iframe source view for browser-history notes, outside the editable document. Retains the original URL, supports hiding/unloading the frame, and reconstructs Street View embeds from panorama/camera parameters. |
 
 **Workspaces**
 
@@ -121,6 +122,7 @@ import { walkLiveSources } from './src/styles/live-sources.js';
 | `src/utils/virtual-list.js` | Windowed list rendering for the timeline. |
 | `src/utils/graph-node-cap.js` | Node-count cap for the graph. |
 | `src/utils/has-savable-content.js` | Whether the editor holds anything worth saving. |
+| `src/utils/browser-source-url.js` | HTTP(S) source guard: rejects loopback, unspecified local addresses, credentials and non-web URLs; Tailnet hosts remain eligible. Derives a Maps embed without replacing the source URL. |
 | `src/utils/export-markdown.js` | Filename derivation and download for "Als Markdown exportieren". |
 | `src/utils/session-id.js` | **The one rule for session identity.** Daily default vs explicit new session; see "Session identity" below. |
 | `src/utils/sw-register.js` | Service worker registration and the update prompt. |
@@ -738,3 +740,23 @@ imported. The graph is hand-rolled d3 SVG in `components/graph-view.js`.
 - Plans: `docs/superpowers/plans/2026-07-30-mobile-0{1,2,3}-*.md`
 - QA report and known limitations:
   `docs/superpowers/qa/2026-07-30-mobile-qa-report.md`
+
+## Browser history source preview
+
+Opening a note with `meta.type = "browsing"` lazy-loads a source preview inside
+the writer scroll area. The iframe is adjacent to Tiptap, not part of its saved
+markdown. The original `meta.url`, visit timestamp and note content are untouched.
+Annotations remain ordinary searchable note text. Clear, note changes and hide
+unload the previous frame.
+
+Only absolute HTTP(S) URLs without credentials are framed. `localhost` and its
+subdomains, 127/8, IPv6 loopback, IPv4-mapped loopback and unspecified addresses
+are rejected before assigning `src`. Public and Tailnet URLs are allowed;
+source-side frame restrictions, cookies and mixed-content rules still apply.
+Blocked sources retain an explicit original link. Street View gets a derived
+Google share/embed URL carrying the original panorama ID and camera parameters.
+Other sources use the original URL. The embed format is a best-effort adapter;
+the original remains available if Google changes it.
+
+There is no proxy, credential injection, vault or persisted browser session.
+The iframe stays sandboxed and cannot navigate the parent window.

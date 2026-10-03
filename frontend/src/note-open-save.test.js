@@ -328,6 +328,7 @@ describe("opening a note cannot retarget a pending autosave", () => {
     const app = Object.create(FocusWriterApp.prototype);
     app.editor = {
       setContent: vi.fn(async () => order.push("content-ready")),
+      setBrowserSource: vi.fn(async () => {}),
       setNoteDates: vi.fn(),
     };
     app.contextPanel = {
@@ -711,5 +712,101 @@ describe("FocusWriter saves when the page goes away", () => {
     w._stopHide.abort();
     window.dispatchEvent(new Event("pagehide"));
     expect(w.flushAutosave).not.toHaveBeenCalled();
+  });
+});
+
+describe("history sources follow note loading", () => {
+  it("opens the loaded history metadata without putting the preview into note content", async () => {
+    const { BrowserSourcePreview } = await import("./components/browser-source-preview.js");
+    const host = document.createElement("section");
+    document.body.append(host);
+    const preview = new BrowserSourcePreview(host);
+    const app = Object.create(FocusWriterApp.prototype);
+    let content;
+    app.editor = {
+      setContent: async (value) => { content = value; },
+      setBrowserSource: async (meta) => preview.setSource(meta),
+      setNoteDates() {},
+    };
+    app.contextPanel = { loadContext: async () => {}, itemCount: () => 0 };
+    app.shell = { setContextBadge() {} };
+    app._signal = () => {};
+    app.updateEditIndicator = () => {};
+    app._apiBase = () => "";
+    const originalFetch = global.fetch;
+    const body = {
+      content: "Original URL — (brave_history, 2026-09-15)\n\nMein Eindruck: Armut",
+      meta: { type: "browsing", url: "https://example.org/waypoint", ts: "2026-09-15T18:53:32Z" },
+    };
+    global.fetch = async () => ({ ok: true, json: async () => body });
+    try {
+      await app._applyNote("history-note");
+      expect(host.querySelector("iframe")?.getAttribute("src")).toBe("https://example.org/waypoint");
+      expect(content).toBe(body.content);
+      global.fetch = async () => ({ ok: true, json: async () => ({ content: "An ordinary note" }) });
+      await app._applyNote("ordinary-note");
+      expect(host.querySelector("iframe")).toBeNull();
+      expect(host.hidden).toBe(true);
+    } finally {
+      global.fetch = originalFetch;
+      host.remove();
+    }
+  });
+});
+
+
+describe("optional browser preview lifecycle", () => {
+  function loadedApp(setBrowserSource) {
+    const app = Object.create(FocusWriterApp.prototype);
+    app.currentEditingNoteId = "previous-note";
+    app.editor = { setContent: async () => {}, setBrowserSource, setNoteDates() {} };
+    app.contextPanel = { loadContext: async () => {}, itemCount: () => 0 };
+    app.shell = { setContextBadge() {} };
+    app._signal = () => {};
+    app.updateEditIndicator = () => {};
+    app._apiBase = () => "";
+    return app;
+  }
+
+  it("sets the loaded identity before a delayed optional preview", async () => {
+    let finish;
+    const pending = new Promise(resolve => { finish = resolve; });
+    const app = loadedApp(vi.fn(() => {
+      expect(app.currentEditingNoteId).toBe("loaded-note");
+      return pending;
+    }));
+    const previousFetch = global.fetch;
+    global.fetch = async () => ({ ok: true, json: async () => ({ content: "Loaded", meta: { type: "browsing" } }) });
+    try {
+      await app._applyNote("loaded-note");
+      expect(app.currentEditingNoteId).toBe("loaded-note");
+    } finally { finish(); global.fetch = previousFetch; }
+  });
+
+  it("keeps the loaded identity and context when preview loading fails", async () => {
+    const app = loadedApp(vi.fn(async () => { throw new Error("chunk unavailable"); }));
+    app.contextPanel.loadContext = vi.fn(async () => {});
+    const previousFetch = global.fetch;
+    global.fetch = async () => ({ ok: true, json: async () => ({ content: "Loaded" }) });
+    try {
+      await app._applyNote("loaded-note");
+      await Promise.resolve();
+      expect(app.currentEditingNoteId).toBe("loaded-note");
+      expect(app.contextPanel.loadContext).toHaveBeenCalledWith("loaded-note");
+    } finally { global.fetch = previousFetch; }
+  });
+
+  it.each([true, false])("clears a source only when New Session is confirmed: %s", async (proceed) => {
+    const writer = Object.create(FocusWriter.prototype);
+    writer._whenReady = async () => true;
+    writer.isDirty = true;
+    writer.setBrowserSource = vi.fn(async () => {});
+    writer.editor = { commands: { clearContent: vi.fn(), focus: vi.fn() } };
+    writer.setNoteDates = vi.fn();
+    writer.updateSaveIndicator = vi.fn();
+    confirmAction.mockResolvedValueOnce(proceed);
+    expect(await writer.newSession()).toBe(proceed);
+    expect(writer.setBrowserSource).toHaveBeenCalledTimes(proceed ? 1 : 0);
+    if (proceed) expect(writer.setBrowserSource).toHaveBeenCalledWith(null);
   });
 });
