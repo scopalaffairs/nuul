@@ -600,6 +600,17 @@
   padding: 1rem;
 }
 
+/* While the docked format bar is showing (editor focused), it sits
+   `position: fixed` over the bottom of `.editor-content` — a manual
+   scroll-to-end has nowhere to land past it, since only the reactive
+   caret-follow scroll (selectionUpdate, see focus-writer.js) accounts for
+   the bar's clearance, and only on typing/caret moves, not on a touch
+   scroll gesture. This reserves that same clearance as real scrollable
+   space so the last lines are always reachable by hand. */
+.focus-writer:has(.bubble-menu.format-bar.format-bar-on) .editor-content {
+  padding-bottom: calc(var(--touch-min) + 14px + var(--safe-b) + var(--kb-height));
+}
+
 .focus-writer-editor {
   font-size: var(--text-body);
 }
