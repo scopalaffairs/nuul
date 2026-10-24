@@ -1,5 +1,5 @@
 # Production Dockerfile
-FROM node:20-alpine as builder
+FROM node:22.23.4-alpine as builder
 
 WORKDIR /app
 COPY package*.json ./
