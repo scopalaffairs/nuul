@@ -286,7 +286,40 @@ async def semantic_search(
                 # COMPREHENSIVE SEARCH: All data sources with relevance ranking
                 enhanced_search_query = text(
                     """
-                    WITH search_results AS (
+                    WITH hit_ids AS (
+                        -- Candidate ids, one indexable branch per match source. A single WHERE
+                        -- with these conditions OR-ed across the joined tables cannot use any
+                        -- index and scans every message (18 s on 155k rows); each branch below
+                        -- is cheap. Raw metadata JSON text is deliberately not searched any
+                        -- more: it forced the same full scan for almost no useful hits.
+                        -- Message content (pg_trgm index idx_messages_content_trgm)
+                        SELECT id FROM messages WHERE content ILIKE :query_pattern
+                        UNION
+                        -- ERROR-RESILIENT: hashtag-agnostic content search
+                        SELECT id FROM messages
+                        WHERE content ILIKE :query_no_hash_pattern AND :query_no_hash_pattern != :query_pattern
+                        UNION
+                        -- Conversation titles: every message of a conversation whose title matches
+                        SELECT m.id FROM messages m
+                        JOIN conversations conv ON conv.id = m.conversation_id
+                        WHERE conv.title ILIKE :query_pattern
+                        UNION
+                        -- Classification summary and intent
+                        SELECT message_id FROM classifications
+                        WHERE summary ILIKE :query_pattern OR intent ILIKE :query_pattern
+                        UNION
+                        -- Tags
+                        SELECT c.message_id FROM classifications c
+                        JOIN classification_tags ct ON ct.classification_id = c.id
+                        WHERE ct.tag ILIKE :query_pattern
+                        UNION
+                        -- File source/title from metadata
+                        SELECT id FROM messages
+                        WHERE meta->>'source_file' ILIKE :exact_pattern
+                           OR meta->>'source_file' ILIKE :filename_pattern
+                           OR meta->>'source_file' ILIKE :query_pattern
+                    ),
+                    search_results AS (
                         SELECT DISTINCT
                             m.id,
                             LEFT(m.content, 500) as content,
@@ -331,38 +364,16 @@ async def semantic_search(
                                 WHEN COALESCE(m.meta->>'source_file', '') ILIKE :query_pattern THEN 
                                     CASE WHEN conv.session_id LIKE 'bulk_import%' THEN 85 ELSE 75 END
                                     
-                                -- Metadata JSON search (general)
-                                WHEN COALESCE(m.meta::text, '') ILIKE :query_pattern THEN 40
-                                WHEN COALESCE(conv.meta::text, '') ILIKE :query_pattern THEN 38
                                 
                                 ELSE 30
                             END as relevance_score
-                        FROM messages m
+                        FROM hit_ids h
+                        JOIN messages m ON m.id = h.id
                         LEFT JOIN classifications c ON c.message_id = m.id
                         LEFT JOIN conversations conv ON conv.id = m.conversation_id
                         WHERE m.role IN ('user', 'assistant')  -- INCLUDE ALL MESSAGES
                           AND m.content IS NOT NULL
                           AND LENGTH(m.content) > 5  -- Relaxed length requirement
-                          AND (
-                            -- Message content
-                            m.content ILIKE :query_pattern
-                            -- ERROR-RESILIENT: hashtag-agnostic content search
-                            OR (m.content ILIKE :query_no_hash_pattern AND :query_no_hash_pattern != :query_pattern)
-                            -- Classification data
-                            OR COALESCE(c.summary, '') ILIKE :query_pattern  
-                            OR COALESCE(c.intent, '') ILIKE :query_pattern
-                            -- Conversation titles
-                            OR COALESCE(conv.title, '') ILIKE :query_pattern
-                            -- Tags (separate check)
-                            OR EXISTS(SELECT 1 FROM classification_tags ct WHERE ct.classification_id = c.id AND ct.tag ILIKE :query_pattern)
-                            -- File source/title from metadata (KEY ADDITION!)
-                            OR COALESCE(m.meta->>'source_file', '') ILIKE :exact_pattern
-                            OR COALESCE(m.meta->>'source_file', '') ILIKE :filename_pattern
-                            OR COALESCE(m.meta->>'source_file', '') ILIKE :query_pattern
-                            -- Metadata JSON fields (general)
-                            OR COALESCE(m.meta::text, '') ILIKE :query_pattern
-                            OR COALESCE(conv.meta::text, '') ILIKE :query_pattern
-                          )
                     )
                     SELECT 
                         sr.*,
