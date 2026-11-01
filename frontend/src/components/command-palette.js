@@ -23,6 +23,11 @@ import { icon } from "../assets/icons.js";
 
 let stylesInjected = false;
 
+// Notes are searched by substring on the server. Its trigram index only helps
+// from three characters on; one or two characters scan every message (about
+// 12 s on the Pi), and aborting the request does not stop that query.
+const MIN_NOTE_SEARCH_CHARS = 3;
+
 export class CommandPalette {
   constructor({ commands = [], searchProvider = null, recentProvider = null } = {}) {
     this.commands = commands;
@@ -203,7 +208,7 @@ export class CommandPalette {
   }
 
   _onQuery(q) {
-    const willSearch = this.searchProvider && q.trim().length >= 1;
+    const willSearch = this.searchProvider && q.trim().length >= MIN_NOTE_SEARCH_CHARS;
     // Flip the loading state BEFORE rendering so the empty state shows
     // "Suche läuft…" instead of "Keine Treffer" while results are in flight.
     this._setSearching(willSearch);
@@ -260,9 +265,13 @@ export class CommandPalette {
     this.selected = 0;
 
     if (this.filtered.length === 0) {
+      const tooShort =
+        this.searchProvider && q.trim().length > 0 && q.trim().length < MIN_NOTE_SEARCH_CHARS;
       this.list.innerHTML = this._searching
         ? `<div class="cmdp-empty"><span class="cmdp-spin"></span>Suche läuft…</div>`
-        : `<div class="cmdp-empty">Keine Treffer für „${this._esc(q)}"</div>`;
+        : tooShort
+          ? `<div class="cmdp-empty">Für die Notizsuche mindestens ${MIN_NOTE_SEARCH_CHARS} Zeichen eingeben</div>`
+          : `<div class="cmdp-empty">Keine Treffer für „${this._esc(q)}"</div>`;
       return;
     }
 
