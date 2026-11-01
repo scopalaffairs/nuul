@@ -68,7 +68,7 @@ services:
     restart: unless-stopped
 
   tusd:
-    image: tusproject/tusd:v2.4.0
+    image: tusproject/tusd:v2.10.1
     container_name: tusd
     command:
       - -hooks-http=http://api:8000/api/uploads/tus-hook

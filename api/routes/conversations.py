@@ -9,6 +9,13 @@ from sqlalchemy.orm import Session
 router = APIRouter(prefix="/api/conversations")
 
 
+def _source_sequence(message):
+    meta = message.meta if isinstance(message.meta,dict) else {}
+    source = meta.get('nuul_sync')
+    order = source.get('order') if isinstance(source,dict) else None
+    return order if type(order) is int and order >= 0 else 2**63-1
+
+
 
 
 @router.get("", response_model=List[ConversationResponse])
@@ -89,6 +96,7 @@ async def list_conversations(
                     created_at=message.created_at,
                     updated_at=message.updated_at,
                     classification=classification_data,
+                    meta=message.meta if isinstance(message.meta,dict) else None,
                 )
             )
         
@@ -141,6 +149,9 @@ async def get_conversation(conversation_id: str, db: Session = Depends(get_db)):
         .all()
     )
 
+    # Stable source order breaks equal-timestamp ties; UUID order is unrelated
+    # to tool-call/result order. Older notes retain their timestamp/UUID order.
+    messages.sort(key=lambda m:(m.created_at,_source_sequence(m),str(m.id)))
     message_responses = []
     for message in messages:
         # Get classification
@@ -168,7 +179,9 @@ async def get_conversation(conversation_id: str, db: Session = Depends(get_db)):
 
         # PHASE 3: Smart TiddlyWiki conversion
         content = message.content or ''
-        if detect_tiddlywiki_format(content):
+        sync_meta = message.meta if isinstance(message.meta,dict) else {}
+        is_synced = message.message_type == 'nuul_sync' or isinstance(sync_meta.get('nuul_sync'),dict)
+        if not is_synced and detect_tiddlywiki_format(content):
             content = tiddlywiki_to_markdown(content)
 
         message_responses.append(
@@ -181,6 +194,7 @@ async def get_conversation(conversation_id: str, db: Session = Depends(get_db)):
                 created_at=message.created_at,
                 updated_at=message.updated_at,
                 classification=classification_data,
+                meta=message.meta if isinstance(message.meta,dict) else None,
             )
         )
 

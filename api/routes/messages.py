@@ -860,7 +860,9 @@ async def get_message(
 
     # PHASE 3: Smart TiddlyWiki conversion
     # Detect and convert TiddlyWiki format to Markdown for editor
-    if detect_tiddlywiki_format(content):
+    sync_meta = message.meta if isinstance(message.meta,dict) else {}
+    is_synced = message.message_type == 'nuul_sync' or isinstance(sync_meta.get('nuul_sync'),dict)
+    if not is_synced and detect_tiddlywiki_format(content):
         print(f"🔄 Converting TiddlyWiki format to Markdown for message {message_id}")
         content = tiddlywiki_to_markdown(content)
 

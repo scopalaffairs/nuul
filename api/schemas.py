@@ -71,6 +71,7 @@ class MessageResponse(BaseModel):
     created_at: datetime
     updated_at: Optional[datetime] = None
     classification: Optional[dict] = None
+    meta: Optional[dict] = None
 
 
 class ConversationResponse(BaseModel):
