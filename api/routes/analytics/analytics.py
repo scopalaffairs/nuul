@@ -4,6 +4,7 @@ from datetime import datetime
 from apps.browser_sources import attach_browser_sources
 from apps.hybrid_search import hybrid_search
 from apps.message_intelligence import MessageIntelligenceService
+from apps.note_visibility import INCLUDE_STEPS_DESCRIPTION, visible_as_note_sql
 from fastapi import APIRouter, Query
 from infrastructure.cache.embedding_cache import EmbeddingCacheService
 from models import engine, get_db
@@ -123,6 +124,7 @@ async def semantic_search(
     tags: str = Query(None, description="Filter: comma-separated tag names"),
     role: str = Query(None, regex="^(user|assistant)$", description="Filter: message role"),
     session_id: str = Query(None, description="Filter: specific session ID"),
+    include_steps: bool = Query(False, description=INCLUDE_STEPS_DESCRIPTION),
 ):
     """
     Multi-Modal Search (North Star Spec - T1)
@@ -151,7 +153,14 @@ async def semantic_search(
             active_filters["role"] = role
         if session_id:
             active_filters["session_id"] = session_id
+        if include_steps:
+            active_filters["include_steps"] = True
         filters = active_filters if active_filters else None
+
+        # SQL for the two raw-SQL fallbacks below: hide tool steps and harness noise
+        # (meta.nuul_sync.kind) unless the caller asked for them. The hybrid path gets the
+        # same rule through filters["include_steps"] in HybridSearchEngine.
+        note_filter = "" if include_steps else f"AND {visible_as_note_sql('m')}"
 
         print(
             f"🔍 Search: '{query}' | method={search_type} | limit={limit} | min_sim={min_sim}"
@@ -216,6 +225,9 @@ async def semantic_search(
                     filters=filters,
                 )
 
+                # (The ids below already passed the note-visibility filter inside
+                # hybrid_search, so this detail lookup by id needs none.)
+                #
                 # Batch-fetch ALL message details in a single query. Previously
                 # this opened a fresh DB connection + ran a query per result
                 # (N+1), which scaled linearly with `limit` (~2-3s @ 100 hits).
@@ -282,10 +294,13 @@ async def semantic_search(
             print(
                 "🔍 Running ENHANCED global search (all messages, titles, tags, metadata)..."
             )
+            # note_filter (defined above) is applied once the candidates are joined back to
+            # messages, so the hit_ids branches stay as cheap (and index-friendly) as they
+            # are. Without it a title match would return every step message of a conversation.
             with engine.connect() as conn:
                 # COMPREHENSIVE SEARCH: All data sources with relevance ranking
                 enhanced_search_query = text(
-                    """
+                    f"""
                     WITH hit_ids AS (
                         -- Candidate ids, one indexable branch per match source. A single WHERE
                         -- with these conditions OR-ed across the joined tables cannot use any
@@ -372,6 +387,7 @@ async def semantic_search(
                         LEFT JOIN classifications c ON c.message_id = m.id
                         LEFT JOIN conversations conv ON conv.id = m.conversation_id
                         WHERE m.role IN ('user', 'assistant')  -- INCLUDE ALL MESSAGES
+                          {note_filter}
                           AND m.content IS NOT NULL
                           AND LENGTH(m.content) > 5  -- Relaxed length requirement
                     )
@@ -481,7 +497,7 @@ async def semantic_search(
 
             with engine.connect() as conn:
                 broad_query = text(
-                    """
+                    f"""
                     SELECT m.id, m.content, m.role, m.created_at, m.conversation_id, c.intent, conv.session_id,
                            ARRAY_AGG(DISTINCT ct.tag) FILTER (WHERE ct.tag IS NOT NULL AND ct.tag != 'error') as tags
                     FROM messages m
@@ -489,6 +505,7 @@ async def semantic_search(
                     LEFT JOIN classification_tags ct ON ct.classification_id = c.id
                     LEFT JOIN conversations conv ON conv.id = m.conversation_id
                     WHERE m.role IN ('user', 'assistant') AND m.content IS NOT NULL
+                      {note_filter}
                     GROUP BY m.id, m.content, m.role, m.created_at, m.conversation_id, c.intent, conv.session_id
                     ORDER BY m.created_at DESC
                     LIMIT :limit
