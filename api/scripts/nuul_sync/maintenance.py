@@ -72,6 +72,17 @@ def reclassify_internal(conn,archive_root,apply=False,source_keys=None):
 
 # --- Enrichment backfill: scan ------------------------------------------------------------------
 
+# Why a row (or its archive file) did not verify. These strings are the keys of the report's skipped_reasons.
+BAD_REFERENCE = 'bad archive reference'
+FILE_UNREADABLE = 'archive file unreadable'
+CHECKSUM_MISMATCH = 'archive checksum mismatch'
+SOURCE_KEY_MISMATCH = 'source_key mismatch'
+NOT_IN_ARCHIVE = 'message not in archive'
+HASH_DIFFERS = 'content hash differs'
+EDITED_LOCALLY = 'content edited locally'
+EXAMPLE_LIMIT = 5   # distinct archive refs kept per reason
+ID_LIMIT = 10       # conversation ids listed under titles_skipped_unverified
+
 ARCHIVE_REF = re.compile(r'[0-9a-f]{2}/[0-9a-f]{64}\.json')
 SAMPLE_LIMIT = 20
 OPENING_LIMIT = 100
@@ -83,7 +94,7 @@ SELECT m.id::text, m.meta#>>'{nuul_sync,archive}', m.conversation_id::text, m.me
        m.meta#>>'{nuul_sync,source_key}', m.meta#>>'{nuul_sync,content_hash}',
        m.meta#>>'{nuul_sync,kind}', m.meta#>>'{nuul_sync,agent_id}',
        COALESCE(encode(digest(convert_to(m.content,'UTF8'),'sha256'),'hex')=m.meta#>>'{nuul_sync,content_hash}',false),
-       c.title, c.meta->'nuul_title', c.meta#>>'{nuul_sync,source_key}'
+       c.title, c.meta->'nuul_title', c.meta#>>'{nuul_sync,source_key}', c.meta#>>'{nuul_sync,provider}'
 FROM messages m JOIN conversations c ON c.id=m.conversation_id
 WHERE jsonb_typeof(m.meta->'nuul_sync')='object'"""
 SCAN_ORDER = " ORDER BY m.conversation_id, m.meta#>>'{nuul_sync,archive}', m.id"
@@ -103,6 +114,7 @@ class ScanRow(NamedTuple):
     title: Optional[str]             # conversations.title
     nuul_title: Optional[dict]       # conversations.meta->nuul_title
     conversation_key: Optional[str]  # conversations.meta.nuul_sync.source_key
+    conversation_provider: Optional[str]  # conversations.meta.nuul_sync.provider
 
 
 class ArchiveFile(NamedTuple):
@@ -117,17 +129,21 @@ class ArchiveFile(NamedTuple):
 
 
 class MessageScan(NamedTuple):
-    """The verdict on one row. kind and agent_id are set only when the row verified (verified == True)."""
+    """The verdict on one row: skip_reason is None when it verified; kind and agent_id are set only then."""
     id: str
     archive: Optional[str]
     content_hash: Optional[str]
     stored_kind: Optional[str]
     stored_agent_id: Optional[str]
-    verified: bool
+    skip_reason: Optional[str]
     kind: Optional[str]
     agent_id: Optional[str]
     provider: Optional[str]
     opening: str
+
+    @property
+    def verified(self):
+        return self.skip_reason is None
 
     @property
     def kind_changes(self):
@@ -142,6 +158,7 @@ class ConversationScan(NamedTuple):
     nuul_title: Optional[dict]   # stored meta['nuul_title']
     messages: list               # MessageScan, in scan order
     new_title: Optional[dict]    # {'title', 'nuul_title'} to write, or None for no title change
+    title_withheld: bool         # a path-titled conversation with unverified evidence: no title decision was made
 
 
 def _opening_line(content):
@@ -168,7 +185,7 @@ def _keep_sample(bucket, line):
 
 
 def _read_archive(root, relative):
-    """One archive file, verified and reduced to what the backfill needs (an ArchiveFile); None when it cannot be trusted.
+    """One archive file, verified and reduced to what the backfill needs: (ArchiveFile, None) or (None, reason).
 
     Same checks as reclassify_internal (reference shape, SHA-256 against the file name), but a bad file is reported by
     the caller instead of aborting the run. The parsed payload is local to this function, so one file at a time is in
@@ -176,20 +193,20 @@ def _read_archive(root, relative):
     messages only, the opening line.
     """
     if not isinstance(relative, str) or not ARCHIVE_REF.fullmatch(relative):
-        return None
+        return None, BAD_REFERENCE
     try:
         data = (root / relative).read_bytes()
     except OSError:
-        return None
+        return None, FILE_UNREADABLE
     if hashlib.sha256(data).hexdigest() != Path(relative).stem:
-        return None
+        return None, CHECKSUM_MISMATCH
     try:
         payload = json.loads(data)
     except ValueError:
-        return None
+        return None, FILE_UNREADABLE
     del data
     if not isinstance(payload, dict) or not isinstance(payload.get('messages'), list):
-        return None
+        return None, FILE_UNREADABLE
     enriched = enrich_envelope(payload)
     kinds, hashes, openings = enriched['kinds'], {}, {}
     for message in payload['messages']:
@@ -201,47 +218,61 @@ def _read_archive(root, relative):
             continue  # cannot have been stored, so no row verifies against it
         if kinds[message['source_id']][0] == 'human':
             openings[message['source_id']] = _opening_line(message['content'])
-    provider = payload.get('provider')
+    provider, title = payload.get('provider'), payload.get('title')
     return ArchiveFile(digest([provider, payload.get('workspace'), payload.get('source_id')]),
-                       provider if isinstance(provider, str) else 'unknown', payload.get('title'),
-                       kinds, hashes, openings, enriched['candidates'])
+                       provider if isinstance(provider, str) else 'unknown',
+                       title if isinstance(title, str) else None,  # a list or dict title is checksum-valid but unhashable
+                       kinds, hashes, openings, enriched['candidates']), None
 
 
-def _verify(file, row):
-    """The verdict on one row against its archive file (None when the file could not be trusted)."""
-    in_archive = file.hashes.get(row.source_id) if file else None
-    if not (row.content_ok and in_archive is not None and in_archive == row.content_hash
-            and file.key == row.source_key == row.conversation_key):
+def _verify(file, file_reason, row):
+    """The verdict on one row against its archive file (file is None, with file_reason, when it could not be trusted)."""
+    if file is None:
+        reason = file_reason
+    elif not (file.key == row.source_key == row.conversation_key):
+        reason = SOURCE_KEY_MISMATCH
+    elif row.source_id not in file.hashes:
+        reason = NOT_IN_ARCHIVE
+    elif file.hashes[row.source_id] != row.content_hash:
+        reason = HASH_DIFFERS
+    elif not row.content_ok:
+        reason = EDITED_LOCALLY
+    else:
+        kind, agent_id = file.kinds[row.source_id]
         return MessageScan(row.message_id, row.archive, row.content_hash, row.stored_kind, row.stored_agent_id,
-                           False, None, None, None, '')
-    kind, agent_id = file.kinds[row.source_id]
+                           None, kind, agent_id, file.provider, file.openings.get(row.source_id, ''))
     return MessageScan(row.message_id, row.archive, row.content_hash, row.stored_kind, row.stored_agent_id,
-                       True, kind, agent_id, file.provider, file.openings.get(row.source_id, ''))
+                       reason, None, None, None, '')
 
 
 def _scan_conversation(root, rows):
     """Verify one conversation's rows (ordered by archive file) and decide its title.
 
     Titles use every verified archive file of the conversation (not only the one its pointer names, which is merely the
-    file that synced last), so a conversation whose files partly fail still gets a title, from the verified ones only.
+    file that synced last). But a conversation with ANY row that does not verify (which includes every row of an
+    unreadable or tampered file) gets no title change: the evidence is incomplete, and a title built from part of it
+    could replace a better one. Its verified rows still get their kinds.
     """
     head = rows[0]
     best, titles, provider, messages = None, {}, None, []
     for relative, group in groupby(rows, key=attrgetter('archive')):
-        file, contributed = _read_archive(root, relative), False
+        (file, file_reason), contributed = _read_archive(root, relative), False
         for row in group:
             if file and file.key == row.conversation_key and not contributed:
                 contributed = True  # the file is this conversation's own: its title events count
                 provider = file.provider
                 titles.setdefault(file.title, None)
                 best = best_candidate([x for x in (best, *file.candidates) if x])
-            messages.append(_verify(file, row))
+            messages.append(_verify(file, file_reason, row))
     new_title = None
-    if best is not None and provider in PATH_TITLED_PROVIDERS:  # web providers keep the source's own title
+    path_titled = (provider or head.conversation_provider) in PATH_TITLED_PROVIDERS  # web providers keep their own title
+    withheld = path_titled and not all(m.verified for m in messages)
+    if best is not None and path_titled and not withheld:
         # The conversation's stored title is the legacy one when it equals the working directory of any of its files.
         legacy = head.title if head.title in titles else next(iter(titles))
         new_title = resolve_title(head.title, head.nuul_title, legacy, best)
-    return ConversationScan(head.conversation_id, head.conversation_key, head.title, head.nuul_title, messages, new_title)
+    return ConversationScan(head.conversation_id, head.conversation_key, head.title, head.nuul_title, messages,
+                            new_title, withheld)
 
 
 def _scan_conversations(conn, root, source_keys=None):
@@ -252,7 +283,9 @@ def _scan_conversations(conn, root, source_keys=None):
     """
     sql, params = SCAN_SQL, None
     if source_keys is not None:
-        sql += " AND m.meta#>>'{nuul_sync,source_key}'=ANY(%s)"
+        # By the conversation's key, not the row's: a stray row of the conversation must be seen (and counted
+        # unverified) so that a scoped run decides a title on the same evidence as a full run.
+        sql += " AND c.meta#>>'{nuul_sync,source_key}'=ANY(%s)"
         params = (list(source_keys),)
     with conn.cursor(name='enrich_backfill_scan') as scan:
         scan.itersize = 2000
@@ -266,8 +299,9 @@ class _Tally:
 
     def __init__(self):
         self.conversations = self.messages_seen = self.kind_changes = self.unchanged = 0
-        self.skipped_unverified = self.null_kind = 0
+        self.skipped_unverified = self.null_kind = self.titles_skipped_unverified = 0
         self.by_kind, self.title_changes, self.samples = Counter(), Counter(), {}
+        self.skipped_reasons, self.skipped_examples, self.unverified_conversations = Counter(), {}, []
 
     def add(self, conv):
         self.conversations += 1
@@ -275,6 +309,11 @@ class _Tally:
             if not message.verified:
                 self.skipped_unverified += 1
                 self.null_kind += message.stored_kind is None
+                self.skipped_reasons[message.skip_reason] += 1
+                examples = self.skipped_examples.setdefault(message.skip_reason, [])
+                ref = message.archive if isinstance(message.archive, str) else '(none)'
+                if ref not in examples and len(examples) < EXAMPLE_LIMIT:
+                    examples.append(ref)
                 continue
             self.messages_seen += 1
             self.by_kind[message.kind] += 1
@@ -286,6 +325,10 @@ class _Tally:
                 _keep_sample(self.samples.setdefault(message.provider, {}), message.opening)
         if conv.new_title:
             self.title_changes[conv.new_title['nuul_title']['source']] += 1
+        if conv.title_withheld:
+            self.titles_skipped_unverified += 1
+            if len(self.unverified_conversations) < ID_LIMIT:
+                self.unverified_conversations.append(conv.id)
 
     def report(self):
         human_samples = {provider: sorted(bucket, key=bucket.get) for provider, bucket in sorted(self.samples.items())}
@@ -293,7 +336,11 @@ class _Tally:
                 'by_kind': {kind: self.by_kind[kind] for kind in KINDS}, 'null_kind': self.null_kind,
                 'kind_changes': self.kind_changes, 'title_changes': dict(sorted(self.title_changes.items())),
                 'skipped_unverified': self.skipped_unverified, 'unchanged': self.unchanged,
-                'human_samples': human_samples, 'codex_human_samples': list(human_samples.get('codex', []))}
+                'human_samples': human_samples, 'codex_human_samples': list(human_samples.get('codex', [])),
+                'skipped_reasons': dict(sorted(self.skipped_reasons.items())),
+                'skipped_examples': dict(sorted(self.skipped_examples.items())),
+                'titles_skipped_unverified': {'count': self.titles_skipped_unverified,
+                                              'conversation_ids': list(self.unverified_conversations)}}
 
 
 def enrich_backfill(conn, archive_root, apply=False, source_keys=None):
@@ -312,10 +359,15 @@ def enrich_backfill(conn, archive_root, apply=False, source_keys=None):
                           (chatgpt, claude) keep their own title and never count here, though their rows get kinds
       skipped_unverified  rows failing a check: archive file missing/unreadable/checksum, source_key against the file
                           and the conversation, content_hash against the archive and the stored content
+      skipped_reasons     {reason: rows}, the rows of skipped_unverified by why they failed
+      skipped_examples    {reason: up to 5 distinct archive refs} to look at ("(none)" for a row without one)
+      titles_skipped_unverified  {count, conversation_ids (up to 10)}: path-titled conversations (Claude Code, Cowork,
+                          Codex) that got no title decision because at least one of their rows did not verify. They
+                          still get their verified rows' kinds.
       human_samples       per provider, up to 20 distinct opening lines of messages classified human
       codex_human_samples the same for codex
-    Titles use every verified archive file of a conversation (not only the one the conversation points at), so a
-    conversation whose files partly fail still gets a title, from the verified ones only.
+    Titles use every verified archive file of a conversation (not only the one the conversation points at), and only
+    when every row of the conversation verified.
     """
     if apply:
         raise NotImplementedError('apply is implemented in the next task')

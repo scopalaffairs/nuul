@@ -19,7 +19,8 @@ from scripts.nuul_sync.maintenance import build_parser, enrich_backfill
 
 CWD = "/work/site"
 REPORT_KEYS = {"conversations", "messages_seen", "by_kind", "null_kind", "kind_changes", "title_changes",
-               "skipped_unverified", "unchanged", "human_samples", "codex_human_samples"}
+               "skipped_unverified", "unchanged", "human_samples", "codex_human_samples",
+               "skipped_reasons", "skipped_examples", "titles_skipped_unverified"}
 
 
 # --- event builders (Claude Code transcript records, Codex records, ChatGPT export) -----------
@@ -111,6 +112,14 @@ def files_under(root):
     return sorted((str(p.relative_to(root)), p.stat().st_mtime_ns, p.stat().st_size) for p in Path(root).rglob("*"))
 
 
+def conversation_id(db, source_key):
+    with db.cursor() as c:
+        c.execute("SELECT id::text FROM conversations WHERE meta->'nuul_sync'->>'source_key'=%s", (source_key,))
+        found = c.fetchone()[0]
+    db.commit()
+    return found
+
+
 def flip_a_byte(path):
     data = bytearray(path.read_bytes())
     data[len(data) // 2] ^= 0x01
@@ -134,6 +143,8 @@ def test_dry_run_reports_counts_and_changes_nothing(db, archive_root, make_envel
     assert sum(report["by_kind"].values()) == report["messages_seen"]
     assert report["kind_changes"] == 7 and report["unchanged"] == 0  # no row has a kind yet
     assert report["null_kind"] == 0 and report["skipped_unverified"] == 0
+    assert report["skipped_reasons"] == {} and report["skipped_examples"] == {}
+    assert report["titles_skipped_unverified"] == {"count": 0, "conversation_ids": []}
     assert report["title_changes"] == {"ai-title": 1, "first-human": 1}
     assert report["codex_human_samples"] == []
     assert sorted(report["human_samples"]["claude_code"]) == ["Bitte prüfe die Startseite.", "Wie läuft der Build?"]
@@ -284,14 +295,18 @@ def test_tampered_archive_is_skipped_not_changed(db, archive_root, make_envelope
     assert report["messages_seen"] == 4 and sum(report["by_kind"].values()) == 4
     assert report["kind_changes"] == 4 and report["unchanged"] == 0  # only verified rows are ever counted as changes
     assert report["by_kind"]["human"] == 1 and report["by_kind"]["tool_call"] == 0  # none of the tampered rows
-    # The ai-title lives in the tampered file and is not used. A's only verified file is the subagent file.
-    assert report["title_changes"] == {"first-human": 1, "fallback": 1}
+    # R15: A has an unverified file, so it gets NO title change at all (before: a fallback title from the subagent file
+    # alone, which would have replaced the path with a worse title than the ai-title in the tampered file). Only B.
+    assert report["title_changes"] == {"first-human": 1}
+    assert report["skipped_reasons"] == {"archive checksum mismatch": 3}
+    assert report["skipped_examples"] == {"archive checksum mismatch": [paths.main_a]}
+    assert report["titles_skipped_unverified"] == {"count": 1, "conversation_ids": [conversation_id(db, paths.key_a)]}
     assert state(db) == rows_before
     assert (archive_root / paths.main_a).read_bytes() == tampered  # nothing "repaired" under the archive root
 
 
-@pytest.mark.parametrize("damage", ["deleted", "truncated"])
-def test_unreadable_archive_is_skipped(db, archive_root, make_envelope, damage):
+@pytest.mark.parametrize("damage,reason", [("deleted", "archive file unreadable"), ("truncated", "archive checksum mismatch")])
+def test_unreadable_archive_is_skipped(db, archive_root, make_envelope, damage, reason):
     paths = seed(db, archive_root, make_envelope)
     target = archive_root / paths.sub_a
     if damage == "deleted":
@@ -303,7 +318,10 @@ def test_unreadable_archive_is_skipped(db, archive_root, make_envelope, damage):
 
     assert report["skipped_unverified"] == 2 and report["null_kind"] == 2
     assert report["messages_seen"] == 5 and report["by_kind"]["subagent"] == 0
-    assert report["title_changes"] == {"ai-title": 1, "first-human": 1}  # the main file is intact
+    # R15: the main file is intact, but A has an unverified file, so A keeps its title; only B changes.
+    assert report["title_changes"] == {"first-human": 1}
+    assert report["skipped_reasons"] == {reason: 2} and report["skipped_examples"] == {reason: [paths.sub_a]}
+    assert report["titles_skipped_unverified"]["count"] == 1
 
 
 def test_checksum_valid_but_unusable_file_and_unsafe_reference_are_skipped(db, archive_root, make_envelope):
@@ -324,7 +342,12 @@ def test_checksum_valid_but_unusable_file_and_unsafe_reference_are_skipped(db, a
 
     assert report["skipped_unverified"] == 3
     assert report["messages_seen"] == 4 and report["null_kind"] == 3  # a-u1, a-a1, a-a2 and a-s2 still verify
-    assert report["title_changes"] == {"ai-title": 1}  # B has no verified file at all, so no title change for it
+    # R15: B has no verified file at all and A has a row without a file reference: no title change for either.
+    assert report["title_changes"] == {}
+    assert report["skipped_reasons"] == {"archive file unreadable": 1, "bad archive reference": 2}
+    assert report["skipped_examples"]["archive file unreadable"] == [f"{sha[:2]}/{sha}.json"]
+    assert sorted(report["skipped_examples"]["bad archive reference"]) == ["(none)", "../../etc/passwd"]
+    assert report["titles_skipped_unverified"]["count"] == 2
 
 
 def test_locally_edited_message_is_skipped(db, archive_root, make_envelope):
@@ -339,7 +362,10 @@ def test_locally_edited_message_is_skipped(db, archive_root, make_envelope):
     assert report["skipped_unverified"] == 1 and report["null_kind"] == 1
     assert report["messages_seen"] == 6 and sum(report["by_kind"].values()) == 6
     assert report["by_kind"]["human"] == 1  # b-u1 only
-    assert report["title_changes"] == {"ai-title": 1, "first-human": 1}  # the file itself still verifies
+    # R15: the file itself verifies, but one of A's rows does not, so A is left alone.
+    assert report["title_changes"] == {"first-human": 1}
+    assert report["skipped_reasons"] == {"content edited locally": 1}
+    assert report["titles_skipped_unverified"]["count"] == 1
     assert state(db) == rows_before
 
 
@@ -353,6 +379,9 @@ def test_source_key_mismatch_is_skipped(db, archive_root, make_envelope):
     report = enrich_backfill(db, archive_root)
 
     assert report["skipped_unverified"] == 1 and report["messages_seen"] == 6
+    assert report["skipped_reasons"] == {"source_key mismatch": 1}
+    assert report["title_changes"] == {"ai-title": 1}  # B has an unverified row: no title change for B (R15)
+    assert report["titles_skipped_unverified"]["count"] == 1
 
 
 def test_null_kind_is_zero_for_clean_data(db, archive_root, make_envelope):
@@ -373,6 +402,83 @@ def test_source_key_filter_limits_the_scan(db, archive_root, make_envelope):
 
     assert (only_b["conversations"], only_b["messages_seen"], only_b["title_changes"]) == (1, 2, {"first-human": 1})
     assert (nothing["conversations"], nothing["messages_seen"], nothing["by_kind"]["human"]) == (0, 0, 0)
+
+
+def test_row_not_in_archive_and_row_hash_mismatch_have_their_own_reasons(db, archive_root, make_envelope):
+    seed(db, archive_root, make_envelope)
+    with db.cursor() as c:
+        c.execute("UPDATE messages SET meta=jsonb_set(meta,'{nuul_sync,source_id}','\"ghost\"') "
+                  "WHERE meta->'nuul_sync'->>'source_id'='a-u1'")
+        c.execute("UPDATE messages SET meta=jsonb_set(meta,'{nuul_sync,content_hash}','\"0000\"') "
+                  "WHERE meta->'nuul_sync'->>'source_id'='a-a1'")
+    db.commit()
+
+    report = enrich_backfill(db, archive_root)
+
+    assert report["skipped_reasons"] == {"content hash differs": 1, "message not in archive": 1}
+    assert report["skipped_unverified"] == 2 and report["messages_seen"] == 5
+
+
+def test_skip_examples_are_distinct_archive_refs_capped_at_five_per_reason(db, archive_root, make_envelope):
+    refs = []
+    for i in range(12):
+        receipt = ingest(db, make_envelope("claude_code", [user(f"x{i}-u1", f"Frage {i}", "2026-11-01T10:00:00Z", f"sx-{i}")],
+                                           source_id=f"sx-{i}"), archive_root)
+        refs.append(receipt["archive"])
+        flip_a_byte(archive_root / receipt["archive"])
+    to_legacy(db)
+
+    report = enrich_backfill(db, archive_root)
+
+    assert report["skipped_reasons"] == {"archive checksum mismatch": 12}
+    examples = report["skipped_examples"]["archive checksum mismatch"]
+    assert len(examples) == 5 and len(set(examples)) == 5 and set(examples) <= set(refs)
+    assert report["titles_skipped_unverified"]["count"] == 12
+    ids = report["titles_skipped_unverified"]["conversation_ids"]
+    assert len(ids) == 10 and len(set(ids)) == 10  # the list is capped, the count is not
+
+
+def test_conversation_with_unverified_evidence_still_gets_its_kinds(db, archive_root, make_envelope):
+    paths = seed(db, archive_root, make_envelope)
+    flip_a_byte(archive_root / paths.sub_a)  # A's subagent file; its main file and B are fine
+
+    report = enrich_backfill(db, archive_root, source_keys=[paths.key_a])
+
+    assert report["messages_seen"] == 3 and report["by_kind"]["human"] == 1 and report["by_kind"]["tool_call"] == 1
+    assert report["title_changes"] == {}  # no title change, but the 3 verified rows count as kind changes
+    assert report["kind_changes"] == 3
+    assert report["titles_skipped_unverified"] == {"count": 1, "conversation_ids": [conversation_id(db, paths.key_a)]}
+
+
+def test_web_provider_with_unverified_row_is_not_counted_as_a_withheld_title(db, archive_root, make_envelope):
+    raw = chatgpt_raw("Eigener Titel", ("user", "Frage?"), ("assistant", "Antwort."))
+    receipt = ingest(db, make_envelope("chatgpt", raw, source_id="conv-1"), archive_root)
+    to_legacy(db)
+    flip_a_byte(archive_root / receipt["archive"])
+
+    report = enrich_backfill(db, archive_root)
+
+    assert report["skipped_unverified"] == 2
+    assert report["titles_skipped_unverified"] == {"count": 0, "conversation_ids": []}  # it never gets a title anyway
+
+
+def test_non_string_archive_title_does_not_abort_the_run(db, archive_root, make_envelope):
+    paths = seed(db, archive_root, make_envelope)
+    from scripts.nuul_sync.archive import archive as store
+
+    payload = json.loads((archive_root / paths.b).read_bytes())
+    payload["title"] = ["not", "a", "string"]  # checksum-valid file, unhashable title
+    odd = store(archive_root, payload)
+    with db.cursor() as c:
+        c.execute("UPDATE messages SET meta=jsonb_set(meta,'{nuul_sync,archive}',to_jsonb(%s::text)) "
+                  "WHERE meta->'nuul_sync'->>'source_key'=%s", (odd, paths.key_b))
+    db.commit()
+
+    report = enrich_backfill(db, archive_root)  # must not raise
+
+    assert report["messages_seen"] == 7 and report["skipped_unverified"] == 0
+    # The title is coerced to None, so B's stored path title no longer looks legacy: B is treated as manual and kept.
+    assert report["title_changes"] == {"ai-title": 1}
 
 
 # --- human samples (R9) --------------------------------------------------------------------------
