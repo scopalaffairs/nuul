@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import re
+import signal
 import uuid
 from collections import Counter
 from contextlib import closing, contextmanager
@@ -357,23 +358,35 @@ class PauseActive(RuntimeError):
     """<archive_root>/PAUSE already exists: ingest is paused by someone else (or a run that died). Left untouched."""
 
 
+def _terminate(signum, frame):
+    raise SystemExit(128 + signum)  # `docker stop` ends the run like Ctrl-C does: the finally blocks run, PAUSE is removed
+
+
 @contextmanager
 def _paused(root):
     """Hold <root>/PAUSE for the duration, the file ingest.main() looks for (it then exits 75 instead of syncing).
 
     Created atomically (O_EXCL), so two maintenance runs cannot both start, and an existing one is never overwritten or
-    removed: PauseActive. Removed again on every way out of the block, including exceptions and Ctrl-C.
+    removed: PauseActive. Removed again on every way out of the block, including exceptions, Ctrl-C and SIGTERM (only
+    SIGKILL or a power cut leave it behind; its 'maintenance pid N' line then tells whose it was).
     """
     pause = root / 'PAUSE'
     try:
         fd = os.open(pause, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
     except FileExistsError:
         raise PauseActive(f'{pause} exists: sync is paused by someone else; it was left untouched and nothing was done') from None
+    handler, installed = None, False
     try:
         with os.fdopen(fd, 'w') as f:
             f.write(f'maintenance pid {os.getpid()}\n')
+        try:
+            handler, installed = signal.signal(signal.SIGTERM, _terminate), True
+        except ValueError:
+            pass  # not the main thread: signals cannot be handled here, Ctrl-C and exceptions still are
         yield
     finally:
+        if installed:
+            signal.signal(signal.SIGTERM, handler if handler is not None else signal.SIG_DFL)
         pause.unlink(missing_ok=True)  # ours: we created it above
 
 

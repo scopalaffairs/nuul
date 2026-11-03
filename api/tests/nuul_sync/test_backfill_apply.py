@@ -148,6 +148,19 @@ def test_apply_twice_second_run_changes_nothing(db, archive_root, make_envelope)
     assert files_under(archive_root) == files_after_first  # no second rollback archive, no PAUSE left behind
 
 
+def test_reingesting_the_stored_envelopes_after_apply_changes_neither_kinds_nor_titles(db, archive_root, make_envelope):  # acceptance 3
+    paths = seed(db, archive_root, make_envelope)
+    enrich_backfill(db, archive_root, apply=True)
+    kinds_after, titles_after = kinds(db), titles(db)
+
+    for relative in (paths.main_a, paths.sub_a, paths.b):  # the subagent file included, and last, as in production
+        receipt = ingest(db, json.loads((archive_root / relative).read_bytes()), archive_root)
+        assert receipt["inserted"] == 0 and receipt["conflicts"] == 0
+
+    assert kinds(db) == kinds_after == EXPECTED_KINDS
+    assert titles(db) == titles_after
+
+
 def test_apply_touches_only_meta_and_title(db, archive_root, make_envelope):
     seed(db, archive_root, make_envelope)
     # Give the rows something to lose: an embedding, timestamps, an analysis mark.
@@ -213,6 +226,22 @@ def test_apply_replaces_stale_kinds_and_agent_ids(db, archive_root, make_envelop
     assert sorted(previous.values(), key=str) == sorted([("system", None), ("subagent", "old-agent")] + [(None, None)] * 5, key=str)
 
 
+def test_apply_removes_an_agent_id_the_row_should_not_have_and_restore_puts_it_back(db, archive_root, make_envelope):
+    seed(db, archive_root, make_envelope)
+    edit(db, "UPDATE messages SET meta=jsonb_set(meta,'{nuul_sync,agent_id}','\"ghost\"') WHERE meta->'nuul_sync'->>'source_id'='a-u1'")
+    legacy = state(db)
+
+    report = enrich_backfill(db, archive_root, apply=True)
+
+    with db.cursor() as c:
+        c.execute("SELECT meta->'nuul_sync' ? 'agent_id' FROM messages WHERE meta->'nuul_sync'->>'source_id'='a-u1'")
+        assert c.fetchone()[0] is False  # the key is gone, not set to null
+    db.commit()
+    assert kinds(db)["a-u1"] == ("human", None)
+    restore_enrichment(db, archive_root, report["rollback_archive"], apply=True)
+    assert state(db) == legacy and kinds(db)["a-u1"] == (None, "ghost")
+
+
 def test_apply_scoped_to_source_keys(db, archive_root, make_envelope):
     paths = seed(db, archive_root, make_envelope)
 
@@ -233,10 +262,33 @@ def test_unverified_rows_and_their_conversation_title_are_never_written(db, arch
 
     assert report["skipped_unverified"] == 3 and report["applied_messages"] == 4  # a-s1, a-s2, b-u1, b-a1
     assert report["applied_titles"] == 1  # B only: A has unverified evidence, so it keeps its title (R15)
+    assert report["skipped_reasons"] == {"archive checksum mismatch": 3}
+    assert report["skipped_examples"] == {"archive checksum mismatch": [paths.main_a]}
+    assert report["titles_skipped_unverified"] == {"count": 1, "conversation_ids": [conversation_id(db, paths.key_a)]}
     found = kinds(db)
     assert found["a-u1"] == found["a-a1"] == found["a-a2"] == (None, None)
     assert found["a-s1"] == ("subagent", "agent-7") and found["b-u1"] == ("human", None)
     assert titles(db)[paths.key_a] == ("/work/site", None)
+
+
+def test_non_string_archive_title_does_not_abort_apply_and_restores_cleanly(db, archive_root, make_envelope):
+    from scripts.nuul_sync.archive import archive as store
+
+    paths = seed(db, archive_root, make_envelope)
+    payload = json.loads((archive_root / paths.b).read_bytes())
+    payload["title"] = ["not", "a", "string"]  # checksum-valid file with an unhashable title
+    odd = store(archive_root, payload)
+    edit(db, "UPDATE messages SET meta=jsonb_set(meta,'{nuul_sync,archive}',to_jsonb(%s::text)) "
+             "WHERE meta->'nuul_sync'->>'source_key'=%s", odd, paths.key_b)
+    legacy = state(db)
+
+    report = enrich_backfill(db, archive_root, apply=True)  # must not raise
+
+    assert report["errors"] == [] and report["applied_messages"] == 7
+    assert report["applied_titles"] == 1  # A only: B's stored title no longer looks like the legacy one, so it is kept
+    assert titles(db)[paths.key_b] == ("/work/site", None)
+    restore_enrichment(db, archive_root, report["rollback_archive"], apply=True)
+    assert state(db) == legacy
 
 
 def test_web_provider_rows_get_kinds_but_keep_their_title(db, archive_root, make_envelope):
@@ -307,6 +359,25 @@ def test_rollback_archive_and_pause_exist_before_the_first_update(db, archive_ro
     assert not (archive_root / "PAUSE").exists()
 
 
+def test_apply_writes_nothing_when_the_rollback_archive_does_not_verify_after_writing(db, archive_root, make_envelope, monkeypatch):
+    seed(db, archive_root, make_envelope)
+    real = maintenance.archive
+
+    def corrupting(root, payload):
+        relative = real(root, payload)
+        flip_a_byte(Path(root) / relative)  # the disk returns something else than was written
+        return relative
+
+    monkeypatch.setattr(maintenance, "archive", corrupting)
+    rows_before = state(db)
+
+    with pytest.raises(ValueError, match="does not verify"):
+        enrich_backfill(db, archive_root, apply=True)
+
+    assert state(db) == rows_before  # no UPDATE without a rollback archive that reads back
+    assert not (archive_root / "PAUSE").exists()
+
+
 def test_pause_file_exists_during_apply_and_is_removed_after_success_and_failure(db, archive_root, make_envelope, monkeypatch):
     seed(db, archive_root, make_envelope)
     during = []
@@ -356,6 +427,35 @@ def test_interrupt_mid_run_removes_pause_and_leaves_no_half_conversation(db, arc
     done, interrupted = per_conversation[calls[0]], per_conversation[calls[1]]
     assert done[0] == done[1] and done[2] is True
     assert interrupted[1] == 0 and interrupted[2] is False  # its message UPDATE was rolled back with it
+
+
+def test_sigterm_mid_run_removes_pause_and_leaves_no_half_conversation(db, archive_root, make_envelope, monkeypatch):
+    import signal
+
+    seed(db, archive_root, make_envelope)
+    before = signal.getsignal(signal.SIGTERM)
+    calls = []
+    real = maintenance._update_messages
+
+    def terminated(cursor, conversation, rows):
+        calls.append(conversation)
+        written = real(cursor, conversation, rows)  # the conversation's message UPDATE ran, its title UPDATE has not
+        if len(calls) == 2:
+            os.kill(os.getpid(), signal.SIGTERM)  # what `docker stop` sends
+        return written
+
+    monkeypatch.setattr(maintenance, "_update_messages", terminated)
+
+    with pytest.raises(SystemExit) as stop:
+        enrich_backfill(db, archive_root, apply=True)
+
+    assert stop.value.code == 128 + signal.SIGTERM
+    assert not (archive_root / "PAUSE").exists() and signal.getsignal(signal.SIGTERM) == before
+    with db.cursor() as c:
+        c.execute("SELECT m.conversation_id::text, count(m.meta->'nuul_sync'->'kind') FROM messages m GROUP BY 1")
+        written = dict(c.fetchall())
+    db.commit()
+    assert written[calls[0]] > 0 and written[calls[1]] == 0  # the interrupted conversation was rolled back as a whole
 
 
 def test_existing_pause_file_aborts_and_is_kept(db, archive_root, make_envelope):
