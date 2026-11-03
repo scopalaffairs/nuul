@@ -1,4 +1,6 @@
-"""Pi-side enrichment of synced conversations: message kind, derived from the raw source event."""
+"""Pi-side enrichment of synced conversations: message kind and title, derived from the raw source events."""
+import re
+from datetime import timezone
 
 KINDS = ('human', 'assistant', 'thinking', 'tool_call', 'tool_result', 'system', 'internal', 'subagent')
 STEP_KINDS = ('thinking', 'tool_call', 'tool_result', 'system', 'internal', 'subagent')
@@ -100,3 +102,149 @@ def classify_kind(provider, raw, role, internal=False):
     if role == 'user':
         return 'human', None
     return ('assistant' if role == 'assistant' else 'system'), None
+
+
+# --- Conversation titles ---------------------------------------------------------------------
+
+TITLE_RANK = {'custom-title': 5, 'agent-name': 4, 'ai-title': 3, 'first-human': 2, 'fallback': 1}
+TITLE_LIMIT = 80
+# Source event type -> the key that carries its text. These events are not messages; they live in envelope['raw'].
+TITLE_EVENT_KEYS = {'custom-title': 'customTitle', 'agent-name': 'agentName', 'ai-title': 'aiTitle'}
+# Providers whose envelope title is just the working directory. chatgpt/claude carry the source's own title.
+PATH_TITLED_PROVIDERS = CLAUDE_CODE_PROVIDERS + ('codex',)
+
+_PASTE_RE = re.compile(r'<pasted_content\b[^>]*>.*?(?:</pasted_content>|\Z)', re.I | re.S)  # unterminated: to the end
+_ATTACHMENT_RE = re.compile(r'\[(?:Image|Attachment)\b[^\]]*\]', re.I)
+_TAG_RE = re.compile(r'</?[A-Za-z][\w:-]*(?:\s[^<>]*)?/?>')
+_CONTROL_RE = re.compile(r'[\x00-\x1f\x7f]+')
+_LEADING_MARKS_RE = re.compile(r'^(?:[#>*\-]+\s+)+')
+_SENTENCE_BREAK_RE = re.compile(r'(?<=[.!?])\s+(?=[A-ZÄÖÜ0-9"\'(\[])')
+
+
+def _clean(text, limit, first_sentence):
+    if not isinstance(text, str) or limit < 1:
+        return ''
+    text = text.encode('utf-8', 'ignore').decode('utf-8')  # lone surrogates cannot be stored
+    text = _PASTE_RE.sub(' ', text)
+    text = _ATTACHMENT_RE.sub(' ', text)
+    text = _TAG_RE.sub(' ', text)
+    text = _CONTROL_RE.sub(' ', text)  # NUL cannot be stored in Postgres text; newlines and tabs become spaces
+    text = ' '.join(text.split())
+    text = _LEADING_MARKS_RE.sub('', text).replace('`', '').replace('**', '')
+    if first_sentence:
+        text = _SENTENCE_BREAK_RE.split(text, maxsplit=1)[0]
+    text = text.strip()
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + '…'
+
+
+def clean_title(text, limit=TITLE_LIMIT):
+    """One line, at most `limit` characters: markup, [Image: ...] and <pasted_content> wrappers removed,
+    first sentence only, whitespace collapsed, cut with an ellipsis. '' when nothing usable is left."""
+    return _clean(text, limit, first_sentence=True)
+
+
+def _moment(value):
+    """UTC datetime of a source timestamp, or None when absent or unparseable.
+
+    ingest.timestamp answers 'now' for blank or odd values and raises on bad strings; neither is a message time.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)) or (isinstance(value, str) and not value.strip()):
+        return None
+    from .ingest import timestamp  # lazy: ingest imports this module at top level
+    try:
+        moment = timestamp(value)
+    except (ValueError, TypeError, OverflowError, OSError):
+        return None
+    return moment.astimezone(timezone.utc) if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+def _candidate(source, text, recency):
+    return {'source': source, 'text': text, 'rank': TITLE_RANK[source], 'recency': recency}
+
+
+def _fallback_text(envelope):
+    """'<project folder> · YYYY-MM-DD' (UTC date of created_at). No parseable date: the folder alone, never today's date."""
+    moment = _moment(envelope.get('created_at'))
+    suffix = f' · {moment.date().isoformat()}' if moment else ''
+    title = envelope.get('title')
+    folder = re.split(r'[\\/]+', title.strip().rstrip('/\\'))[-1] if isinstance(title, str) else ''
+    room = TITLE_LIMIT - len(suffix)
+    folder = (_clean(folder, room, False) or _clean(str(envelope.get('source_id') or ''), room, False) or 'conversation')
+    return folder + suffix
+
+
+def title_candidates(envelope):
+    """Title candidates of one archive file (envelope), best first: one per source, last in file order, plus a fallback.
+
+    Main-thread events only: a pure subagent file (every message classified 'subagent') yields only the fallback, and
+    title events flagged isSidechain are skipped. Unusable (blank, non-text) title events are ignored, so an earlier
+    usable one still counts. `recency` is the epoch seconds of the newest message in this file, 0.0 if none has a
+    usable timestamp. Does not mutate the envelope.
+    """
+    envelope = _dict(envelope)
+    provider = envelope.get('provider')
+    messages = envelope.get('messages')
+    messages = [m for m in messages if isinstance(m, dict)] if isinstance(messages, list) else []
+    moments = [t for t in (_moment(m.get('created_at')) for m in messages) if t]
+    recency = max(moments).timestamp() if moments else 0.0
+    if provider not in PATH_TITLED_PROVIDERS:
+        title = envelope.get('title')
+        own = title if isinstance(title, str) and title.strip() else str(envelope.get('source_id') or 'conversation')
+        return [_candidate('fallback', own, recency)]  # the source's own title, kept verbatim
+
+    kinds = [classify_kind(provider, m.get('raw'), m.get('role'), internal=bool(m.get('internal')))[0] for m in messages]
+    subagent_file = bool(kinds) and all(kind == 'subagent' for kind in kinds)
+    found = {}
+    raw = envelope.get('raw')
+    if provider in CLAUDE_CODE_PROVIDERS and not subagent_file and isinstance(raw, list):
+        for event in raw:
+            if not isinstance(event, dict) or event.get('isSidechain') is True:
+                continue
+            key = TITLE_EVENT_KEYS.get(event.get('type'))
+            text = _clean(event.get(key), TITLE_LIMIT, False) if key else ''
+            if text:
+                found[event['type']] = text
+    if not subagent_file:
+        for message, kind in zip(messages, kinds):
+            text = clean_title(message.get('content')) if kind == 'human' else ''
+            if text:  # an empty first turn (image only, paste only) is skipped in favour of the next human turn
+                found['first-human'] = text
+                break
+    found['fallback'] = _fallback_text(envelope)
+    return [_candidate(source, found[source], recency) for source in sorted(found, key=TITLE_RANK.get, reverse=True)]
+
+
+def best_candidate(candidates):
+    """The candidate with the highest (rank, recency), or None for an empty list."""
+    return max(candidates, key=lambda c: (c['rank'], c['recency']), default=None)
+
+
+def resolve_title(current_title, nuul_title, legacy_title, candidate):
+    """Decide whether `candidate` replaces the stored title. Returns {'title', 'nuul_title'} or None for no change.
+
+    A title is automatic when meta['nuul_title'] names an automatic source, or when no nuul_title exists yet and the
+    current title is still the legacy one (None, '' or legacy_title). Anything else is manual and never touched.
+    An automatic title is replaced by a higher rank, or by the same rank with different text and equal or newer
+    recency. `previous` keeps the legacy title through every replacement.
+    """
+    text = candidate.get('text') if isinstance(candidate, dict) else None
+    if not isinstance(text, str) or not text.strip():
+        return None
+    if nuul_title is None:
+        if current_title not in (None, '', legacy_title):
+            return None
+        stored_rank, stored_recency, previous = 0, float('-inf'), legacy_title
+    else:
+        stored = _dict(nuul_title)
+        source = stored.get('source')
+        stored_rank = TITLE_RANK.get(source) if isinstance(source, str) else None
+        if stored_rank is None:
+            return None  # provenance we do not recognise: treat as manual
+        recency = stored.get('recency')
+        stored_recency = recency if isinstance(recency, (int, float)) and not isinstance(recency, bool) else float('-inf')
+        previous = stored.get('previous', legacy_title)
+    higher = candidate['rank'] > stored_rank
+    newer = candidate['rank'] == stored_rank and text != current_title and candidate['recency'] >= stored_recency
+    if not (higher or newer):
+        return None
+    return {'title': text, 'nuul_title': {'source': candidate['source'], 'previous': previous, 'recency': candidate['recency']}}
