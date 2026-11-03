@@ -8,8 +8,9 @@ import re
 from collections import Counter
 from contextlib import closing
 from itertools import groupby
-from operator import itemgetter
+from operator import attrgetter
 from pathlib import Path
+from typing import NamedTuple, Optional
 
 from .archive import archive, digest
 from .enrich import (COMPACTION_PREFIX, KINDS, PATH_TITLED_PROVIDERS, best_candidate, enrich_envelope,
@@ -69,21 +70,78 @@ def reclassify_internal(conn,archive_root,apply=False,source_keys=None):
     return result
 
 
-# --- Enrichment backfill: read-only path ------------------------------------------------------
+# --- Enrichment backfill: scan ------------------------------------------------------------------
 
 ARCHIVE_REF = re.compile(r'[0-9a-f]{2}/[0-9a-f]{64}\.json')
 SAMPLE_LIMIT = 20
 OPENING_LIMIT = 100
 
-# One pass over every synced message row, grouped by archive file. Content is never selected: its hash is checked here.
+# One pass over every synced message row, one conversation after the other and one archive file at a time within it.
+# Content is never selected: its hash is checked here.
 SCAN_SQL = """
-SELECT m.meta#>>'{nuul_sync,archive}', m.conversation_id::text, m.meta#>>'{nuul_sync,source_id}',
+SELECT m.id::text, m.meta#>>'{nuul_sync,archive}', m.conversation_id::text, m.meta#>>'{nuul_sync,source_id}',
        m.meta#>>'{nuul_sync,source_key}', m.meta#>>'{nuul_sync,content_hash}',
        m.meta#>>'{nuul_sync,kind}', m.meta#>>'{nuul_sync,agent_id}',
        COALESCE(encode(digest(convert_to(m.content,'UTF8'),'sha256'),'hex')=m.meta#>>'{nuul_sync,content_hash}',false),
        c.title, c.meta->'nuul_title', c.meta#>>'{nuul_sync,source_key}'
 FROM messages m JOIN conversations c ON c.id=m.conversation_id
 WHERE jsonb_typeof(m.meta->'nuul_sync')='object'"""
+SCAN_ORDER = " ORDER BY m.conversation_id, m.meta#>>'{nuul_sync,archive}', m.id"
+
+
+class ScanRow(NamedTuple):
+    """One stored message row as SCAN_SQL returns it, with the title state of its conversation."""
+    message_id: str
+    archive: Optional[str]           # meta.nuul_sync.archive: the file this row claims to come from
+    conversation_id: str
+    source_id: Optional[str]
+    source_key: Optional[str]        # meta.nuul_sync.source_key of the row
+    content_hash: Optional[str]      # meta.nuul_sync.content_hash
+    stored_kind: Optional[str]
+    stored_agent_id: Optional[str]
+    content_ok: bool                 # sha256 of the stored content equals content_hash
+    title: Optional[str]             # conversations.title
+    nuul_title: Optional[dict]       # conversations.meta->nuul_title
+    conversation_key: Optional[str]  # conversations.meta.nuul_sync.source_key
+
+
+class ArchiveFile(NamedTuple):
+    """What the backfill needs from one verified archive file. Small: the parsed payload is not kept."""
+    key: str
+    provider: str
+    title: Optional[str]
+    kinds: dict       # source_id -> (kind, agent_id)
+    hashes: dict      # source_id -> content_hash
+    openings: dict    # source_id -> opening line, human messages only
+    candidates: list  # title candidates
+
+
+class MessageScan(NamedTuple):
+    """The verdict on one row. kind and agent_id are set only when the row verified (verified == True)."""
+    id: str
+    archive: Optional[str]
+    content_hash: Optional[str]
+    stored_kind: Optional[str]
+    stored_agent_id: Optional[str]
+    verified: bool
+    kind: Optional[str]
+    agent_id: Optional[str]
+    provider: Optional[str]
+    opening: str
+
+    @property
+    def kind_changes(self):
+        return self.verified and (self.stored_kind, self.stored_agent_id) != (self.kind, self.agent_id)
+
+
+class ConversationScan(NamedTuple):
+    """Everything the backfill decides about one conversation, so dry-run and apply cannot disagree."""
+    id: str
+    source_key: Optional[str]
+    title: Optional[str]         # stored title
+    nuul_title: Optional[dict]   # stored meta['nuul_title']
+    messages: list               # MessageScan, in scan order
+    new_title: Optional[dict]    # {'title', 'nuul_title'} to write, or None for no title change
 
 
 def _opening_line(content):
@@ -110,7 +168,7 @@ def _keep_sample(bucket, line):
 
 
 def _read_archive(root, relative):
-    """One archive file, verified and reduced to what the backfill needs; None when it cannot be trusted.
+    """One archive file, verified and reduced to what the backfill needs (an ArchiveFile); None when it cannot be trusted.
 
     Same checks as reclassify_internal (reference shape, SHA-256 against the file name), but a bad file is reported by
     the caller instead of aborting the run. The parsed payload is local to this function, so one file at a time is in
@@ -144,9 +202,98 @@ def _read_archive(root, relative):
         if kinds[message['source_id']][0] == 'human':
             openings[message['source_id']] = _opening_line(message['content'])
     provider = payload.get('provider')
-    return {'key': digest([provider, payload.get('workspace'), payload.get('source_id')]),
-            'provider': provider if isinstance(provider, str) else 'unknown', 'title': payload.get('title'),
-            'kinds': kinds, 'hashes': hashes, 'openings': openings, 'candidates': enriched['candidates']}
+    return ArchiveFile(digest([provider, payload.get('workspace'), payload.get('source_id')]),
+                       provider if isinstance(provider, str) else 'unknown', payload.get('title'),
+                       kinds, hashes, openings, enriched['candidates'])
+
+
+def _verify(file, row):
+    """The verdict on one row against its archive file (None when the file could not be trusted)."""
+    in_archive = file.hashes.get(row.source_id) if file else None
+    if not (row.content_ok and in_archive is not None and in_archive == row.content_hash
+            and file.key == row.source_key == row.conversation_key):
+        return MessageScan(row.message_id, row.archive, row.content_hash, row.stored_kind, row.stored_agent_id,
+                           False, None, None, None, '')
+    kind, agent_id = file.kinds[row.source_id]
+    return MessageScan(row.message_id, row.archive, row.content_hash, row.stored_kind, row.stored_agent_id,
+                       True, kind, agent_id, file.provider, file.openings.get(row.source_id, ''))
+
+
+def _scan_conversation(root, rows):
+    """Verify one conversation's rows (ordered by archive file) and decide its title.
+
+    Titles use every verified archive file of the conversation (not only the one its pointer names, which is merely the
+    file that synced last), so a conversation whose files partly fail still gets a title, from the verified ones only.
+    """
+    head = rows[0]
+    best, titles, provider, messages = None, {}, None, []
+    for relative, group in groupby(rows, key=attrgetter('archive')):
+        file, contributed = _read_archive(root, relative), False
+        for row in group:
+            if file and file.key == row.conversation_key and not contributed:
+                contributed = True  # the file is this conversation's own: its title events count
+                provider = file.provider
+                titles.setdefault(file.title, None)
+                best = best_candidate([x for x in (best, *file.candidates) if x])
+            messages.append(_verify(file, row))
+    new_title = None
+    if best is not None and provider in PATH_TITLED_PROVIDERS:  # web providers keep the source's own title
+        # The conversation's stored title is the legacy one when it equals the working directory of any of its files.
+        legacy = head.title if head.title in titles else next(iter(titles))
+        new_title = resolve_title(head.title, head.nuul_title, legacy, best)
+    return ConversationScan(head.conversation_id, head.conversation_key, head.title, head.nuul_title, messages, new_title)
+
+
+def _scan_conversations(conn, root, source_keys=None):
+    """Yield a ConversationScan per conversation that has synced message rows (in scope). Read-only.
+
+    The caller owns the transaction: it must already be open (and READ ONLY, for a dry-run). One archive file is in
+    memory at a time and one conversation's verdicts; nothing else accumulates here.
+    """
+    sql, params = SCAN_SQL, None
+    if source_keys is not None:
+        sql += " AND m.meta#>>'{nuul_sync,source_key}'=ANY(%s)"
+        params = (list(source_keys),)
+    with conn.cursor(name='enrich_backfill_scan') as scan:
+        scan.itersize = 2000
+        scan.execute(sql + SCAN_ORDER, params)
+        for _, rows in groupby(map(ScanRow._make, scan), key=attrgetter('conversation_id')):
+            yield _scan_conversation(root, list(rows))
+
+
+class _Tally:
+    """The report numbers, accumulated over ConversationScans. Dry-run and apply both report from this."""
+
+    def __init__(self):
+        self.conversations = self.messages_seen = self.kind_changes = self.unchanged = 0
+        self.skipped_unverified = self.null_kind = 0
+        self.by_kind, self.title_changes, self.samples = Counter(), Counter(), {}
+
+    def add(self, conv):
+        self.conversations += 1
+        for message in conv.messages:
+            if not message.verified:
+                self.skipped_unverified += 1
+                self.null_kind += message.stored_kind is None
+                continue
+            self.messages_seen += 1
+            self.by_kind[message.kind] += 1
+            if message.kind_changes:
+                self.kind_changes += 1
+            else:
+                self.unchanged += 1
+            if message.kind == 'human':
+                _keep_sample(self.samples.setdefault(message.provider, {}), message.opening)
+        if conv.new_title:
+            self.title_changes[conv.new_title['nuul_title']['source']] += 1
+
+    def report(self):
+        human_samples = {provider: sorted(bucket, key=bucket.get) for provider, bucket in sorted(self.samples.items())}
+        return {'conversations': self.conversations, 'messages_seen': self.messages_seen,
+                'by_kind': {kind: self.by_kind[kind] for kind in KINDS}, 'null_kind': self.null_kind,
+                'kind_changes': self.kind_changes, 'title_changes': dict(sorted(self.title_changes.items())),
+                'skipped_unverified': self.skipped_unverified, 'unchanged': self.unchanged,
+                'human_samples': human_samples, 'codex_human_samples': list(human_samples.get('codex', []))}
 
 
 def enrich_backfill(conn, archive_root, apply=False, source_keys=None):
@@ -172,57 +319,13 @@ def enrich_backfill(conn, archive_root, apply=False, source_keys=None):
     """
     if apply:
         raise NotImplementedError('apply is implemented in the next task')
-    root = Path(archive_root)
-    sql, params = SCAN_SQL, None
-    if source_keys is not None:
-        sql += " AND m.meta#>>'{nuul_sync,source_key}'=ANY(%s)"
-        params = (list(source_keys),)
-    sql += ' ORDER BY 1, m.id'
-    n, by_kind, samples, conversations = Counter(), Counter(), {}, {}
+    root, tally = Path(archive_root), _Tally()
     with conn:
         with conn.cursor() as c:
             c.execute('SET TRANSACTION READ ONLY')  # guard: this path must never write
-        with conn.cursor(name='enrich_backfill_scan') as scan:
-            scan.itersize = 2000
-            scan.execute(sql, params)
-            for relative, group in groupby(scan, key=itemgetter(0)):
-                file, contributed = _read_archive(root, relative), set()
-                for _, cid, source_id, row_key, row_hash, stored_kind, stored_agent, content_ok, title, nuul_title, conv_key in group:
-                    conv = conversations.setdefault(cid, {'title': title, 'nuul_title': nuul_title, 'provider': None,
-                                                          'best': None, 'titles': {}})
-                    if file and file['key'] == conv_key and cid not in contributed:
-                        contributed.add(cid)  # the file is this conversation's own: its title events count
-                        conv['provider'] = file['provider']
-                        conv['titles'].setdefault(file['title'], None)
-                        conv['best'] = best_candidate([x for x in (conv['best'], *file['candidates']) if x])
-                    in_archive = file['hashes'].get(source_id) if file else None
-                    if not (content_ok and in_archive is not None and in_archive == row_hash
-                            and file['key'] == row_key == conv_key):
-                        n['skipped'] += 1
-                        n['null_kind'] += stored_kind is None
-                        continue
-                    kind, agent_id = file['kinds'][source_id]
-                    n['seen'] += 1
-                    by_kind[kind] += 1
-                    n['unchanged' if (stored_kind, stored_agent) == (kind, agent_id) else 'kind_changes'] += 1
-                    bucket = samples.setdefault(file['provider'], {})
-                    if kind == 'human':
-                        _keep_sample(bucket, file['openings'].get(source_id, ''))
-    title_changes = Counter()
-    for conv in conversations.values():
-        if conv['best'] is None or conv['provider'] not in PATH_TITLED_PROVIDERS:
-            continue  # no verified file, or a web provider that keeps the source's own title
-        # The conversation's stored title is the legacy one when it equals the working directory of any of its files.
-        legacy = conv['title'] if conv['title'] in conv['titles'] else next(iter(conv['titles']))
-        resolved = resolve_title(conv['title'], conv['nuul_title'], legacy, conv['best'])
-        if resolved:
-            title_changes[resolved['nuul_title']['source']] += 1
-    human_samples = {provider: sorted(bucket, key=bucket.get) for provider, bucket in sorted(samples.items())}
-    return {'conversations': len(conversations), 'messages_seen': n['seen'],
-            'by_kind': {kind: by_kind[kind] for kind in KINDS}, 'null_kind': n['null_kind'],
-            'kind_changes': n['kind_changes'], 'title_changes': dict(sorted(title_changes.items())),
-            'skipped_unverified': n['skipped'], 'unchanged': n['unchanged'],
-            'human_samples': human_samples, 'codex_human_samples': list(human_samples.get('codex', []))}
+        for conv in _scan_conversations(conn, root, source_keys):
+            tally.add(conv)
+    return tally.report()
 
 
 # --- CLI ----------------------------------------------------------------------------------------
