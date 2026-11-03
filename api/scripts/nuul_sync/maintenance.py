@@ -6,6 +6,7 @@ import json
 import os
 import re
 import signal
+import sys
 import uuid
 from collections import Counter
 from contextlib import closing, contextmanager
@@ -385,9 +386,9 @@ def _paused(root):
             pass  # not the main thread: signals cannot be handled here, Ctrl-C and exceptions still are
         yield
     finally:
+        pause.unlink(missing_ok=True)  # ours: we created it above. First, so nothing below can leave it behind
         if installed:
             signal.signal(signal.SIGTERM, handler if handler is not None else signal.SIG_DFL)
-        pause.unlink(missing_ok=True)  # ours: we created it above
 
 
 class MessagePlan(NamedTuple):
@@ -452,7 +453,8 @@ def _write_rollback(root, plans):
     relative = 'maintenance/' + archive(root / 'maintenance', payload)
     data = (root / relative).read_bytes()
     written = json.loads(data) if hashlib.sha256(data).hexdigest() == Path(relative).stem else None
-    if not written or (len(written['messages']), len(written['conversations'])) != (len(payload['messages']), len(payload['conversations'])):
+    if (not written or not _is_rollback_payload(written)  # what restore would refuse can never be used for apply
+            or (len(written['messages']), len(written['conversations'])) != (len(payload['messages']), len(payload['conversations']))):
         raise ValueError('rollback archive does not verify after writing; nothing was changed')
     return relative
 
@@ -521,6 +523,29 @@ def _error(conversation_id, exc):
     return {'conversation': conversation_id, 'error': f'{type(exc).__name__}: {exc}'[:300]}
 
 
+def _emit(line):
+    """One small JSON line on stderr, flushed: stdout stays the single JSON report the run ends with.
+
+    This is what a person has when the run dies before it can print that report (SIGTERM, Ctrl-C, a dropped connection,
+    out of memory): which rollback archive undoes what is already committed, and how far the run got. Best effort: a
+    stderr that cannot be written must never decide what happens to the data, so its errors are swallowed.
+    """
+    try:
+        print(json.dumps(line, ensure_ascii=False), file=sys.stderr, flush=True)
+    except (OSError, ValueError):  # closed or broken pipe, closed file
+        pass
+
+
+def _progress(done, total, report, counters):
+    """The heartbeat after each processed conversation (including skipped and failed ones): cumulative counters."""
+    _emit({'progress': {'done': done, 'total': total, **{name: report[name] for name in counters},
+                        'errors': len(report['errors'])}})
+
+
+APPLY_COUNTERS = ('applied_messages', 'applied_titles', 'skipped_locked', 'skipped_changed')
+RESTORE_COUNTERS = ('restored_messages', 'restored_titles', 'skipped_locked', 'skipped_changed')
+
+
 def _enrich_apply(conn, root, source_keys):
     from psycopg2 import errors
     with _paused(root):  # before the scan: what is scanned is then not outdated by a sync in the meantime
@@ -531,26 +556,27 @@ def _enrich_apply(conn, root, source_keys):
         if not plans:
             return report
         report['rollback_archive'] = _write_rollback(root, plans)  # before the first UPDATE
-        for plan in plans:
+        _emit({'rollback_archive': report['rollback_archive']})  # and named right away, in case no report is ever printed
+        for number, plan in enumerate(plans, 1):
             try:
                 done = _apply_conversation(conn, plan)
             except errors.LockNotAvailable:  # a row of it stayed locked past LOCK_TIMEOUT: busy, like the advisory lock
                 report['skipped_locked'] += 1
-                continue
             except Exception as exc:
                 # The conversation was rolled back as a whole. Choice: carry on with the next one and report it, up to
                 # MAX_ERRORS (then something systematic is wrong). A dead connection ends the run at once.
                 if conn.closed:
                     raise
                 report['errors'].append(_error(plan.id, exc))
-                if len(report['errors']) >= MAX_ERRORS:
-                    report['stopped_early'] = True
-                    break
-                continue
-            report['skipped_locked'] += done.locked
-            report['applied_messages'] += done.messages
-            report['applied_titles'] += done.titles
-            report['skipped_changed'] += done.skipped_changed
+            else:
+                report['skipped_locked'] += done.locked
+                report['applied_messages'] += done.messages
+                report['applied_titles'] += done.titles
+                report['skipped_changed'] += done.skipped_changed
+            _progress(number, len(plans), report, APPLY_COUNTERS)
+            if len(report['errors']) >= MAX_ERRORS:
+                report['stopped_early'] = True
+                break
         return report
 
 
@@ -593,6 +619,10 @@ def enrich_backfill(conn, archive_root, apply=False, source_keys=None):
       errors              [{conversation, error}] of conversations that failed and were rolled back as a whole
       stopped_early       True when MAX_ERRORS failures ended the run; a later run continues
     A second run reports applied_messages 0 and applied_titles 0.
+    On stderr (one JSON line each, flushed; stdout stays the single report): {"rollback_archive": ...} right after the
+    archive is written and before the first UPDATE, so a run that dies (SIGTERM, Ctrl-C, dropped connection) still
+    leaves the handle restore needs; then {"progress": {done, total, applied_messages, applied_titles, skipped_locked,
+    skipped_changed, errors}} after each processed conversation. restore_enrichment(apply=True) does the same.
     """
     root = Path(archive_root)
     if apply:
@@ -793,27 +823,28 @@ def restore_enrichment(conn, archive_root, rollback_relpath, apply=False):
     report.update(restored_messages=0, restored_titles=0, already_restored=0, skipped_changed=0, skipped_locked=0,
                   errors=[], stopped_early=False)
     with _paused(root):
-        for conversation_id, group in groups.items():
+        _emit({'rollback_archive': rollback_relpath})  # the archive in use, named before the first UPDATE like in enrich
+        for number, (conversation_id, group) in enumerate(groups.items(), 1):
             try:
                 done = _restore_conversation(conn, conversation_id, group)
             except errors.LockNotAvailable:
                 report['skipped_locked'] += 1
-                continue
             except Exception as exc:
                 if conn.closed:
                     raise
                 report['errors'].append(_error(conversation_id, exc))
-                if len(report['errors']) >= MAX_ERRORS:
-                    report['stopped_early'] = True
-                    break
-                continue
-            if done is None:
-                report['skipped_locked'] += 1
-                continue
-            report['already_restored'] += done[0]
-            report['skipped_changed'] += done[1]
-            report['restored_messages'] += done[2]
-            report['restored_titles'] += done[3]
+            else:
+                if done is None:
+                    report['skipped_locked'] += 1
+                else:
+                    report['already_restored'] += done[0]
+                    report['skipped_changed'] += done[1]
+                    report['restored_messages'] += done[2]
+                    report['restored_titles'] += done[3]
+            _progress(number, len(groups), report, RESTORE_COUNTERS)
+            if len(report['errors']) >= MAX_ERRORS:
+                report['stopped_early'] = True
+                break
     return report
 
 

@@ -588,6 +588,197 @@ def test_apply_skips_rows_changed_after_the_scan(db, archive_root, make_envelope
     assert titles(db)[paths.key_b][0] == EXPECTED_TITLES["B"]
 
 
+# --- stderr: the rollback reference and the heartbeat (stdout stays one JSON report) ------------
+
+def stderr_lines(capsys):
+    """Every stderr line parsed as JSON (each must be one): the handles a person has when a run dies before its report."""
+    return [json.loads(line) for line in capsys.readouterr().err.splitlines() if line.strip()]
+
+
+def test_rollback_reference_is_on_stderr_before_the_first_update(db, archive_root, make_envelope, monkeypatch, capsys):
+    seed(db, archive_root, make_envelope)
+    seen = []
+    real = maintenance._update_messages
+
+    def observe(cursor, conversation, rows):
+        seen.append(stderr_lines(capsys))  # what a person could already read when the first UPDATE is about to run
+        return real(cursor, conversation, rows)
+
+    monkeypatch.setattr(maintenance, "_update_messages", observe)
+
+    report = enrich_backfill(db, archive_root, apply=True)
+
+    first_update = seen[0]
+    assert len(first_update) == 1 and set(first_update[0]) == {"rollback_archive"}  # the reference, no progress yet
+    assert first_update[0]["rollback_archive"] == report["rollback_archive"]
+    assert rollback_payload(archive_root, first_update[0])["task"] == "enrich-backfill"  # an existing, valid file
+
+
+def test_the_run_dies_after_one_conversation_and_stderr_still_names_the_rollback_archive(db, archive_root, make_envelope,
+                                                                                         monkeypatch, capsys):
+    seed(db, archive_root, make_envelope)
+    real = maintenance._apply_conversation
+    calls = []
+
+    def die_on_the_second(conn, plan):
+        calls.append(plan.id)
+        if len(calls) == 2:
+            raise KeyboardInterrupt  # no report is ever returned or printed
+        return real(conn, plan)
+
+    monkeypatch.setattr(maintenance, "_apply_conversation", die_on_the_second)
+
+    with pytest.raises(KeyboardInterrupt):
+        enrich_backfill(db, archive_root, apply=True)
+
+    lines = stderr_lines(capsys)
+    assert [next(iter(line)) for line in lines] == ["rollback_archive", "progress"]  # the one conversation that finished
+    payload = rollback_payload(archive_root, lines[0])
+    assert {m["conversation"] for m in payload["messages"]} >= {calls[0]}  # it covers what was already committed
+    # and it is enough to undo the half-applied state
+    restored = restore_enrichment(db, archive_root, lines[0]["rollback_archive"], apply=True)
+    assert restored["restored_messages"] + restored["already_restored"] >= 5
+
+
+def test_progress_is_one_json_line_per_processed_conversation(db, archive_root, make_envelope, monkeypatch, capsys):
+    import psycopg2
+
+    paths = seed(db, archive_root, make_envelope)
+    real = maintenance._update_title
+    monkeypatch.setattr(maintenance, "_update_title", lambda cursor, plan: (_ for _ in ()).throw(RuntimeError("no"))
+                        if plan.source_key == paths.key_a else real(cursor, plan))
+
+    report = enrich_backfill(db, archive_root, apply=True)
+
+    lines = stderr_lines(capsys)
+    assert lines[0] == {"rollback_archive": report["rollback_archive"]}
+    progress = [line["progress"] for line in lines[1:]]
+    assert len(lines) == 3 and all(set(line) == {"progress"} for line in lines[1:])
+    assert [p["done"] for p in progress] == [1, 2] and {p["total"] for p in progress} == {2}
+    assert set(progress[0]) == {"done", "total", "applied_messages", "applied_titles", "skipped_locked", "skipped_changed", "errors"}
+    last = progress[-1]  # cumulative: the last line says what the report says, an errored conversation counts as processed
+    assert (last["applied_messages"], last["applied_titles"], last["errors"]) == (2, 1, 1) == (
+        report["applied_messages"], report["applied_titles"], len(report["errors"]))
+    assert last["skipped_locked"] == report["skipped_locked"] and last["skipped_changed"] == report["skipped_changed"]
+
+    monkeypatch.undo()
+    other = psycopg2.connect(os.environ["DATABASE_URL"])
+    try:
+        with other.cursor() as c:  # a busy conversation is processed too: skipped, and counted on its line
+            c.execute("SELECT pg_advisory_xact_lock(%s)", (advisory_key(paths.key_a),))
+        enrich_backfill(db, archive_root, apply=True)
+    finally:
+        other.rollback()
+        other.close()
+    locked = [line["progress"] for line in stderr_lines(capsys)[1:]]  # only A is left to do, and it is busy
+    assert [(p["done"], p["total"], p["skipped_locked"], p["applied_messages"]) for p in locked] == [(1, 1, 1, 0)]
+
+
+def test_a_run_with_nothing_to_change_writes_nothing_to_stderr(db, archive_root, make_envelope, capsys):
+    seed(db, archive_root, make_envelope)
+    enrich_backfill(db, archive_root, apply=True)
+    capsys.readouterr()
+
+    enrich_backfill(db, archive_root, apply=True)  # second run: no plans, no archive
+    enrich_backfill(db, archive_root)  # a dry-run never writes anything
+
+    assert capsys.readouterr().err == ""
+
+
+def test_restore_apply_also_names_its_archive_and_reports_progress(db, archive_root, make_envelope, capsys):
+    seed(db, archive_root, make_envelope)
+    report = enrich_backfill(db, archive_root, apply=True)
+    capsys.readouterr()
+
+    restore_enrichment(db, archive_root, report["rollback_archive"])  # dry-run: silent
+    assert capsys.readouterr().err == ""
+    restored = restore_enrichment(db, archive_root, report["rollback_archive"], apply=True)
+
+    lines = stderr_lines(capsys)
+    assert lines[0] == {"rollback_archive": report["rollback_archive"]}
+    progress = [line["progress"] for line in lines[1:]]
+    assert [p["done"] for p in progress] == [1, 2] and {p["total"] for p in progress} == {2}
+    assert set(progress[0]) == {"done", "total", "restored_messages", "restored_titles", "skipped_locked", "skipped_changed", "errors"}
+    assert (progress[-1]["restored_messages"], progress[-1]["restored_titles"]) == (7, 2) == (
+        restored["restored_messages"], restored["restored_titles"])
+
+
+def test_main_keeps_stdout_a_single_json_document_and_puts_the_handles_on_stderr(db, archive_root, make_envelope, capsys):
+    seed(db, archive_root, make_envelope)  # main() opens its own connection to the same scratch database
+    capsys.readouterr()
+
+    maintenance.main(["enrich", "--apply", "--archive-root", str(archive_root)])
+    out, err = capsys.readouterr()
+
+    report = json.loads(out)  # exactly one document: no progress text, no second JSON value
+    assert report["applied_messages"] == 7 and report["rollback_archive"].startswith("maintenance/")
+    lines = [json.loads(line) for line in err.splitlines()]
+    assert lines[0] == {"rollback_archive": report["rollback_archive"]} and len(lines) == 3
+
+    maintenance.main(["restore", "--apply", "--rollback", report["rollback_archive"], "--archive-root", str(archive_root)])
+    out, err = capsys.readouterr()
+
+    assert json.loads(out)["restored_messages"] == 7
+    assert [next(iter(json.loads(line))) for line in err.splitlines()] == ["rollback_archive", "progress", "progress"]
+
+
+def test_a_stderr_that_cannot_be_written_does_not_stop_the_run(db, archive_root, make_envelope, monkeypatch):
+    import sys
+
+    class Closed:
+        def write(self, text):
+            raise BrokenPipeError
+
+        def flush(self):
+            raise BrokenPipeError
+
+    seed(db, archive_root, make_envelope)
+    monkeypatch.setattr(sys, "stderr", Closed())  # progress is a courtesy: it must never decide what happens to the data
+
+    report = enrich_backfill(db, archive_root, apply=True)
+
+    assert report["applied_messages"] == 7 and report["errors"] == [] and kinds(db) == EXPECTED_KINDS
+
+
+# --- the rollback archive must be one restore accepts; the order PAUSE and SIGTERM handler are given up -------
+
+def test_apply_refuses_a_rollback_archive_that_restore_would_refuse(db, archive_root, make_envelope, monkeypatch):
+    seed(db, archive_root, make_envelope)
+    real = maintenance.archive
+
+    def malformed(root, payload):
+        payload["messages"][0]["kind"] = None  # checksum-valid and the right counts, but not a payload restore accepts
+        return real(root, payload)
+
+    monkeypatch.setattr(maintenance, "archive", malformed)
+    rows_before = state(db)
+
+    with pytest.raises(ValueError, match="does not verify"):
+        enrich_backfill(db, archive_root, apply=True)
+
+    assert state(db) == rows_before and not (archive_root / "PAUSE").exists()
+
+
+def test_pause_is_removed_before_the_sigterm_handler_is_given_back(db, archive_root, make_envelope, monkeypatch):
+    import signal
+
+    seed(db, archive_root, make_envelope)
+    real = signal.signal
+    seen = []
+
+    def watch(signum, handler):
+        seen.append((signum, (archive_root / "PAUSE").exists()))
+        return real(signum, handler)
+
+    monkeypatch.setattr(maintenance.signal, "signal", watch)
+
+    enrich_backfill(db, archive_root, apply=True)
+
+    # First call installs the handler while PAUSE is held; the second gives it back, and by then PAUSE must be gone,
+    # so that nothing that goes wrong while restoring the handler can leave PAUSE behind.
+    assert seen == [(signal.SIGTERM, True), (signal.SIGTERM, False)]
+
+
 # --- restore -----------------------------------------------------------------------------------
 
 def test_restore_returns_to_the_previous_state(db, archive_root, make_envelope):  # acceptance 7
