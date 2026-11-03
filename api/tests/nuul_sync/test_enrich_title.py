@@ -89,6 +89,35 @@ def test_clean_title_sentence_split_keeps_abbreviations_and_decimals():
     assert clean_title("Warum geht das nicht? Bitte prüfen") == "Warum geht das nicht?"
 
 
+@pytest.mark.parametrize("text, expected", [
+    # enumerators are not sentence ends; with no real break left, the whole cleaned text is the title
+    ("1. Fix the login bug\n2. Add tests", "1. Fix the login bug 2. Add tests"),
+    ("1. Erst das\n2. Dann das\n3. Zum Schluss dies", "1. Erst das 2. Dann das 3. Zum Schluss dies"),
+    ("Schritt 1. Fix it. Dann testen", "Schritt 1. Fix it."),
+    # initials, dotted abbreviations and titles followed by a capitalised word
+    ("Das ist z. B. ein Test", "Das ist z. B. ein Test"),
+    ("Das ist z.B. ein Test", "Das ist z.B. ein Test"),
+    ("Das ist z.B. Wasser und mehr", "Das ist z.B. Wasser und mehr"),
+    ("Dr. Müller hat gefragt wegen der Rechnung", "Dr. Müller hat gefragt wegen der Rechnung"),
+    ("Bitte prüfe Nr. 5 der Liste", "Bitte prüfe Nr. 5 der Liste"),
+    ("Siehe bzw. Anhang 3 und ca. 5 Seiten", "Siehe bzw. Anhang 3 und ca. 5 Seiten"),
+    ("Mr. Smith asked. Then more", "Mr. Smith asked."),
+    ("Dr. Müller hat gefragt. Danach mehr", "Dr. Müller hat gefragt."),
+    ("e.g. Foo and bar", "e.g. Foo and bar"),
+    # real short sentences still cut, and the brief's example
+    ("Hi. Wie geht es?", "Hi."),
+    ("Ok. Mach das bitte", "Ok."),
+    ("Bitte prüfe die Startseite. Und mehr.", "Bitte prüfe die Startseite."),
+])
+def test_clean_title_cuts_at_a_real_sentence_end_only(text, expected):
+    assert clean_title(text) == expected
+
+
+def test_clean_title_without_an_acceptable_break_still_truncates_to_the_limit():
+    out = clean_title("1. " + "a" * 100 + "\n2. Add tests")
+    assert len(out) == 80 and out.startswith("1. aaa") and out.endswith("…")
+
+
 def test_clean_title_limit_is_total_length_including_ellipsis():
     out = clean_title("wort " * 100, limit=20)
     assert len(out) <= 20 and out.endswith("…")
@@ -159,6 +188,13 @@ def test_first_human_turn_is_the_first_real_human_turn(make_envelope):
         user_text("Zweite Frage"),
     ])
     assert [c["text"] for c in by_source(title_candidates(env), "first-human")] == ["Bitte prüfe die Startseite."]
+
+
+def test_first_human_title_survives_numbered_lists_and_abbreviations(make_envelope):
+    for prompt, expected in [("1. Fix the login bug\n2. Add tests", "1. Fix the login bug 2. Add tests"),
+                             ("Dr. Müller hat gefragt wegen der Rechnung", "Dr. Müller hat gefragt wegen der Rechnung")]:
+        env = make_envelope("claude_code", [user_text(prompt)])
+        assert by_source(title_candidates(env), "first-human")[0]["text"] == expected
 
 
 def test_first_human_absent_when_no_human_text(make_envelope):

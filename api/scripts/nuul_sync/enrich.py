@@ -120,6 +120,26 @@ _TAG_RE = re.compile(r'</?[A-Za-z][\w:-]*(?:\s[^<>]*)?/?>')
 _CONTROL_RE = re.compile(r'[\x00-\x1f\x7f]+')
 _LEADING_MARKS_RE = re.compile(r'^(?:[#>*\-]+\s+)+')
 _SENTENCE_BREAK_RE = re.compile(r'(?<=[.!?])\s+(?=[A-ZÄÖÜ0-9"\'(\[])')
+_ENUMERATOR_RE = re.compile(r'^\d+\.$')  # "1."
+_INITIALS_RE = re.compile(r'^(?:[^\W\d_]\.)+$')  # "B.", "z.B.", "e.g."
+# Titles and abbreviations that a capitalised word follows inside one sentence. "etc." and "usw." are left out:
+# they usually end a sentence.
+_ABBREVIATIONS = frozenset({'dr', 'prof', 'nr', 'hr', 'fr', 'mr', 'mrs', 'ms', 'st',
+                            'bzw', 'ca', 'vs', 'vgl', 'ggf', 'evtl', 'inkl', 'bsp'})
+
+
+def _first_sentence(text):
+    """Text up to the first sentence end whose last word is not an enumerator, initial or known abbreviation.
+
+    No such end: the whole text.
+    """
+    for match in _SENTENCE_BREAK_RE.finditer(text):
+        head = text[:match.start()]
+        word = head.rsplit(' ', 1)[-1]
+        abbreviation = word.endswith('.') and word[:-1].lower() in _ABBREVIATIONS
+        if not (abbreviation or _ENUMERATOR_RE.match(word) or _INITIALS_RE.match(word)):
+            return head
+    return text
 
 
 def _clean(text, limit, first_sentence):
@@ -133,7 +153,7 @@ def _clean(text, limit, first_sentence):
     text = ' '.join(text.split())
     text = _LEADING_MARKS_RE.sub('', text).replace('`', '').replace('**', '')
     if first_sentence:
-        text = _SENTENCE_BREAK_RE.split(text, maxsplit=1)[0]
+        text = _first_sentence(text)
     text = text.strip()
     return text if len(text) <= limit else text[:limit - 1].rstrip() + '…'
 
