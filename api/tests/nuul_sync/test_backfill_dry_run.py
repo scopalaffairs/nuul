@@ -193,16 +193,6 @@ def test_dry_run_opens_a_read_only_transaction_and_only_reads(db, archive_root, 
     assert not any("advisory" in s for s in sink.statements)
 
 
-def test_apply_is_not_built_yet(db, archive_root, make_envelope):
-    seed(db, archive_root, make_envelope)
-    rows_before = state(db)
-
-    with pytest.raises(NotImplementedError, match="apply is implemented in the next task"):
-        enrich_backfill(db, archive_root, apply=True)
-
-    assert state(db) == rows_before
-
-
 # --- titles ------------------------------------------------------------------------------------
 
 def test_title_candidates_span_all_archive_files(db, archive_root, make_envelope):

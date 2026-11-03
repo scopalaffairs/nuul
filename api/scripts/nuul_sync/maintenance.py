@@ -1,12 +1,13 @@
 """Maintenance of stored sync data: reversible cleanup of internal request-cache projections, and the enrichment
-backfill (message kind and conversation titles) for rows synced before ingest() derived them."""
+backfill (message kind and conversation titles) for rows synced before ingest() derived them, with its rollback."""
 import argparse
 import hashlib
 import json
 import os
 import re
+import uuid
 from collections import Counter
-from contextlib import closing
+from contextlib import closing, contextmanager
 from itertools import groupby
 from operator import attrgetter
 from pathlib import Path
@@ -15,7 +16,7 @@ from typing import NamedTuple, Optional
 from .archive import archive, digest
 from .enrich import (COMPACTION_PREFIX, KINDS, PATH_TITLED_PROVIDERS, best_candidate, enrich_envelope,
                      resolve_title)
-from .ingest import content_hash
+from .ingest import advisory_key, content_hash
 
 
 def reclassify_internal(conn,archive_root,apply=False,source_keys=None):
@@ -343,8 +344,206 @@ class _Tally:
                                               'conversation_ids': list(self.unverified_conversations)}}
 
 
+# --- Enrichment backfill: plan, apply, restore -----------------------------------------------------
+
+BATCH_ROWS = 1000       # message rows per UPDATE statement
+MAX_ERRORS = 20         # conversations that may fail in one run before it stops; a later run picks up the rest
+LOCK_TIMEOUT = '10s'    # how long one conversation's UPDATE may wait on a row another transaction holds
+ROLLBACK_VERSION, ROLLBACK_TASK = 1, 'enrich-backfill'
+ROLLBACK_REF = re.compile(r'maintenance/([0-9a-f]{2})/([0-9a-f]{64})\.json')
+
+
+class PauseActive(RuntimeError):
+    """<archive_root>/PAUSE already exists: ingest is paused by someone else (or a run that died). Left untouched."""
+
+
+@contextmanager
+def _paused(root):
+    """Hold <root>/PAUSE for the duration, the file ingest.main() looks for (it then exits 75 instead of syncing).
+
+    Created atomically (O_EXCL), so two maintenance runs cannot both start, and an existing one is never overwritten or
+    removed: PauseActive. Removed again on every way out of the block, including exceptions and Ctrl-C.
+    """
+    pause = root / 'PAUSE'
+    try:
+        fd = os.open(pause, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+    except FileExistsError:
+        raise PauseActive(f'{pause} exists: sync is paused by someone else; it was left untouched and nothing was done') from None
+    try:
+        with os.fdopen(fd, 'w') as f:
+            f.write(f'maintenance pid {os.getpid()}\n')
+        yield
+    finally:
+        pause.unlink(missing_ok=True)  # ours: we created it above
+
+
+class MessagePlan(NamedTuple):
+    """One verified row whose stored (kind, agent_id) differs from the computed one."""
+    id: str
+    archive: str
+    content_hash: str
+    previous_kind: Optional[str]
+    previous_agent_id: Optional[str]
+    kind: str
+    agent_id: Optional[str]
+
+
+class ConversationPlan(NamedTuple):
+    id: str
+    source_key: str              # the key ingest locks on
+    messages: list               # MessagePlan
+    new_title: Optional[dict]    # {'title', 'nuul_title'}
+    previous_title: Optional[str]
+    previous_nuul_title: Optional[dict]
+
+
+def _plan_conversation(conv):
+    """What to write for one scanned conversation (None when nothing): the same decisions the dry-run reports."""
+    messages = [MessagePlan(m.id, m.archive, m.content_hash, m.stored_kind, m.stored_agent_id, m.kind, m.agent_id)
+                for m in conv.messages if m.kind_changes]
+    if conv.source_key is None or not (messages or conv.new_title):
+        return None  # without a key there is no lock to take; such a conversation has no verified row anyway
+    return ConversationPlan(conv.id, conv.source_key, messages, conv.new_title, conv.title, conv.nuul_title)
+
+
+def _plan_backfill(conn, root, source_keys, keep_plans):
+    """Scan everything in one READ ONLY transaction: (tally, [ConversationPlan]); plans only when keep_plans.
+
+    The plans are small (ids, hashes and kinds, never archive payloads or content) so they stay in memory, ~145k rows.
+    """
+    tally, plans = _Tally(), []
+    with conn:
+        with conn.cursor() as c:
+            c.execute('SET TRANSACTION READ ONLY')  # guard: scanning must never write
+        for conv in _scan_conversations(conn, root, source_keys):
+            tally.add(conv)
+            plan = _plan_conversation(conv) if keep_plans else None
+            if plan:
+                plans.append(plan)
+    return tally, plans
+
+
+def _write_rollback(root, plans):
+    """Archive the previous and the written values of everything about to change; returns 'maintenance/<xx>/<sha>.json'.
+
+    Content-addressed like every archive file, and read back and verified here, before the caller's first UPDATE: it is
+    the only way back. Small on purpose: ids and the few values that change, never `meta` or message content.
+    """
+    payload = {'version': ROLLBACK_VERSION, 'task': ROLLBACK_TASK,
+               'messages': [{'id': m.id, 'conversation': p.id, 'previous_kind': m.previous_kind,
+                             'previous_agent_id': m.previous_agent_id, 'kind': m.kind, 'agent_id': m.agent_id}
+                            for p in plans for m in p.messages],
+               'conversations': [{'id': p.id, 'previous_title': p.previous_title,
+                                  'previous_nuul_title': p.previous_nuul_title, 'title': p.new_title['title'],
+                                  'nuul_title': p.new_title['nuul_title']} for p in plans if p.new_title]}
+    relative = 'maintenance/' + archive(root / 'maintenance', payload)
+    data = (root / relative).read_bytes()
+    written = json.loads(data) if hashlib.sha256(data).hexdigest() == Path(relative).stem else None
+    if not written or (len(written['messages']), len(written['conversations'])) != (len(payload['messages']), len(payload['conversations'])):
+        raise ValueError('rollback archive does not verify after writing; nothing was changed')
+    return relative
+
+
+# One UPDATE per batch of one conversation's rows. Only meta changes, and only inside meta->'nuul_sync': kind is set,
+# agent_id is set or removed (ingest writes none for a row without one). The jsonb merge happens in the database, so
+# keys that appear in meta meanwhile survive. A row is written only if it is still exactly what the scan verified.
+MESSAGE_UPDATE = """UPDATE messages m SET meta=jsonb_set(m.meta,'{nuul_sync}',
+    ((m.meta->'nuul_sync')-'agent_id') || jsonb_strip_nulls(jsonb_build_object('kind',v.kind,'agent_id',v.agent_id)))
+FROM (VALUES %s) AS v(id,conversation_id,archive,content_hash,previous_kind,previous_agent_id,kind,agent_id)
+WHERE m.id=v.id AND m.conversation_id=v.conversation_id AND jsonb_typeof(m.meta->'nuul_sync')='object'
+  AND m.meta#>>'{nuul_sync,archive}'=v.archive AND m.meta#>>'{nuul_sync,content_hash}'=v.content_hash
+  AND encode(digest(convert_to(m.content,'UTF8'),'sha256'),'hex')=v.content_hash
+  AND m.meta#>'{nuul_sync,kind}' IS NOT DISTINCT FROM to_jsonb(v.previous_kind)
+  AND m.meta#>'{nuul_sync,agent_id}' IS NOT DISTINCT FROM to_jsonb(v.previous_agent_id)
+RETURNING m.id"""
+# The conversation: title and meta['nuul_title'] in ONE statement (ingest relies on them landing together); updated_at
+# is deliberately not in the SET list. Written only if title and nuul_title are still what the scan decided on.
+TITLE_UPDATE = """UPDATE conversations SET title=%s, meta=jsonb_set(COALESCE(meta,'{}'::jsonb),'{nuul_title}',%s::jsonb)
+WHERE id=%s AND meta#>>'{nuul_sync,source_key}'=%s AND title IS NOT DISTINCT FROM %s
+  AND (meta->'nuul_title') IS NOT DISTINCT FROM %s::jsonb"""
+
+
+def _json(value):
+    from psycopg2.extras import Json
+    return None if value is None else Json(value)
+
+
+def _update_messages(c, conversation_id, rows):
+    """Write the planned kinds of one conversation, at most BATCH_ROWS per statement; returns how many rows were written."""
+    from psycopg2.extras import execute_values
+    values = [(r.id, conversation_id, r.archive, r.content_hash, r.previous_kind, r.previous_agent_id, r.kind, r.agent_id)
+              for r in rows]
+    written = execute_values(c, MESSAGE_UPDATE, values, template='(%s::uuid,%s::uuid,%s::text,%s::text,%s::text,%s::text,%s::text,%s::text)',
+                             page_size=BATCH_ROWS, fetch=True)
+    return len(written)
+
+
+def _update_title(c, plan):
+    c.execute(TITLE_UPDATE, (plan.new_title['title'], _json(plan.new_title['nuul_title']), plan.id, plan.source_key,
+                             plan.previous_title, _json(plan.previous_nuul_title)))
+    return c.rowcount
+
+
+class Applied(NamedTuple):
+    locked: bool            # the conversation was busy: nothing written, a later run picks it up
+    messages: int
+    titles: int
+    skipped_changed: int    # planned writes that found their row changed since the scan, and left it alone
+
+
+def _apply_conversation(conn, plan):
+    """One transaction for one conversation: the shared advisory lock (try), then its messages and its title."""
+    with conn:
+        with conn.cursor() as c:
+            c.execute('SET LOCAL lock_timeout=%s', (LOCK_TIMEOUT,))
+            c.execute('SELECT pg_try_advisory_xact_lock(%s)', (advisory_key(plan.source_key),))
+            if not c.fetchone()[0]:
+                return Applied(True, 0, 0, 0)  # ingest holds it: skip, do not wait
+            messages = _update_messages(c, plan.id, plan.messages) if plan.messages else 0
+            titles = _update_title(c, plan) if plan.new_title else 0
+    return Applied(False, messages, titles, (len(plan.messages) - messages) + (1 if plan.new_title and not titles else 0))
+
+
+def _error(conversation_id, exc):
+    return {'conversation': conversation_id, 'error': f'{type(exc).__name__}: {exc}'[:300]}
+
+
+def _enrich_apply(conn, root, source_keys):
+    from psycopg2 import errors
+    with _paused(root):  # before the scan: what is scanned is then not outdated by a sync in the meantime
+        tally, plans = _plan_backfill(conn, root, source_keys, keep_plans=True)
+        report = tally.report()
+        report.update(rollback_archive=None, applied_messages=0, applied_titles=0, skipped_locked=0, skipped_changed=0,
+                      errors=[], stopped_early=False)
+        if not plans:
+            return report
+        report['rollback_archive'] = _write_rollback(root, plans)  # before the first UPDATE
+        for plan in plans:
+            try:
+                done = _apply_conversation(conn, plan)
+            except errors.LockNotAvailable:  # a row of it stayed locked past LOCK_TIMEOUT: busy, like the advisory lock
+                report['skipped_locked'] += 1
+                continue
+            except Exception as exc:
+                # The conversation was rolled back as a whole. Choice: carry on with the next one and report it, up to
+                # MAX_ERRORS (then something systematic is wrong). A dead connection ends the run at once.
+                if conn.closed:
+                    raise
+                report['errors'].append(_error(plan.id, exc))
+                if len(report['errors']) >= MAX_ERRORS:
+                    report['stopped_early'] = True
+                    break
+                continue
+            report['skipped_locked'] += done.locked
+            report['applied_messages'] += done.messages
+            report['applied_titles'] += done.titles
+            report['skipped_changed'] += done.skipped_changed
+        return report
+
+
 def enrich_backfill(conn, archive_root, apply=False, source_keys=None):
-    """What the enrichment of already-stored synced rows would change, computed from the immutable archive.
+    """What the enrichment of already-stored synced rows would change, computed from the immutable archive; with
+    apply=True, writes it, reversibly.
 
     Reports what ingest() would write today: each message's kind (and agent_id) and each conversation's automatic
     title. apply=False is strictly read-only: one READ ONLY transaction, no lock, nothing written under archive_root.
@@ -368,21 +567,246 @@ def enrich_backfill(conn, archive_root, apply=False, source_keys=None):
       codex_human_samples the same for codex
     Titles use every verified archive file of a conversation (not only the one the conversation points at), and only
     when every row of the conversation verified.
+
+    apply=True first refuses to start if <archive_root>/PAUSE exists (PauseActive, nothing touched), otherwise holds
+    that file until it is done. It scans, writes one rollback archive (restore_enrichment reads it), then writes per
+    conversation in its own transaction under the advisory lock ingest uses, re-checking every row before writing it.
+    Only meta.nuul_sync.kind/agent_id (messages) and title + meta.nuul_title (conversations) are written; no
+    updated_at, content, role, message_type, embedding or revision. The report gains:
+      rollback_archive    'maintenance/<xx>/<sha>.json', or None when nothing needed changing
+      applied_messages    rows written; applied_titles: conversations whose title was written
+      skipped_locked      conversations whose lock (or a row) was busy: untouched, a later run picks them up
+      skipped_changed     planned message and title writes whose row changed since the scan: left as they are
+      errors              [{conversation, error}] of conversations that failed and were rolled back as a whole
+      stopped_early       True when MAX_ERRORS failures ended the run; a later run continues
+    A second run reports applied_messages 0 and applied_titles 0.
     """
+    root = Path(archive_root)
     if apply:
-        raise NotImplementedError('apply is implemented in the next task')
-    root, tally = Path(archive_root), _Tally()
+        return _enrich_apply(conn, root, source_keys)
+    tally, _ = _plan_backfill(conn, root, source_keys, keep_plans=False)
+    return tally.report()
+
+
+# --- Restore ---------------------------------------------------------------------------------------
+
+# Classify rows against what the backfill wrote (restorable) and what it replaced (restored); anything else changed
+# since. The UPDATE repeats the 'written' test, so a row changed in between is never overwritten.
+RESTORE_MESSAGE_STATE = """SELECT v.id::text, CASE
+    WHEN m.id IS NULL THEN 'missing'
+    WHEN jsonb_typeof(m.meta->'nuul_sync')='object' AND m.meta#>'{nuul_sync,kind}' IS NOT DISTINCT FROM to_jsonb(v.kind)
+     AND m.meta#>'{nuul_sync,agent_id}' IS NOT DISTINCT FROM to_jsonb(v.agent_id) THEN 'restorable'
+    WHEN m.meta#>'{nuul_sync,kind}' IS NOT DISTINCT FROM to_jsonb(v.previous_kind)
+     AND m.meta#>'{nuul_sync,agent_id}' IS NOT DISTINCT FROM to_jsonb(v.previous_agent_id) THEN 'restored'
+    ELSE 'changed' END
+FROM (VALUES %s) AS v(id,conversation_id,kind,agent_id,previous_kind,previous_agent_id)
+LEFT JOIN messages m ON m.id=v.id AND m.conversation_id=v.conversation_id"""
+RESTORE_MESSAGE_UPDATE = """UPDATE messages m SET meta=jsonb_set(m.meta,'{nuul_sync}',
+    ((m.meta->'nuul_sync')-'kind'-'agent_id') || jsonb_strip_nulls(jsonb_build_object('kind',v.previous_kind,'agent_id',v.previous_agent_id)))
+FROM (VALUES %s) AS v(id,conversation_id,kind,agent_id,previous_kind,previous_agent_id)
+WHERE m.id=v.id AND m.conversation_id=v.conversation_id AND jsonb_typeof(m.meta->'nuul_sync')='object'
+  AND m.meta#>'{nuul_sync,kind}' IS NOT DISTINCT FROM to_jsonb(v.kind)
+  AND m.meta#>'{nuul_sync,agent_id}' IS NOT DISTINCT FROM to_jsonb(v.agent_id)
+RETURNING m.id"""
+RESTORE_TITLE_STATE = """SELECT (title IS NOT DISTINCT FROM %s AND (meta->'nuul_title') IS NOT DISTINCT FROM %s::jsonb),
+       (title IS NOT DISTINCT FROM %s AND (meta->'nuul_title') IS NOT DISTINCT FROM %s::jsonb)
+FROM conversations WHERE id=%s"""
+RESTORE_TITLE_UPDATE = """UPDATE conversations SET title=%s,
+    meta=CASE WHEN %s::jsonb IS NULL THEN COALESCE(meta,'{}'::jsonb)-'nuul_title'
+              ELSE jsonb_set(COALESCE(meta,'{}'::jsonb),'{nuul_title}',%s::jsonb) END
+WHERE id=%s AND title IS NOT DISTINCT FROM %s AND (meta->'nuul_title') IS NOT DISTINCT FROM %s::jsonb"""
+RESTORE_TEMPLATE = '(%s::uuid,%s::uuid,%s::text,%s::text,%s::text,%s::text)'
+
+
+def _is_uuid(value):
+    try:
+        return isinstance(value, str) and str(uuid.UUID(value)) == value
+    except ValueError:
+        return False
+
+
+def _is_rollback_payload(payload):
+    """Shape of what _write_rollback writes. Plain checks, not asserts: they must hold under python -O too."""
+    text = lambda v: v is None or isinstance(v, str)
+    try:
+        if not (isinstance(payload, dict) and payload.get('version') == ROLLBACK_VERSION and payload.get('task') == ROLLBACK_TASK):
+            return False
+        messages, conversations = payload['messages'], payload['conversations']
+        if not (isinstance(messages, list) and isinstance(conversations, list)):
+            return False
+        messages_ok = all(_is_uuid(m['id']) and _is_uuid(m['conversation']) and isinstance(m['kind'], str)
+                          and text(m['agent_id']) and text(m['previous_kind']) and text(m['previous_agent_id'])
+                          for m in messages)
+        conversations_ok = all(_is_uuid(c['id']) and isinstance(c['title'], str) and isinstance(c['nuul_title'], dict)
+                               and text(c['previous_title'])
+                               and (c['previous_nuul_title'] is None or isinstance(c['previous_nuul_title'], dict))
+                               for c in conversations)
+        return (messages_ok and conversations_ok and len({m['id'] for m in messages}) == len(messages)
+                and len({c['id'] for c in conversations}) == len(conversations))
+    except (KeyError, TypeError):
+        return False
+
+
+def _read_rollback(root, relative):
+    """The verified, shape-checked payload of a rollback archive; ValueError for anything else.
+
+    The reference must be maintenance/<xx>/<sha256>.json (so nothing outside maintenance/, no traversal), the file no
+    symlink, its SHA-256 equal to its name. A checksum-valid file that is not a rollback payload is refused as well.
+    """
+    match = ROLLBACK_REF.fullmatch(relative) if isinstance(relative, str) else None
+    if not match or match.group(1) != match.group(2)[:2]:
+        raise ValueError('rollback archive must be maintenance/<xx>/<sha256>.json under the archive root')
+    path = root / relative
+    if path.is_symlink() or path.parent.is_symlink() or (root / 'maintenance').is_symlink():
+        raise ValueError('rollback archive path must not go through a symlink')
+    try:
+        data = path.read_bytes()
+    except OSError as exc:
+        raise ValueError(f'rollback archive unreadable: {type(exc).__name__}') from None
+    if hashlib.sha256(data).hexdigest() != match.group(2):
+        raise ValueError('rollback archive checksum mismatch')
+    try:
+        payload = json.loads(data)
+    except ValueError:
+        raise ValueError('rollback archive is not JSON') from None
+    if not _is_rollback_payload(payload):
+        raise ValueError('rollback archive is not a valid enrichment rollback payload')
+    return payload
+
+
+class Classified(NamedTuple):
+    messages: list      # rollback message entries whose row still holds what the backfill wrote
+    title: Optional[dict]
+    already: int        # rows already back at their previous value
+    changed: int        # rows (and titles) that are gone or changed since: never touched
+
+
+def _classify(c, conversation_id, group):
+    """Sort one conversation's rollback entries by what its rows hold now. Read-only."""
+    entries = group['messages']
+    states = {}
+    if entries:
+        from psycopg2.extras import execute_values
+        values = [(m['id'], m['conversation'], m['kind'], m['agent_id'], m['previous_kind'], m['previous_agent_id']) for m in entries]
+        states = dict(execute_values(c, RESTORE_MESSAGE_STATE, values, template=RESTORE_TEMPLATE, page_size=BATCH_ROWS, fetch=True))
+    restorable = [m for m in entries if states.get(m['id']) == 'restorable']
+    already = sum(1 for m in entries if states.get(m['id']) == 'restored')
+    changed = len(entries) - len(restorable) - already  # changed since, or gone
+    title, entry = None, group['title']
+    if entry:
+        c.execute(RESTORE_TITLE_STATE, (entry['title'], _json(entry['nuul_title']), entry['previous_title'],
+                                        _json(entry['previous_nuul_title']), conversation_id))
+        row = c.fetchone()  # None: the conversation is gone
+        if row and row[0]:
+            title = entry
+        elif row and row[1]:
+            already += 1
+        else:
+            changed += 1
+    return Classified(restorable, title, already, changed)
+
+
+def _restore_messages(c, rows):
+    from psycopg2.extras import execute_values
+    values = [(m['id'], m['conversation'], m['kind'], m['agent_id'], m['previous_kind'], m['previous_agent_id']) for m in rows]
+    return len(execute_values(c, RESTORE_MESSAGE_UPDATE, values, template=RESTORE_TEMPLATE, page_size=BATCH_ROWS, fetch=True))
+
+
+def _restore_title(c, entry):
+    c.execute(RESTORE_TITLE_UPDATE, (entry['previous_title'], _json(entry['previous_nuul_title']),
+                                     _json(entry['previous_nuul_title']), entry['id'], entry['title'], _json(entry['nuul_title'])))
+    return c.rowcount
+
+
+def _restore_conversation(conn, conversation_id, group):
+    """One transaction for one conversation: lock (try), classify, restore what still holds the backfill's values."""
     with conn:
         with conn.cursor() as c:
-            c.execute('SET TRANSACTION READ ONLY')  # guard: this path must never write
-        for conv in _scan_conversations(conn, root, source_keys):
-            tally.add(conv)
-    return tally.report()
+            c.execute('SET LOCAL lock_timeout=%s', (LOCK_TIMEOUT,))
+            c.execute("SELECT meta#>>'{nuul_sync,source_key}' FROM conversations WHERE id=%s", (conversation_id,))
+            row = c.fetchone()
+            if row is not None:  # a deleted conversation has nothing to lock, and all its rows count as changed
+                if row[0] is None:
+                    raise ValueError('conversation has no source_key, so ingest\'s lock cannot be taken')
+                c.execute('SELECT pg_try_advisory_xact_lock(%s)', (advisory_key(row[0]),))
+                if not c.fetchone()[0]:
+                    return None
+            classified = _classify(c, conversation_id, group)
+            messages = _restore_messages(c, classified.messages) if classified.messages else 0
+            titles = _restore_title(c, classified.title) if classified.title else 0
+    changed = classified.changed + (len(classified.messages) - messages) + (1 if classified.title and not titles else 0)
+    return classified.already, changed, messages, titles
+
+
+def restore_enrichment(conn, archive_root, rollback_relpath, apply=False):
+    """Put kinds and titles back to what a backfill's rollback archive recorded.
+
+    rollback_relpath is the report's rollback_archive ('maintenance/<xx>/<sha256>.json', relative to archive_root);
+    it is validated first (shape, symlinks, SHA-256 against its name, payload shape): ValueError, nothing touched.
+    Per conversation, only rows that still hold what the backfill wrote are restored: a message's kind and agent_id
+    (the key is removed when there was none) and a conversation's title with meta['nuul_title'] (removed when there was
+    none) as ONE statement. A title or kind a person changed since stays; such rows count as skipped_changed.
+    Rows already back at their previous value count as already_restored, so restoring twice changes nothing.
+    Nothing else is written, never updated_at. apply=False (the default) only reports, read-only, no lock, no PAUSE.
+    apply=True needs <archive_root>/PAUSE to be absent (PauseActive), holds it meanwhile, and works like the backfill:
+    one transaction and try-lock per conversation, errors reported per conversation.
+    Report: rollback_archive, messages_in_archive, titles_in_archive, already_restored, skipped_changed and
+      dry-run: would_restore_messages, would_restore_titles
+      apply:   restored_messages, restored_titles, skipped_locked, errors, stopped_early
+    """
+    root = Path(archive_root)
+    payload = _read_rollback(root, rollback_relpath)
+    groups = {}
+    for m in payload['messages']:
+        groups.setdefault(m['conversation'], {'messages': [], 'title': None})['messages'].append(m)
+    for c in payload['conversations']:
+        groups.setdefault(c['id'], {'messages': [], 'title': None})['title'] = c
+    report = {'rollback_archive': rollback_relpath, 'messages_in_archive': len(payload['messages']),
+              'titles_in_archive': len(payload['conversations'])}
+    already = changed = 0
+    if not apply:
+        would_messages = would_titles = 0
+        with conn:
+            with conn.cursor() as c:
+                c.execute('SET TRANSACTION READ ONLY')  # guard: a dry-run must never write
+                for conversation_id, group in groups.items():
+                    classified = _classify(c, conversation_id, group)
+                    would_messages += len(classified.messages)
+                    would_titles += classified.title is not None
+                    already, changed = already + classified.already, changed + classified.changed
+        return {**report, 'would_restore_messages': would_messages, 'would_restore_titles': would_titles,
+                'already_restored': already, 'skipped_changed': changed}
+    from psycopg2 import errors
+    report.update(restored_messages=0, restored_titles=0, already_restored=0, skipped_changed=0, skipped_locked=0,
+                  errors=[], stopped_early=False)
+    with _paused(root):
+        for conversation_id, group in groups.items():
+            try:
+                done = _restore_conversation(conn, conversation_id, group)
+            except errors.LockNotAvailable:
+                report['skipped_locked'] += 1
+                continue
+            except Exception as exc:
+                if conn.closed:
+                    raise
+                report['errors'].append(_error(conversation_id, exc))
+                if len(report['errors']) >= MAX_ERRORS:
+                    report['stopped_early'] = True
+                    break
+                continue
+            if done is None:
+                report['skipped_locked'] += 1
+                continue
+            report['already_restored'] += done[0]
+            report['skipped_changed'] += done[1]
+            report['restored_messages'] += done[2]
+            report['restored_titles'] += done[3]
+    return report
 
 
 # --- CLI ----------------------------------------------------------------------------------------
 
-TASKS = ('reclassify-internal', 'enrich')
+TASKS = ('reclassify-internal', 'enrich', 'restore')
 
 
 def build_parser():
@@ -392,17 +816,34 @@ def build_parser():
     p.add_argument('--archive-root', type=Path, default=Path('/media_storage/source_archive'))
     p.add_argument('--apply', action='store_true')
     p.add_argument('--source-key', action='append', metavar='K', help='limit to one source key; repeatable')
+    p.add_argument('--rollback', metavar='RELPATH',
+                   help="restore: the rollback archive an enrich --apply reported, e.g. maintenance/ab/<sha256>.json "
+                        "(relative to --archive-root). Dry-run unless --apply")
     return p
 
 
 def main(argv=None):
     import psycopg2
-    args = build_parser().parse_args(argv)
-    with closing(psycopg2.connect(os.environ['DATABASE_URL'])) as conn:
-        if args.task == 'enrich':
-            print(json.dumps(enrich_backfill(conn, args.archive_root, args.apply, args.source_key), indent=2, ensure_ascii=False))
-        else:
-            print(json.dumps(reclassify_internal(conn, args.archive_root, args.apply, args.source_key)))
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.task == 'restore':
+        if not args.rollback:
+            parser.error('restore needs --rollback RELPATH')
+        if args.source_key is not None:
+            parser.error('--source-key does not apply to restore')
+    elif args.rollback:
+        parser.error('--rollback only applies to restore')
+    try:
+        with closing(psycopg2.connect(os.environ['DATABASE_URL'])) as conn:
+            if args.task == 'enrich':
+                print(json.dumps(enrich_backfill(conn, args.archive_root, args.apply, args.source_key), indent=2, ensure_ascii=False))
+            elif args.task == 'restore':
+                print(json.dumps(restore_enrichment(conn, args.archive_root, args.rollback, args.apply), indent=2, ensure_ascii=False))
+            else:
+                print(json.dumps(reclassify_internal(conn, args.archive_root, args.apply, args.source_key)))
+    except PauseActive as exc:
+        print(json.dumps({'error': 'maintenance', 'detail': str(exc)}))
+        raise SystemExit(75)  # the code ingest.main() uses while PAUSE exists
 
 
 if __name__ == '__main__':
