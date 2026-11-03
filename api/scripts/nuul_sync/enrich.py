@@ -108,6 +108,7 @@ def classify_kind(provider, raw, role, internal=False):
 
 TITLE_RANK = {'custom-title': 5, 'agent-name': 4, 'ai-title': 3, 'first-human': 2, 'fallback': 1}
 TITLE_LIMIT = 80
+COMPACTION_PREFIX = 'This session is being continued from a previous conversation'
 # Source event type -> the key that carries its text. These events are not messages; they live in envelope['raw'].
 TITLE_EVENT_KEYS = {'custom-title': 'customTitle', 'agent-name': 'agentName', 'ai-title': 'aiTitle'}
 # Providers whose envelope title is just the working directory. chatgpt/claude carry the source's own title.
@@ -158,6 +159,15 @@ def _moment(value):
     return moment.astimezone(timezone.utc) if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
 
 
+def _relayed_harness_text(message):
+    """True for a user turn the harness wrote, not the person: a compaction summary or a meta event."""
+    raw = _dict(message.get('raw'))
+    if raw.get('isCompactSummary') or raw.get('isMeta'):
+        return True
+    content = message.get('content')
+    return isinstance(content, str) and content.lstrip().startswith(COMPACTION_PREFIX)
+
+
 def _candidate(source, text, recency):
     return {'source': source, 'text': text, 'rank': TITLE_RANK[source], 'recency': recency}
 
@@ -206,7 +216,8 @@ def title_candidates(envelope):
                 found[event['type']] = text
     if not subagent_file:
         for message, kind in zip(messages, kinds):
-            text = clean_title(message.get('content')) if kind == 'human' else ''
+            human = kind == 'human' and not _relayed_harness_text(message)
+            text = clean_title(message.get('content')) if human else ''
             if text:  # an empty first turn (image only, paste only) is skipped in favour of the next human turn
                 found['first-human'] = text
                 break
@@ -225,7 +236,9 @@ def resolve_title(current_title, nuul_title, legacy_title, candidate):
     A title is automatic when meta['nuul_title'] names an automatic source, or when no nuul_title exists yet and the
     current title is still the legacy one (None, '' or legacy_title). Anything else is manual and never touched.
     An automatic title is replaced by a higher rank, or by the same rank with different text and equal or newer
-    recency. `previous` keeps the legacy title through every replacement.
+    recency. `previous` keeps the legacy title through every replacement. The stored nuul_title also records `title`,
+    the exact text the sync wrote: if it has that key and the current title differs, a person renamed it, so it is
+    never replaced. A nuul_title without `title` (older code) cannot tell and keeps the rules above.
     """
     text = candidate.get('text') if isinstance(candidate, dict) else None
     if not isinstance(text, str) or not text.strip():
@@ -240,6 +253,8 @@ def resolve_title(current_title, nuul_title, legacy_title, candidate):
         stored_rank = TITLE_RANK.get(source) if isinstance(source, str) else None
         if stored_rank is None:
             return None  # provenance we do not recognise: treat as manual
+        if 'title' in stored and current_title != stored['title']:
+            return None  # renamed by hand after the sync wrote it
         recency = stored.get('recency')
         stored_recency = recency if isinstance(recency, (int, float)) and not isinstance(recency, bool) else float('-inf')
         previous = stored.get('previous', legacy_title)
@@ -247,4 +262,5 @@ def resolve_title(current_title, nuul_title, legacy_title, candidate):
     newer = candidate['rank'] == stored_rank and text != current_title and candidate['recency'] >= stored_recency
     if not (higher or newer):
         return None
-    return {'title': text, 'nuul_title': {'source': candidate['source'], 'previous': previous, 'recency': candidate['recency']}}
+    return {'title': text, 'nuul_title': {'source': candidate['source'], 'previous': previous,
+                                          'recency': candidate['recency'], 'title': text}}
