@@ -284,3 +284,20 @@ def resolve_title(current_title, nuul_title, legacy_title, candidate):
         return None
     return {'title': text, 'nuul_title': {'source': candidate['source'], 'previous': previous,
                                           'recency': candidate['recency'], 'title': text}}
+
+
+# --- One call for ingest and the backfill -----------------------------------------------------
+
+def enrich_envelope(envelope):
+    """Everything derived from one archive file: {'kinds': {source_id: (kind, agent_id)}, 'candidates': [...]}.
+
+    Pure: the envelope is not mutated, so archive bytes stay exactly as received. Message `internal` flags (set by
+    upgrade_internal) are honoured. Kinds are computed for every provider (web providers map by role).
+    """
+    envelope = _dict(envelope)
+    provider = envelope.get('provider')
+    messages = envelope.get('messages')
+    messages = [m for m in messages if isinstance(m, dict)] if isinstance(messages, list) else []
+    kinds = {m['source_id']: classify_kind(provider, m.get('raw'), m.get('role'), internal=bool(m.get('internal')))
+             for m in messages if 'source_id' in m}
+    return {'kinds': kinds, 'candidates': title_candidates(envelope)}
