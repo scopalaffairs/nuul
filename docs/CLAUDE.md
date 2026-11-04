@@ -268,15 +268,11 @@ them with `git log --diff-filter=D -- api/`.
 | `infrastructure/services/media_security.py` | 580 lines of scanner/ACL/audit, zero importers. |
 | `middleware/error_handlers.py` | `setup_error_handlers()` was never called, so its error envelope never reached a client. |
 
-Five `core/container.py` providers went with them (`database_engine`,
-`database_session_factory`, `openai_client`, `event_bus`,
-`background_task_service`). Because `dependency_injector` resolves provider
-targets from strings, those declarations were the only "references" a grep
-would find — they made dead modules look alive.
-
-`core/container.py` itself stays: `main.py` calls
-`configure_container_from_env()` and `routes/analytics/qdrant_export.py`
-resolves `container.qdrant_client`. That one provider is load-bearing.
+The `core/container.py` DI container went with them (five of its providers
+pointed at the dead modules, and `dependency_injector` resolves provider targets
+from strings, so they were the only "references" a grep would find). Its one
+live provider, the Qdrant client, is now built directly in
+`routes/analytics/qdrant_export.py`, and the `dependency-injector` package is gone.
 
 `infrastructure/database/engine.py` also stays — `alembic/env.py` imports
 `Base` from it.

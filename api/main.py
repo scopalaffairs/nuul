@@ -15,7 +15,6 @@ import os
 from datetime import datetime
 
 from config import get_environment_settings
-from core.container import configure_container_from_env
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from websocket_manager import ws_manager
@@ -28,9 +27,6 @@ logger = logging.getLogger(__name__)
 
 # Get settings
 settings = get_environment_settings()
-
-# Configure dependency injection container
-configure_container_from_env()
 
 # FastAPI app with enhanced metadata
 app = FastAPI(

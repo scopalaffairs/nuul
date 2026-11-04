@@ -1,5 +1,5 @@
 """
 Core Infrastructure
 
-Core utilities, dependency injection, and cross-cutting concerns.
+Core utilities and cross-cutting concerns (exceptions).
 """
