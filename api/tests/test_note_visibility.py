@@ -10,7 +10,6 @@ Every message-reading branch of the three note views is exercised:
   /api/messages/by-date, /date-histogram (and its min/max bounds), /recent,
   /api/analytics/search: hybrid lexical sub-query, hybrid pgvector sub-query,
   hybrid -> enhanced SQL fallback (word prefix), quick, lexical, broad "newest" fallback.
-The Qdrant branch is not covered on purpose: synced rows have no embeddings.
 
 Write-path test: runs only against a throwaway database (agentic_test_*), see
 scripts/pi-pytest.sh. Rows are seeded with SQL, never through POST /api/messages

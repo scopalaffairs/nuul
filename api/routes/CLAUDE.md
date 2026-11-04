@@ -157,8 +157,7 @@ default: messages whose `meta.nuul_sync.kind` is `thinking`, `tool_call`,
 (web imports, notes) and kinds `human` / `assistant` are always visible.
 `?include_steps=true` turns the rule off. The one rule lives in
 `apps/note_visibility.py` (`visible_as_note_sql(alias)` for raw SQL,
-`visible_as_note()` for ORM queries). The Qdrant search branch has no filter:
-synced rows are never embedded. Session-scoped analysis endpoints
+`visible_as_note()` for ORM queries). Session-scoped analysis endpoints
 (`/extract-knowledge`, `/insights/{session_id}`) are not note views and read
 every message of the session.
 
