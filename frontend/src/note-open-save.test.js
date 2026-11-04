@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { confirmAction } = vi.hoisted(() => ({ confirmAction: vi.fn() }));
 vi.mock("./utils/confirm.js", () => ({ confirmAction }));
@@ -571,5 +571,145 @@ describe("referenced Note deletion", () => {
     expect(app._workStore.work).toEqual(originalWork);
     expect(app._signal).not.toHaveBeenCalled();
     expect(app.newNote).not.toHaveBeenCalled();
+  });
+});
+
+describe("saving does not wait for the Kontext panel", () => {
+  function appForUpdate() {
+    const app = Object.create(FocusWriterApp.prototype);
+    app.currentEditingNoteId = "note-1";
+    app.currentRevisionId = "revision-1";
+    app.currentEditSessionId = "session-1";
+    app._noteDates = { createdAt: null, updatedAt: null };
+    app._setSave = vi.fn();
+    app._apiBase = () => "";
+    app._signal = vi.fn();
+    app.updateEditIndicator = vi.fn();
+    app.editor = { setNoteDates: vi.fn() };
+    app._history = { setCurrent: vi.fn() };
+    app._syncNavigationState = vi.fn();
+    app._syncManualLinks = vi.fn();
+    app.contextPanel = { loadContext: vi.fn(), itemCount: () => 0 };
+    app.shell = { setContextBadge: vi.fn() };
+    global.fetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ status: "updated", message_id: "note-1", revision_id: "revision-2" }),
+    }));
+    return app;
+  }
+  const contextReady = () => [...wsService.listeners.get("context_ready")];
+
+  // Each save leaves a 10 s fallback timer and a listener behind until its
+  // context_ready arrives; settle them so nothing outlives the test.
+  afterEach(() => {
+    for (const listener of contextReady()) listener({ note_id: "note-1" });
+  });
+
+  it("returns once the note is saved, then loads context when context_ready arrives", async () => {
+    const app = appForUpdate();
+
+    await expect(app.handleSave("text", "text", { saveKind: "autosave" })).resolves.toBe("note-1");
+    expect(app.contextPanel.loadContext).not.toHaveBeenCalled();
+
+    contextReady().at(-1)({ note_id: "note-1" });
+    await vi.waitFor(() => expect(app.contextPanel.loadContext).toHaveBeenCalledWith("note-1"));
+    expect(app.shell.setContextBadge).toHaveBeenCalledWith(0);
+  });
+
+  it("does not load context for a note that is no longer open", async () => {
+    const app = appForUpdate();
+    await app.handleSave("text", "text", { saveKind: "autosave" });
+
+    app.currentEditingNoteId = "note-2";
+    contextReady().at(-1)({ note_id: "note-1" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(app.contextPanel.loadContext).not.toHaveBeenCalled();
+  });
+
+  it("lets only the latest save of a note refresh the panel", async () => {
+    const app = appForUpdate();
+    await app.handleSave("one", "one", { saveKind: "autosave" });
+    const first = contextReady().at(-1);
+    await app.handleSave("two", "two", { saveKind: "autosave" });
+    const second = contextReady().at(-1);
+
+    first({ note_id: "note-1" });
+    second({ note_id: "note-1" });
+    await vi.waitFor(() => expect(app.contextPanel.loadContext).toHaveBeenCalledTimes(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(app.contextPanel.loadContext).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets a save outlive the page for small notes only", async () => {
+    const app = appForUpdate();
+
+    await app.handleSave("short", "short", { saveKind: "autosave" });
+    await app.handleSave("x".repeat(25_000), "x", { saveKind: "autosave" });
+
+    expect(global.fetch.mock.calls[0][1].keepalive).toBe(true);
+    expect(global.fetch.mock.calls[1][1].keepalive).toBe(false);
+  });
+});
+
+describe("FocusWriter saves when the page goes away", () => {
+  function writer({ dirty }) {
+    const w = Object.create(FocusWriter.prototype);
+    w.isDirty = dirty;
+    w.flushAutosave = vi.fn(async () => {});
+    w._flushOnHide();
+    return w;
+  }
+  const setHidden = (hidden) =>
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+  let w;
+
+  afterEach(() => {
+    w._stopHide.abort();
+    delete document.hidden;
+  });
+
+  it("saves dirty content when the page is hidden", () => {
+    w = writer({ dirty: true });
+    setHidden(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(w.flushAutosave).toHaveBeenCalledOnce();
+  });
+
+  it("does nothing while the page is visible", () => {
+    w = writer({ dirty: true });
+    setHidden(false);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(w.flushAutosave).not.toHaveBeenCalled();
+  });
+
+  it("does nothing when there is nothing to save", () => {
+    w = writer({ dirty: false });
+    setHidden(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("pagehide"));
+    expect(w.flushAutosave).not.toHaveBeenCalled();
+  });
+
+  it("saves dirty content when the page is closed", () => {
+    w = writer({ dirty: true });
+    window.dispatchEvent(new Event("pagehide"));
+    expect(w.flushAutosave).toHaveBeenCalledOnce();
+  });
+
+  it("swallows a failed save: the save itself already told the user", async () => {
+    w = writer({ dirty: true });
+    w.flushAutosave = vi.fn(async () => { throw new Error("offline"); });
+    window.dispatchEvent(new Event("pagehide"));
+    await new Promise((resolve) => setTimeout(resolve, 0)); // an unhandled rejection would fail the run
+    expect(w.flushAutosave).toHaveBeenCalledOnce();
+  });
+
+  it("stops listening once unbound", () => {
+    w = writer({ dirty: true });
+    w._stopHide.abort();
+    window.dispatchEvent(new Event("pagehide"));
+    expect(w.flushAutosave).not.toHaveBeenCalled();
   });
 });

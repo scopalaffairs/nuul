@@ -155,7 +155,6 @@ class FocusWriterApp {
 
   async handleSave(content, plainText, { saveKind = 'checkpoint' } = {}) {
     const isEditing = !!this.currentEditingNoteId;
-    console.log(isEditing ? `✏️ Updating note ${this.currentEditingNoteId}...` : '💾 Creating new note...');
     this._setSave('saving');
 
     try {
@@ -168,15 +167,20 @@ class FocusWriterApp {
 
       if (isEditing) {
         // UPDATE existing note
+        const body = JSON.stringify({
+          content: content,
+          base_revision_id: this.currentRevisionId,
+          edit_session_id: this.currentEditSessionId,
+          save_kind: saveKind,
+        });
         const response = await fetch(`${API_BASE}/api/messages/${this.currentEditingNoteId}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            content: content,
-            base_revision_id: this.currentRevisionId,
-            edit_session_id: this.currentEditSessionId,
-            save_kind: saveKind,
-          }),
+          body,
+          // keepalive lets a save finish after the page is gone (tab closed, phone
+          // locked). Browsers cap such a body at 64 KiB and throw above it; a string
+          // shorter than 20k UTF-16 units is at most 60 KB. Longer notes go without.
+          keepalive: body.length < 20000,
         });
 
         if (!response.ok) {
@@ -199,7 +203,6 @@ class FocusWriterApp {
             createdAt: this._noteDates?.createdAt || null,
             updatedAt: new Date().toISOString(),
           };
-          console.log('✅ Note updated:', noteId);
         }
         if (unchanged) {
           await this._attachPendingWorkNote(noteId);
@@ -209,14 +212,16 @@ class FocusWriterApp {
 
       } else {
         // CREATE new note
+        const body = JSON.stringify({
+          session_id: this.getSessionId(),
+          content: content,
+          role: 'user',
+        });
         const response = await fetch(`${API_BASE}/api/messages`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            session_id: this.getSessionId(),
-            content: content,
-            role: 'user',
-          }),
+          body,
+          keepalive: body.length < 20000,
         });
 
         if (!response.ok) {
@@ -232,7 +237,6 @@ class FocusWriterApp {
           updatedAt: null,
         };
 
-        console.log('✅ Note created:', noteId);
       }
 
       // Update edit state
@@ -248,28 +252,36 @@ class FocusWriterApp {
 
       await this._syncManualLinks(noteId, content);
 
-      // Wait for backend to finish embedding + edge building (WS event),
-      // with a 10s fallback in case the WebSocket is unavailable.
-      await new Promise((resolve) => {
-        const timeout = setTimeout(resolve, 10000);
-        const unsub = wsService.on('context_ready', (msg) => {
-          if (msg.note_id === noteId) {
-            clearTimeout(timeout);
-            unsub();
-            resolve();
-          }
-        });
-      });
-
-      // Load context
-      await this.contextPanel.loadContext(noteId);
-      this.shell.setContextBadge(this.contextPanel.itemCount());
+      // Not awaited: the wait can take up to 10 s, and while this save is in
+      // flight the next autosave queues behind it — typing would stay unsaved.
+      this._refreshContext(noteId);
 
       return noteId;
 
     } catch (error) {
       console.error('❌ Save failed:', error);
       throw error;
+    }
+  }
+
+  // After a save the backend embeds the note and builds its edges; its
+  // `context_ready` WS event says Kontext has something to show (10 s fallback
+  // if the WebSocket is down). Only the latest save of the note that is still
+  // open may touch the panel.
+  async _refreshContext(noteId) {
+    const seq = (this._ctxSeq = (this._ctxSeq || 0) + 1);
+    try {
+      await new Promise((resolve) => {
+        const done = () => { clearTimeout(timer); unsub(); resolve(); };
+        const timer = setTimeout(done, 10000);
+        const unsub = wsService.on('context_ready', (msg) => msg.note_id === noteId && done());
+      });
+      if (seq !== this._ctxSeq || noteId !== this.currentEditingNoteId) return;
+
+      await this.contextPanel.loadContext(noteId);
+      this.shell.setContextBadge(this.contextPanel.itemCount());
+    } catch (error) {
+      console.warn('Context refresh failed', error);
     }
   }
 
