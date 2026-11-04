@@ -120,7 +120,7 @@ async def main():
 
     # Initialize services
     service = MessageIntelligenceService()
-    builder = KBEdgeBuilder(k=12, min_weight=0.1)
+    builder = KBEdgeBuilder()
 
     # Process in batches
     batch_size = 100

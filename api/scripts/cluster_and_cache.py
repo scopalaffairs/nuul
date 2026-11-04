@@ -14,6 +14,7 @@ Output:
 
 import asyncio
 import json
+import os
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -24,6 +25,18 @@ from apps.simple_fast_clustering import SimpleFastClustering
 
 # Persistent cache location (mounted volume)
 CACHE_PATH = Path("/app/data/clustering_state.json")
+
+
+def write_cache(data: dict, path: Path = CACHE_PATH) -> None:
+    """Replace the cache so a reader never sees half a file: temp file, then atomic rename."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    try:
+        with open(tmp, "w") as f:
+            json.dump(data, f, indent=2, default=str)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 async def main():
@@ -60,13 +73,8 @@ async def main():
         "last_update": datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC")
     }
 
-    # Ensure directory exists
-    CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
-
-    # Save to cache
     print(f"💾 Saving to cache: {CACHE_PATH}")
-    with open(CACHE_PATH, "w") as f:
-        json.dump(cache_data, f, indent=2, default=str)
+    write_cache(cache_data)
 
     print()
     print("=" * 80)

@@ -23,7 +23,7 @@ api/
   infrastructure/  # technical concerns: db engine + async runway, openai_gateway,
                    #   qdrant, cache, ml embedders, media services
   domain/          # ONLY the media vertical (entities / value_objects)
-  core/            # exceptions  (container.py = legacy/gutted)
+  core/            # exceptions
   middleware/ utils/ scripts/ alembic/
 ```
 
@@ -37,23 +37,6 @@ expected outside the media vertical.
 The DB engine is synchronous today; an incremental async runway exists
 (`infrastructure/db_async.py`, first migrated module `routes/analytics/stats.py`).
 Describe async as *migration in progress* — it is not the default and never was.
-
-## Legacy DI container (`core/container.py`)
-
-`core/container.py` is a holdover from the removed Clean-Architecture layering,
-not an active pattern to extend. It is **not** fully gutted, though: `main.py`
-calls `configure_container_from_env()`, and `routes/analytics/qdrant_export.py`
-resolves a Qdrant client singleton from it. That one provider is load-bearing.
-
-The other five providers (`database_engine`, `database_session_factory`,
-`openai_client`, `event_bus`, `background_task_service`) are declared but
-**never resolved** — and three of them point at modules that are themselves dead
-(see `docs/CLAUDE.md` → "Known dead code"). Because `dependency_injector`
-resolves provider targets lazily from strings, those declarations cost nothing
-at runtime and also prove nothing about the targets being alive.
-
-Do not wire new code through it; new routes call `apps/` service functions
-directly.
 
 ## Apps (`apps/`) — procedural service modules
 
@@ -418,7 +401,7 @@ python scripts/init_db.py health
 
 ### Development Workflow
 
-1. **Code Changes**: Edit Python files (auto-reload enabled)
+1. **Code Changes**: Edit Python files. Auto-reload is opt-in (`UVICORN_RELOAD=1` in `api/.env`); without it run `docker compose restart api` to pick changes up
 2. **Database Changes**: Update `models.py` and run migration
 3. **API Testing**: Use `/docs` endpoint for interactive testing
 4. **Integration Testing**: Run `test_api.py` suite

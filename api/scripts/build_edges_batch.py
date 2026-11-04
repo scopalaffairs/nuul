@@ -23,7 +23,7 @@ async def build_all_edges_in_batches(batch_size=100, force=False):
     print("🔗 BATCH EDGE BUILDING")
     print("=" * 80)
 
-    builder = KBEdgeBuilder(k=12, min_weight=0.1)
+    builder = KBEdgeBuilder()
 
     total_stats = {
         "messages_processed": 0,

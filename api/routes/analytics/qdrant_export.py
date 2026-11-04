@@ -5,6 +5,9 @@ Manual trigger endpoints for pgvector → Qdrant exports.
 No automatic mirroring, admin-controlled curation only.
 """
 
+import os
+from functools import lru_cache
+
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from pydantic import BaseModel, Field
 from typing import Optional, Literal
@@ -18,7 +21,12 @@ from infrastructure.export_services.qdrant_export_service import (
     export_latest_high_signal_messages,
     refresh_all_curated_exports
 )
-from core.container import get_container
+
+
+@lru_cache(maxsize=1)
+def _qdrant() -> QdrantClientWrapper:
+    """One shared client; the wrapper connects lazily."""
+    return QdrantClientWrapper(url=os.getenv("QDRANT_URL", "http://qdrant:6333"))
 
 
 router = APIRouter(prefix="/qdrant-export", tags=["qdrant-export"])
@@ -59,8 +67,7 @@ async def trigger_export(
 
     No automatic mirroring - manual/scheduled exports only.
     """
-    container = get_container()
-    qdrant = container.qdrant_client()
+    qdrant = _qdrant()
     service = QdrantExportService(qdrant, db)
 
     if request.background:
@@ -160,8 +167,7 @@ async def get_export_status(db = Depends(get_db)):
         - Architecture info
         - Health status
     """
-    container = get_container()
-    qdrant = container.qdrant_client()
+    qdrant = _qdrant()
     service = QdrantExportService(qdrant, db)
 
     try:
@@ -182,8 +188,7 @@ async def get_collection_info(collection_name: str):
         - knowledge_graph: Cross-domain concepts (future)
         - conversation_memory: Assistant reflections, context
     """
-    container = get_container()
-    qdrant = container.qdrant_client()
+    qdrant = _qdrant()
 
     try:
         info = await qdrant.get_collection_info(collection_name)
