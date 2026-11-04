@@ -7,7 +7,6 @@ from typing import Any, Dict, List, Optional
 
 import httpx
 from apps.smart_classifier import classify_with_context, should_reclassify  # Smart classifier
-from apps.conversational_agent import get_ai_response, get_user_insights
 from apps.work_composition import current_work_references
 # Clustering imports intentionally absent: clustering is not auto-triggered on
 # save. The cache producer is POST /api/analytics/clusters/refresh.

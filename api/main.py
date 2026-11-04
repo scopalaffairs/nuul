@@ -117,7 +117,6 @@ _ROUTE_REGISTRY = [
     ("routes.canvas", "router", {"tags": ["Conversations"]}, False),
     ("routes.works", "router", {"tags": ["Works"]}, False),
     ("routes.messages", "router", {"tags": ["Messages"]}, False),
-    ("routes.analytics.qdrant_export", "router", {"prefix": "/api/analytics", "tags": ["Import & Export"]}, False),
     ("routes.media", "router", {"prefix": "/api/media", "tags": ["Media"]}, False),
     ("routes.analytics.clusters", "router", {"tags": ["Clustering & Duplicates"]}, False),
     # Known-absent in this codebase; kept optional to preserve the route surface.

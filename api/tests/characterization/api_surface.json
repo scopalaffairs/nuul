@@ -310,18 +310,6 @@
     "/api/analytics/messages/embed/{message_id}": [
       "POST"
     ],
-    "/api/analytics/messages/migrate-from-qdrant": [
-      "POST"
-    ],
-    "/api/analytics/qdrant-export/collections/{collection_name}": [
-      "GET"
-    ],
-    "/api/analytics/qdrant-export/status": [
-      "GET"
-    ],
-    "/api/analytics/qdrant-export/trigger": [
-      "POST"
-    ],
     "/api/bulk-import/classify-bulk/{session_prefix}": [
       "POST"
     ],

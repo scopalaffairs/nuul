@@ -46,7 +46,6 @@ The database initializes automatically from `tables.sql` on first run.
 | Frontend      | http://localhost:5173            |
 | API docs      | http://localhost:8000/docs       |
 | DB admin      | http://localhost:8080 (Adminer)  |
-| Qdrant UI     | http://localhost:6333/dashboard  |
 
 ---
 
@@ -57,7 +56,6 @@ The database initializes automatically from `tables.sql` on first run.
 | `api`       | FastAPI backend                                    | 8000             |
 | `frontend`  | Production build served by nginx                   | 5173             |
 | `postgres`  | PostgreSQL 15 + pgvector                           | 5432             |
-| `qdrant`    | Qdrant vector database                             | 6333 (HTTP), 6334 (GRPC) |
 | `adminer`   | Database admin UI                                  | 8080             |
 | `pg_backup` | Automated PostgreSQL backup every 6 hours          | —                |
 
@@ -148,7 +146,6 @@ Multi-modal search via `GET /api/analytics/search`:
 | `hybrid`      | pgvector + lexical, merged ranking   |
 | `quick`       | Fast approximate vector search       |
 | `lexical`     | Full-text search only                |
-| `qdrant`      | Qdrant-backed vector search          |
 
 ### ChatGPT Import
 
@@ -232,12 +229,11 @@ python api/scripts/fix_chatgpt_timestamps.py conversations.json --execute
 │  JavaScript      │     │  asyncpg           │     └──────────────────┘
 └──────────────────┘     └───────────────────┘
                                   │
-                    ┌─────────────┴─────────────┐
-                    ▼                           ▼
-          ┌──────────────────┐       ┌──────────────────┐
-          │  Qdrant          │       │  OpenAI API       │
-          │  (vector search) │       │  GPT-4o + embeds  │
-          └──────────────────┘       └──────────────────┘
+                                  ▼
+                        ┌──────────────────┐
+                        │  OpenAI API       │
+                        │  GPT-4o + embeds  │
+                        └──────────────────┘
 ```
 
 - **Backend**: FastAPI, SQLAlchemy — fat route controllers calling procedural
@@ -246,8 +242,7 @@ python api/scripts/fix_chatgpt_timestamps.py conversations.json --execute
   over-engineered, and removed. Do not reintroduce it — see `api/CLAUDE.md`.
   An incremental async-DB migration is in progress (`infrastructure/db_async.py`)
 - **Frontend**: Vite + Vanilla JavaScript (no framework)
-- **Primary vector store**: PostgreSQL + pgvector (`text-embedding-3-small`)
-- **Secondary vector store**: Qdrant (parallel, used for Qdrant-specific queries)
+- **Vector store**: PostgreSQL + pgvector (`text-embedding-3-small`)
 - **AI**: OpenAI GPT-4o for chat, `text-embedding-3-small` for embeddings
 
 ---

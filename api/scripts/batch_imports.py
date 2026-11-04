@@ -571,7 +571,6 @@ production_notes = """
 7. **Scalability**
    - Horizontal scaling with job queues
    - Database optimization for large datasets
-   - Vector storage scaling (Qdrant)
 
 8. **API Integration**
    - Webhooks for job completion

@@ -19,7 +19,7 @@ The Agentic backend is a FastAPI app built as **fat route controllers calling
 procedural service modules over a single synchronous SQLAlchemy engine** —
 deliberately **not** Clean Architecture. `api/routes/*.py` are the HTTP
 controllers; `api/apps/*.py` are procedural ML/AI/business services;
-`api/infrastructure/*` holds technical gateways (OpenAI, Qdrant, DB, cache, ML
+`api/infrastructure/*` holds technical gateways (OpenAI, DB, cache, ML
 embedders); `api/models.py` defines one synchronous engine and ORM models (no
 foreign keys, plain `JSON`). The `api/domain/` package exists **only** for the
 media vertical. A Clean-Architecture layering (domain/application/presentation
@@ -39,7 +39,6 @@ knowing:
 |---|---|
 | `smart_classifier.py` | Primary classifier (context-aware). `classifier.py` is the plain fallback, still used by bulk import and the ChatGPT parser. |
 | `simple_fast_clustering.py` | pgvector K-means. Feeds the graph's node colours. |
-| `dynamic_clustering.py`, `ai_clustering.py` | Older clustering strategies, still reachable from scripts and bulk import. |
 | `chatgpt_parser.py`, `llm_export_parser.py` | ChatGPT/Claude export import. |
 | `kb_edge_builder.py` | Builds `kb_edge` rows (70% cosine / 20% tag IDF / 10% same-conversation). |
 | `kb_suggestion_service.py` | LLM link suggestions behind `/api/kb/{id}/suggest-links`. |
@@ -47,7 +46,6 @@ knowing:
 | `canvas_membership.py` | **Owns the Canvas copy-vs-reference decision.** Read its docstring before touching Canvas persistence. |
 | `canvas_connections.py` | Canvas-local connection vocabulary and the promotion seam that deliberately does not exist yet. |
 | `work_composition.py` | Immutable Work schema: canonical hashing, node-tree validation, optimistic-concurrency `replace_work`. Behind `/api/works`; see `api/routes/CLAUDE.md` → "Works Routes". |
-| `conversational_agent.py` | GPT chat behind `POST /api/messages/chat`. Slated for removal under the Supermemory direction — still live. |
 | `memory_prelude.py` | Injects persona/preferences as a system message in the chat path. |
 | `galaxy_graph.py`, `cluster_lookup.py`, `cluster_labeling.py` | Feed `GET /api/kb/galaxy` and cluster labels. |
 | `media_ocr.py`, `deep_connection_analyzer.py`, `conversation_intelligence.py`, `message_intelligence.py` | Analytics. |
@@ -64,7 +62,7 @@ knowing:
   (`api/routes/kb_suggestions.py`) surfaced as *Vorschläge* in Kontext; LLM
   generation is asynchronous, bounded to 30 seconds, and reports timeout or
   upstream failure visibly while leaving the action retryable
-- **Semantic search**: `hybrid`, `quick`, `lexical`, `qdrant`
+- **Semantic search**: `hybrid`, `quick`, `lexical`
 - **Clustering** as a batch job feeding the graph's node colours — there is no
   Cluster View; it was removed 2026-07-28
 - **Bulk import** for ChatGPT/Claude exports, Markdown, ZIP folders
@@ -101,14 +99,11 @@ knowing:
 ```
 FastAPI 0.104.1                 # Modern async web framework
 PostgreSQL 15 + pgvector        # Primary database with vector support  
-qdrant-client 1.6.4            # Client pin. The SERVER is pinned in docker-compose.yml
-                               # (qdrant/qdrant:v1.19.1) — the two are not the same number
 
 SQLAlchemy 2.0.23              # Modern ORM with async support
 Pydantic 2.5.0                 # Data validation and serialization
 Sentence Transformers 2.2.2    # Embedding models (CPU optimized)
 OpenAI 1.102.0                 # GPT-4 for classification and chat
-Dependency Injector 4.48.1     # IoC container (boot config + qdrant_export)
 ijson 3.3.0                    # Streaming JSON parsing for ChatGPT/Claude exports
 ```
 
@@ -137,7 +132,6 @@ Detail lives in `frontend/CLAUDE.md`, which is guarded against drift by
 ```
 Docker Compose                 # Multi-container orchestration
 PostgreSQL 15 + pgvector       # Vector-enabled database
-Qdrant Vector DB              # Dedicated vector storage
 tusd                          # Resumable upload transport (tus protocol)
 Adminer                       # Database admin interface
 Hot Module Reload             # Frontend development
@@ -160,7 +154,6 @@ docker-compose logs -f frontend      # Frontend logs
 open http://localhost:5173           # Frontend (Vite dev server)
 open http://localhost:8000/docs      # API documentation  
 open http://localhost:8080           # Database admin (Adminer)
-open http://localhost:6333/dashboard # Qdrant vector DB dashboard
 curl -i http://localhost:1090/api/uploads/tus/ # tusd (resumable upload transport)
 ```
 
@@ -271,8 +264,19 @@ them with `git log --diff-filter=D -- api/`.
 The `core/container.py` DI container went with them (five of its providers
 pointed at the dead modules, and `dependency_injector` resolves provider targets
 from strings, so they were the only "references" a grep would find). Its one
-live provider, the Qdrant client, is now built directly in
-`routes/analytics/qdrant_export.py`, and the `dependency-injector` package is gone.
+live provider, the Qdrant client, went when Qdrant itself was removed (below);
+the `dependency-injector` package is gone.
+
+**Qdrant was removed on 2026-11-04.** It only held derived exports
+(`source=pgvector_curated_export`, last written 2025-12-28, every sampled
+`conversation_id` present in Postgres); embeddings, `kb_edge` and search all run
+on pgvector. Gone with it: `routes/analytics/qdrant_export.py` and its
+`infrastructure/export_services/`, `infrastructure/external_apis/qdrant_client.py`,
+`apps/dynamic_clustering.py`, `apps/conversational_agent.py` (its only importer was an
+unused import in `routes/messages.py` — `POST /api/messages/chat` calls OpenAI
+directly), the orphaned `apps/ai_clustering.py`, `search_type=qdrant`,
+`POST /api/analytics/messages/migrate-from-qdrant`, the Qdrant fallback in bulk-import
+clustering, the compose service and the `qdrant-client` package.
 
 `infrastructure/database/engine.py` also stays — `alembic/env.py` imports
 `Base` from it.
@@ -298,18 +302,6 @@ implied it was switchable has been removed.
   with the Cluster View in 2026-07.
 - **Note**: `search_similar_messages()` in this module is a stub that returns
   `[]`. It has no callers; semantic search lives in `apps/hybrid_search.py`.
-
-### Conversational Agent (`apps/conversational_agent.py`)
-
-- **Purpose**: GPT-4 powered responses with memory and RAG
-- **Technology**: OpenAI GPT-4, Qdrant vector search, conversation context
-- **Features**: Memory management, cross-domain insights, user profiling
-
-### Dynamic Clustering (`apps/dynamic_clustering.py`)
-
-- **Purpose**: Auto-updating clusters based on new messages
-- **Technology**: Hybrid TF-IDF + semantic clustering, intelligent update detection
-- **Features**: Adaptive cluster count, real-time Qdrant integration
 
 ### Classification System (`apps/classifier.py`)
 
@@ -358,7 +350,7 @@ The current north star for the memory engine:
 steps have landed (cluster-view removal, frontend dead-code removal). The memory
 model itself — interpretation objects, event-driven consolidation — is not built,
 and everything it would replace (`routes/memory.py`, `apps/memory_prelude.py`,
-`apps/conversational_agent.py`, `POST /api/messages/chat`) is still live.
+`POST /api/messages/chat`) is still live.
 
 ### Advanced Features ⏳ (Planned, unscheduled)
 
@@ -454,7 +446,6 @@ DATABASE_URL=postgresql://agent:secret@postgres:5432/agentic
 OPENAI_API_KEY=sk-...                    # OpenAI API access
 
 # Optional configuration
-QDRANT_URL=http://qdrant:6333            # Vector database URL
 ENVIRONMENT=development                   # development/production
 CORS_ORIGINS=http://localhost:5173        # CORS allowed origins (never * — there is no login)
 ```
@@ -474,7 +465,7 @@ CORS_ORIGINS=http://localhost:5173        # CORS allowed origins (never * — th
 - Implement rate limiting on API endpoints  
 - Set up monitoring and logging aggregation
 - Use secrets management for API keys
-- Implement backup strategies for PostgreSQL and Qdrant data
+- Implement backup strategies for PostgreSQL data
 
 ## Bulk Media Upload Tool
 

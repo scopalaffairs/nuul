@@ -29,7 +29,6 @@ numpy==1.24.3
 pandas==2.1.1
 
 # Vector database
-qdrant-client==1.6.4
 pgvector==0.2.4
 
 # Media processing dependencies

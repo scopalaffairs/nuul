@@ -6,10 +6,9 @@ Plain Python modules holding ML / AI / business logic, called directly by
 `routes/` controllers. No classes-as-ceremony, no DI — procedural functions.
 This is intentional (the Clean-Architecture service layer was removed).
 
-Modules (21): `ai_clustering`, `canvas_connections`, `canvas_membership`,
+Modules (18): `canvas_connections`, `canvas_membership`,
 `chatgpt_parser`, `classifier`, `cluster_labeling`, `cluster_lookup`,
-`conversation_intelligence`, `conversational_agent`,
-`deep_connection_analyzer`, `dynamic_clustering`, `galaxy_graph`,
+`conversation_intelligence`, `deep_connection_analyzer`, `galaxy_graph`,
 `hybrid_search`, `kb_edge_builder`, `kb_suggestion_service`,
 `llm_export_parser`, `media_ocr`, `memory_prelude`, `message_intelligence`,
 `simple_fast_clustering`, `smart_classifier`.
@@ -110,7 +109,6 @@ Combines multiple search strategies with Reciprocal Rank Fusion (RRF):
 | `hybrid` | Lexical (ts_rank_cd) + Semantic (pgvector cosine) merged via RRF |
 | `quick` | Fast database text search with TF-IDF |
 | `lexical` | Full-text search only (ts_rank_cd) |
-| `qdrant` | Qdrant vector similarity only |
 
 **Usage:**
 ```python
@@ -158,26 +156,6 @@ OpenAI-powered intent classification and tag extraction. Runs in background afte
 ```
 
 **`smart_classifier.py`** adds routing logic: chooses between GPT-4o, GPT-3.5, and centroid-based fallback based on content complexity and quota.
-
----
-
-### `conversational_agent.py` — AI Conversation
-
-GPT-4 powered chat with persistent memory and RAG.
-
-**Features:**
-- Retrieves relevant past messages via Qdrant semantic search
-- Builds context window from conversation history + related knowledge
-- Extracts cross-domain insights after each exchange
-- User profiling and adaptation over time
-
-**Usage:**
-```python
-from apps.conversational_agent import get_ai_response
-
-response = await get_ai_response(session_id, user_message)
-# Returns: {"response": "...", "context_used": {...}, "insights_extracted": [...]}
-```
 
 ---
 

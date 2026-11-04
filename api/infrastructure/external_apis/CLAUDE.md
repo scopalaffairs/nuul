@@ -8,9 +8,6 @@ Keep this doc short and factual; do not document planned/aspirational clients.
   Its only reference is the *string* `"infrastructure.external_apis.openai_client.OpenAIClient"`
   in `core/container.py`, a lazy `dependency_injector` provider that is never
   resolved. Kept only because deleting it is a separate decision.
-- `qdrant_client.py` — Qdrant vector-DB client for semantic search/export. Live,
-  via `core/container.py` (the one container provider that *is* resolved), the
-  export services and analytics routes.
 
 No other external-API clients are live here.
 

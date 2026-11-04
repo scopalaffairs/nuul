@@ -113,7 +113,7 @@ async def semantic_search(
     query: str = Query(..., description="Search query"),
     limit: int = Query(200, ge=1, le=500, description="Maximum number of results"),
     search_type: str = Query(
-        "hybrid", regex="^(hybrid|quick|lexical|qdrant)$", description="Search method: hybrid (RRF), quick (lexical-only), lexical (legacy), qdrant (vector DB)"
+        "hybrid", regex="^(hybrid|quick|lexical)$", description="Search method: hybrid (RRF), quick (lexical-only), lexical (legacy)"
     ),
     semantic: bool = Query(True, description="Include semantic (embedding) results. False = fast lexical-only path that skips the embedding API call (~300ms vs ~3.5s cold). Used for progressive 'lexical-first' UX."),
     min_sim: float = Query(0.70, ge=0.0, le=1.0, description="Minimum semantic similarity threshold"),
@@ -130,7 +130,6 @@ async def semantic_search(
     - hybrid: Lexical + semantic (pgvector) with RRF merge
     - quick: Lexical-only PostgreSQL full-text
     - lexical: Legacy lexical search
-    - qdrant: Pure vector search using Qdrant (14k high-signal messages)
 
     Performance target: P95 < 120ms @ 10k items
     """
@@ -157,78 +156,6 @@ async def semantic_search(
             f"🔍 Search: '{query}' | method={search_type} | limit={limit} | min_sim={min_sim}"
             + (f" | filters={list(filters.keys())}" if filters else "")
         )
-
-        # Qdrant Vector Search
-        if search_type == "qdrant":
-            print(f"🔍 Qdrant vector search for: '{query}'")
-
-            try:
-                # Generate query embedding
-                db_session = next(get_db())
-                try:
-                    async def create_embedding(text: str, **kwargs):
-                        intelligence_service = _get_intelligence_service()
-                        response = await intelligence_service.openai_client.embeddings.create(
-                            model="text-embedding-3-small",
-                            input=text.strip()
-                        )
-                        import numpy as np
-                        return np.array(response.data[0].embedding)
-
-                    query_embedding = await embedding_cache_service.get_or_create_embedding(
-                        db=db_session,
-                        content=query.strip(),
-                        embedding_function=create_embedding
-                    )
-
-                    query_embedding_list = query_embedding.tolist() if hasattr(query_embedding, 'tolist') else query_embedding
-                    print(f"  ✅ Query embedding ready ({len(query_embedding_list)} dims)")
-                finally:
-                    db_session.close()
-
-                # Search Qdrant
-                from infrastructure.external_apis.qdrant_client import QdrantClientWrapper
-                qdrant = QdrantClientWrapper(url=os.getenv("QDRANT_URL", "http://qdrant:6333"))
-
-                qdrant_results = await qdrant.search(
-                    collection_name="agentic_dynamic_knowledge",
-                    query_vector=query_embedding_list,
-                    limit=limit,
-                    score_threshold=min_sim if min_sim > 0 else None
-                )
-
-                print(f"  📊 Qdrant returned {len(qdrant_results)} results")
-
-                # Convert Qdrant results to SearchResult format
-                for i, hit in enumerate(qdrant_results):
-                    payload = hit.get('payload', {})
-
-                    # Add role emoji
-                    role = payload.get('role', 'user')
-                    role_prefix = "🤖 " if role == "assistant" else "👤 "
-
-                    results.append(
-                        SearchResult(
-                            rank=i + 1,
-                            score=hit.get('score', 0.0),
-                            type="qdrant_vector",
-                            content=role_prefix + payload.get('content', '')[:500],
-                            tags=payload.get('tags', [])[:5],
-                            clusters=[],
-                            session_id=None,
-                            conversation_id=payload.get('conversation_id'),
-                            message_id=str(hit.get('id')),
-                            created_at=payload.get('created_at')
-                        )
-                    )
-
-                search_method = "qdrant_vector_search"
-                print(f"✅ Qdrant search returned {len(results)} results")
-
-            except Exception as e:
-                print(f"  ❌ Qdrant search failed: {e}")
-                import traceback
-                traceback.print_exc()
 
         # Hybrid Search with RRF (North Star T1)
         if search_type == "hybrid":

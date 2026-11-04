@@ -26,15 +26,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
 # Operator / maintenance / one-off surface. Not a client contract.
 MAINTENANCE = {
-    # One-off migration off Qdrant, and manual (re-)embedding jobs.
-    "/api/analytics/messages/migrate-from-qdrant",
+    # Manual (re-)embedding jobs.
     "/api/analytics/messages/batch-embed",
     "/api/analytics/messages/embed/{message_id}",
     "/api/analytics/messages/compare-with-tags",
-    # Vector-store export tooling.
-    "/api/analytics/qdrant-export/trigger",
-    "/api/analytics/qdrant-export/status",
-    "/api/analytics/qdrant-export/collections/{collection_name}",
     # Backfill helpers for imported material.
     "/api/bulk-import/classify-bulk/{session_prefix}",
     "/api/bulk-import/classify-status/{session_prefix}",
