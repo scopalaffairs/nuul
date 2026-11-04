@@ -141,7 +141,7 @@ class UseCaseError(ApplicationError):
 
 
 class ExternalServiceError(ApplicationError):
-    """Raised when an external service (OpenAI, Qdrant, etc.) fails."""
+    """Raised when an external service (OpenAI, etc.) fails."""
     
     def __init__(self, service_name: str, operation: str, reason: str):
         super().__init__(

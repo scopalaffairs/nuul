@@ -385,7 +385,7 @@ curl "http://localhost:8000/api/kb/stats"
 
 ### Why These Choices?
 
-1. **pgvector over Qdrant**: Primary storage in Postgres for consistency, Qdrant optional
+1. **pgvector over Qdrant**: Storage in Postgres for consistency (Qdrant has since been removed)
 2. **Incremental Updates**: Only compute new edges, not full rebuild
 3. **Cached Results**: Pre-computed edges for <80ms API responses
 4. **Small K (12)**: Balance between relevance and performance

@@ -701,7 +701,7 @@ Session id is `localStorage.agentic_session_id`; theme is
 | `DELETE` | `/api/works/{id}` | Soft-delete a Work — never touches the Notes it references |
 | `GET` | `/api/works/references/note/{note_id}` | Live Works referencing one Note (delete-confirmation warning) |
 
-Valid `search_type`: `hybrid`, `quick`, `lexical`, `qdrant`.
+Valid `search_type`: `hybrid`, `quick`, `lexical`.
 
 **There is no endpoint map.** Modules write their paths inline; the only shared
 thing is the API *origin*, and it must be resolved the same way everywhere:

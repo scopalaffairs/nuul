@@ -87,22 +87,15 @@ class TestMessageRoutes:
         mock_session = Mock()
         mock_db.return_value.__enter__.return_value = mock_session
 
-        with patch('routes.messages.get_ai_response') as mock_ai:
-            mock_ai.return_value = {
-                "response": "AI response here",
-                "context_used": {"recent_messages": 5},
-                "insights_extracted": []
-            }
+        response = client.post("/api/messages/chat", json={
+            "session_id": "test_chat",
+            "content": "Tell me a joke",
+            "role": "user"
+        })
 
-            response = client.post("/api/messages/chat", json={
-                "session_id": "test_chat",
-                "content": "Tell me a joke",
-                "role": "user"
-            })
-
-            assert response.status_code == 200
-            data = response.json()
-            assert "ai_response" in data or "success" in data
+        assert response.status_code == 200
+        data = response.json()
+        assert "ai_response" in data or "success" in data
 
 
 class TestAnalyticsRoutes:

@@ -21,7 +21,7 @@ api/
     analytics/     #   analytics sub-routers
   apps/            # procedural service modules (ML / AI / business) = the service layer
   infrastructure/  # technical concerns: db engine + async runway, openai_gateway,
-                   #   qdrant, cache, ml embedders, media services
+                   #   cache, ml embedders, media services
   domain/          # ONLY the media vertical (entities / value_objects)
   core/            # exceptions
   middleware/ utils/ scripts/ alembic/
@@ -39,49 +39,6 @@ The DB engine is synchronous today; an incremental async runway exists
 Describe async as *migration in progress* — it is not the default and never was.
 
 ## Apps (`apps/`) — procedural service modules
-
-### Conversational Agent (`apps/conversational_agent.py`)
-
-**Purpose**: Intelligent AI responses with memory and retrieval-augmented generation
-
-**Key Features**:
-
-- GPT-4 powered conversational AI
-- Conversation memory and context management
-- RAG using Qdrant vector search
-- User profiling and adaptation
-- Cross-domain insight extraction
-
-**Usage**:
-
-```python
-from apps.conversational_agent import get_ai_response
-
-# Get intelligent response with memory
-response = await get_ai_response(session_id, user_message)
-# Returns: {"response": "...", "context_used": {...}, "insights_extracted": [...]}
-```
-
-### Dynamic Clustering (`apps/dynamic_clustering.py`)
-
-**Purpose**: Auto-updating topic clusters that adapt to new content
-
-**Key Features**:
-
-- Intelligent update detection (only re-cluster when needed)
-- Hybrid TF-IDF + AI clustering strategies
-- Adaptive cluster count based on data size
-- Real-time Qdrant integration
-
-**Usage**:
-
-```python
-from apps.dynamic_clustering import auto_cluster_update
-
-# Auto-update clustering if needed
-result = await auto_cluster_update()
-# Returns: {"updated": True/False, "reason": "...", "clusters": {...}}
-```
 
 ### Canvas (`apps/canvas_membership.py`, `apps/canvas_connections.py`)
 
@@ -309,7 +266,6 @@ OPENAI_API_KEY=sk-...                    # OpenAI API access
 DATABASE_URL=postgresql://...            # Database connection
 
 # Optional
-QDRANT_URL=http://qdrant:6333           # Vector database
 ENVIRONMENT=development                  # Environment mode
 CORS_ORIGINS=http://localhost:5173        # CORS allowed origins (never * — there is no login)
 ```

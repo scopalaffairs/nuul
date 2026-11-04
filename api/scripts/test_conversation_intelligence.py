@@ -92,7 +92,7 @@ async def test_conversation_intelligence():
         
     print("\n" + "=" * 50)
     print("🎯 Test Summary:")
-    print("   - System architecture: Hybrid (Qdrant + pgvector)")
+    print("   - System architecture: PostgreSQL + pgvector")
     print("   - OpenAI integration: text-embedding-3-small + GPT-4")
     print("   - Database: PostgreSQL with pgvector extension")
     print("   - Features: Conversation analysis, similarity search, cross-domain connections")

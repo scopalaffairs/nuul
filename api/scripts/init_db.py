@@ -54,22 +54,6 @@ async def init_database():
                 except Exception as e:
                     print(f"❌ Error checking {table}: {e}")
 
-        # Test Qdrant connection
-        print("\n🔍 Testing Qdrant connection...")
-        try:
-            from qdrant_client import QdrantClient
-
-            qdrant_url = os.getenv("QDRANT_URL", "http://localhost:6333")
-            client = QdrantClient(url=qdrant_url)
-
-            # Test connection
-            collections = client.get_collections()
-            print(f"✅ Qdrant connected: {len(collections.collections)} collections")
-
-        except Exception as e:
-            print(f"⚠️  Qdrant connection failed: {e}")
-            print("   Make sure Qdrant container is running")
-
         print("\n🎉 Database initialization completed!")
         print("\nNext steps:")
         print("1. Start sending messages through the UI at http://localhost:5173")
@@ -91,7 +75,6 @@ async def health_check():
         "PostgreSQL": "postgresql://agent:secret@localhost:5432/agentic",
         "API": "http://localhost:8000/health",
         "Frontend": "http://localhost:5173",
-        "Qdrant": "http://localhost:6333/health",
     }
 
     for service, url in services.items():

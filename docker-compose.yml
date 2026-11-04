@@ -32,7 +32,6 @@ services:
       # AI Services
       - OPENAI_API_KEY=${OPENAI_API_KEY}
       - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4.1-mini}
-      - QDRANT_URL=http://qdrant:6333
 
       # Media
       - MEDIA_STORAGE_PATH=/media_storage
@@ -169,26 +168,6 @@ services:
     networks:
       - agentic-network
     restart: unless-stopped
-
-  qdrant:
-    # Pinned to what runs today (1.19.1 on the Pi). `latest` moves on every pull, and
-    # storage written by a newer server may not open on an older one. Bump on purpose.
-    image: qdrant/qdrant:v1.19.1
-    container_name: agentic-qdrant
-    volumes:
-      - ./volumes/qdrant:/qdrant/storage
-      - ./volumes/backups/qdrant:/qdrant/snapshots
-    ports:
-      - "127.0.0.1:6333:6333"
-      - "127.0.0.1:6334:6334"
-    environment:
-      - QDRANT__SERVICE__HTTP_PORT=6333
-      - QDRANT__SERVICE__GRPC_PORT=6334
-      - QDRANT__LOG_LEVEL=INFO
-      - QDRANT__TELEMETRY_DISABLED=true
-    restart: unless-stopped
-    networks:
-      - agentic-network
 
 
 networks:

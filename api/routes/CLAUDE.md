@@ -8,12 +8,12 @@ One controller module per feature. Routers are registered through a
 loudly instead of silently 404-ing. Only `routes.analytics.duplicates` is
 `optional=True` (known-absent in this codebase).
 
-Registered routers (21 required): `analytics/conversation_intelligence`,
+Registered routers (20 required): `analytics/conversation_intelligence`,
 `analytics/conversation_batch_management`, `analytics/message_intelligence`,
 `wellness`, `knowledge_graph`, **`lookup`**, `kb_suggestions`, `memory`,
 `deep_analysis`, `analytics/tags`, `analytics/stats`, `analytics/analytics`,
 `bulk_import`, `conversations`, **`canvas`**, `messages`,
-`analytics/qdrant_export`, `media`, `analytics/clusters`, **`works`**, **`uploads`**,
+`media`, `analytics/clusters`, **`works`**, **`uploads`**,
 (`analytics/duplicates` — optional/absent).
 
 **This file documents a subset.** There are ~108 endpoints; the sections below
@@ -47,7 +47,6 @@ routes/
 │   ├── clusters.py                      # Cluster information
 │   ├── stats.py                         # Statistics endpoint
 │   ├── tags.py                          # Tag management
-│   ├── qdrant_export.py                 # Vector DB export
 │   ├── conversation_batch_management.py # Batch conversation ops
 │   ├── conversation_intelligence.py     # Conversation insights
 │   ├── message_intelligence.py          # Message insights
@@ -347,7 +346,7 @@ external calls exactly once. `GET /api/lookup`, `GET /api/lookup/terms`,
 async def semantic_search(
     query: str = Query(...),
     limit: int = Query(10, ge=1, le=50),
-    search_type: str = Query("hybrid", regex="^(hybrid|quick|lexical|qdrant)$")
+    search_type: str = Query("hybrid", regex="^(hybrid|quick|lexical)$")
 ):
     # Hybrid database + vector search with fallback strategies
 ```
@@ -357,7 +356,6 @@ async def semantic_search(
 - `hybrid` — lexical ts_rank_cd + semantic pgvector + RRF merge (recommended)
 - `quick` — fast database text search with TF-IDF vectors
 - `lexical` — full-text search only (ts_rank_cd)
-- `qdrant` — Qdrant vector database search
 
 #### `GET /api/analytics/clusters` (`clusters.py`)
 
@@ -404,15 +402,6 @@ only sub-paths: `/overview`, `/intent-distribution`, `/confidence-distribution`,
 Tag management. **No bare `/api/analytics/tags`** — sub-paths only: `/all`,
 `/frequent`, `/cooccurrence/{tag}`, `/search`, `/stats`, `/messages/{tag}`,
 `/cloud`.
-
-#### `/api/analytics/qdrant-export/*` (`qdrant_export.py`)
-
-Export vector embeddings and metadata from Qdrant. The router carries its own
-`/qdrant-export` prefix on top of the registry's `/api/analytics`:
-
-- `POST /api/analytics/qdrant-export/trigger` - Start an export
-- `GET /api/analytics/qdrant-export/status` - Export status
-- `GET /api/analytics/qdrant-export/collections/{collection_name}` - Collection info
 
 #### `/api/analytics/conversation-batch/*` (`conversation_batch_management.py`)
 
