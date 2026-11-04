@@ -6,10 +6,11 @@ docs/superpowers/specs/2026-09-04-upload-streaming-design.md.
 """
 import json as _json
 import logging
+import re
 from pathlib import Path
 from typing import Any, Dict
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 
 from routes.bulk_import import bulk_manager  # existing module-level singleton
 
@@ -18,10 +19,18 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/uploads", tags=["uploads"])
 
 # tusd writes to /data inside its own container; api sees the same volume at
-# /tus_uploads (docker-compose.yml). tusd's hook payload reports its own view
-# of the path, so remap the prefix.
-TUSD_DATA_PREFIX = "/data"
+# /tus_uploads (docker-compose.yml). The file is found from the upload ID under
+# this prefix — never from a path in the hook body, which any caller can forge
+# (and the file is deleted after import).
 API_DATA_PREFIX = "/tus_uploads"
+
+_UPLOAD_ID = re.compile(r"[A-Za-z0-9_-]+")
+
+
+def _safe_upload_id(upload_id: Any) -> str:
+    if not isinstance(upload_id, str) or not _UPLOAD_ID.fullmatch(upload_id):
+        raise HTTPException(status_code=400, detail="invalid upload id")
+    return upload_id
 
 # Same ceilings the pre-hook-era endpoints enforced after the fact
 # (bulk_import.py, media.py) — enforced here BEFORE any byte is accepted.
@@ -57,12 +66,6 @@ async def _handle_pre_create(event: Dict[str, Any]) -> Dict[str, Any]:
     return {}
 
 
-def _remap_path(tusd_path: str) -> str:
-    if tusd_path.startswith(TUSD_DATA_PREFIX):
-        return API_DATA_PREFIX + tusd_path[len(TUSD_DATA_PREFIX):]
-    return tusd_path
-
-
 async def _dispatch_by_type(
     *, upload_type: str, file_path: str, upload_id: str, metadata: Dict[str, Any]
 ) -> str:
@@ -83,7 +86,7 @@ async def _dispatch_by_type(
 
 
 def _read_tus_info(upload_id: str) -> Dict[str, Any]:
-    info_path = Path(API_DATA_PREFIX) / f"{upload_id}.info"
+    info_path = Path(API_DATA_PREFIX) / f"{_safe_upload_id(upload_id)}.info"
     with open(info_path) as f:
         info = _json.load(f)
     return {
@@ -95,10 +98,10 @@ def _read_tus_info(upload_id: str) -> Dict[str, Any]:
 
 async def _handle_post_finish(event: Dict[str, Any]) -> Dict[str, Any]:
     upload = event["Upload"]
-    upload_id = upload["ID"]
+    upload_id = _safe_upload_id(upload.get("ID"))
     metadata = upload.get("MetaData", {})
     upload_type = metadata.get("upload_type")
-    file_path = _remap_path(upload["Storage"]["Path"])
+    file_path = str(Path(API_DATA_PREFIX) / upload_id)
 
     await _dispatch_by_type(
         upload_type=upload_type,

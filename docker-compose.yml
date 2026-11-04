@@ -43,7 +43,7 @@ services:
       - STRIP_EXIF=${STRIP_EXIF:-true}
 
       # API Settings
-      - CORS_ORIGINS=${CORS_ORIGINS:-*}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:5173}
     depends_on:
       postgres:
         condition: service_healthy

@@ -460,7 +460,7 @@ OPENAI_API_KEY=sk-...                    # OpenAI API access
 # Optional configuration
 QDRANT_URL=http://qdrant:6333            # Vector database URL
 ENVIRONMENT=development                   # development/production
-CORS_ORIGINS=*                          # CORS allowed origins
+CORS_ORIGINS=http://localhost:5173        # CORS allowed origins (never * — there is no login)
 ```
 
 ### Security Features

@@ -5,7 +5,7 @@ Provides smarter batch analysis strategies beyond the basic "analyze unanalyzed"
 """
 
 from fastapi import APIRouter, BackgroundTasks, Query, HTTPException
-from typing import Dict, Optional, List
+from typing import Dict, Optional, List, Tuple
 from datetime import datetime, timedelta
 from models import engine
 from sqlalchemy import text
@@ -14,6 +14,17 @@ import asyncio
 from apps.conversation_intelligence import ConversationIntelligenceService
 
 router = APIRouter(prefix="/api/analytics/conversation-batch")
+
+
+def _theme_filter(themes: List[str]) -> Tuple[str, Dict[str, str]]:
+    """SQL fragment + bound params for "content mentions any of these themes".
+
+    Themes come from the query string; they must stay out of the SQL text.
+    """
+    if not themes:
+        return "", {}
+    clauses = " OR ".join(f"m.content ILIKE :theme{i}" for i in range(len(themes)))
+    return f"AND ({clauses})", {f"theme{i}": f"%{t}%" for i, t in enumerate(themes)}
 
 
 @router.post("/batch-analyze-smart")
@@ -370,10 +381,7 @@ async def analyze_priority_conversations(
             service = ConversationIntelligenceService()
             
             # Build smart query to find priority conversations
-            theme_conditions = ""
-            if priority_themes:
-                theme_keywords = " OR ".join([f"m.content ILIKE '%{theme}%'" for theme in priority_themes])
-                theme_conditions = f"AND ({theme_keywords})"
+            theme_conditions, theme_params = _theme_filter(priority_themes)
             
             query = text(f"""
                 SELECT DISTINCT c.id, c.session_id, c.created_at, 
@@ -398,7 +406,8 @@ async def analyze_priority_conversations(
             with engine.connect() as conn:
                 result = conn.execute(query, {
                     "min_messages": min_messages,
-                    "limit": limit
+                    "limit": limit,
+                    **theme_params,
                 })
                 
                 conversations = [

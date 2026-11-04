@@ -2,11 +2,13 @@ import asyncio
 import json
 from unittest.mock import AsyncMock, patch
 
+import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from main import app
 from routes import uploads as uploads_module
 from routes.bulk_import import bulk_manager
-from routes.uploads import _read_tus_info, _remap_path
+from routes.uploads import _read_tus_info
 
 client = TestClient(app)
 
@@ -99,16 +101,43 @@ def test_replay_endpoint_redispatches_existing_file(tmp_path):
         mock_dispatch.assert_awaited_once()
 
 
-def test_remap_path_rewrites_data_prefix_to_tus_uploads():
-    """Finding 2a: exercise the actual remap branch of _remap_path — the
-    existing hook test only ever passes a tmp_path-based path (never
-    starting with /data), so only the no-op passthrough branch ran."""
-    assert _remap_path("/data/1234-5678") == "/tus_uploads/1234-5678"
-    assert _remap_path("/data/nested/dir/file.json") == "/tus_uploads/nested/dir/file.json"
+def _post_finish(upload):
+    return client.post(
+        "/api/uploads/tus-hook",
+        content=json.dumps({"Type": "post-finish", "Event": {"Upload": upload}}),
+    )
 
 
-def test_remap_path_passthrough_when_no_data_prefix():
-    assert _remap_path("/some/other/path") == "/some/other/path"
+def test_post_finish_ignores_the_storage_path_in_the_request():
+    """The hook is reachable by anything that can reach the API, so the file
+    it imports (and then deletes) must come from the upload ID, never from a
+    path the caller supplies."""
+    with patch("routes.uploads._dispatch_by_type", new_callable=AsyncMock) as mock_dispatch:
+        resp = _post_finish({
+            "ID": "abc123",
+            "MetaData": {"upload_type": "bulk_import"},
+            "Storage": {"Path": "/app/.env"},
+        })
+        assert resp.status_code == 200
+        assert mock_dispatch.await_args.kwargs["file_path"] == "/tus_uploads/abc123"
+
+
+@pytest.mark.parametrize("bad_id", ["../app/.env", "/app/.env", "..", "", "a/b"])
+def test_post_finish_rejects_an_upload_id_that_is_a_path(bad_id):
+    with patch("routes.uploads._dispatch_by_type", new_callable=AsyncMock) as mock_dispatch:
+        resp = _post_finish({
+            "ID": bad_id,
+            "MetaData": {"upload_type": "bulk_import"},
+            "Storage": {"Path": "/tus_uploads/whatever"},
+        })
+        assert resp.status_code == 400
+        mock_dispatch.assert_not_awaited()
+
+
+def test_read_tus_info_rejects_an_upload_id_that_is_a_path():
+    with pytest.raises(HTTPException) as exc:
+        _read_tus_info("..")
+    assert exc.value.status_code == 400
 
 
 def test_read_tus_info_parses_real_info_file(tmp_path, monkeypatch):
