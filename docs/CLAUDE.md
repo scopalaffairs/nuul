@@ -101,8 +101,8 @@ knowing:
 ```
 FastAPI 0.104.1                 # Modern async web framework
 PostgreSQL 15 + pgvector        # Primary database with vector support  
-qdrant-client 1.6.4            # Client pin. The SERVER runs qdrant/qdrant:latest
-                               # (1.18.x on the Pi) — the two are not the same number
+qdrant-client 1.6.4            # Client pin. The SERVER is pinned in docker-compose.yml
+                               # (qdrant/qdrant:v1.19.1) — the two are not the same number
 
 SQLAlchemy 2.0.23              # Modern ORM with async support
 Pydantic 2.5.0                 # Data validation and serialization

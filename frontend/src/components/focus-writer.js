@@ -89,6 +89,7 @@ export class FocusWriter {
     this.isDirty = false;
     this.changeVersion = 0;
     this._saveInFlight = null;
+    this._flushOnHide();
 
     /**
      * Resolves once init() has finished — i.e. once `this.editor` exists.
@@ -1509,6 +1510,16 @@ export class FocusWriter {
     }, this.autosaveDelay);
   }
 
+  // A phone freezes timers once the page is hidden, and closing a tab drops the
+  // pending autosave timer: save what was typed since the last autosave now.
+  _flushOnHide() {
+    // save() already toasts a failure; there is nobody left to tell here.
+    const flush = () => this.isDirty && this.flushAutosave().catch(() => {});
+    const { signal } = (this._stopHide = new AbortController());
+    document.addEventListener("visibilitychange", () => document.hidden && flush(), { signal });
+    window.addEventListener("pagehide", flush, { signal });
+  }
+
   async flushAutosave() {
     clearTimeout(this.autosaveTimer);
     this.autosaveTimer = null;
@@ -1823,6 +1834,7 @@ export class FocusWriter {
       this.editor.destroy();
     }
     clearTimeout(this.autosaveTimer);
+    this._stopHide?.abort();
     // Without this, a pending 80ms caret-scroll timer (scheduled from
     // selectionUpdate, see the constructor) can fire after destroy() and
     // scroll a REPLACEMENT FocusWriter/editor instance via its global

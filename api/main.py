@@ -18,6 +18,7 @@ from config import get_environment_settings
 from core.container import configure_container_from_env
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from websocket_manager import ws_manager
 
 # Configure logging
@@ -148,13 +149,32 @@ logger.info("✅ All routes registered")
 
 # Health check endpoint
 @app.get("/health", tags=["System"])
-async def health_check():
+def health_check():
     """
     Comprehensive health check for the API.
 
     Returns system status, version info, architecture details, and resilience status.
+    503 when the database does not answer: the Docker healthcheck calls this with
+    `curl -f`, so an outage must not read as healthy. Plain `def` on purpose —
+    FastAPI runs it in a worker thread, so a slow database cannot stall the event loop.
     """
     from infrastructure.resilience import get_all_circuit_breaker_status
+    from models import engine
+    from sqlalchemy import text
+
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+    except Exception as exc:
+        logger.error(f"Health check: database unreachable: {exc}")
+        return JSONResponse(
+            status_code=503,
+            content={
+                "status": "unhealthy",
+                "database": "unreachable",
+                "timestamp": datetime.utcnow().isoformat(),
+            },
+        )
 
     # Get circuit breaker status
     circuit_breakers = get_all_circuit_breaker_status()

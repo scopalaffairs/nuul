@@ -48,7 +48,7 @@ import main
 
 BASE = Path(__file__).parent
 # No context manager -> lifespan/startup background tasks are not triggered.
-# /, /health and the OpenAPI schema do not touch the database.
+# / and the OpenAPI schema do not touch the database; /health does (SELECT 1).
 client = TestClient(main.app)
 
 

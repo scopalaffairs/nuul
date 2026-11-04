@@ -171,7 +171,9 @@ services:
     restart: unless-stopped
 
   qdrant:
-    image: qdrant/qdrant:latest
+    # Pinned to what runs today (1.19.1 on the Pi). `latest` moves on every pull, and
+    # storage written by a newer server may not open on an older one. Bump on purpose.
+    image: qdrant/qdrant:v1.19.1
     container_name: agentic-qdrant
     volumes:
       - ./volumes/qdrant:/qdrant/storage
