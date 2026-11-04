@@ -328,7 +328,7 @@ DATABASE_URL=postgresql://...            # Database connection
 # Optional
 QDRANT_URL=http://qdrant:6333           # Vector database
 ENVIRONMENT=development                  # Environment mode
-CORS_ORIGINS=*                          # CORS configuration
+CORS_ORIGINS=http://localhost:5173        # CORS allowed origins (never * — there is no login)
 ```
 
 ### Configuration Management

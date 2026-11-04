@@ -60,13 +60,15 @@ app = FastAPI(
 )
 
 # CORS Middleware — origins from CORS_ORIGINS env (comma-separated).
-# Default "*" reproduces the previous hardcoded behavior; production can pin
-# explicit origins without a code change (docker-compose already passes CORS_ORIGINS).
-_cors_origins = [o.strip() for o in os.getenv("CORS_ORIGINS", "*").split(",") if o.strip()]
+# Not "*": with no login, "*" lets any website open in the browser read and
+# change the notes. The frontend only needs CORS from localhost:5173 (it calls
+# http://localhost:8000 there); anywhere else it goes same-origin through nginx.
+_cors_origins = [
+    o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",") if o.strip()
+]
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_cors_origins,
-    allow_credentials=True,
     allow_methods=[
         "GET",
         "POST",

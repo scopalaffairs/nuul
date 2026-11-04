@@ -30,12 +30,6 @@ class Settings(BaseSettings):
     api_version: str = "1.0.0"
     api_description: str = "API for agentic knowledge management and analytics"
 
-    # CORS Settings
-    cors_origins: list = ["*"]
-    cors_allow_credentials: bool = True
-    cors_allow_methods: list = ["*"]
-    cors_allow_headers: list = ["*"]
-
     # Analytics Settings
     clustering_temp_dir: str = "/tmp"
     max_search_results: int = 50
@@ -80,10 +74,6 @@ class ProductionSettings(Settings):
     """Production environment settings."""
 
     debug: bool = False
-    cors_origins: list = [
-        "https://your-frontend-domain.com",
-        "https://api.your-domain.com",
-    ]
 
 
 class TestSettings(Settings):
