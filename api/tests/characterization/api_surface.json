@@ -118,6 +118,9 @@
     "/api/conversations": [
       "GET"
     ],
+    "/api/conversations/overview": [
+      "GET"
+    ],
     "/api/conversations/{conversation_id}": [
       "GET"
     ],

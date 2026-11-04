@@ -84,6 +84,30 @@ class ConversationResponse(BaseModel):
     message_count: int
 
 
+class ConversationOverviewCounts(BaseModel):
+    human: int
+    assistant: int
+    steps: int
+
+
+class ConversationOverviewItem(BaseModel):
+    id: str
+    title: Optional[str] = None
+    provider: str
+    project: Optional[str] = None
+    started_at: Optional[datetime] = None
+    last_message_at: Optional[datetime] = None
+    counts: ConversationOverviewCounts
+    message_count: int
+
+
+class ConversationOverviewResponse(BaseModel):
+    items: List[ConversationOverviewItem]
+    total: int
+    limit: int
+    offset: int
+
+
 # Analytics Models
 class AnalyticsStatus(BaseModel):
     status: str
