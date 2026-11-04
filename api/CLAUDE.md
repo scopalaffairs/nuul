@@ -418,7 +418,7 @@ python scripts/init_db.py health
 
 ### Development Workflow
 
-1. **Code Changes**: Edit Python files (auto-reload enabled)
+1. **Code Changes**: Edit Python files. Auto-reload is opt-in (`UVICORN_RELOAD=1` in `api/.env`); without it run `docker compose restart api` to pick changes up
 2. **Database Changes**: Update `models.py` and run migration
 3. **API Testing**: Use `/docs` endpoint for interactive testing
 4. **Integration Testing**: Run `test_api.py` suite
