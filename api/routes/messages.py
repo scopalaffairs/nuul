@@ -1029,7 +1029,7 @@ async def process_edge_building(message_id: str, revision_id: Optional[str] = No
 
         # Build edges using KBEdgeBuilder
         start_time = datetime.now()
-        builder = KBEdgeBuilder(k=12, min_weight=0.1)
+        builder = KBEdgeBuilder()
         edges_created, edges_updated = await builder._compute_edges_for_message(db, message)
         computation_time_ms = int((datetime.now() - start_time).total_seconds() * 1000)
 
