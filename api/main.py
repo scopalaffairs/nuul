@@ -357,6 +357,33 @@ async def batch_classify_unclassified_messages():
             logger.error(f"Batch classification error: {e}")
 
 
+# A note whose deep analysis fails this often is skipped until the next restart.
+_DEEP_ANALYSIS_MAX_FAILURES = 3
+
+
+def _deep_analysis_candidates(db, skip_ids):
+    """Newest unanalysed user notes that have KB edges, minus the ones that keep failing."""
+    from sqlalchemy import text
+
+    return db.execute(
+        text(
+            """
+            SELECT DISTINCT m.id, m.content, m.created_at
+            FROM messages m
+            JOIN kb_edge e ON e.source_id = m.id
+            WHERE m.deep_analyzed_at IS NULL
+                AND m.role = 'user'
+                AND LENGTH(TRIM(m.content)) >= 20
+                AND m.embedding IS NOT NULL
+                AND m.id::text != ALL(:skip)
+            ORDER BY m.created_at DESC
+            LIMIT 20
+            """
+        ),
+        {"skip": list(skip_ids)},
+    ).fetchall()
+
+
 # Background task: Deep connection analysis (Layer 2)
 async def batch_deep_analyze_messages():
     """
@@ -369,7 +396,6 @@ async def batch_deep_analyze_messages():
     from apps.deep_connection_analyzer import DeepConnectionAnalyzer
     from apps.message_intelligence import MessageIntelligenceService
     from models import Message, get_db
-    from sqlalchemy import text
 
     # Initialize deep analyzer
     intelligence_service = MessageIntelligenceService()
@@ -380,6 +406,8 @@ async def batch_deep_analyze_messages():
         min_confidence_threshold=0.6,
     )
 
+    failures = {}  # message id -> failed attempts since this process started
+
     while True:
         try:
             await asyncio.sleep(3600)  # 1 hour
@@ -388,21 +416,8 @@ async def batch_deep_analyze_messages():
             try:
                 # Find messages needing deep analysis
                 # Priority: Messages with KB edges but no deep analysis yet
-                query = text(
-                    """
-                    SELECT DISTINCT m.id, m.content, m.created_at
-                    FROM messages m
-                    JOIN kb_edge e ON e.source_id = m.id
-                    WHERE m.deep_analyzed_at IS NULL
-                        AND m.role = 'user'
-                        AND LENGTH(TRIM(m.content)) >= 20
-                        AND m.embedding IS NOT NULL
-                    ORDER BY m.created_at DESC
-                    LIMIT 20
-                """
-                )
-                result = db.execute(query)
-                messages_to_analyze = result.fetchall()
+                skip = [i for i, n in failures.items() if n >= _DEEP_ANALYSIS_MAX_FAILURES]
+                messages_to_analyze = _deep_analysis_candidates(db, skip)
 
                 if messages_to_analyze:
                     logger.info(
@@ -444,10 +459,13 @@ async def batch_deep_analyze_messages():
                             if message:
                                 message.deep_analyzed_at = datetime.utcnow()
                                 db.commit()
+                            failures.pop(str(message_id), None)
 
                         except Exception as e:
+                            failures[str(row.id)] = failures.get(str(row.id), 0) + 1
                             logger.error(
-                                f"Deep analysis failed for message {row.id}: {e}"
+                                f"Deep analysis failed for message {row.id} "
+                                f"(attempt {failures[str(row.id)]}/{_DEEP_ANALYSIS_MAX_FAILURES}): {e}"
                             )
                             db.rollback()
 
