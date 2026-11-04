@@ -5,6 +5,9 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException
 
 router = APIRouter(prefix="/api/analytics")
 
+# shortcut: per-process flag, enough for the single uvicorn worker; use a lock file if workers > 1.
+_refresh_running = False
+
 
 @router.get("/clusters")
 async def get_current_clusters():
@@ -72,8 +75,14 @@ async def refresh_clusters(background_tasks: BackgroundTasks):
     """
     import subprocess
 
+    global _refresh_running
+    if _refresh_running:
+        return {"status": "already_running", "message": "Clustering is already running."}
+    _refresh_running = True
+
     def run_clustering_job():
         """Background task to run clustering script"""
+        global _refresh_running
         try:
             print("🔄 Starting clustering job...")
             result = subprocess.run(
@@ -94,6 +103,8 @@ async def refresh_clusters(background_tasks: BackgroundTasks):
             print("❌ Clustering job timeout (exceeded 10 minutes)")
         except Exception as e:
             print(f"❌ Clustering job error: {e}")
+        finally:
+            _refresh_running = False
 
     # Add to background tasks
     background_tasks.add_task(run_clustering_job)
