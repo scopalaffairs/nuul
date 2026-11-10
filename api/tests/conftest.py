@@ -7,6 +7,7 @@ shared fixtures and configuration for all tests.
 
 import pytest
 import os
+import uuid
 from datetime import datetime
 
 
@@ -25,6 +26,50 @@ def unique_session_id(test_timestamp):
     """Generate unique session ID for each test."""
     import random
     return f"test_{test_timestamp}_{random.randint(1000, 9999)}"
+
+
+class Notes:
+    """Notes created through the API for one test and deleted after it."""
+
+    def __init__(self, client):
+        self.client = client
+        self.session_id = f"test_notes_{uuid.uuid4().hex}"
+        self._created = []
+
+    def create(self, content, **fields):
+        response = self.client.post(
+            "/api/messages",
+            json={"session_id": self.session_id, "content": content, **fields},
+            params={"auto_embed": "false"},
+        )
+        assert response.status_code == 200, response.text
+        note = response.json()
+        self._created.append(note["message_id"])
+        return note
+
+    def correct(self, note, content):
+        response = self.client.put(
+            f"/api/messages/{note['message_id']}",
+            json={"content": content, "base_revision_id": note["revision_id"]},
+            params={"auto_embed": "false"},
+        )
+        assert response.status_code == 200, response.text
+        return response.json()["revision_id"]
+
+    def delete(self, note):
+        self.client.delete(f"/api/messages/{note['message_id']}", params={"force": "true"})
+
+    def cleanup(self):
+        for message_id in self._created:
+            self.client.delete(f"/api/messages/{message_id}", params={"force": "true"})
+
+
+@pytest.fixture
+def notes(client):
+    """Needs a `client` fixture from the requesting test module."""
+    created = Notes(client)
+    yield created
+    created.cleanup()
 
 
 # Pytest markers
