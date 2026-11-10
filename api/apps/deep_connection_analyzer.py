@@ -30,6 +30,14 @@ from models import Message, KBEdge, get_db
 logger = logging.getLogger(__name__)
 
 
+def revisions_before_analysis(db: Session, message_id: UUID) -> Dict[UUID, UUID]:
+    rows = db.execute(text("""
+        SELECT m.id, m.current_revision_id FROM messages m
+        WHERE m.id = :id OR m.id IN (SELECT target_id FROM kb_edge WHERE source_id = :id)
+    """), {"id": str(message_id)})
+    return {row.id: row.current_revision_id for row in rows}
+
+
 def mark_deep_analyzed_if_unchanged(db: Session, message_id: UUID, analyzed_revision_id: UUID) -> None:
     db.query(Message).filter(
         Message.id == message_id,
@@ -408,7 +416,7 @@ Return JSON:
         message_id: UUID,
         deep_connections: List[Dict],
         db: Session,
-        source_revision_id: UUID,
+        revisions: Dict[UUID, UUID],
     ) -> int:
         """
         Update KB edges with deep analysis results
@@ -437,9 +445,10 @@ Return JSON:
                     logger.warning(f"Edge not found: {message_id} -> {target_id}")
                     continue
 
-                target_revision_id = conn.get("target_revision_id") or db.query(
-                    Message.current_revision_id
-                ).filter(Message.id == target_id).scalar()
+                source_revision_id = revisions[message_id]
+                target_revision_id = revisions.get(target_id)
+                if target_revision_id is None:
+                    continue
                 changed = changed_revisions(db, [
                     source_revision_id, target_revision_id,
                     edge.deep_source_revision_id, edge.deep_target_revision_id,

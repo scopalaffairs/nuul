@@ -162,14 +162,19 @@ async def get_pending_suggestions(
 
     results = db.execute(query, {"message_id": str(msg_uuid)}).fetchall()
     changed = {str(r) for r in changed_revisions(
-        db, [(row.suggestion_metadata or {}).get("source_revision_id") for row in results]
+        db, [
+            (row.suggestion_metadata or {}).get(key)
+            for row in results for key in ("source_revision_id", "target_revision_id")
+        ]
     )}
 
     suggestions = []
     for row in results:
         metadata = row.suggestion_metadata or {}
         suggestions.append({
-            "needs_review": metadata.get("source_revision_id") in changed,
+            "needs_review": bool(
+                {metadata.get("source_revision_id"), metadata.get("target_revision_id")} & changed
+            ),
             "edge_id": str(row.id),
             "target_id": str(row.target_id),
             "target_content": row.target_content[:200],

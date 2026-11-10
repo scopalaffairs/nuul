@@ -14,7 +14,11 @@ from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from apps.deep_connection_analyzer import DeepConnectionAnalyzer, mark_deep_analyzed_if_unchanged
+from apps.deep_connection_analyzer import (
+    DeepConnectionAnalyzer,
+    mark_deep_analyzed_if_unchanged,
+    revisions_before_analysis,
+)
 from apps.interpretations import changed_revisions
 from apps.message_intelligence import MessageIntelligenceService
 from models import Message, get_db
@@ -90,9 +94,7 @@ async def trigger_deep_analysis(
 
         db_session = next(get_db())
         try:
-            source_revision_id = db_session.query(Message.current_revision_id).filter(
-                Message.id == message_id
-            ).scalar()
+            revisions = revisions_before_analysis(db_session, message_id)
             # Perform deep analysis
             deep_connections = await deep_analyzer.analyze_message_batch(
                 message_id=message_id,
@@ -106,10 +108,10 @@ async def trigger_deep_analysis(
                     message_id=message_id,
                     deep_connections=deep_connections,
                     db=db_session,
-                    source_revision_id=source_revision_id,
+                    revisions=revisions,
                 )
 
-                mark_deep_analyzed_if_unchanged(db_session, message_id, source_revision_id)
+                mark_deep_analyzed_if_unchanged(db_session, message_id, revisions[message_id])
 
                 logger.info(
                     f"✅ Deep analysis completed: {len(deep_connections)} connections, "

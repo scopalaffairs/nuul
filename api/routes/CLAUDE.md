@@ -338,7 +338,8 @@ limits are in `docs/SOURCE_REVISION_REVIEW.md`.
 | `POST` | `/api/interpretations/{id}/evidence/{evidence_id}/review` | Body `{verdict}`: `still_supports` or `no_longer_supports`. Repeating a verdict changes nothing; a different verdict on a retired row is 409. |
 
 `kind` is `claim`, `interpretation`, `decision` or `proposal`. A `decision`
-needs `author: "user"`, and only a decision may replace a decision.
+needs `author: "user"`, only a decision may replace a decision, and a decision
+is replaced once (409 `already_replaced` otherwise).
 
 The same module's `changed_revisions()` feeds new response fields elsewhere:
 `revision_id`, `role`, `tags_need_review`, `interpretations` and the `as_of`

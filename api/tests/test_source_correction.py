@@ -366,3 +366,58 @@ def test_a_pending_suggestion_says_when_its_note_changed_since(client, notes):
     assert [p["needs_review"] for p in pending()] == [False]
     notes.correct(s1, "Messprotokoll (korrigiert): Pumpe P1 fördert 25 l/min.")
     assert [p["needs_review"] for p in pending()] == [True]
+
+
+def test_a_pending_suggestion_says_when_its_target_changed_since(client, notes):
+    from apps.kb_suggestion_service import KBSuggestionService
+    from models import SessionLocal
+
+    s1 = notes.create("Messprotokoll: Pumpe P1 fördert 40 l/min.")
+    s2 = notes.create("Datenblatt des Herstellers: Pumpe P1 hat eine Nennleistung von 40 l/min.")
+    db = SessionLocal()
+    try:
+        asyncio.run(KBSuggestionService().create_suggested_edges(
+            db, uuid.UUID(s1["message_id"]),
+            [{"target_id": s2["message_id"], "reason": "Beide nennen 40 l/min", "confidence": 0.9}],
+            s1["revision_id"],
+        ))
+    finally:
+        db.close()
+
+    notes.correct(s2, "Datenblatt (korrigiert): Nennleistung 25 l/min.")
+
+    pending = client.get(f"/api/kb/{s1['message_id']}/pending-suggestions").json()
+    assert [p["needs_review"] for p in pending["pending_suggestions"]] == [True]
+
+
+def test_deep_analysis_during_an_edit_of_the_other_note_is_marked(client, notes, monkeypatch):
+    import routes.deep_analysis as deep_analysis
+    from main import app
+
+    s1 = notes.create("Messprotokoll: Pumpe P1 fördert 40 l/min.")
+    s2 = notes.create("Datenblatt des Herstellers: Pumpe P1 hat eine Nennleistung von 40 l/min.")
+    _edge(s1, s2)
+
+    async def analyse_while_the_other_note_is_edited(self, message_id, top_k, db):
+        await asyncio.to_thread(
+            type(notes)(TestClient(app)).correct, s2, "Datenblatt (korrigiert): Nennleistung 25 l/min."
+        )
+        return [{
+            "target_id": s2["message_id"],
+            "connection_type": "confirms",
+            "relationship_axis": ["pump", "flow"],
+            "explanation": "Both notes report 40 l/min.",
+            "suggested_weight_boost": 0.2,
+        }]
+
+    monkeypatch.setattr(
+        deep_analysis.DeepConnectionAnalyzer, "analyze_message_batch",
+        analyse_while_the_other_note_is_edited,
+    )
+    client.post(f"/api/deep-analysis/analyze/{s1['message_id']}")
+
+    connections = client.get(f"/api/deep-analysis/connections/{s1['message_id']}").json()
+    assert [c["needs_review"] for c in connections["deep_connections"]] == [True]
+    graph = client.get(f"/api/kb/{s1['message_id']}/ego-graph").json()
+    assert [e["deep_needs_review"] for e in graph["edges"]] == [True]
+

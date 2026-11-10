@@ -81,6 +81,13 @@ def revisions_at(db: Session, message_ids: Iterable, as_of: Optional[datetime] =
     return {str(row.message_id): {"id": str(row.id), "content": row.content} for row in rows}
 
 
+def _canonical_id(value) -> Optional[str]:
+    try:
+        return str(UUID(str(value)))
+    except ValueError:
+        return None
+
+
 def _copy_of_roots(db: Session, message_ids: List[str]) -> Dict[str, str]:
     parent: Dict[str, Optional[str]] = {}
     current = {m: m for m in message_ids}
@@ -89,7 +96,7 @@ def _copy_of_roots(db: Session, message_ids: List[str]) -> Dict[str, str]:
         missing = {c for c in current.values() if c not in parent}
         if missing:
             for row in db.query(Message.id, Message.meta).filter(Message.id.in_(missing)):
-                parent[str(row.id)] = (row.meta or {}).get("copy_of")
+                parent[str(row.id)] = _canonical_id((row.meta or {}).get("copy_of"))
             for c in missing:
                 parent.setdefault(c, None)
         moved = False
@@ -252,7 +259,7 @@ def _uuid(value, what: str) -> UUID:
         raise Invalid(f"Invalid {what}")
 
 
-def _pin_notes(db: Session, interpretation_id: UUID, evidence: List[dict]) -> None:
+def _pin_notes(db: Session, interpretation_id: UUID, evidence: List[dict], now: datetime) -> None:
     message_ids = [_uuid(e.get("message_id"), "message_id") for e in evidence]
     if len(set(message_ids)) != len(message_ids):
         raise Invalid("The same note is cited twice")
@@ -261,7 +268,6 @@ def _pin_notes(db: Session, interpretation_id: UUID, evidence: List[dict]) -> No
     notes = {
         m.id: m for m in db.query(Message).filter(Message.id.in_(message_ids)).with_for_update()
     } if message_ids else {}
-    now = datetime.utcnow()
     for message_id, e in zip(message_ids, evidence):
         note = notes.get(message_id)
         if note is None:
@@ -305,6 +311,11 @@ def create_interpretation(
             raise Invalid("Unknown replaces_id")
         if kind != "decision" or replaced.kind != "decision":
             raise Invalid("Only a decision replaces a decision")
+        replaced_by = db.query(Interpretation.id).filter(
+            Interpretation.replaces_id == replaced.id
+        ).scalar()
+        if replaced_by:
+            raise Conflict({"code": "already_replaced", "replaced_by_id": str(replaced_by)})
     now = datetime.utcnow()
     row = Interpretation(
         kind=kind, statement=statement, author=author,
@@ -316,7 +327,7 @@ def create_interpretation(
     )
     db.add(row)
     db.flush()
-    _pin_notes(db, row.id, list(evidence))
+    _pin_notes(db, row.id, list(evidence), now)
     return row
 
 

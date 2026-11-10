@@ -224,6 +224,9 @@ class KBSuggestionService:
                 "confidence": confidence,
                 "suggested_at": datetime.utcnow().isoformat(),
                 "source_revision_id": source_revision_id,
+                "target_revision_id": str(db.query(Message.current_revision_id).filter(
+                    Message.id == target_id
+                ).scalar()),
             }
 
             if existing_edge:

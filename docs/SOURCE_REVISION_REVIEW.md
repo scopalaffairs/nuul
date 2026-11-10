@@ -25,8 +25,8 @@ carried version columns. The columns did not mean what they appeared to mean.
 
 Each finding below was reproduced by a test against commit `9029a7d` before any code changed.
 The tests are `api/tests/test_source_correction.py` and `api/tests/test_interpretations.py`.
-Of the 26 tests that existed then, 24 failed and 2 passed. Three more tests were added
-during review, so the files hold 29 today.
+Of the 26 tests that existed then, 24 failed and 2 passed. More tests were added during review and after an adversarial review, so the files hold
+34 today.
 
 | Finding at `9029a7d` | Evidence |
 |---|---|
@@ -104,7 +104,9 @@ No model re-evaluates anything. A person gives the verdict.
 `kind` and `author` are stored with the statement and never inferred. A `decision` must have
 `author = user`; the database refuses anything else. Only a decision may replace a decision.
 So an assistant proposal cannot displace a user decision, and a later user decision that names
-the earlier one does. The replaced decision stays readable with `replaced_by_id` set.
+the earlier one does. The replaced decision stays readable with `replaced_by_id` set. A
+decision is replaced once: a second attempt returns 409 with `code: already_replaced` and the
+id to replace instead, so the chain never forks.
 
 A `claim` records that the cited notes say something. `supported` means "the cited versions
 are still current and none speaks against it". It never means "true".
@@ -125,8 +127,9 @@ else is `null` with basis `unknown`.
 ### Dependent sources
 
 A note that is a copy of another says so in `messages.meta.copy_of`, set when the note is
-created. `support.independent` counts groups of notes that share one origin, so three copies
-and their origin count once. Two notes with similar text and no `copy_of` count twice.
+created and stored in canonical UUID form whatever spelling the caller used.
+`support.independent` counts groups of notes that share one origin, so three copies and
+their origin count once. Two notes with similar text and no `copy_of` count twice.
 Nothing detects copies automatically.
 
 ### Canvas
@@ -156,10 +159,10 @@ Both sides of a contradiction are returned with their text. No field picks a win
 | Lexical index | reads live `messages.content`; always current (unchanged) |
 | Embedding and vector index | the edit clears the embedding; a late job for an old version writes nothing (unchanged) |
 | Edge build | locks the note row first, writes nothing if the note has moved on since the build was started, and stamps the versions it read. The note is locked before any edge because `DELETE /api/messages/{id}` takes its locks in that order; the reverse order could deadlock. |
-| Deep analysis | stamps the versions it analysed in `kb_edge.deep_*_revision_id`; sets `deep_analyzed_at` only if the note has not moved; never replaces a current explanation with one for an older version |
+| Deep analysis | reads the versions of the note and of every target before the model runs and stamps them in `kb_edge.deep_*_revision_id`; sets `deep_analyzed_at` only if the note has not moved; never replaces a current explanation with one for an older version |
 | Suggestion cache | key built from version ids, so an old entry cannot match a changed note |
-| Suggestions | a new suggestion keeps the user's dismissal or confirmation |
-| Classification | records the version it classified; skips the write if the note has moved |
+| Suggestions | a new suggestion keeps the user's dismissal or confirmation; each suggestion records the versions of both notes |
+| Classification | the save path records the version it classified and skips the write if the note has moved; the hourly batch and the ChatGPT import record the version they read |
 | Trigger `bind_kb_edge_revisions` | fills a missing version on INSERT only; never runs on UPDATE |
 
 Background jobs are still in-process `BackgroundTasks` and are lost on restart. A lost job
@@ -232,7 +235,8 @@ ssh scopallab "$PSQL -d postgres -c 'DROP DATABASE $DB WITH (FORCE)'"
 | A statement appears in search only through the notes it cites. | A statement without evidence is reachable by id only. |
 | `as_of` search matches on today's text and then shows the version from then. | A word that only the old version contained does not find the note. |
 | Every autosave version of a cited note sets its statements to `needs_review`. | Statements flip while the user is still typing, and each needs a verdict. |
-| Deleting a cited note keeps the evidence row with an empty reference. | The statement reports `source_deleted`; the text is gone with the note. |
+| Deleting a cited note keeps the evidence row with an empty reference. | The statement reports `source_deleted`; the text is gone with the note. This also holds for `as_of` before the deletion, because the past state cannot be rebuilt without the text. |
+| Bulk-import classification (`routes/bulk_import.py`) still takes its version from the insert trigger. | A note edited while its import is being classified gets tags stamped with the newer version. |
 | A Canvas connection has no version until it is promoted. | An edit to a card's note leaves the board's connection unmarked. |
 | Old `kb_edge` version values are left as they are. | Some older edges are not flagged although their notes changed. |
 | Conversation summaries, `lookup_cache` and Work nodes carry no version. | Their text can describe an older note without saying so. |

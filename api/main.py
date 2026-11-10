@@ -283,7 +283,7 @@ async def batch_classify_unclassified_messages():
                 # Find unclassified messages
                 query = text(
                     """
-                    SELECT m.id, m.content
+                    SELECT m.id, m.content, m.current_revision_id
                     FROM messages m
                     LEFT JOIN classifications c ON c.message_id = m.id
                     WHERE c.id IS NULL
@@ -319,6 +319,7 @@ async def batch_classify_unclassified_messages():
                             # Store classification
                             classification = Classification(
                                 message_id=uuid.UUID(str(row.id)),
+                                revision_id=row.current_revision_id,
                                 intent=classification_data.get("intent", "unknown"),
                                 confidence=int(round((classification_data.get("confidence") or 0) * 100)),
                                 summary=classification_data.get("summary", ""),
@@ -414,6 +415,7 @@ async def batch_deep_analyze_messages():
     from apps.deep_connection_analyzer import (
         DeepConnectionAnalyzer,
         mark_deep_analyzed_if_unchanged,
+        revisions_before_analysis,
     )
     from apps.message_intelligence import MessageIntelligenceService
     from models import Message, get_db
@@ -449,11 +451,7 @@ async def batch_deep_analyze_messages():
                     for row in messages_to_analyze:
                         try:
                             message_id = row.id
-                            source_revision_id = (
-                                db.query(Message.current_revision_id)
-                                .filter(Message.id == message_id)
-                                .scalar()
-                            )
+                            revisions = revisions_before_analysis(db, message_id)
 
                             # Perform deep analysis on top-K candidates
                             deep_connections = (
@@ -468,7 +466,7 @@ async def batch_deep_analyze_messages():
                                     message_id=message_id,
                                     deep_connections=deep_connections,
                                     db=db,
-                                    source_revision_id=source_revision_id,
+                                    revisions=revisions,
                                 )
 
                                 logger.info(
@@ -477,7 +475,7 @@ async def batch_deep_analyze_messages():
                                     f"{updated_count} edges updated"
                                 )
 
-                            mark_deep_analyzed_if_unchanged(db, message_id, source_revision_id)
+                            mark_deep_analyzed_if_unchanged(db, message_id, revisions[message_id])
                             failures.pop(str(message_id), None)
 
                         except Exception as e:

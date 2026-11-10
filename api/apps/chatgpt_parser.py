@@ -1023,6 +1023,7 @@ class ProductionChatGPTParser:
                         # Create classification record
                         classification = Classification(
                             message_id=message.id,
+                            revision_id=message.current_revision_id,
                             intent=classification_data.get("intent", "unknown"),
                             confidence=int(classification_data.get("confidence", 0) * 100),
                             summary=classification_data.get("summary", "")

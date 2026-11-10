@@ -350,3 +350,36 @@ def test_the_database_refuses_to_repoint_an_evidence_row(client, notes, interpre
         db.close()
 
     assert _pin(_view(client, i1), s1)["pinned_revision_id"] == s1["revision_id"]
+
+
+def test_a_copy_link_in_another_uuid_spelling_still_counts_once(client, notes, interpret):
+    o1 = notes.create("Studie Meyer 2024: Ausfallrate der Baureihe liegt bei 12 %.")
+    upper = notes.create("Kopie A: Ausfallrate der Baureihe liegt bei 12 %.",
+                         meta={"copy_of": o1["message_id"].upper()})
+    urn = notes.create("Kopie B: Ausfallrate der Baureihe liegt bei 12 %.",
+                       meta={"copy_of": f"urn:uuid:{o1['message_id']}"})
+
+    view = interpret("Ausfallrate 12 %", [(note, "supports") for note in (o1, upper, urn)])
+
+    assert view["support"]["independent"] == 1
+    assert view["support"]["groups"][0]["origin_message_id"] == o1["message_id"]
+
+
+def test_the_moment_of_recording_already_shows_the_evidence(client, notes, interpret):
+    x1 = notes.create("Die Halle ist seit 2019 in Betrieb.")
+    i1 = interpret("Die Halle ist seit 2019 in Betrieb", [(x1, "supports")])
+
+    assert _view(client, i1, as_of=i1["created_at"])["status"] == "supported"
+
+
+def test_a_decision_is_replaced_only_once(client, interpret):
+    first = interpret("Bestellung bei Lieferant A", kind="decision")
+    second = interpret("Bestellung bei Lieferant B", kind="decision", replaces_id=first["id"])
+
+    refused = interpret("Bestellung bei Lieferant C", expect=409,
+                        kind="decision", replaces_id=first["id"])
+
+    assert refused["detail"] == {"code": "already_replaced", "replaced_by_id": second["id"]}
+    third = interpret("Bestellung bei Lieferant C", kind="decision", replaces_id=second["id"])
+    assert _view(client, second)["current_decision"] is False
+    assert _view(client, third)["current_decision"] is True

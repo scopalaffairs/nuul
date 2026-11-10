@@ -41,7 +41,7 @@ CREATE TABLE IF NOT EXISTS interpretations (
         CHECK (kind <> 'decision' OR author = 'user')
 );
 
-CREATE INDEX IF NOT EXISTS idx_interpretations_replaces
+CREATE UNIQUE INDEX IF NOT EXISTS uq_interpretations_replaces
     ON interpretations(replaces_id) WHERE replaces_id IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_interpretations_promoted_from
     ON interpretations(promoted_from_canvas_id, promoted_from_connection_id)
