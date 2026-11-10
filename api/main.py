@@ -116,6 +116,7 @@ _ROUTE_REGISTRY = [
     ("routes.conversations", "router", {"tags": ["Conversations"]}, False),
     ("routes.canvas", "router", {"tags": ["Conversations"]}, False),
     ("routes.works", "router", {"tags": ["Works"]}, False),
+    ("routes.interpretations", "router", {"tags": ["Knowledge Graph"]}, False),
     ("routes.messages", "router", {"tags": ["Messages"]}, False),
     ("routes.media", "router", {"prefix": "/api/media", "tags": ["Media"]}, False),
     ("routes.analytics.clusters", "router", {"tags": ["Clustering & Duplicates"]}, False),

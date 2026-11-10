@@ -1415,6 +1415,15 @@ async def create_message(
     - Context panel shows related notes immediately after creation!
     """
 
+    copy_of = (message.meta or {}).get("copy_of")
+    if copy_of is not None:
+        try:
+            origin_exists = db.query(Message.id).filter(Message.id == uuid.UUID(str(copy_of))).first()
+        except ValueError:
+            origin_exists = None
+        if not origin_exists:
+            raise HTTPException(status_code=400, detail="meta.copy_of must name an existing note")
+
     # Find or create conversation
     conversation = (
         db.query(Conversation)
