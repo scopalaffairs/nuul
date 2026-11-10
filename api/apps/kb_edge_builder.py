@@ -22,7 +22,18 @@ from uuid import UUID
 from sqlalchemy import text, select, and_, or_, func
 from sqlalchemy.orm import Session
 
+from apps.interpretations import changed_revisions, lock_current_revisions
 from models import Message, KBEdge, KBEdgeUpdateLog, Classification, ClassificationTag, get_db
+
+
+STALE_REASON = "ältere Fassung"
+
+
+def _edge_needs_review(edge, changed) -> bool:
+    links_notes_not_versions = edge.origin == "manual"
+    if links_notes_not_versions:
+        return False
+    return edge.source_revision_id in changed or edge.target_revision_id in changed
 
 
 class KBEdgeBuilder:
@@ -179,6 +190,12 @@ class KBEdgeBuilder:
         if message.embedding is None:
             return 0, 0
 
+        source_revision_id = message.current_revision_id
+        locked_revision_id = lock_current_revisions(db, [message.id]).get(message.id)
+        if locked_revision_id != source_revision_id:
+            db.rollback()
+            return 0, 0
+
         # Get top-K semantic neighbors via pgvector
         semantic_neighbors = self._get_semantic_neighbors(db, message)
 
@@ -192,7 +209,7 @@ class KBEdgeBuilder:
         edges_created = 0
         edges_updated = 0
 
-        for neighbor_id, semantic_score in semantic_neighbors:
+        for neighbor_id, semantic_score, neighbor_revision_id in semantic_neighbors:
             if neighbor_id == message.id:
                 continue  # Skip self
 
@@ -234,6 +251,8 @@ class KBEdgeBuilder:
             stmt = insert(KBEdge).values(
                 source_id=message.id,
                 target_id=neighbor_id,
+                source_revision_id=source_revision_id,
+                target_revision_id=neighbor_revision_id,
                 weight=blended_weight,
                 semantic_weight=semantic_weight,
                 shared_tag_weight=shared_tag_weight,
@@ -254,6 +273,8 @@ class KBEdgeBuilder:
                     'shared_tag_weight': shared_tag_weight,
                     'conversation_weight': conversation_weight,
                     'reasons': reasons,
+                    'source_revision_id': stmt.excluded.source_revision_id,
+                    'target_revision_id': stmt.excluded.target_revision_id,
                     'updated_at': datetime.utcnow()
                 },
                 where=(KBEdge.origin != 'manual')
@@ -275,12 +296,12 @@ class KBEdgeBuilder:
         db: Session,
         message: Message,
         k: Optional[int] = None
-    ) -> List[Tuple[UUID, float]]:
+    ) -> List[Tuple[UUID, float, UUID]]:
         """
         Get top-K semantic neighbors using pgvector cosine similarity.
 
         Returns:
-            List of (message_id, similarity_score) tuples
+            List of (message_id, similarity_score, current_revision_id) tuples
         """
         if k is None:
             k = self.k
@@ -291,7 +312,8 @@ class KBEdgeBuilder:
         query = text("""
             SELECT
                 id,
-                1 - (embedding <=> CAST(:target_embedding AS vector)) as similarity
+                1 - (embedding <=> CAST(:target_embedding AS vector)) as similarity,
+                current_revision_id
             FROM messages
             WHERE
                 embedding IS NOT NULL
@@ -317,7 +339,7 @@ class KBEdgeBuilder:
             }
         )
 
-        return [(row[0], row[1]) for row in result]
+        return [(row[0], row[1], row[2]) for row in result]
 
     def _get_tag_idf(self, db: Session) -> Dict[str, float]:
         """
@@ -394,6 +416,9 @@ class KBEdgeBuilder:
                 KBEdge.weight >= min_weight
             )
         ).order_by(KBEdge.weight.desc()).limit(k).all()
+        changed = changed_revisions(
+            db, [r for e in edges for r in (e.source_revision_id, e.target_revision_id)]
+        )
 
         # Fetch message details
         related = []
@@ -405,7 +430,10 @@ class KBEdgeBuilder:
                     "content": target_msg.content[:200],  # Truncate for preview
                     "weight": edge.weight,
                     "reasons": edge.reasons,
-                    "created_at": target_msg.created_at.isoformat() if target_msg.created_at else None
+                    "created_at": target_msg.created_at.isoformat() if target_msg.created_at else None,
+                    "needs_review": _edge_needs_review(edge, changed),
+                    "source_revision_id": str(edge.source_revision_id),
+                    "target_revision_id": str(edge.target_revision_id),
                 })
 
         return related
@@ -425,6 +453,7 @@ class KBEdgeBuilder:
         """
         nodes = {}
         edges = []
+        edge_rows = []
         visited = set()
         seen_edge_ids = set()  # dedupe: at depth>=2 an edge's two endpoints can
         # both get processed by the BFS (once via the source_id match, once via
@@ -463,6 +492,7 @@ class KBEdgeBuilder:
                     if edge.id in seen_edge_ids:
                         continue
                     seen_edge_ids.add(edge.id)
+                    edge_rows.append(edge)
 
                     edges.append({
                         "source": str(edge.source_id),
@@ -486,6 +516,21 @@ class KBEdgeBuilder:
                         to_process.append((neighbor_id, current_depth + 1))
 
         from apps.cluster_lookup import attach_cluster_ids, get_cluster_map
+
+        changed = changed_revisions(db, [
+            r for e in edge_rows for r in (
+                e.source_revision_id, e.target_revision_id,
+                e.deep_source_revision_id, e.deep_target_revision_id,
+            )
+        ])
+        for edge, row in zip(edge_rows, edges):
+            deep_stamps = {edge.deep_source_revision_id, edge.deep_target_revision_id} - {None}
+            row["needs_review"] = _edge_needs_review(edge, changed)
+            row["deep_needs_review"] = bool(deep_stamps & changed) if deep_stamps else None
+            # shortcut: the visible marker rides in `reasons`, which Kontext already renders, because
+            # the entry bundle is 30 bytes under budget; switch to a badge on needs_review when it has room
+            if row["needs_review"] or row["deep_needs_review"]:
+                row["reasons"] = [*(edge.reasons or []), STALE_REASON]
 
         node_list = list(nodes.values())
         attach_cluster_ids(node_list, get_cluster_map())

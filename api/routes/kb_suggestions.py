@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import text
 from pydantic import BaseModel, Field
 
+from apps.interpretations import changed_revisions
 from models import get_db, Message, KBEdge
 from apps.kb_suggestion_service import (
     KBSuggestionService,
@@ -115,7 +116,7 @@ async def suggest_links(
     # Create edges if requested
     if request.create_edges and result.get('suggestions'):
         edge_ids = await service.create_suggested_edges(
-            db, msg_uuid, result['suggestions']
+            db, msg_uuid, result['suggestions'], result.get('source_revision_id')
         )
         result['edges_created'] = len(edge_ids)
         result['edge_ids'] = [str(eid) for eid in edge_ids]
@@ -159,12 +160,21 @@ async def get_pending_suggestions(
             AND (e.suggestion_metadata->>'dismissed' IS NULL OR (e.suggestion_metadata->>'dismissed')::boolean = false)
     """)
 
-    results = db.execute(query, {"message_id": str(msg_uuid)})
+    results = db.execute(query, {"message_id": str(msg_uuid)}).fetchall()
+    changed = {str(r) for r in changed_revisions(
+        db, [
+            (row.suggestion_metadata or {}).get(key)
+            for row in results for key in ("source_revision_id", "target_revision_id")
+        ]
+    )}
 
     suggestions = []
     for row in results:
         metadata = row.suggestion_metadata or {}
         suggestions.append({
+            "needs_review": bool(
+                {metadata.get("source_revision_id"), metadata.get("target_revision_id")} & changed
+            ) if metadata.get("source_revision_id") else None,
             "edge_id": str(row.id),
             "target_id": str(row.target_id),
             "target_content": row.target_content[:200],

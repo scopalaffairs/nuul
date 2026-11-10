@@ -22,6 +22,7 @@ from apps.canvas_connections import (
     CanvasConnection,
     parse_connections,
 )
+from apps.interpretations import Invalid, promote_connection
 from apps.canvas_membership import (
     CANVAS_KIND,
     DEFAULT_MEMBERSHIP,
@@ -32,7 +33,7 @@ from apps.canvas_membership import (
     writable_membership_names,
     read_doc,
 )
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from models import Conversation, get_db
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -310,6 +311,37 @@ async def update_canvas(canvas_id: str, payload: CanvasWrite, db: Session = Depe
     db.commit()
     db.refresh(conversation)
     return _respond(conversation)
+
+
+class PromoteIn(BaseModel):
+    statement: Optional[str] = None
+
+
+@router.post("/{canvas_id}/connections/{connection_id}/promote", response_model=dict, status_code=201)
+async def promote(
+    canvas_id: str,
+    connection_id: str,
+    payload: PromoteIn,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    """Promote a drawn connection to a KB interpretation (201), or return the one
+    it was already promoted to (200). The board document is not changed."""
+    conversation = _load_canvas(canvas_id, db)
+    connection = next(
+        (c for c in (read_doc(conversation) or {}).get("connections", []) if c.id == connection_id),
+        None,
+    )
+    if connection is None:
+        raise HTTPException(status_code=404, detail="Connection not found")
+    try:
+        view, created = promote_connection(db, conversation.id, connection, payload.statement)
+    except Invalid as err:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(err))
+    if not created:
+        response.status_code = 200
+    return view
 
 
 @router.delete("/{canvas_id}", response_model=dict)

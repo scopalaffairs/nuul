@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Optional
 
 import httpx
 from apps.browser_sources import browser_source_info
+from apps.interpretations import lock_current_revisions
 from apps.smart_classifier import classify_with_context, should_reclassify  # Smart classifier
 from apps.work_composition import current_work_references
 # Clustering imports intentionally absent: clustering is not auto-triggered on
@@ -65,7 +66,17 @@ def _revision_payload(revision: MessageRevision) -> dict:
     }
 
 
-async def process_classification(message_id: str, content: str, context: Optional[Dict] = None):
+def _lock_current_revision(db: Session, message_id: str) -> Optional[str]:
+    revision_id = lock_current_revisions(db, [message_id]).get(uuid.UUID(message_id))
+    return str(revision_id) if revision_id else None
+
+
+async def process_classification(
+    message_id: str,
+    content: str,
+    revision_id: str,
+    context: Optional[Dict] = None,
+):
     """
     Background task for classification using Smart Classifier
 
@@ -86,9 +97,14 @@ async def process_classification(message_id: str, content: str, context: Optiona
             model=OPENAI_MODEL
         )
 
+        if _lock_current_revision(db, message_id) != revision_id:
+            print(f"⚠️  Revision changed for {message_id}, skipping stale classification")
+            return
+
         # Store classification
         classification = Classification(
             message_id=uuid.UUID(message_id),
+            revision_id=uuid.UUID(revision_id),
             intent=classification_data.get("intent", "unknown"),
             confidence=int(round((classification_data.get("confidence") or 0) * 100)),
             summary=classification_data.get("summary"),
@@ -116,7 +132,8 @@ async def process_reclassification(
     message_id: str,
     original_content: str,
     new_content: str,
-    force: bool = False
+    revision_id: str,
+    force: bool = False,
 ):
     """
     Background task for re-classification on message edit
@@ -169,9 +186,14 @@ async def process_reclassification(
             model=OPENAI_MODEL
         )
 
+        if _lock_current_revision(db, message_id) != revision_id:
+            print(f"⚠️  Revision changed for {message_id}, skipping stale re-classification")
+            return
+
         # Update or create classification
         if original_classification_obj:
             # Update existing
+            original_classification_obj.revision_id = uuid.UUID(revision_id)
             original_classification_obj.intent = classification_data.get("intent", "unknown")
             original_classification_obj.confidence = int(round((classification_data.get("confidence") or 0) * 100))
             original_classification_obj.summary = classification_data.get("summary")
@@ -185,6 +207,7 @@ async def process_reclassification(
             # Create new
             original_classification_obj = Classification(
                 message_id=uuid.UUID(message_id),
+                revision_id=uuid.UUID(revision_id),
                 intent=classification_data.get("intent", "unknown"),
                 confidence=int(round((classification_data.get("confidence") or 0) * 100)),
                 summary=classification_data.get("summary"),
@@ -1297,7 +1320,8 @@ async def update_message(
             str(message.id),
             original_content,
             content,
-            force_reclassify
+            str(revision.id),
+            force_reclassify,
         )
 
     # NEW: Trigger automatic embedding generation with debouncing + edge building
@@ -1413,6 +1437,16 @@ async def create_message(
     - Context panel shows related notes immediately after creation!
     """
 
+    copy_of = (message.meta or {}).get("copy_of")
+    if copy_of is not None:
+        try:
+            origin_id = uuid.UUID(str(copy_of))
+        except ValueError:
+            origin_id = None
+        if origin_id is None or not db.query(Message.id).filter(Message.id == origin_id).first():
+            raise HTTPException(status_code=400, detail="meta.copy_of must name an existing note")
+        message.meta = {**message.meta, "copy_of": str(origin_id)}
+
     # Find or create conversation
     conversation = (
         db.query(Conversation)
@@ -1485,7 +1519,9 @@ async def create_message(
 
     # COST OPTIMIZATION: Only classify if explicitly requested (auto_classify=False by default)
     if auto_classify:
-        background_tasks.add_task(process_classification, str(db_message.id), message.content)
+        background_tasks.add_task(
+            process_classification, str(db_message.id), message.content, str(initial_revision.id)
+        )
 
     # NEW: Trigger automatic embedding generation + edge building for user messages
     if auto_embed and message.role == "user":
@@ -1815,7 +1851,8 @@ async def chat_with_ai(
         # 3. COST OPTIMIZATION: Only classify if explicitly requested (auto_classify=False by default)
         if auto_classify:
             background_tasks.add_task(
-                process_classification, str(user_message.id), message.content
+                process_classification, str(user_message.id), message.content,
+                str(user_message.current_revision_id),
             )
 
         return {

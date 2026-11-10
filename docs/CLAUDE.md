@@ -44,7 +44,8 @@ knowing:
 | `kb_suggestion_service.py` | LLM link suggestions behind `/api/kb/{id}/suggest-links`. |
 | `hybrid_search.py` | RRF-ranked lexical + semantic search. |
 | `canvas_membership.py` | **Owns the Canvas copy-vs-reference decision.** Read its docstring before touching Canvas persistence. |
-| `canvas_connections.py` | Canvas-local connection vocabulary and the promotion seam that deliberately does not exist yet. |
+| `canvas_connections.py` | Canvas-local connection vocabulary. A connection reaches the knowledge base only through explicit promotion (`POST /api/canvas/{canvas_id}/connections/{connection_id}/promote`). |
+| `interpretations.py` | Statements that name the note versions they stand on, their review, and `changed_revisions()`, the one staleness rule for all derived data. See `docs/SOURCE_REVISION_REVIEW.md`. |
 | `work_composition.py` | Immutable Work schema: canonical hashing, node-tree validation, optimistic-concurrency `replace_work`. Behind `/api/works`; see `api/routes/CLAUDE.md` → "Works Routes". |
 | `memory_prelude.py` | Injects persona/preferences as a system message in the chat path. |
 | `galaxy_graph.py`, `cluster_lookup.py`, `cluster_labeling.py` | Feed `GET /api/kb/galaxy` and cluster labels. |
@@ -226,8 +227,9 @@ Load-bearing rules:
   live in the board's own document; deleting a board touches neither the notes
   nor `kb_edge`. A backend test asserts exactly that
   (`api/tests/test_canvas_routes.py::test_a_connection_is_never_a_kb_edge`).
-  The promotion seam a future "promote to knowledge" would use is documented, and
-  deliberately unbuilt, in `api/apps/canvas_connections.py`.
+  Explicit promotion records a connection as an `interpretations` row that cites both
+  notes at their current versions and remembers the board it came from. It writes no
+  `kb_edge` row and does not change the board (`docs/SOURCE_REVISION_REVIEW.md`).
 - The connection model is a **multigraph** keyed on connection `id`, not on
   `{source, target}` — two notes may carry both `supports` and `contrasts`.
 - A board may carry an optional board-level `work_id` linking it to a Work
@@ -342,6 +344,13 @@ as part of it (hand-rolled D3 SVG, not Force-Graph).
 - Plans: `docs/superpowers/plans/2026-07-30-mobile-0{1,2,3}-*.md`
 - **Known limitations and the untested device matrix**:
   `docs/superpowers/qa/2026-07-30-mobile-qa-report.md`
+
+### Source correction and evidenced answers ✅ (Implemented 2026-11, migration 008 not yet live)
+
+Statements (`interpretations`) cite note versions through evidence rows. A corrected note
+makes them `needs_review`, never false. Search and Kontext name the versions they used and
+mark derived data built on older text. `docs/SOURCE_REVISION_REVIEW.md` has the problem, the
+rules, the limits and the migration step.
 
 ### Supermemory 📐 (approved direction, largely unstarted)
 
@@ -538,6 +547,13 @@ run — review their diff the same way for any future route change
 
 `api/tests/test_canvas_routes.py` skips itself when no database is reachable, so
 a green run outside the compose network may mean 24 canvas tests never ran.
+
+**Migration `api/migrations/008_interpretations.sql` is not applied to the live
+`agentic` database.** `tests/test_interpretations.py` and
+`tests/test_source_correction.py` need it and write rows, so the recipe above
+fails for them against `agentic`. Run the suite against a throwaway database
+with 008 applied; `docs/SOURCE_REVISION_REVIEW.md` → "Migration" has the
+commands.
 
 ### Manual smoke checklist
 

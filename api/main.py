@@ -116,6 +116,7 @@ _ROUTE_REGISTRY = [
     ("routes.conversations", "router", {"tags": ["Conversations"]}, False),
     ("routes.canvas", "router", {"tags": ["Conversations"]}, False),
     ("routes.works", "router", {"tags": ["Works"]}, False),
+    ("routes.interpretations", "router", {"tags": ["Knowledge Graph"]}, False),
     ("routes.messages", "router", {"tags": ["Messages"]}, False),
     ("routes.media", "router", {"prefix": "/api/media", "tags": ["Media"]}, False),
     ("routes.analytics.clusters", "router", {"tags": ["Clustering & Duplicates"]}, False),
@@ -282,7 +283,7 @@ async def batch_classify_unclassified_messages():
                 # Find unclassified messages
                 query = text(
                     """
-                    SELECT m.id, m.content
+                    SELECT m.id, m.content, m.current_revision_id
                     FROM messages m
                     LEFT JOIN classifications c ON c.message_id = m.id
                     WHERE c.id IS NULL
@@ -318,6 +319,7 @@ async def batch_classify_unclassified_messages():
                             # Store classification
                             classification = Classification(
                                 message_id=uuid.UUID(str(row.id)),
+                                revision_id=row.current_revision_id,
                                 intent=classification_data.get("intent", "unknown"),
                                 confidence=int(round((classification_data.get("confidence") or 0) * 100)),
                                 summary=classification_data.get("summary", ""),
@@ -387,7 +389,12 @@ async def batch_deep_analyze_messages():
     import asyncio
     from datetime import datetime
 
-    from apps.deep_connection_analyzer import DeepConnectionAnalyzer, get_pending_deep_analysis_messages
+    from apps.deep_connection_analyzer import (
+        DeepConnectionAnalyzer,
+        get_pending_deep_analysis_messages,
+        mark_deep_analyzed_if_unchanged,
+        revisions_before_analysis,
+    )
     from apps.message_intelligence import MessageIntelligenceService
     from models import Message, get_db
 
@@ -420,6 +427,7 @@ async def batch_deep_analyze_messages():
                     for row in messages_to_analyze:
                         try:
                             message_id = row.id
+                            revisions = revisions_before_analysis(db, message_id)
 
                             # Perform deep analysis on top-K candidates
                             deep_connections = (
@@ -434,6 +442,7 @@ async def batch_deep_analyze_messages():
                                     message_id=message_id,
                                     deep_connections=deep_connections,
                                     db=db,
+                                    revisions=revisions,
                                 )
 
                                 logger.info(
@@ -442,15 +451,7 @@ async def batch_deep_analyze_messages():
                                     f"{updated_count} edges updated"
                                 )
 
-                            # Mark as analyzed
-                            message = (
-                                db.query(Message)
-                                .filter(Message.id == message_id)
-                                .first()
-                            )
-                            if message:
-                                message.deep_analyzed_at = datetime.utcnow()
-                                db.commit()
+                            mark_deep_analyzed_if_unchanged(db, message_id, revisions[message_id])
                             failures.pop(str(message_id), None)
 
                         except Exception as e:

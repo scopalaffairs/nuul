@@ -16,18 +16,17 @@ already keeps. There is deliberately no `scope: "canvas"` field; the storage
 location is the scope, and a redundant field is one more thing that can
 disagree with reality.
 
-THE PROMOTION SEAM (not implemented, deliberately)
+THE PROMOTION SEAM
 ----------------------------------------------------------------------------
-A later "Promote connection to knowledge" feature would take:
-
-    def promote_to_knowledge(db: Session, connection: CanvasConnection) -> None
-
-and write a kb_edges row (or a manual link) from source_message_id to
-target_message_id, carrying `relation` as the edge type and `label` as its
-explanation — after which the connection would grow a `promoted_at` field.
-The fields here are deliberately kb_edge-shaped so that this is a new function
-plus an optional field rather than a rewrite. Building more of it now would be
-speculation, so it is a docstring.
+`POST /api/canvas/{canvas_id}/connections/{connection_id}/promote` calls
+`apps.interpretations.promote_connection`. It records the connection as one
+`interpretations` row (kind `interpretation`, author `user`), with both
+endpoint notes pinned at their current revisions as `supports` evidence and
+`promoted_from_canvas_id` / `promoted_from_connection_id` / `promoted_at` set.
+The statement is the request's `statement` or else the connection's `label`.
+A repeat returns the existing row. Promotion writes no kb_edge row and does not
+change the board document: the connection stays canvas-local and grows no
+field, and deleting the board leaves the promoted interpretation in place.
 
 THE MODEL IS A MULTIGRAPH
 ----------------------------------------------------------------------------

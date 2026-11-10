@@ -103,10 +103,18 @@ class KBSuggestionService:
         # Get message tags
         tags = self._get_message_tags(db, message_id)
 
+        source_revision_id = str(message.current_revision_id)
+        neighbor_revisions = dict(db.query(Message.id, Message.current_revision_id).filter(
+            Message.id.in_([UUID(n["id"]) for n in neighbors[:8]])
+        ).all())
+
         # Generate cache key (SHA256 of input)
         cache_key = self._generate_cache_key(
-            message_content=message.content,
-            neighbors=neighbors,
+            source_revision_id=source_revision_id,
+            neighbors=[
+                {"id": n["id"], "revision_id": str(neighbor_revisions.get(UUID(n["id"])))}
+                for n in neighbors[:8]
+            ],
             tags=tags,
             prompt_version=PROMPT_VERSION
         )
@@ -122,6 +130,7 @@ class KBSuggestionService:
                 "suggestions": cached_entry.suggestions,
                 "cached": True,
                 "cache_key": cache_key,
+                "source_revision_id": source_revision_id,
                 "rate_limited": False,
                 "response_time_ms": int((time.time() - start_time) * 1000)
             }
@@ -168,6 +177,7 @@ class KBSuggestionService:
             "suggestions": suggestions,
             "cached": False,
             "cache_key": cache_key,
+            "source_revision_id": source_revision_id,
             "rate_limited": False,
             "tokens_used": tokens_used,
             "response_time_ms": response_time_ms
@@ -177,7 +187,8 @@ class KBSuggestionService:
         self,
         db: Session,
         message_id: UUID,
-        suggestions: List[Dict]
+        suggestions: List[Dict],
+        source_revision_id: Optional[str] = None,
     ) -> List[UUID]:
         """
         Create edges from suggestions with damped weights.
@@ -207,16 +218,25 @@ class KBSuggestionService:
                 KBEdge.target_id == target_id
             ).first()
 
+            suggestion_metadata = {
+                "llm": "suggested",
+                "reason": reason,
+                "confidence": confidence,
+                "suggested_at": datetime.utcnow().isoformat(),
+                "source_revision_id": source_revision_id,
+                "target_revision_id": str(db.query(Message.current_revision_id).filter(
+                    Message.id == target_id
+                ).scalar()),
+            }
+
             if existing_edge:
                 if existing_edge.origin == "manual":
                     continue  # never downgrade a manual link with a suggestion
+                if (existing_edge.suggestion_metadata or {}).get("dismissed"):
+                    continue
 
-                # Update existing edge with suggestion metadata
                 existing_edge.suggestion_metadata = {
-                    "llm": "suggested",
-                    "reason": reason,
-                    "confidence": confidence,
-                    "suggested_at": datetime.utcnow().isoformat()
+                    **(existing_edge.suggestion_metadata or {}), **suggestion_metadata
                 }
                 existing_edge.weight = max(existing_edge.weight, damped_weight)
                 existing_edge.reasons.append(f"LLM: {reason}")
@@ -229,13 +249,9 @@ class KBSuggestionService:
                     semantic_weight=0,
                     shared_tag_weight=0,
                     conversation_weight=0,
+                    source_revision_id=source_revision_id,
                     reasons=[f"LLM: {reason}"],
-                    suggestion_metadata={
-                        "llm": "suggested",
-                        "reason": reason,
-                        "confidence": confidence,
-                        "suggested_at": datetime.utcnow().isoformat()
-                    }
+                    suggestion_metadata=suggestion_metadata,
                 )
                 db.add(new_edge)
                 created_edges.append(new_edge.id)
@@ -344,7 +360,7 @@ class KBSuggestionService:
 
     def _generate_cache_key(
         self,
-        message_content: str,
+        source_revision_id: str,
         neighbors: List[Dict],
         tags: List[str],
         prompt_version: str
@@ -353,8 +369,6 @@ class KBSuggestionService:
         Generate SHA256 cache key from input.
 
         Args:
-            message_content: Source message content
-            neighbors: Top-K neighbor data
             tags: Message tags
             prompt_version: Prompt version for cache invalidation
 
@@ -363,11 +377,8 @@ class KBSuggestionService:
         """
         # Create deterministic input representation
         input_data = {
-            "content": message_content[:500],  # Limit to avoid huge keys
-            "neighbors": [
-                {"id": n["id"], "content": n["content"][:100]}
-                for n in neighbors[:8]  # Top-8 only
-            ],
+            "source_revision_id": source_revision_id,
+            "neighbors": neighbors,
             "tags": sorted(tags),  # Sort for determinism
             "prompt_version": prompt_version
         }

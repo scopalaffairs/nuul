@@ -115,6 +115,9 @@
       "GET",
       "PUT"
     ],
+    "/api/canvas/{canvas_id}/connections/{connection_id}/promote": [
+      "POST"
+    ],
     "/api/conversations": [
       "GET"
     ],
@@ -129,6 +132,15 @@
     ],
     "/api/deep-analysis/status/{message_id}": [
       "GET"
+    ],
+    "/api/interpretations": [
+      "POST"
+    ],
+    "/api/interpretations/{interpretation_id}": [
+      "GET"
+    ],
+    "/api/interpretations/{interpretation_id}/evidence/{evidence_id}/review": [
+      "POST"
     ],
     "/api/kb/build-edges": [
       "POST"
