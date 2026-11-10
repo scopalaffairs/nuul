@@ -64,7 +64,19 @@ def _revision_payload(revision: MessageRevision) -> dict:
     }
 
 
-async def process_classification(message_id: str, content: str, context: Optional[Dict] = None):
+def _current_revision(db: Session, message_id: str) -> Optional[str]:
+    revision_id = db.query(Message.current_revision_id).filter(
+        Message.id == uuid.UUID(message_id)
+    ).with_for_update().scalar()
+    return str(revision_id) if revision_id else None
+
+
+async def process_classification(
+    message_id: str,
+    content: str,
+    context: Optional[Dict] = None,
+    revision_id: Optional[str] = None,
+):
     """
     Background task for classification using Smart Classifier
 
@@ -77,6 +89,8 @@ async def process_classification(message_id: str, content: str, context: Optiona
 
     db = SessionLocal()
     try:
+        revision_id = revision_id or _current_revision(db, message_id)
+        db.rollback()
         # Get AI classification using Smart Classifier
         classification_data = await classify_with_context(
             text=content,
@@ -85,9 +99,14 @@ async def process_classification(message_id: str, content: str, context: Optiona
             model=OPENAI_MODEL
         )
 
+        if _current_revision(db, message_id) != revision_id:
+            print(f"⚠️  Revision changed for {message_id}, skipping stale classification")
+            return
+
         # Store classification
         classification = Classification(
             message_id=uuid.UUID(message_id),
+            revision_id=uuid.UUID(revision_id),
             intent=classification_data.get("intent", "unknown"),
             confidence=int(round((classification_data.get("confidence") or 0) * 100)),
             summary=classification_data.get("summary"),
@@ -115,7 +134,8 @@ async def process_reclassification(
     message_id: str,
     original_content: str,
     new_content: str,
-    force: bool = False
+    force: bool = False,
+    revision_id: Optional[str] = None,
 ):
     """
     Background task for re-classification on message edit
@@ -134,6 +154,8 @@ async def process_reclassification(
 
     db = SessionLocal()
     try:
+        revision_id = revision_id or _current_revision(db, message_id)
+        db.rollback()
         # Get original classification
         original_classification_obj = db.query(Classification).filter(
             Classification.message_id == uuid.UUID(message_id)
@@ -168,9 +190,14 @@ async def process_reclassification(
             model=OPENAI_MODEL
         )
 
+        if _current_revision(db, message_id) != revision_id:
+            print(f"⚠️  Revision changed for {message_id}, skipping stale re-classification")
+            return
+
         # Update or create classification
         if original_classification_obj:
             # Update existing
+            original_classification_obj.revision_id = uuid.UUID(revision_id)
             original_classification_obj.intent = classification_data.get("intent", "unknown")
             original_classification_obj.confidence = int(round((classification_data.get("confidence") or 0) * 100))
             original_classification_obj.summary = classification_data.get("summary")
@@ -184,6 +211,7 @@ async def process_reclassification(
             # Create new
             original_classification_obj = Classification(
                 message_id=uuid.UUID(message_id),
+                revision_id=uuid.UUID(revision_id),
                 intent=classification_data.get("intent", "unknown"),
                 confidence=int(round((classification_data.get("confidence") or 0) * 100)),
                 summary=classification_data.get("summary"),
@@ -1284,7 +1312,8 @@ async def update_message(
             str(message.id),
             original_content,
             content,
-            force_reclassify
+            force_reclassify,
+            str(revision.id),
         )
 
     # NEW: Trigger automatic embedding generation with debouncing + edge building
@@ -1456,7 +1485,9 @@ async def create_message(
 
     # COST OPTIMIZATION: Only classify if explicitly requested (auto_classify=False by default)
     if auto_classify:
-        background_tasks.add_task(process_classification, str(db_message.id), message.content)
+        background_tasks.add_task(
+            process_classification, str(db_message.id), message.content, None, str(initial_revision.id)
+        )
 
     # NEW: Trigger automatic embedding generation + edge building for user messages
     if auto_embed and message.role == "user":

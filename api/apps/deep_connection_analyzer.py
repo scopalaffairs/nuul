@@ -24,6 +24,7 @@ from openai import AsyncOpenAI
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from apps.interpretations import changed_revisions
 from models import Message, KBEdge, get_db
 
 logger = logging.getLogger(__name__)
@@ -398,7 +399,8 @@ Return JSON:
         self,
         message_id: UUID,
         deep_connections: List[Dict],
-        db: Session
+        db: Session,
+        source_revision_id: UUID,
     ) -> int:
         """
         Update KB edges with deep analysis results
@@ -407,6 +409,7 @@ Return JSON:
             message_id: Source message ID
             deep_connections: List of deep connection analysis results
             db: Database session
+            source_revision_id: Revision of the source note the analysis read
 
         Returns:
             Number of edges updated
@@ -427,7 +430,24 @@ Return JSON:
                     logger.warning(f"Edge not found: {message_id} -> {target_id}")
                     continue
 
+                target_revision_id = conn.get("target_revision_id") or db.query(
+                    Message.current_revision_id
+                ).filter(Message.id == target_id).scalar()
+                changed = changed_revisions(db, [
+                    source_revision_id, target_revision_id,
+                    edge.deep_source_revision_id, edge.deep_target_revision_id,
+                ])
+                existing_current = (
+                    edge.deep_source_revision_id is not None
+                    and edge.deep_target_revision_id is not None
+                    and not changed & {edge.deep_source_revision_id, edge.deep_target_revision_id}
+                )
+                if existing_current and changed & {source_revision_id, target_revision_id}:
+                    continue  # never replace output for the current text with output for older text
+
                 # Update with deep analysis
+                edge.deep_source_revision_id = source_revision_id
+                edge.deep_target_revision_id = target_revision_id
                 edge.deep_analysis_weight = conn.get("suggested_weight_boost", 0.0)
                 edge.connection_type = conn.get("connection_type")
                 edge.relationship_axis = conn.get("relationship_axis")

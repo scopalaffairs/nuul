@@ -102,6 +102,9 @@ class SearchResult(BaseModel):
     conversation_id: Optional[str] = None  # Added for frontend navigation
     message_id: Optional[str] = None
     created_at: Optional[str] = None
+    revision_id: Optional[str] = None  # the note revision whose text `content` shows
+    role: Optional[str] = None
+    tags_need_review: bool = False
 
 
 class SearchResponse(BaseModel):

@@ -29,6 +29,9 @@ class RelatedItem(BaseModel):
     weight: float
     reasons: List[str]
     created_at: Optional[str]
+    needs_review: bool = False
+    source_revision_id: Optional[str] = None
+    target_revision_id: Optional[str] = None
 
 
 class RelatedItemsResponse(BaseModel):
@@ -62,6 +65,7 @@ class GraphEdge(BaseModel):
     relationship_axis: Optional[List[str]] = None
     deep_analysis_weight: Optional[float] = None
     origin: str = "auto"
+    needs_review: bool = False
 
 
 class EgoGraphResponse(BaseModel):

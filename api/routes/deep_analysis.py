@@ -15,6 +15,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from apps.deep_connection_analyzer import DeepConnectionAnalyzer
+from apps.interpretations import changed_revisions
 from apps.message_intelligence import MessageIntelligenceService
 from models import Message, get_db
 
@@ -89,6 +90,9 @@ async def trigger_deep_analysis(
 
         db_session = next(get_db())
         try:
+            source_revision_id = db_session.query(Message.current_revision_id).filter(
+                Message.id == message_id
+            ).scalar()
             # Perform deep analysis
             deep_connections = await deep_analyzer.analyze_message_batch(
                 message_id=message_id,
@@ -101,14 +105,16 @@ async def trigger_deep_analysis(
                 updated_count = await deep_analyzer.update_kb_edges_with_deep_analysis(
                     message_id=message_id,
                     deep_connections=deep_connections,
-                    db=db_session
+                    db=db_session,
+                    source_revision_id=source_revision_id,
                 )
 
-                # Mark message as analyzed
-                msg = db_session.query(Message).filter(Message.id == message_id).first()
-                if msg:
-                    msg.deep_analyzed_at = datetime.utcnow()
-                    db_session.commit()
+                # Only analysis of the current text marks the note as analyzed.
+                db_session.query(Message).filter(
+                    Message.id == message_id,
+                    Message.current_revision_id == source_revision_id,
+                ).update({"deep_analyzed_at": datetime.utcnow()}, synchronize_session=False)
+                db_session.commit()
 
                 logger.info(
                     f"✅ Deep analysis completed: {len(deep_connections)} connections, "
@@ -195,6 +201,8 @@ async def get_deep_connections(
             e.deep_analysis_weight,
             e.weight as final_weight,
             e.semantic_weight,
+            e.deep_source_revision_id,
+            e.deep_target_revision_id,
             m.content as target_content,
             m.created_at as target_created_at
         FROM kb_edge e
@@ -206,10 +214,15 @@ async def get_deep_connections(
     """)
 
     results = db.execute(query, {"message_id": str(message_id)}).fetchall()
+    changed = {str(r) for r in changed_revisions(
+        db, [r for row in results for r in (row.deep_source_revision_id, row.deep_target_revision_id)]
+    )}
 
     connections = []
     for row in results:
+        stamps = [str(r) for r in (row.deep_source_revision_id, row.deep_target_revision_id) if r]
         connections.append({
+            "needs_review": any(r in changed for r in stamps) if stamps else None,
             "target_id": str(row.target_id),
             "target_content_preview": row.target_content[:200] if row.target_content else "",
             "target_created_at": row.target_created_at.isoformat() if row.target_created_at else None,

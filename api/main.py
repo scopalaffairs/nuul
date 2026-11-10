@@ -445,6 +445,11 @@ async def batch_deep_analyze_messages():
                     for row in messages_to_analyze:
                         try:
                             message_id = row.id
+                            source_revision_id = (
+                                db.query(Message.current_revision_id)
+                                .filter(Message.id == message_id)
+                                .scalar()
+                            )
 
                             # Perform deep analysis on top-K candidates
                             deep_connections = (
@@ -459,6 +464,7 @@ async def batch_deep_analyze_messages():
                                     message_id=message_id,
                                     deep_connections=deep_connections,
                                     db=db,
+                                    source_revision_id=source_revision_id,
                                 )
 
                                 logger.info(
@@ -467,15 +473,12 @@ async def batch_deep_analyze_messages():
                                     f"{updated_count} edges updated"
                                 )
 
-                            # Mark as analyzed
-                            message = (
-                                db.query(Message)
-                                .filter(Message.id == message_id)
-                                .first()
-                            )
-                            if message:
-                                message.deep_analyzed_at = datetime.utcnow()
-                                db.commit()
+                            # Only analysis of the current text marks the note as analyzed.
+                            db.query(Message).filter(
+                                Message.id == message_id,
+                                Message.current_revision_id == source_revision_id,
+                            ).update({"deep_analyzed_at": datetime.utcnow()}, synchronize_session=False)
+                            db.commit()
                             failures.pop(str(message_id), None)
 
                         except Exception as e:

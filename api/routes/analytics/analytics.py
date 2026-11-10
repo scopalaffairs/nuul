@@ -2,6 +2,7 @@ import os
 from datetime import datetime
 
 from apps.hybrid_search import hybrid_search
+from apps.interpretations import changed_revisions
 from apps.message_intelligence import MessageIntelligenceService
 from fastapi import APIRouter, Query
 from infrastructure.cache.embedding_cache import EmbeddingCacheService
@@ -71,6 +72,35 @@ def _search_media_ocr(query: str, limit: int = 10, filters: dict = None) -> list
                     created_at=row.created_at.isoformat() if row.created_at else None,
                 )
             )
+    return results
+
+
+def _attach_versions(results: list) -> list:
+    """Name the revision behind each note hit and flag tags built on older text."""
+    ids = [r.message_id for r in results if r.type != "media" and r.message_id]
+    if not ids:
+        return results
+    db = next(get_db())
+    try:
+        rows = {str(row.id): row for row in db.execute(text("""
+            SELECT m.id, m.role, m.current_revision_id,
+                   ARRAY_AGG(c.revision_id::text) FILTER (WHERE c.revision_id IS NOT NULL) AS tag_revisions
+            FROM messages m
+            LEFT JOIN classifications c ON c.message_id = m.id
+            WHERE m.id = ANY(CAST(:ids AS uuid[]))
+            GROUP BY m.id, m.role, m.current_revision_id
+        """), {"ids": ids})}
+        changed = {str(r) for r in changed_revisions(
+            db, [t for row in rows.values() for t in (row.tag_revisions or [])]
+        )}
+    finally:
+        db.close()
+    for result in results:
+        row = rows.get(result.message_id) if result.type != "media" else None
+        if row:
+            result.revision_id = str(row.current_revision_id)
+            result.role = row.role
+            result.tags_need_review = any(str(t) in changed for t in (row.tag_revisions or []))
     return results
 
 
@@ -525,6 +555,8 @@ async def semantic_search(
 
                 search_method = "broad_fallback"
                 print(f"📋 Broad search returned {len(results)} recent messages")
+
+        results = _attach_versions(results)
 
         # Append media OCR search results
         try:
