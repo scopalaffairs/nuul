@@ -66,6 +66,7 @@ class GraphEdge(BaseModel):
     deep_analysis_weight: Optional[float] = None
     origin: str = "auto"
     needs_review: bool = False
+    deep_needs_review: Optional[bool] = None
 
 
 class EgoGraphResponse(BaseModel):

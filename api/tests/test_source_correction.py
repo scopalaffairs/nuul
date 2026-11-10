@@ -338,3 +338,47 @@ def test_a_late_classification_is_not_recorded_for_a_newer_version(client, notes
         id=s1["message_id"], r2=r2,
     )
     assert row.n == 0
+
+
+def test_the_graph_marks_an_edge_built_on_an_older_version(client, notes):
+    s1 = notes.create("Messprotokoll: Pumpe P1 fördert 40 l/min.")
+    s2 = notes.create("Datenblatt des Herstellers: Pumpe P1 hat eine Nennleistung von 40 l/min.")
+    edge_id = _edge(s1, s2, reasons=["cosine: 0.82"])
+
+    def edge():
+        response = client.get(f"/api/kb/{s1['message_id']}/ego-graph")
+        assert response.status_code == 200
+        return response.json()["edges"][0]
+
+    assert edge()["needs_review"] is False
+    assert edge()["reasons"] == ["cosine: 0.82"]
+
+    notes.correct(s1, "Messprotokoll (korrigiert): Pumpe P1 fördert 25 l/min.")
+
+    assert edge()["needs_review"] is True
+    assert edge()["reasons"] == ["cosine: 0.82", "ältere Fassung"]
+    assert _row("SELECT reasons FROM kb_edge WHERE id = :id", id=edge_id).reasons == ["cosine: 0.82"]
+
+
+def test_a_pending_suggestion_says_when_its_note_changed_since(client, notes):
+    from apps.kb_suggestion_service import KBSuggestionService
+    from models import SessionLocal
+
+    s1 = notes.create("Messprotokoll: Pumpe P1 fördert 40 l/min.")
+    s2 = notes.create("Datenblatt des Herstellers: Pumpe P1 hat eine Nennleistung von 40 l/min.")
+    db = SessionLocal()
+    try:
+        asyncio.run(KBSuggestionService().create_suggested_edges(
+            db, uuid.UUID(s1["message_id"]),
+            [{"target_id": s2["message_id"], "reason": "Beide nennen 40 l/min", "confidence": 0.9}],
+            s1["revision_id"],
+        ))
+    finally:
+        db.close()
+
+    def pending():
+        return client.get(f"/api/kb/{s1['message_id']}/pending-suggestions").json()["pending_suggestions"]
+
+    assert [p["needs_review"] for p in pending()] == [False]
+    notes.correct(s1, "Messprotokoll (korrigiert): Pumpe P1 fördert 25 l/min.")
+    assert [p["needs_review"] for p in pending()] == [True]

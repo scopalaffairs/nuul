@@ -26,6 +26,9 @@ from apps.interpretations import changed_revisions
 from models import Message, KBEdge, KBEdgeUpdateLog, Classification, ClassificationTag, get_db
 
 
+STALE_REASON = "ältere Fassung"
+
+
 def _edge_needs_review(edge, changed) -> bool:
     # A wikilink names a note, not a version.
     if edge.origin == "manual":
@@ -187,6 +190,17 @@ class KBEdgeBuilder:
         if message.embedding is None:
             return 0, 0
 
+        # Lock the note before any edge, the order DELETE takes, so the two cannot
+        # deadlock. A build that was started for an older revision writes nothing.
+        source_revision_id = message.current_revision_id
+        current = db.execute(
+            text("SELECT current_revision_id FROM messages WHERE id = :id FOR UPDATE"),
+            {"id": str(message.id)},
+        ).scalar()
+        if str(current) != str(source_revision_id):
+            db.rollback()
+            return 0, 0
+
         # Get top-K semantic neighbors via pgvector
         semantic_neighbors = self._get_semantic_neighbors(db, message)
 
@@ -195,7 +209,6 @@ class KBEdgeBuilder:
 
         # Get conversation info
         message_conv_id = message.conversation_id
-        source_revision_id = message.current_revision_id
 
         # Build edges with blended weights
         edges_created = 0
@@ -280,14 +293,6 @@ class KBEdgeBuilder:
             # which defeats the purpose of using UPSERT for concurrency safety
             edges_updated += 1
 
-        current = db.execute(
-            text("SELECT current_revision_id FROM messages WHERE id = :id FOR UPDATE"),
-            {"id": str(message.id)},
-        ).scalar()
-        if current is None or str(current) != str(source_revision_id):
-            # The note was edited while its edges were computed: write nothing.
-            db.rollback()
-            return 0, 0
         db.commit()
         return edges_created, edges_updated
 
@@ -517,11 +522,20 @@ class KBEdgeBuilder:
 
         from apps.cluster_lookup import attach_cluster_ids, get_cluster_map
 
-        changed = changed_revisions(
-            db, [r for e in edge_rows for r in (e.source_revision_id, e.target_revision_id)]
-        )
+        changed = changed_revisions(db, [
+            r for e in edge_rows for r in (
+                e.source_revision_id, e.target_revision_id,
+                e.deep_source_revision_id, e.deep_target_revision_id,
+            )
+        ])
         for edge, row in zip(edge_rows, edges):
+            deep_stamps = {edge.deep_source_revision_id, edge.deep_target_revision_id} - {None}
             row["needs_review"] = _edge_needs_review(edge, changed)
+            row["deep_needs_review"] = bool(deep_stamps & changed) if deep_stamps else None
+            # shortcut: the visible marker rides in `reasons`, which Kontext already renders, because
+            # the entry bundle is 30 bytes under budget; switch to a badge on needs_review when it has room
+            if row["needs_review"] or row["deep_needs_review"]:
+                row["reasons"] = [*(edge.reasons or []), STALE_REASON]
 
         node_list = list(nodes.values())
         attach_cluster_ids(node_list, get_cluster_map())

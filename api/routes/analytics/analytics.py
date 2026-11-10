@@ -93,14 +93,14 @@ def _attach_versions(results: list, as_of) -> tuple:
     db = next(get_db())
     try:
         rows = {str(row.id): row for row in db.execute(text("""
-            SELECT m.id, m.role,
+            SELECT m.id, m.role, m.current_revision_id,
                    ARRAY_AGG(c.revision_id::text) FILTER (WHERE c.revision_id IS NOT NULL) AS tag_revisions
             FROM messages m
             LEFT JOIN classifications c ON c.message_id = m.id
             WHERE m.id = ANY(CAST(:ids AS uuid[]))
-            GROUP BY m.id, m.role
+            GROUP BY m.id, m.role, m.current_revision_id
         """), {"ids": ids})}
-        versions = revisions_at(db, ids, as_of)
+        past = revisions_at(db, ids, as_of) if as_of is not None else None
         changed = {str(r) for r in changed_revisions(
             db, [t for row in rows.values() for t in (row.tag_revisions or [])], as_of
         )}
@@ -115,14 +115,15 @@ def _attach_versions(results: list, as_of) -> tuple:
     for result in results:
         row = rows.get(result.message_id) if result.type != "media" else None
         if row:
-            version = versions.get(result.message_id)
-            if version is None:
-                continue  # the note had no revision yet at as_of
-            result.revision_id = version["id"]
+            result.revision_id = str(row.current_revision_id)
             result.role = row.role
             result.tags_need_review = any(str(t) in changed for t in (row.tag_revisions or []))
-            if as_of is not None:
+            if past is not None:
+                version = past.get(result.message_id)
+                if version is None:
+                    continue  # the note had no revision yet at as_of
                 role_prefix = "🤖 " if row.role == "assistant" else "👤 "
+                result.revision_id = version["id"]
                 result.content = f"{role_prefix}{version['content'][:500]}"
         kept.append(result)
     return kept, interpretations
