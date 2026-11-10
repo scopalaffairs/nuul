@@ -6,12 +6,12 @@ Plain Python modules holding ML / AI / business logic, called directly by
 `routes/` controllers. No classes-as-ceremony, no DI — procedural functions.
 This is intentional (the Clean-Architecture service layer was removed).
 
-Modules (18): `canvas_connections`, `canvas_membership`,
+Modules (20): `canvas_connections`, `canvas_membership`,
 `chatgpt_parser`, `classifier`, `cluster_labeling`, `cluster_lookup`,
 `conversation_intelligence`, `deep_connection_analyzer`, `galaxy_graph`,
-`hybrid_search`, `kb_edge_builder`, `kb_suggestion_service`,
+`hybrid_search`, `interpretations`, `kb_edge_builder`, `kb_suggestion_service`,
 `llm_export_parser`, `media_ocr`, `memory_prelude`, `message_intelligence`,
-`simple_fast_clustering`, `smart_classifier`.
+`simple_fast_clustering`, `smart_classifier`, `work_composition`.
 
 **Every module here has at least one importer.** If you add one that does not,
 it does not belong in `apps/`.

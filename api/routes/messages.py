@@ -90,7 +90,7 @@ async def process_classification(
     db = SessionLocal()
     try:
         revision_id = revision_id or _current_revision(db, message_id)
-        db.rollback()
+        db.rollback()  # release the row lock before the model call
         # Get AI classification using Smart Classifier
         classification_data = await classify_with_context(
             text=content,
@@ -155,7 +155,7 @@ async def process_reclassification(
     db = SessionLocal()
     try:
         revision_id = revision_id or _current_revision(db, message_id)
-        db.rollback()
+        db.rollback()  # release the row lock before the model call
         # Get original classification
         original_classification_obj = db.query(Classification).filter(
             Classification.message_id == uuid.UUID(message_id)

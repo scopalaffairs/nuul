@@ -64,8 +64,24 @@ conversation — which is why reference membership lives beside it, in `meta`.
 connection is a **Canvas-local interpretation, never a knowledge-graph edge**.
 Connections are stored inside the board's own document, so deleting a board
 deletes its interpretations and writes nothing to `kb_edge`. A test asserts
-exactly that. The module also documents the promotion seam a future "promote
-connection to knowledge" would use — which does not exist today, deliberately.
+exactly that. A connection reaches the knowledge base only through explicit
+promotion: `POST /api/canvas/{canvas_id}/connections/{connection_id}/promote`
+records it as an `interpretations` row and writes neither `kb_edge` nor the board.
+
+### Interpretations (`apps/interpretations.py`)
+
+Statements that name the note versions they stand on (migration 008). An
+evidence row cites one `message_revisions.id` and is never rewritten: a review
+retires it and, on "still supports", appends a new row. `status`, pin `state`
+and `support` are computed on every read, so no job maintains them.
+
+`changed_revisions(db, revision_ids)` is the one staleness rule. Every reader of
+derived data uses it: evidence, `kb_edge` version pins, deep-analysis stamps,
+suggestions, classification tags. A reader never compares revision ids itself.
+Writers do, to refuse a result for a note that has moved on.
+
+Read `docs/SOURCE_REVISION_REVIEW.md` before changing how derived data refers
+to note versions.
 
 ### Work composition (`apps/work_composition.py`)
 
