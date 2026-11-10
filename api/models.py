@@ -261,6 +261,9 @@ class KBEdge(Base):
     connection_type = Column(String(100))  # aspiration_to_action, wound_to_recovery, etc.
     relationship_axis = Column(ARRAY(String))  # ["dream", "project"], ["trauma", "healing"]
     deep_explanation = Column(Text)  # Why this connection exists beyond vectors
+    # Revisions the deep fields were computed from; NULL = unknown (pre-008).
+    deep_source_revision_id = Column(UUID(as_uuid=True))
+    deep_target_revision_id = Column(UUID(as_uuid=True))
 
     # Final blended weight: base + deep boost
     weight = Column(Float, nullable=False)
@@ -309,6 +312,46 @@ class KBSuggestionCache(Base):
     tokens_used = Column(Integer)
     created_at = Column(DateTime, default=datetime.utcnow)
     last_suggested_at = Column(DateTime, default=datetime.utcnow)
+
+
+class Interpretation(Base):
+    """A stated claim, interpretation, decision or proposal (migration 008)."""
+
+    __tablename__ = "interpretations"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    kind = Column(String(16), nullable=False)
+    statement = Column(Text, nullable=False)
+    author = Column(String(16), nullable=False)
+    replaces_id = Column(
+        UUID(as_uuid=True), ForeignKey("interpretations.id", ondelete="SET NULL")
+    )
+    promoted_from_canvas_id = Column(UUID(as_uuid=True))
+    promoted_from_connection_id = Column(String(64))
+    promoted_at = Column(DateTime)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class InterpretationEvidence(Base):
+    """One pin of one note revision; only retired_at/retire_reason ever change."""
+
+    __tablename__ = "interpretation_evidence"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    interpretation_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("interpretations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    message_id = Column(UUID(as_uuid=True), nullable=False, index=True)
+    revision_id = Column(
+        UUID(as_uuid=True), ForeignKey("message_revisions.id", ondelete="SET NULL")
+    )
+    stance = Column(String(12), nullable=False)
+    added_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    retired_at = Column(DateTime)
+    retire_reason = Column(String(24))
 
 
 class EmbeddingCache(Base):
