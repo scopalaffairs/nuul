@@ -14,6 +14,7 @@ from uuid import UUID
 
 from models import Interpretation, InterpretationEvidence, Message, MessageRevision
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 KINDS = {"claim", "interpretation", "decision", "proposal"}
@@ -369,3 +370,38 @@ def review_evidence(db: Session, interpretation_id: UUID, evidence_id: UUID, ver
         ))
     db.commit()
     return get_view(db, interpretation_id)
+
+
+def promote_connection(db: Session, canvas_id: UUID, connection, statement: Optional[str] = None):
+    """Record a drawn Canvas connection as a KB interpretation. Returns (view, created).
+
+    Writes one interpretations row with both endpoint notes pinned; never the board
+    document and never kb_edge. A repeat returns the existing row.
+    """
+    def existing():
+        return db.query(Interpretation.id).filter(
+            Interpretation.promoted_from_canvas_id == canvas_id,
+            Interpretation.promoted_from_connection_id == connection.id,
+        ).scalar()
+
+    found = existing()
+    if found:
+        return get_view(db, found), False
+    statement = (statement or "").strip() or connection.label
+    if not statement:
+        raise Invalid("statement is required when the connection has no label")
+    try:
+        row = create_interpretation(
+            db, statement=statement, kind="interpretation", author="user",
+            evidence=[
+                {"message_id": connection.source_message_id, "stance": "supports"},
+                {"message_id": connection.target_message_id, "stance": "supports"},
+            ],
+            promoted_from_canvas_id=canvas_id,
+            promoted_from_connection_id=connection.id,
+        )
+        db.commit()
+    except IntegrityError:
+        db.rollback()  # a concurrent promotion of the same connection won the unique index
+        return get_view(db, existing()), False
+    return get_view(db, row.id), True

@@ -113,3 +113,5 @@ class SearchResponse(BaseModel):
     result_count: int
     search_type: str
     timestamp: datetime
+    interpretations: List[Dict[str, Any]] = []  # views of rows citing a hit note
+    as_of: Optional[str] = None
