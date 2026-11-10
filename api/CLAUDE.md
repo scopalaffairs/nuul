@@ -78,7 +78,10 @@ and `support` are computed on every read, so no job maintains them.
 `changed_revisions(db, revision_ids)` is the one staleness rule. Every reader of
 derived data uses it: evidence, `kb_edge` version pins, deep-analysis stamps,
 suggestions, classification tags. A reader never compares revision ids itself.
-Writers do, to refuse a result for a note that has moved on.
+Writers do, to refuse a result for a note that has moved on. They take the note's
+row lock with `lock_current_revisions()`, before any row that depends on the note.
+Do not use `with_for_update(key_share=True)`: SQLAlchemy 2.0.23 caches it as a
+plain `FOR UPDATE`.
 
 Read `docs/SOURCE_REVISION_REVIEW.md` before changing how derived data refers
 to note versions.

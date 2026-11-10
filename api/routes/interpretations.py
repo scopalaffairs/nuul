@@ -34,6 +34,7 @@ class InterpretationInput(BaseModel):
 
 class ReviewInput(BaseModel):
     verdict: str
+    revision_id: Optional[str] = None
 
 
 def _uuid(value: str, resource: str) -> UUID:
@@ -94,6 +95,7 @@ async def review(
             _uuid(interpretation_id, "interpretation"),
             _uuid(evidence_id, "evidence"),
             payload.verdict,
+            payload.revision_id,
         )
     except (Invalid, NotFound, Conflict) as err:
         raise _http_error(db, err)

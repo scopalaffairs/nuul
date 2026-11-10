@@ -1,3 +1,5 @@
+import threading
+import time
 import uuid
 from datetime import datetime, timedelta
 
@@ -61,7 +63,7 @@ def _review(client, view, note, verdict):
     pin = _pin(view, note)
     response = client.post(
         f"/api/interpretations/{view['id']}/evidence/{pin['id']}/review",
-        json={"verdict": verdict},
+        json={"verdict": verdict, "revision_id": pin["current_revision_id"]},
     )
     assert response.status_code == 200, response.text
     return response.json()
@@ -383,3 +385,77 @@ def test_a_decision_is_replaced_only_once(client, interpret):
     third = interpret("Bestellung bei Lieferant C", kind="decision", replaces_id=second["id"])
     assert _view(client, second)["current_decision"] is False
     assert _view(client, third)["current_decision"] is True
+
+
+def test_confirming_a_source_names_the_version_that_was_reviewed(client, notes, interpret):
+    s1 = notes.create(S1_R1)
+    i1 = interpret("Für P1 liegt ein Messprotokoll vor", [(s1, "supports")])
+    r2 = notes.correct(s1, S1_R2)
+    seen = _pin(_view(client, i1), s1)
+    r3 = notes.correct({**s1, "revision_id": r2}, "Messprotokoll (zweite Korrektur): Pumpe P1 fördert 20 l/min.")
+    review = f"/api/interpretations/{i1['id']}/evidence/{seen['id']}/review"
+
+    unnamed = client.post(review, json={"verdict": "still_supports"})
+    outdated = client.post(review, json={"verdict": "still_supports", "revision_id": r2})
+
+    assert unnamed.status_code == 400
+    assert outdated.status_code == 409
+    assert outdated.json()["detail"] == {"code": "revision_moved", "current_revision_id": r3}
+    assert _view(client, i1)["status"] == "needs_review"
+
+
+def test_a_long_chain_of_copies_still_counts_once(client, notes, interpret):
+    chain = [notes.create("Glied 0: Ausfallrate der Baureihe liegt bei 12 %.")]
+    for n in range(1, 11):
+        chain.append(notes.create(
+            f"Glied {n}: Ausfallrate der Baureihe liegt bei 12 %.",
+            meta={"copy_of": chain[-1]["message_id"]},
+        ))
+
+    view = interpret("Ausfallrate 12 %", [(chain[0], "supports"), (chain[-1], "supports")])
+
+    assert view["support"]["independent"] == 1
+
+
+def test_a_review_and_a_delete_of_the_same_note_do_not_deadlock(client, notes, interpret):
+    from fastapi.testclient import TestClient
+    from main import app
+    from models import engine
+    from sqlalchemy import event
+
+    s1 = notes.create(S1_R1)
+    i1 = interpret("Für P1 liegt ein Messprotokoll vor", [(s1, "supports")])
+    pin = _pin(i1, s1)
+    review_holds_the_note = threading.Event()
+
+    def pause_once_the_review_holds_the_note(conn, cursor, statement, parameters, context, executemany):
+        if "FOR NO KEY UPDATE" in statement and not review_holds_the_note.is_set():
+            review_holds_the_note.set()
+            time.sleep(1)
+
+    outcome = {}
+
+    def review():
+        outcome["review"] = TestClient(app).post(
+            f"/api/interpretations/{i1['id']}/evidence/{pin['id']}/review",
+            json={"verdict": "still_supports", "revision_id": pin["current_revision_id"]},
+        ).status_code
+
+    def delete():
+        review_holds_the_note.wait(10)
+        outcome["delete"] = TestClient(app).delete(
+            f"/api/messages/{s1['message_id']}", params={"force": "true"}
+        ).status_code
+
+    event.listen(engine, "after_cursor_execute", pause_once_the_review_holds_the_note)
+    try:
+        calls = [threading.Thread(target=review), threading.Thread(target=delete)]
+        for call in calls:
+            call.start()
+        for call in calls:
+            call.join(60)
+    finally:
+        event.remove(engine, "after_cursor_execute", pause_once_the_review_holds_the_note)
+
+    assert review_holds_the_note.is_set()
+    assert outcome == {"review": 200, "delete": 200}

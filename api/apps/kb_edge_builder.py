@@ -22,7 +22,7 @@ from uuid import UUID
 from sqlalchemy import text, select, and_, or_, func
 from sqlalchemy.orm import Session
 
-from apps.interpretations import changed_revisions
+from apps.interpretations import changed_revisions, lock_current_revisions
 from models import Message, KBEdge, KBEdgeUpdateLog, Classification, ClassificationTag, get_db
 
 
@@ -191,11 +191,8 @@ class KBEdgeBuilder:
             return 0, 0
 
         source_revision_id = message.current_revision_id
-        locked_revision_id = db.execute(
-            text("SELECT current_revision_id FROM messages WHERE id = :id FOR UPDATE"),
-            {"id": str(message.id)},
-        ).scalar()
-        if str(locked_revision_id) != str(source_revision_id):
+        locked_revision_id = lock_current_revisions(db, [message.id]).get(message.id)
+        if locked_revision_id != source_revision_id:
             db.rollback()
             return 0, 0
 

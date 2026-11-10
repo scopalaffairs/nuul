@@ -26,7 +26,7 @@ carried version columns. The columns did not mean what they appeared to mean.
 Each finding below was reproduced by a test against commit `9029a7d` before any code changed.
 The tests are `api/tests/test_source_correction.py` and `api/tests/test_interpretations.py`.
 Of the 26 tests that existed then, 24 failed and 2 passed. More tests were added during review and after an adversarial review, so the files hold
-34 today.
+39 today.
 
 | Finding at `9029a7d` | Evidence |
 |---|---|
@@ -88,7 +88,9 @@ side. The statement is neither deleted nor marked false.
 `POST /api/interpretations/{id}/evidence/{evidence_id}/review` takes the user's verdict.
 
 - `no_longer_supports` retires the evidence row. The statement is then judged on what is left.
-- `still_supports` retires the row and appends one at the note's current version.
+- `still_supports` retires the row and appends one at the note's current version. The call
+  must name the `revision_id` that was reviewed. If the note has moved on since, the call
+  returns 409 with `code: revision_moved`, so a verdict never covers text nobody read.
 
 Sending the same verdict twice changes nothing. A different verdict on a row that is already
 retired returns 409 with `code: already_reviewed`. `still_supports` for a deleted note returns
@@ -129,7 +131,7 @@ else is `null` with basis `unknown`.
 A note that is a copy of another says so in `messages.meta.copy_of`, set when the note is
 created and stored in canonical UUID form whatever spelling the caller used.
 `support.independent` counts groups of notes that share one origin, so three copies and
-their origin count once. Two notes with similar text and no `copy_of` count twice.
+their origin count once, however long the chain of copies is. Two notes with similar text and no `copy_of` count twice.
 Nothing detects copies automatically.
 
 ### Canvas
@@ -158,12 +160,21 @@ Both sides of a contradiction are returned with their text. No field picks a win
 |---|---|
 | Lexical index | reads live `messages.content`; always current (unchanged) |
 | Embedding and vector index | the edit clears the embedding; a late job for an old version writes nothing (unchanged) |
-| Edge build | locks the note row first, writes nothing if the note has moved on since the build was started, and stamps the versions it read. The note is locked before any edge because `DELETE /api/messages/{id}` takes its locks in that order; the reverse order could deadlock. |
+| Edge build | locks the note row first, writes nothing if the note has moved on since the build was started, and stamps the versions it read |
 | Deep analysis | reads the versions of the note and of every target before the model runs and stamps them in `kb_edge.deep_*_revision_id`; sets `deep_analyzed_at` only if the note has not moved; never replaces a current explanation with one for an older version |
 | Suggestion cache | key built from version ids, so an old entry cannot match a changed note |
-| Suggestions | a new suggestion keeps the user's dismissal or confirmation; each suggestion records the versions of both notes |
+| Suggestions | a new suggestion keeps the user's dismissal or confirmation; each suggestion records the versions of both notes; a suggestion from before versions were recorded reports `needs_review: null` |
 | Classification | the save path records the version it classified and skips the write if the note has moved; the hourly batch and the ChatGPT import record the version they read |
 | Trigger `bind_kb_edge_revisions` | fills a missing version on INSERT only; never runs on UPDATE |
+
+Every writer that must not race an edit takes the note's row lock through
+`lock_current_revisions()` in `api/apps/interpretations.py`, and takes it before any row that
+depends on the note. That is the order `DELETE /api/messages/{id}` uses, so the two cannot
+deadlock. The lock is `FOR NO KEY UPDATE`: it blocks edits and deletes but not the key-share
+lock that an edge insert takes on its neighbour, so two notes that are each other's
+neighbours can build edges at the same time. The helper uses raw SQL on purpose. SQLAlchemy
+2.0.23 caches `with_for_update(key_share=True)` under the same key as `with_for_update()`,
+so the ORM form runs whichever lock strength was compiled first (measured in this repo).
 
 Background jobs are still in-process `BackgroundTasks` and are lost on restart. A lost job
 leaves older output in place, and readers mark it. Nothing retries.

@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 import httpx
+from apps.interpretations import lock_current_revisions
 from apps.smart_classifier import classify_with_context, should_reclassify  # Smart classifier
 from apps.work_composition import current_work_references
 # Clustering imports intentionally absent: clustering is not auto-triggered on
@@ -64,17 +65,16 @@ def _revision_payload(revision: MessageRevision) -> dict:
     }
 
 
-def _current_revision(db: Session, message_id: str, lock: bool = False) -> Optional[str]:
-    query = db.query(Message.current_revision_id).filter(Message.id == uuid.UUID(message_id))
-    revision_id = (query.with_for_update() if lock else query).scalar()
+def _lock_current_revision(db: Session, message_id: str) -> Optional[str]:
+    revision_id = lock_current_revisions(db, [message_id]).get(uuid.UUID(message_id))
     return str(revision_id) if revision_id else None
 
 
 async def process_classification(
     message_id: str,
     content: str,
+    revision_id: str,
     context: Optional[Dict] = None,
-    revision_id: Optional[str] = None,
 ):
     """
     Background task for classification using Smart Classifier
@@ -88,7 +88,6 @@ async def process_classification(
 
     db = SessionLocal()
     try:
-        revision_id = revision_id or _current_revision(db, message_id)
         # Get AI classification using Smart Classifier
         classification_data = await classify_with_context(
             text=content,
@@ -97,7 +96,7 @@ async def process_classification(
             model=OPENAI_MODEL
         )
 
-        if _current_revision(db, message_id, lock=True) != revision_id:
+        if _lock_current_revision(db, message_id) != revision_id:
             print(f"⚠️  Revision changed for {message_id}, skipping stale classification")
             return
 
@@ -132,8 +131,8 @@ async def process_reclassification(
     message_id: str,
     original_content: str,
     new_content: str,
+    revision_id: str,
     force: bool = False,
-    revision_id: Optional[str] = None,
 ):
     """
     Background task for re-classification on message edit
@@ -152,7 +151,6 @@ async def process_reclassification(
 
     db = SessionLocal()
     try:
-        revision_id = revision_id or _current_revision(db, message_id)
         # Get original classification
         original_classification_obj = db.query(Classification).filter(
             Classification.message_id == uuid.UUID(message_id)
@@ -187,7 +185,7 @@ async def process_reclassification(
             model=OPENAI_MODEL
         )
 
-        if _current_revision(db, message_id, lock=True) != revision_id:
+        if _lock_current_revision(db, message_id) != revision_id:
             print(f"⚠️  Revision changed for {message_id}, skipping stale re-classification")
             return
 
@@ -1309,8 +1307,8 @@ async def update_message(
             str(message.id),
             original_content,
             content,
-            force_reclassify,
             str(revision.id),
+            force_reclassify,
         )
 
     # NEW: Trigger automatic embedding generation with debouncing + edge building
@@ -1493,7 +1491,7 @@ async def create_message(
     # COST OPTIMIZATION: Only classify if explicitly requested (auto_classify=False by default)
     if auto_classify:
         background_tasks.add_task(
-            process_classification, str(db_message.id), message.content, None, str(initial_revision.id)
+            process_classification, str(db_message.id), message.content, str(initial_revision.id)
         )
 
     # NEW: Trigger automatic embedding generation + edge building for user messages
@@ -1822,7 +1820,8 @@ async def chat_with_ai(
         # 3. COST OPTIMIZATION: Only classify if explicitly requested (auto_classify=False by default)
         if auto_classify:
             background_tasks.add_task(
-                process_classification, str(user_message.id), message.content
+                process_classification, str(user_message.id), message.content,
+                str(user_message.current_revision_id),
             )
 
         return {

@@ -335,7 +335,7 @@ limits are in `docs/SOURCE_REVISION_REVIEW.md`.
 |---|---|---|
 | `POST` | `/api/interpretations` | Create; 201. Body `{statement, kind, author, evidence: [{message_id, stance, revision_id?}], replaces_id?}`. Each cited note is pinned at its current version. 409 `revision_moved` when a supplied `revision_id` is no longer current. |
 | `GET` | `/api/interpretations/{id}?as_of=` | The view: `status`, live `evidence`, `retired` evidence, `support`. With `as_of`, the state the knowledge base held at that time. |
-| `POST` | `/api/interpretations/{id}/evidence/{evidence_id}/review` | Body `{verdict}`: `still_supports` or `no_longer_supports`. Repeating a verdict changes nothing; a different verdict on a retired row is 409. |
+| `POST` | `/api/interpretations/{id}/evidence/{evidence_id}/review` | Body `{verdict, revision_id?}`: `still_supports` or `no_longer_supports`. `still_supports` needs the `revision_id` that was reviewed and returns 409 `revision_moved` if the note has moved on. Repeating a verdict changes nothing; a different verdict on a retired row is 409. |
 
 `kind` is `claim`, `interpretation`, `decision` or `proposal`. A `decision`
 needs `author: "user"`, only a decision may replace a decision, and a decision

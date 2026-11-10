@@ -12,7 +12,6 @@ AUTHORS = {"user", "assistant"}
 STANCES = {"supports", "contradicts"}
 VERDICT_REASON = {"still_supports": "repinned", "no_longer_supports": "no_longer_supports"}
 EXCERPT = 500
-COPY_DEPTH = 8
 
 
 class NotFound(Exception):
@@ -92,7 +91,7 @@ def _copy_of_roots(db: Session, message_ids: List[str]) -> Dict[str, str]:
     parent: Dict[str, Optional[str]] = {}
     current = {m: m for m in message_ids}
     seen = {m: {m} for m in message_ids}
-    for _ in range(COPY_DEPTH):
+    while True:
         missing = {c for c in current.values() if c not in parent}
         if missing:
             for row in db.query(Message.id, Message.meta).filter(Message.id.in_(missing)):
@@ -259,28 +258,35 @@ def _uuid(value, what: str) -> UUID:
         raise Invalid(f"Invalid {what}")
 
 
+def lock_current_revisions(db: Session, message_ids: Iterable) -> Dict[UUID, UUID]:
+    # Raw SQL: SQLAlchemy 2.0.23 caches with_for_update(key_share=True) under the same key as
+    # with_for_update(), so the ORM form runs whichever lock strength was compiled first.
+    rows = db.execute(text("""
+        SELECT id, current_revision_id FROM messages
+        WHERE id = ANY(CAST(:ids AS uuid[])) ORDER BY id FOR NO KEY UPDATE
+    """), {"ids": [str(m) for m in message_ids]})
+    return {row.id: row.current_revision_id for row in rows}
+
+
 def _pin_notes(db: Session, interpretation_id: UUID, evidence: List[dict], now: datetime) -> None:
     message_ids = [_uuid(e.get("message_id"), "message_id") for e in evidence]
     if len(set(message_ids)) != len(message_ids):
         raise Invalid("The same note is cited twice")
     if any(e.get("stance") not in STANCES for e in evidence):
         raise Invalid(f"stance must be one of {sorted(STANCES)}")
-    notes = {
-        m.id: m for m in db.query(Message).filter(Message.id.in_(message_ids)).with_for_update()
-    } if message_ids else {}
+    current = lock_current_revisions(db, message_ids)
     for message_id, e in zip(message_ids, evidence):
-        note = notes.get(message_id)
-        if note is None:
+        if message_id not in current:
             raise Invalid(f"Unknown note {message_id}")
         supplied = e.get("revision_id")
-        if supplied and _uuid(supplied, "revision_id") != note.current_revision_id:
+        if supplied and _uuid(supplied, "revision_id") != current[message_id]:
             raise Conflict({
                 "code": "revision_moved",
-                "current_revision_id": str(note.current_revision_id),
+                "current_revision_id": str(current[message_id]),
             })
         db.add(InterpretationEvidence(
             interpretation_id=interpretation_id, message_id=message_id,
-            revision_id=note.current_revision_id, stance=e["stance"], added_at=now,
+            revision_id=current[message_id], stance=e["stance"], added_at=now,
         ))
 
 
@@ -331,32 +337,43 @@ def create_interpretation(
     return row
 
 
-def review_evidence(db: Session, interpretation_id: UUID, evidence_id: UUID, verdict: str) -> dict:
+def review_evidence(
+    db: Session, interpretation_id: UUID, evidence_id: UUID, verdict: str, revision_id=None
+) -> dict:
     if verdict not in VERDICT_REASON:
         raise Invalid(f"verdict must be one of {sorted(VERDICT_REASON)}")
+    if verdict == "still_supports" and revision_id is None:
+        raise Invalid("still_supports needs the revision_id that was reviewed")
     pin = db.query(InterpretationEvidence).filter(
         InterpretationEvidence.id == evidence_id,
         InterpretationEvidence.interpretation_id == interpretation_id,
-    ).with_for_update().first()
+    ).first()
     if pin is None:
         raise NotFound("Evidence not found")
+    current_revision_id = None
+    if verdict == "still_supports":
+        current_revision_id = lock_current_revisions(db, [pin.message_id]).get(pin.message_id)
+    db.refresh(pin, with_for_update=True)
     reason = VERDICT_REASON[verdict]
     if pin.retired_at is not None:
         if pin.retire_reason != reason:
             raise Conflict({"code": "already_reviewed", "retire_reason": pin.retire_reason})
         return get_view(db, interpretation_id)
-    note = None
     if verdict == "still_supports":
-        note = db.query(Message).filter(Message.id == pin.message_id).with_for_update().first()
-        if pin.revision_id is None or note is None:
+        if pin.revision_id is None or current_revision_id is None:
             raise Conflict({"code": "source_deleted"})
+        if _uuid(revision_id, "revision_id") != current_revision_id:
+            raise Conflict({
+                "code": "revision_moved",
+                "current_revision_id": str(current_revision_id),
+            })
     pin.retired_at = datetime.utcnow()
     pin.retire_reason = reason
     db.flush()
-    if note is not None:
+    if current_revision_id is not None:
         db.add(InterpretationEvidence(
             interpretation_id=interpretation_id, message_id=pin.message_id,
-            revision_id=note.current_revision_id, stance=pin.stance, added_at=pin.retired_at,
+            revision_id=current_revision_id, stance=pin.stance, added_at=pin.retired_at,
         ))
     db.commit()
     return get_view(db, interpretation_id)

@@ -1,4 +1,5 @@
 import asyncio
+import threading
 import uuid
 
 import pytest
@@ -208,7 +209,7 @@ def test_a_reclassification_names_the_version_it_classified(client, notes, monke
 
     monkeypatch.setattr(messages, "classify_with_context", classify)
     asyncio.run(messages.process_reclassification(
-        s1["message_id"], old_content, new_content, force=True
+        s1["message_id"], old_content, new_content, r2, force=True
     ))
 
     row = _row(
@@ -314,7 +315,7 @@ def test_a_late_classification_is_not_recorded_for_a_newer_version(client, notes
 
     monkeypatch.setattr(messages, "classify_with_context", classify)
     asyncio.run(messages.process_classification(
-        s1["message_id"], old_content, revision_id=s1["revision_id"]
+        s1["message_id"], old_content, s1["revision_id"]
     ))
 
     row = _row(
@@ -421,3 +422,65 @@ def test_deep_analysis_during_an_edit_of_the_other_note_is_marked(client, notes,
     graph = client.get(f"/api/kb/{s1['message_id']}/ego-graph").json()
     assert [e["deep_needs_review"] for e in graph["edges"]] == [True]
 
+
+
+def test_a_suggestion_from_before_versions_were_recorded_is_reported_as_unknown(client, notes):
+    s1 = notes.create("Messprotokoll: Pumpe P1 fördert 40 l/min.")
+    s2 = notes.create("Datenblatt des Herstellers: Pumpe P1 hat eine Nennleistung von 40 l/min.")
+    _edge(s1, s2, suggestion_metadata=SUGGESTED)
+    notes.correct(s1, "Messprotokoll (korrigiert): Pumpe P1 fördert 25 l/min.")
+
+    pending = client.get(f"/api/kb/{s1['message_id']}/pending-suggestions").json()
+
+    assert [p["needs_review"] for p in pending["pending_suggestions"]] == [None]
+
+
+def test_two_notes_that_are_each_other_s_neighbours_can_build_edges_at_once(client, notes, monkeypatch):
+    from apps.kb_edge_builder import KBEdgeBuilder
+    from models import Message, SessionLocal
+    from routes.messages import process_edge_building
+
+    a = notes.create("Pumpe A: Messung 40 l/min.")
+    b = notes.create("Pumpe B: Messung 40 l/min.")
+    db = SessionLocal()
+    try:
+        db.query(Message).filter(
+            Message.id.in_([a["message_id"], b["message_id"]])
+        ).update({"embedding": [0.1] * 1536}, synchronize_session=False)
+        db.commit()
+    finally:
+        db.close()
+
+    both_hold_their_note = threading.Barrier(2, timeout=20)
+    find_neighbours = KBEdgeBuilder._get_semantic_neighbors
+
+    def find_neighbours_then_wait_for_the_other_build(self, db, message, k=None):
+        neighbours = find_neighbours(self, db, message, k)
+        try:
+            both_hold_their_note.wait()
+        except threading.BrokenBarrierError:
+            pass
+        return neighbours
+
+    monkeypatch.setattr(
+        KBEdgeBuilder, "_get_semantic_neighbors", find_neighbours_then_wait_for_the_other_build
+    )
+    builds = [
+        threading.Thread(
+            target=lambda note=note: asyncio.run(
+                process_edge_building(note["message_id"], note["revision_id"])
+            )
+        )
+        for note in (a, b)
+    ]
+    for build in builds:
+        build.start()
+    for build in builds:
+        build.join(60)
+
+    between = _row(
+        "SELECT COUNT(*) AS n FROM kb_edge "
+        "WHERE source_id = ANY(CAST(:ids AS uuid[])) AND target_id = ANY(CAST(:ids AS uuid[]))",
+        ids=[a["message_id"], b["message_id"]],
+    )
+    assert between.n == 2

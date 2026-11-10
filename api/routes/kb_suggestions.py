@@ -174,7 +174,7 @@ async def get_pending_suggestions(
         suggestions.append({
             "needs_review": bool(
                 {metadata.get("source_revision_id"), metadata.get("target_revision_id")} & changed
-            ),
+            ) if metadata.get("source_revision_id") else None,
             "edge_id": str(row.id),
             "target_id": str(row.target_id),
             "target_content": row.target_content[:200],
