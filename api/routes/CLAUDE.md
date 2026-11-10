@@ -8,11 +8,11 @@ One controller module per feature. Routers are registered through a
 loudly instead of silently 404-ing. Only `routes.analytics.duplicates` is
 `optional=True` (known-absent in this codebase).
 
-Registered routers (20 required): `analytics/conversation_intelligence`,
+Registered routers (21 required): `analytics/conversation_intelligence`,
 `analytics/conversation_batch_management`, `analytics/message_intelligence`,
 `wellness`, `knowledge_graph`, **`lookup`**, `kb_suggestions`, `memory`,
 `deep_analysis`, `analytics/tags`, `analytics/stats`, `analytics/analytics`,
-`bulk_import`, `conversations`, **`canvas`**, `messages`,
+`bulk_import`, `conversations`, **`canvas`**, **`interpretations`**, `messages`,
 `media`, `analytics/clusters`, **`works`**, **`uploads`**,
 (`analytics/duplicates` — optional/absent).
 
@@ -33,6 +33,7 @@ routes/
 ├── conversations.py         # Conversation retrieval & management
 ├── canvas.py                # Canvas boards (a board IS a conversation)
 ├── works.py                 # Work compositions: versioned Note-reference outlines
+├── interpretations.py       # Statements that cite note versions, and their review
 ├── lookup.py                # External term lookup + lookup_cache
 ├── bulk_import.py           # File upload & batch processing
 ├── media.py                 # Media upload, retrieval, presigned URLs
@@ -302,9 +303,10 @@ Three things about this module are load-bearing and easy to break:
    question by creating copies. See `apps/canvas_membership.py`.
 3. **Connections are board-local and never `kb_edge` rows.** They live in the
    board's own document; deleting a board writes nothing to `kb_edge`
-   (`tests/test_canvas_routes.py::test_a_connection_is_never_a_kb_edge`). The
-   promotion seam is documented, and deliberately unbuilt, in
-   `apps/canvas_connections.py`.
+   (`tests/test_canvas_routes.py::test_a_connection_is_never_a_kb_edge`).
+   `POST /api/canvas/{canvas_id}/connections/{connection_id}/promote` records a
+   connection as an `interpretations` row (201, or 200 with the existing row on a
+   repeat). It writes no `kb_edge` row and does not change the board.
 
 `membership` is validated twice: unknown names are refused, and a *known but
 disabled* rule (`copy`) is also refused — both 400. Changing a saved board's
@@ -321,6 +323,29 @@ existing `work_id` when the field is omitted from the request body and
 clears it only when the client sends `work_id: null` explicitly. A document
 saved before this field existed (version 1) remains valid with `work_id:
 null`; the Canvas document version did not change to add it.
+
+## Interpretations Routes
+
+**File**: `interpretations.py`
+**Prefix**: `/api/interpretations`
+**Purpose**: Statements that name the note versions they stand on. Rules and
+limits are in `docs/SOURCE_REVISION_REVIEW.md`.
+
+| Method | Path | Notes |
+|---|---|---|
+| `POST` | `/api/interpretations` | Create; 201. Body `{statement, kind, author, evidence: [{message_id, stance, revision_id?}], replaces_id?}`. Each cited note is pinned at its current version. 409 `revision_moved` when a supplied `revision_id` is no longer current. |
+| `GET` | `/api/interpretations/{id}?as_of=` | The view: `status`, live `evidence`, `retired` evidence, `support`. With `as_of`, the state the knowledge base held at that time. |
+| `POST` | `/api/interpretations/{id}/evidence/{evidence_id}/review` | Body `{verdict, revision_id?}`: `still_supports` or `no_longer_supports`. `still_supports` needs the `revision_id` that was reviewed and returns 409 `revision_moved` if the note has moved on. Repeating a verdict changes nothing; a different verdict on a retired row is 409. |
+
+`kind` is `claim`, `interpretation`, `decision` or `proposal`. A `decision`
+needs `author: "user"`, only a decision may replace a decision, and a decision
+is replaced once (409 `already_replaced` otherwise).
+
+The same module's `changed_revisions()` feeds new response fields elsewhere:
+`revision_id`, `role`, `tags_need_review`, `interpretations` and the `as_of`
+parameter on `GET /api/analytics/search`; `needs_review` on
+`/api/kb/{id}/related`, `/ego-graph`, `/pending-suggestions` and
+`/api/deep-analysis/connections/{id}`.
 
 ## Lookup Routes
 

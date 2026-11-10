@@ -337,9 +337,10 @@ A connection means "these two notes are related **in this thinking context**".
 It is a Canvas-local interpretation and **never** a knowledge-graph edge:
 connections are stored inside the board's own `meta.canvas` document, so
 deleting a board deletes its interpretations and touches neither the notes nor
-`kb_edge`. `api/apps/canvas_connections.py` owns that boundary and documents
-the promotion seam a future "Promote connection to knowledge" would use. No
-promotion exists today, and a test asserts that a saved-then-deleted board
+`kb_edge`. `api/apps/canvas_connections.py` owns that boundary. The backend can
+promote a connection to a knowledge-base statement
+(`POST /api/canvas/{canvas_id}/connections/{connection_id}/promote`), but no
+frontend action calls it yet. A test asserts that a saved-then-deleted board
 writes nothing to `kb_edge`.
 
 **The model is a multigraph.** A connection's identity is its `id`; nothing on

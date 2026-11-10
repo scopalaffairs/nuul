@@ -24,9 +24,26 @@ from openai import AsyncOpenAI
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from apps.interpretations import changed_revisions
 from models import Message, KBEdge, get_db
 
 logger = logging.getLogger(__name__)
+
+
+def revisions_before_analysis(db: Session, message_id: UUID) -> Dict[UUID, UUID]:
+    rows = db.execute(text("""
+        SELECT m.id, m.current_revision_id FROM messages m
+        WHERE m.id = :id OR m.id IN (SELECT target_id FROM kb_edge WHERE source_id = :id)
+    """), {"id": str(message_id)})
+    return {row.id: row.current_revision_id for row in rows}
+
+
+def mark_deep_analyzed_if_unchanged(db: Session, message_id: UUID, analyzed_revision_id: UUID) -> None:
+    db.query(Message).filter(
+        Message.id == message_id,
+        Message.current_revision_id == analyzed_revision_id,
+    ).update({"deep_analyzed_at": datetime.utcnow()}, synchronize_session=False)
+    db.commit()
 
 
 class DeepConnectionAnalyzer:
@@ -398,7 +415,8 @@ Return JSON:
         self,
         message_id: UUID,
         deep_connections: List[Dict],
-        db: Session
+        db: Session,
+        revisions: Dict[UUID, UUID],
     ) -> int:
         """
         Update KB edges with deep analysis results
@@ -427,7 +445,26 @@ Return JSON:
                     logger.warning(f"Edge not found: {message_id} -> {target_id}")
                     continue
 
+                source_revision_id = revisions[message_id]
+                target_revision_id = revisions.get(target_id)
+                if target_revision_id is None:
+                    continue
+                changed = changed_revisions(db, [
+                    source_revision_id, target_revision_id,
+                    edge.deep_source_revision_id, edge.deep_target_revision_id,
+                ])
+                stored_is_for_current_text = (
+                    edge.deep_source_revision_id is not None
+                    and edge.deep_target_revision_id is not None
+                    and not changed & {edge.deep_source_revision_id, edge.deep_target_revision_id}
+                )
+                incoming_is_for_older_text = bool(changed & {source_revision_id, target_revision_id})
+                if stored_is_for_current_text and incoming_is_for_older_text:
+                    continue
+
                 # Update with deep analysis
+                edge.deep_source_revision_id = source_revision_id
+                edge.deep_target_revision_id = target_revision_id
                 edge.deep_analysis_weight = conn.get("suggested_weight_boost", 0.0)
                 edge.connection_type = conn.get("connection_type")
                 edge.relationship_axis = conn.get("relationship_axis")

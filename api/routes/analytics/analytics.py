@@ -2,8 +2,15 @@ import os
 from datetime import datetime
 
 from apps.hybrid_search import hybrid_search
+from apps.interpretations import (
+    Invalid,
+    changed_revisions,
+    interpretation_views,
+    parse_as_of,
+    revisions_at,
+)
 from apps.message_intelligence import MessageIntelligenceService
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 from infrastructure.cache.embedding_cache import EmbeddingCacheService
 from models import engine, get_db
 from schemas import SearchResponse, SearchResult
@@ -74,6 +81,51 @@ def _search_media_ocr(query: str, limit: int = 10, filters: dict = None) -> list
     return results
 
 
+def _attach_versions(results: list, as_of) -> tuple:
+    """shortcut: as_of matches on today's text, upgrade to a revision index when old wording must be findable
+    """
+    ids = [r.message_id for r in results if r.type != "media" and r.message_id]
+    if not ids:
+        return results, []
+    db = next(get_db())
+    try:
+        rows = {str(row.id): row for row in db.execute(text("""
+            SELECT m.id, m.role, m.current_revision_id,
+                   ARRAY_AGG(c.revision_id::text) FILTER (WHERE c.revision_id IS NOT NULL) AS tag_revisions
+            FROM messages m
+            LEFT JOIN classifications c ON c.message_id = m.id
+            WHERE m.id = ANY(CAST(:ids AS uuid[]))
+            GROUP BY m.id, m.role, m.current_revision_id
+        """), {"ids": ids})}
+        past = revisions_at(db, ids, as_of) if as_of is not None else None
+        changed = {str(r) for r in changed_revisions(
+            db, [t for row in rows.values() for t in (row.tag_revisions or [])], as_of
+        )}
+        cited = db.execute(text(
+            "SELECT DISTINCT interpretation_id FROM interpretation_evidence "
+            "WHERE message_id = ANY(CAST(:ids AS uuid[]))"
+        ), {"ids": ids}).scalars().all()
+        interpretations = interpretation_views(db, cited, as_of)
+    finally:
+        db.close()
+    kept = []
+    for result in results:
+        row = rows.get(result.message_id) if result.type != "media" else None
+        if row:
+            result.revision_id = str(row.current_revision_id)
+            result.role = row.role
+            result.tags_need_review = any(str(t) in changed for t in (row.tag_revisions or []))
+            if past is not None:
+                version = past.get(result.message_id)
+                if version is None:
+                    continue
+                role_prefix = "🤖 " if row.role == "assistant" else "👤 "
+                result.revision_id = version["id"]
+                result.content = f"{role_prefix}{version['content'][:500]}"
+        kept.append(result)
+    return kept, interpretations
+
+
 # HYBRID SEARCH ENABLED (North Star Spec)
 # Combines lexical (ts_rank_cd) + semantic (pgvector cosine) with RRF merge
 # Embedding generation uses OpenAI text-embedding-3-small model
@@ -122,6 +174,7 @@ async def semantic_search(
     tags: str = Query(None, description="Filter: comma-separated tag names"),
     role: str = Query(None, regex="^(user|assistant)$", description="Filter: message role"),
     session_id: str = Query(None, description="Filter: specific session ID"),
+    as_of: str = Query(None, description="ISO timestamp: show each hit and interpretation as the KB held it then"),
 ):
     """
     Multi-Modal Search (North Star Spec - T1)
@@ -133,6 +186,10 @@ async def semantic_search(
 
     Performance target: P95 < 120ms @ 10k items
     """
+    try:
+        as_of_time = parse_as_of(as_of)
+    except Invalid as err:
+        raise HTTPException(status_code=400, detail=str(err))
     try:
         results = []
         search_method = search_type
@@ -526,6 +583,8 @@ async def semantic_search(
                 search_method = "broad_fallback"
                 print(f"📋 Broad search returned {len(results)} recent messages")
 
+        results, interpretations = _attach_versions(results, as_of_time)
+
         # Append media OCR search results
         try:
             media_results = _search_media_ocr(query, limit=10, filters=filters)
@@ -543,6 +602,8 @@ async def semantic_search(
             result_count=len(results),
             search_type=search_method,
             timestamp=datetime.utcnow(),
+            interpretations=interpretations,
+            as_of=as_of_time.isoformat() if as_of_time else None,
         )
 
     except Exception as e:
