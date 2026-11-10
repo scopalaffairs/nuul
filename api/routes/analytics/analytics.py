@@ -82,10 +82,7 @@ def _search_media_ocr(query: str, limit: int = 10, filters: dict = None) -> list
 
 
 def _attach_versions(results: list, as_of) -> tuple:
-    """Name the revision behind each note hit, flag tags built on older text, and
-    return the interpretations that cite a hit note.
-
-    shortcut: as_of matches on today's text, upgrade to a revision index when old wording must be findable
+    """shortcut: as_of matches on today's text, upgrade to a revision index when old wording must be findable
     """
     ids = [r.message_id for r in results if r.type != "media" and r.message_id]
     if not ids:
@@ -121,7 +118,7 @@ def _attach_versions(results: list, as_of) -> tuple:
             if past is not None:
                 version = past.get(result.message_id)
                 if version is None:
-                    continue  # the note had no revision yet at as_of
+                    continue
                 role_prefix = "🤖 " if row.role == "assistant" else "👤 "
                 result.revision_id = version["id"]
                 result.content = f"{role_prefix}{version['content'][:500]}"

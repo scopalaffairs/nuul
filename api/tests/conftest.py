@@ -29,8 +29,6 @@ def unique_session_id(test_timestamp):
 
 
 class Notes:
-    """Notes created through the API for one test and deleted after it."""
-
     def __init__(self, client):
         self.client = client
         self.session_id = f"test_notes_{uuid.uuid4().hex}"
@@ -64,9 +62,15 @@ class Notes:
             self.client.delete(f"/api/messages/{message_id}", params={"force": "true"})
 
 
+@pytest.fixture(scope="module")
+def client():
+    from fastapi.testclient import TestClient
+    from main import app
+    return TestClient(app)
+
+
 @pytest.fixture
 def notes(client):
-    """Needs a `client` fixture from the requesting test module."""
     created = Notes(client)
     yield created
     created.cleanup()

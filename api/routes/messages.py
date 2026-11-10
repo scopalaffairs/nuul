@@ -64,10 +64,9 @@ def _revision_payload(revision: MessageRevision) -> dict:
     }
 
 
-def _current_revision(db: Session, message_id: str) -> Optional[str]:
-    revision_id = db.query(Message.current_revision_id).filter(
-        Message.id == uuid.UUID(message_id)
-    ).with_for_update().scalar()
+def _current_revision(db: Session, message_id: str, lock: bool = False) -> Optional[str]:
+    query = db.query(Message.current_revision_id).filter(Message.id == uuid.UUID(message_id))
+    revision_id = (query.with_for_update() if lock else query).scalar()
     return str(revision_id) if revision_id else None
 
 
@@ -90,7 +89,6 @@ async def process_classification(
     db = SessionLocal()
     try:
         revision_id = revision_id or _current_revision(db, message_id)
-        db.rollback()  # release the row lock before the model call
         # Get AI classification using Smart Classifier
         classification_data = await classify_with_context(
             text=content,
@@ -99,7 +97,7 @@ async def process_classification(
             model=OPENAI_MODEL
         )
 
-        if _current_revision(db, message_id) != revision_id:
+        if _current_revision(db, message_id, lock=True) != revision_id:
             print(f"⚠️  Revision changed for {message_id}, skipping stale classification")
             return
 
@@ -155,7 +153,6 @@ async def process_reclassification(
     db = SessionLocal()
     try:
         revision_id = revision_id or _current_revision(db, message_id)
-        db.rollback()  # release the row lock before the model call
         # Get original classification
         original_classification_obj = db.query(Classification).filter(
             Classification.message_id == uuid.UUID(message_id)
@@ -190,7 +187,7 @@ async def process_reclassification(
             model=OPENAI_MODEL
         )
 
-        if _current_revision(db, message_id) != revision_id:
+        if _current_revision(db, message_id, lock=True) != revision_id:
             print(f"⚠️  Revision changed for {message_id}, skipping stale re-classification")
             return
 

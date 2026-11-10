@@ -25,8 +25,8 @@ carried version columns. The columns did not mean what they appeared to mean.
 
 Each finding below was reproduced by a test against commit `9029a7d` before any code changed.
 The tests are `api/tests/test_source_correction.py` and `api/tests/test_interpretations.py`.
-Of the 26 tests that existed then, 24 failed and 2 passed. Two more tests were added
-during review, so the files hold 28 today.
+Of the 26 tests that existed then, 24 failed and 2 passed. Three more tests were added
+during review, so the files hold 29 today.
 
 | Finding at `9029a7d` | Evidence |
 |---|---|
@@ -54,7 +54,9 @@ Three properties do the work.
 
 1. **A version reference is never rewritten.** The only change to an evidence row is to
    retire it. Confirming a changed source retires the old row and appends a new one. So the
-   earlier basis stays readable, and there is no column for an edit to re-point.
+   earlier basis stays readable. The database enforces this: a trigger on
+   `interpretation_evidence` refuses any UPDATE that changes the note, the version or the
+   stance a row names.
 2. **Review state is computed when someone reads, not stored.** A cited version is `current`
    when its content hash equals the hash of the note's current version. Otherwise it is
    `changed_since`, or `source_deleted` when the note is gone. The statement's `status`
@@ -153,7 +155,7 @@ Both sides of a contradiction are returned with their text. No field picks a win
 |---|---|
 | Lexical index | reads live `messages.content`; always current (unchanged) |
 | Embedding and vector index | the edit clears the embedding; a late job for an old version writes nothing (unchanged) |
-| Edge build | locks the note row first, writes nothing if the note has moved on since the build was started, and stamps the versions it read |
+| Edge build | locks the note row first, writes nothing if the note has moved on since the build was started, and stamps the versions it read. The note is locked before any edge because `DELETE /api/messages/{id}` takes its locks in that order; the reverse order could deadlock. |
 | Deep analysis | stamps the versions it analysed in `kb_edge.deep_*_revision_id`; sets `deep_analyzed_at` only if the note has not moved; never replaces a current explanation with one for an older version |
 | Suggestion cache | key built from version ids, so an old entry cannot match a changed note |
 | Suggestions | a new suggestion keeps the user's dismissal or confirmation |

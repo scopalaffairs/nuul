@@ -1,28 +1,11 @@
-"""
-Interpretations name the note versions they stand on.
-
-Acceptance cases A to H for docs/SOURCE_REVISION_REVIEW.md, played through the
-HTTP routes. The corpus is synthetic; no model is called.
-
-Hits the real database, same pattern as test_kb_manual_links.py.
-"""
-
 import uuid
 from datetime import datetime, timedelta
 
 import pytest
-from fastapi.testclient import TestClient
-
-
-@pytest.fixture(scope="module")
-def client():
-    from main import app
-    return TestClient(app)
 
 
 @pytest.fixture
 def interpret(client):
-    """Record interpretations through the API and remove them afterwards."""
     created = []
 
     def record(statement, evidence=(), expect=201, **fields):
@@ -344,3 +327,26 @@ def test_a_deleted_source_is_reported_as_missing(client, notes, interpret):
     assert _pin(after, x1)["state"] == "source_deleted"
     assert _pin(after, x1)["pinned_excerpt"] is None
     assert after["support"]["documents"] == 0
+
+
+def test_the_database_refuses_to_repoint_an_evidence_row(client, notes, interpret):
+    from models import SessionLocal
+    from sqlalchemy import text
+    from sqlalchemy.exc import DBAPIError
+
+    s1 = notes.create(S1_R1)
+    i1 = interpret("P1 reicht für den Kühlkreislauf", [(s1, "supports")])
+    r2 = notes.correct(s1, S1_R2)
+
+    db = SessionLocal()
+    try:
+        with pytest.raises(DBAPIError):
+            db.execute(
+                text("UPDATE interpretation_evidence SET revision_id = :r2 WHERE id = :id"),
+                {"r2": r2, "id": _pin(i1, s1)["id"]},
+            )
+    finally:
+        db.rollback()
+        db.close()
+
+    assert _pin(_view(client, i1), s1)["pinned_revision_id"] == s1["revision_id"]

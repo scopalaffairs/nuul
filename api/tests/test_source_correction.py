@@ -1,25 +1,9 @@
-"""
-A corrected source must not silently rewrite what was derived from it.
-
-Each test plays one step of "edit a note, then look at what the application
-derived from the older version" through the routes and jobs that exist.
-Corpus and expectations: docs/SOURCE_REVISION_REVIEW.md.
-
-Hits the real database, same pattern as test_kb_manual_links.py.
-"""
-
 import asyncio
 import uuid
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
-
-
-@pytest.fixture(scope="module")
-def client():
-    from main import app
-    return TestClient(app)
 
 
 def _edge(source, target, **fields):

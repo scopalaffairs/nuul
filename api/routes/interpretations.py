@@ -1,5 +1,3 @@
-"""HTTP boundary for interpretations and their pinned evidence."""
-
 from typing import List, Optional
 from uuid import UUID
 

@@ -411,7 +411,10 @@ async def batch_deep_analyze_messages():
     import asyncio
     from datetime import datetime
 
-    from apps.deep_connection_analyzer import DeepConnectionAnalyzer
+    from apps.deep_connection_analyzer import (
+        DeepConnectionAnalyzer,
+        mark_deep_analyzed_if_unchanged,
+    )
     from apps.message_intelligence import MessageIntelligenceService
     from models import Message, get_db
 
@@ -474,12 +477,7 @@ async def batch_deep_analyze_messages():
                                     f"{updated_count} edges updated"
                                 )
 
-                            # Only analysis of the current text marks the note as analyzed.
-                            db.query(Message).filter(
-                                Message.id == message_id,
-                                Message.current_revision_id == source_revision_id,
-                            ).update({"deep_analyzed_at": datetime.utcnow()}, synchronize_session=False)
-                            db.commit()
+                            mark_deep_analyzed_if_unchanged(db, message_id, source_revision_id)
                             failures.pop(str(message_id), None)
 
                         except Exception as e:

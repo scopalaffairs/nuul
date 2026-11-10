@@ -30,6 +30,14 @@ from models import Message, KBEdge, get_db
 logger = logging.getLogger(__name__)
 
 
+def mark_deep_analyzed_if_unchanged(db: Session, message_id: UUID, analyzed_revision_id: UUID) -> None:
+    db.query(Message).filter(
+        Message.id == message_id,
+        Message.current_revision_id == analyzed_revision_id,
+    ).update({"deep_analyzed_at": datetime.utcnow()}, synchronize_session=False)
+    db.commit()
+
+
 class DeepConnectionAnalyzer:
     """
     Layer 2 Analysis: Discovers deep conceptual relationships using LLM
@@ -409,7 +417,6 @@ Return JSON:
             message_id: Source message ID
             deep_connections: List of deep connection analysis results
             db: Database session
-            source_revision_id: Revision of the source note the analysis read
 
         Returns:
             Number of edges updated
@@ -437,13 +444,14 @@ Return JSON:
                     source_revision_id, target_revision_id,
                     edge.deep_source_revision_id, edge.deep_target_revision_id,
                 ])
-                existing_current = (
+                stored_is_for_current_text = (
                     edge.deep_source_revision_id is not None
                     and edge.deep_target_revision_id is not None
                     and not changed & {edge.deep_source_revision_id, edge.deep_target_revision_id}
                 )
-                if existing_current and changed & {source_revision_id, target_revision_id}:
-                    continue  # never replace output for the current text with output for older text
+                incoming_is_for_older_text = bool(changed & {source_revision_id, target_revision_id})
+                if stored_is_for_current_text and incoming_is_for_older_text:
+                    continue
 
                 # Update with deep analysis
                 edge.deep_source_revision_id = source_revision_id

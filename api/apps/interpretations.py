@@ -1,13 +1,3 @@
-"""Interpretations that pin the note revisions they stand on.
-
-A statement (claim, interpretation, decision, proposal) cites notes through
-evidence rows. Each row pins the revision that was current when it was added
-and is never rewritten: a review retires it and, on "still supports", appends
-a new pin. Status, pin state, support and current_decision are derived at read
-time. `changed_revisions` is the one staleness rule every reader of derived
-data uses.
-"""
-
 from datetime import datetime, timezone
 from typing import Dict, Iterable, List, Optional, Set
 from uuid import UUID
@@ -40,7 +30,6 @@ class Conflict(Exception):
 
 
 def parse_as_of(value: Optional[str]) -> Optional[datetime]:
-    """ISO string -> naive UTC, the form every revision and pin timestamp is written in."""
     if not value:
         return None
     try:
@@ -55,10 +44,6 @@ def parse_as_of(value: Optional[str]) -> Optional[datetime]:
 def changed_revisions(
     db: Session, revision_ids: Iterable, as_of: Optional[datetime] = None
 ) -> Set[UUID]:
-    """The subset whose content_hash differs from the hash of their note's current revision.
-
-    With `as_of`, "current" is the newest revision created at or before it.
-    """
     ids = list({str(r) for r in revision_ids if r})
     if not ids:
         return set()
@@ -80,7 +65,6 @@ def changed_revisions(
 
 
 def revisions_at(db: Session, message_ids: Iterable, as_of: Optional[datetime] = None) -> Dict[str, dict]:
-    """message id -> {id, content} of its revision current at `as_of` (now when None)."""
     ids = list({str(m) for m in message_ids if m})
     if not ids:
         return {}
@@ -97,8 +81,7 @@ def revisions_at(db: Session, message_ids: Iterable, as_of: Optional[datetime] =
     return {str(row.message_id): {"id": str(row.id), "content": row.content} for row in rows}
 
 
-def _origins(db: Session, message_ids: List[str]) -> Dict[str, str]:
-    """Follow meta.copy_of to its root (depth-capped, cycle-safe). Unlinked notes are their own origin."""
+def _copy_of_roots(db: Session, message_ids: List[str]) -> Dict[str, str]:
     parent: Dict[str, Optional[str]] = {}
     current = {m: m for m in message_ids}
     seen = {m: {m} for m in message_ids}
@@ -147,7 +130,6 @@ def _status(live: List[dict]) -> str:
 
 
 def interpretation_views(db: Session, ids: Iterable, as_of: Optional[datetime] = None) -> List[dict]:
-    """Views of the given rows as they stood at `as_of` (now when None); rows created later are omitted."""
     ids = list({str(i) for i in ids})
     if not ids:
         return []
@@ -166,7 +148,7 @@ def interpretation_views(db: Session, ids: Iterable, as_of: Optional[datetime] =
         replacements = replacements.filter(Interpretation.created_at <= as_of)
     replaced_by: Dict = {}
     for rid, replaces in replacements.order_by(Interpretation.created_at, Interpretation.id):
-        replaced_by[replaces] = rid  # newest wins
+        replaced_by[replaces] = rid
 
     pins_query = db.query(InterpretationEvidence).filter(
         InterpretationEvidence.interpretation_id.in_(row_ids)
@@ -184,7 +166,7 @@ def interpretation_views(db: Session, ids: Iterable, as_of: Optional[datetime] =
     } if pins else {}
     current = revisions_at(db, message_ids, as_of)
     changed = changed_revisions(db, [p.revision_id for p in pins], as_of)
-    origins = _origins(db, [str(m) for m in message_ids if m in messages])
+    origins = _copy_of_roots(db, [str(m) for m in message_ids if m in messages])
 
     def pin_view(p: InterpretationEvidence) -> dict:
         message = messages.get(p.message_id)
@@ -271,7 +253,6 @@ def _uuid(value, what: str) -> UUID:
 
 
 def _pin_notes(db: Session, interpretation_id: UUID, evidence: List[dict]) -> None:
-    """Append one live pin per cited note at its current revision."""
     message_ids = [_uuid(e.get("message_id"), "message_id") for e in evidence]
     if len(set(message_ids)) != len(message_ids):
         raise Invalid("The same note is cited twice")
@@ -308,7 +289,6 @@ def create_interpretation(
     promoted_from_canvas_id: Optional[UUID] = None,
     promoted_from_connection_id: Optional[str] = None,
 ) -> Interpretation:
-    """Insert the statement and its pins in the caller's transaction; the caller commits."""
     if not statement or not statement.strip():
         raise Invalid("statement must not be empty")
     if kind not in KINDS:
@@ -341,7 +321,6 @@ def create_interpretation(
 
 
 def review_evidence(db: Session, interpretation_id: UUID, evidence_id: UUID, verdict: str) -> dict:
-    """Retire a pin; on still_supports append a pin at the note's current revision. Idempotent per verdict."""
     if verdict not in VERDICT_REASON:
         raise Invalid(f"verdict must be one of {sorted(VERDICT_REASON)}")
     pin = db.query(InterpretationEvidence).filter(
@@ -373,11 +352,6 @@ def review_evidence(db: Session, interpretation_id: UUID, evidence_id: UUID, ver
 
 
 def promote_connection(db: Session, canvas_id: UUID, connection, statement: Optional[str] = None):
-    """Record a drawn Canvas connection as a KB interpretation. Returns (view, created).
-
-    Writes one interpretations row with both endpoint notes pinned; never the board
-    document and never kb_edge. A repeat returns the existing row.
-    """
     def existing():
         return db.query(Interpretation.id).filter(
             Interpretation.promoted_from_canvas_id == canvas_id,
@@ -402,6 +376,9 @@ def promote_connection(db: Session, canvas_id: UUID, connection, statement: Opti
         )
         db.commit()
     except IntegrityError:
-        db.rollback()  # a concurrent promotion of the same connection won the unique index
-        return get_view(db, existing()), False
+        db.rollback()
+        promoted_meanwhile = existing()
+        if promoted_meanwhile is None:
+            raise
+        return get_view(db, promoted_meanwhile), False
     return get_view(db, row.id), True

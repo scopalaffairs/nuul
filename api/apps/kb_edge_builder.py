@@ -30,8 +30,8 @@ STALE_REASON = "ältere Fassung"
 
 
 def _edge_needs_review(edge, changed) -> bool:
-    # A wikilink names a note, not a version.
-    if edge.origin == "manual":
+    links_notes_not_versions = edge.origin == "manual"
+    if links_notes_not_versions:
         return False
     return edge.source_revision_id in changed or edge.target_revision_id in changed
 
@@ -190,14 +190,12 @@ class KBEdgeBuilder:
         if message.embedding is None:
             return 0, 0
 
-        # Lock the note before any edge, the order DELETE takes, so the two cannot
-        # deadlock. A build that was started for an older revision writes nothing.
         source_revision_id = message.current_revision_id
-        current = db.execute(
+        locked_revision_id = db.execute(
             text("SELECT current_revision_id FROM messages WHERE id = :id FOR UPDATE"),
             {"id": str(message.id)},
         ).scalar()
-        if str(current) != str(source_revision_id):
+        if str(locked_revision_id) != str(source_revision_id):
             db.rollback()
             return 0, 0
 

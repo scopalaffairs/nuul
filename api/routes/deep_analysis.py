@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from apps.deep_connection_analyzer import DeepConnectionAnalyzer
+from apps.deep_connection_analyzer import DeepConnectionAnalyzer, mark_deep_analyzed_if_unchanged
 from apps.interpretations import changed_revisions
 from apps.message_intelligence import MessageIntelligenceService
 from models import Message, get_db
@@ -109,12 +109,7 @@ async def trigger_deep_analysis(
                     source_revision_id=source_revision_id,
                 )
 
-                # Only analysis of the current text marks the note as analyzed.
-                db_session.query(Message).filter(
-                    Message.id == message_id,
-                    Message.current_revision_id == source_revision_id,
-                ).update({"deep_analyzed_at": datetime.utcnow()}, synchronize_session=False)
-                db_session.commit()
+                mark_deep_analyzed_if_unchanged(db_session, message_id, source_revision_id)
 
                 logger.info(
                     f"✅ Deep analysis completed: {len(deep_connections)} connections, "

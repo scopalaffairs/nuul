@@ -102,7 +102,7 @@ class SearchResult(BaseModel):
     conversation_id: Optional[str] = None  # Added for frontend navigation
     message_id: Optional[str] = None
     created_at: Optional[str] = None
-    revision_id: Optional[str] = None  # the note revision whose text `content` shows
+    revision_id: Optional[str] = None
     role: Optional[str] = None
     tags_need_review: bool = False
 
@@ -113,5 +113,5 @@ class SearchResponse(BaseModel):
     result_count: int
     search_type: str
     timestamp: datetime
-    interpretations: List[Dict[str, Any]] = []  # views of rows citing a hit note
+    interpretations: List[Dict[str, Any]] = []
     as_of: Optional[str] = None

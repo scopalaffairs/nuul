@@ -261,7 +261,6 @@ class KBEdge(Base):
     connection_type = Column(String(100))  # aspiration_to_action, wound_to_recovery, etc.
     relationship_axis = Column(ARRAY(String))  # ["dream", "project"], ["trauma", "healing"]
     deep_explanation = Column(Text)  # Why this connection exists beyond vectors
-    # Revisions the deep fields were computed from; NULL = unknown (pre-008).
     deep_source_revision_id = Column(UUID(as_uuid=True))
     deep_target_revision_id = Column(UUID(as_uuid=True))
 
@@ -315,8 +314,6 @@ class KBSuggestionCache(Base):
 
 
 class Interpretation(Base):
-    """A stated claim, interpretation, decision or proposal (migration 008)."""
-
     __tablename__ = "interpretations"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -333,8 +330,6 @@ class Interpretation(Base):
 
 
 class InterpretationEvidence(Base):
-    """One pin of one note revision; only retired_at/retire_reason ever change."""
-
     __tablename__ = "interpretation_evidence"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)

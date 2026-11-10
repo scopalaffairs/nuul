@@ -197,7 +197,6 @@ class KBSuggestionService:
             db: Database session
             message_id: Source message
             suggestions: List of {target_id, reason, confidence}
-            source_revision_id: Revision of the source note the suggestions were made for
 
         Returns:
             List of created edge IDs
@@ -231,9 +230,8 @@ class KBSuggestionService:
                 if existing_edge.origin == "manual":
                     continue  # never downgrade a manual link with a suggestion
                 if (existing_edge.suggestion_metadata or {}).get("dismissed"):
-                    continue  # an assistant suggestion never undoes a user dismissal
+                    continue
 
-                # Merge, so a user's confirmed*/dismissed* keys survive
                 existing_edge.suggestion_metadata = {
                     **(existing_edge.suggestion_metadata or {}), **suggestion_metadata
                 }
@@ -368,8 +366,6 @@ class KBSuggestionService:
         Generate SHA256 cache key from input.
 
         Args:
-            source_revision_id: Current revision of the source note
-            neighbors: Top-K neighbors as {id, revision_id}
             tags: Message tags
             prompt_version: Prompt version for cache invalidation
 

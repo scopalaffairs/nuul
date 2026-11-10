@@ -14,6 +14,10 @@
 --     a row becomes exact the next time the edge builder rewrites it.
 --   * 006 is not edited. This file replaces bind_kb_edge_revisions() and its
 --     trigger only.
+--
+-- An evidence row is never re-pointed. A trigger refuses any UPDATE that
+-- changes which note, revision or stance a row names. The one exception is the
+-- revision reference being cleared when its note is deleted.
 
 BEGIN;
 
@@ -29,7 +33,6 @@ CREATE TABLE IF NOT EXISTS interpretations (
     author VARCHAR(16) NOT NULL
         CONSTRAINT ck_interpretations_author CHECK (author IN ('user', 'assistant')),
     replaces_id UUID NULL REFERENCES interpretations(id) ON DELETE SET NULL,
-    -- Plain id: the board may be deleted, the promotion record stays.
     promoted_from_canvas_id UUID NULL,
     promoted_from_connection_id VARCHAR(64) NULL,
     promoted_at TIMESTAMP NULL,
@@ -44,12 +47,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_interpretations_promoted_from
     ON interpretations(promoted_from_canvas_id, promoted_from_connection_id)
     WHERE promoted_from_canvas_id IS NOT NULL AND promoted_from_connection_id IS NOT NULL;
 
--- One row is one pin of one note revision. A pin is never rewritten: it is
--- retired and, on re-pin, a new row is appended.
 CREATE TABLE IF NOT EXISTS interpretation_evidence (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     interpretation_id UUID NOT NULL REFERENCES interpretations(id) ON DELETE CASCADE,
-    -- Plain id, so the row survives deletion of the note and reports it missing.
     message_id UUID NOT NULL,
     revision_id UUID NULL REFERENCES message_revisions(id) ON DELETE SET NULL,
     stance VARCHAR(12) NOT NULL
@@ -72,11 +72,28 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_interpretation_evidence_live
     ON interpretation_evidence(interpretation_id, message_id)
     WHERE retired_at IS NULL;
 
+CREATE OR REPLACE FUNCTION refuse_interpretation_evidence_repoint()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF NEW.interpretation_id IS DISTINCT FROM OLD.interpretation_id
+       OR NEW.message_id IS DISTINCT FROM OLD.message_id
+       OR NEW.stance IS DISTINCT FROM OLD.stance
+       OR NEW.added_at IS DISTINCT FROM OLD.added_at
+       OR (NEW.revision_id IS DISTINCT FROM OLD.revision_id AND NEW.revision_id IS NOT NULL) THEN
+        RAISE EXCEPTION 'interpretation_evidence % is never re-pointed: retire it and append a row', OLD.id;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_refuse_interpretation_evidence_repoint ON interpretation_evidence;
+CREATE TRIGGER trg_refuse_interpretation_evidence_repoint
+    BEFORE UPDATE ON interpretation_evidence
+    FOR EACH ROW EXECUTE FUNCTION refuse_interpretation_evidence_repoint();
+
 ALTER TABLE kb_edge ADD COLUMN IF NOT EXISTS deep_source_revision_id UUID;
 ALTER TABLE kb_edge ADD COLUMN IF NOT EXISTS deep_target_revision_id UUID;
 
--- The writer names the revisions it read. The trigger only fills a pin the
--- writer left NULL, and only on INSERT; an UPDATE never re-points a pin.
 CREATE OR REPLACE FUNCTION bind_kb_edge_revisions()
 RETURNS TRIGGER AS $$
 BEGIN
