@@ -60,6 +60,7 @@ describe("the workspace contract", () => {
       ["src/components/graph-view.js", "GraphView"],
       ["src/components/timeline-view.js", "TimelineView"],
       ["src/components/canvas-view.js", "CanvasView"],
+      ["src/components/conversations-view.js", "ConversationsView"],
       ["src/workspaces/editor-workspace.js", "EditorWorkspace"],
     ]) {
       const body = methodBody(stripComments(read(file)), "hide");

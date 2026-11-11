@@ -40,7 +40,7 @@ describe("palette navigation", () => {
     // The generated titles are the registry labels, so the registry is the
     // whole inventory. This asserts the inventory is what we think it is,
     // which is what makes the two .map assertions above meaningful.
-    expect(WORKSPACES.map((w) => w.label)).toEqual(["Schreiben", "Graph", "Timeline", "Canvas"]);
+    expect(WORKSPACES.map((w) => w.label)).toEqual(["Schreiben", "Graph", "Timeline", "Canvas", "Gespräche"]);
     expect(PANELS.map((p) => p.label)).toEqual(["Sidebar"]);
   });
 

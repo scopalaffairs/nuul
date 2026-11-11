@@ -11,8 +11,8 @@ import { WORKSPACES, PANELS, workspaceById } from "./registry.js";
 const ALLOWED_FIELDS = new Set(["id", "label", "icon", "load"]);
 
 describe("the workspace registry", () => {
-  it("lists editor, graph, timeline and canvas", () => {
-    expect(WORKSPACES.map((w) => w.id)).toEqual(["editor", "graph", "timeline", "canvas"]);
+  it("lists editor, graph, timeline, canvas and conversations", () => {
+    expect(WORKSPACES.map((w) => w.id)).toEqual(["editor", "graph", "timeline", "canvas", "conversations"]);
   });
 
   it("lists the Sidebar as a panel, not a workspace", () => {
@@ -67,7 +67,7 @@ describe("the workspace registry", () => {
 
   it("gives every lazy workspace a load() and the boot one none", () => {
     expect(workspaceById("editor").load).toBeUndefined();
-    for (const id of ["graph", "timeline", "canvas"]) {
+    for (const id of ["graph", "timeline", "canvas", "conversations"]) {
       expect(typeof workspaceById(id).load, `${id} must be lazy`).toBe("function");
     }
   });
