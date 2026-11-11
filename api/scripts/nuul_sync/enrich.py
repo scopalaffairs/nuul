@@ -7,10 +7,12 @@ STEP_KINDS = ('thinking', 'tool_call', 'tool_result', 'system', 'internal', 'sub
 
 CLAUDE_CODE_PROVIDERS = ('claude_code', 'claude_cowork')
 HARNESS_MARKERS = ('<system-reminder>', '<command-name>', '<command-message>',
-                   '<local-command-', '<user-prompt-submit-hook>')
+                   '<local-command-', '<user-prompt-submit-hook>',
+                   '<task-notification>', '<bash-input>', '<bash-stdout>', '<bash-stderr>', '<scheduled-task')
 # '<external_co' and '<send_user_m' are cut short on purpose: only their start was seen.
 CODEX_INJECTED_MARKERS = ('# AGENTS.md', '<environment_context>', '<user_instructions>',
-                          '<permissions', '<external_co', '<send_user_m')
+                          '<permissions', '<external_co', '<send_user_m',
+                          '<heartbeat>', '<external_browser_tabs>', '<in-app-browser-context')
 
 
 def _dict(value):

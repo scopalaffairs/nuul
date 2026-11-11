@@ -87,7 +87,9 @@ def test_claude_code_user_rules(provider):
     assert classify_kind(provider, mixed, "user")[0] == "tool_result"
 
     for marker in ("<system-reminder>", "<command-name>", "<command-message>",
-                   "<local-command-stdout>", "<local-command-caveat>", "<user-prompt-submit-hook>"):
+                   "<local-command-stdout>", "<local-command-caveat>", "<user-prompt-submit-hook>",
+                   "<task-notification>", "<bash-input>", "<bash-stdout>", "<bash-stderr>",
+                   '<scheduled-task name="weekly-digest">'):
         text = marker + "\nbody"
         assert classify_kind(provider, cc("user", text), "user")[0] == "system", marker
         assert classify_kind(provider, cc("user", [{"type": "text", "text": text}]), "user")[0] == "system", marker
@@ -155,6 +157,9 @@ def test_codex_message_rules():
     "<permissions instructions>\nsandbox",
     "<external_context>\n...",
     "<send_user_message>\n...",
+    "<heartbeat>",
+    "<external_browser_tabs>\n...",
+    '<in-app-browser-context source="ambient-ui-state">',
     "\n  <environment_context>",
 ])
 def test_codex_injected_user_blocks_are_system(text):
