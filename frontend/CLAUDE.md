@@ -77,6 +77,7 @@ import { walkLiveSources } from './src/styles/live-sources.js';
 | `src/components/sheet.js` | The bottom-sheet primitive every phone menu and confirm uses. |
 | `src/components/command-palette.js` | ⌘K / Ctrl+K search and commands. Full-screen on phone. |
 | `src/components/conversation-toc.js` | Table of contents for the conversation modal. |
+| `src/components/conversation-render.js` | Pure HTML builders for the paged `/dialog` items (turns, collapsed steps rows), escape-first. Used by the Gespräche workspace and the conversation modal. |
 | `src/components/lookup-card.js` | Inline note preview card (lazy). |
 | `src/components/node-hover-card.js` | Graph node preview (lazy, via graph-view). |
 
@@ -86,6 +87,7 @@ import { walkLiveSources } from './src/styles/live-sources.js';
 |---|---|
 | `src/components/graph-view.js` | d3 SVG force graph — pinch/pan/tap on touch, node sheet, collapsed HUD. A workspace: mounts into `#workspace-host` (see "Workspaces and panels"). |
 | `src/components/timeline-view.js` | d3 histogram + brush, windowed note list, row action sheet. A workspace: mounts into `#workspace-host` (see "Workspaces and panels"). |
+| `src/components/conversations-view.js` | Gespräche: paged conversation list (title search, provider, "Alle") and a chronological reader with tool steps collapsed, fetched lazily. A workspace: mounts into `#workspace-host`. Styled by `src/styles/conversations.css`. |
 | `src/components/canvas-view.js` | Spatial note board — d3 zoom plane, draggable cards. A workspace: mounts into `#workspace-host` (see "Workspaces and panels"). |
 | `src/components/canvas-store.js` | The only code touching the `agentic_canvas_layout` localStorage key; shape-validating, never throwing. Holds the *working* board, plus a reference to the saved board it came from. |
 | `src/components/canvas-conversation.js` | The only code that knows a saved canvas is a conversation — owns the `/api/canvas` wire format. Cards cross as ids and geometry, never content; see "Canvas boards" below. |

@@ -27,8 +27,11 @@ if [[ $LIVE -eq 0 ]]; then
   ssh "$HOST" "docker exec agentic-postgres pg_dump -U agent -s agentic | $PSQL -d $DB" >/dev/null
 fi
 
+# The container runs as root on a bind mount. No bytecode and no pytest cache, or the
+# next run's `rsync --delete` fails on root-owned .pytest_cache / __pycache__ (exit 23).
 ARGS="$(printf '%q ' "$@")"
 ssh "$HOST" "docker run --rm --network agentic_agentic-network --memory 2g \
   -e DATABASE_URL=postgresql://agent:secret@postgres:5432/$DB \
   -e OPENAI_API_KEY=sk-dummy-for-tests \
-  -v /tmp/agentic-ci/api:/app -w /app agentic-api python -m pytest $ARGS"
+  -e PYTHONDONTWRITEBYTECODE=1 \
+  -v /tmp/agentic-ci/api:/app -w /app agentic-api python -m pytest -p no:cacheprovider $ARGS"

@@ -148,6 +148,20 @@ delete proceeds and leaves the Work node as a dangling reference — reads of
 that Work annotate it `note_missing: true`. Deleting a Note never deletes or
 mutates a Work; see `works.py` below.
 
+#### Note visibility (`include_steps`)
+
+`GET /api/messages/recent`, `/date-histogram`, `/by-date` and
+`GET /api/analytics/search` (every branch: hybrid lexical + pgvector, quick,
+lexical, the broad "newest" fallback) hide tool steps and harness noise by
+default: messages whose `meta.nuul_sync.kind` is `thinking`, `tool_call`,
+`tool_result`, `system`, `internal` or `subagent`. Messages without a `kind`
+(web imports, notes) and kinds `human` / `assistant` are always visible.
+`?include_steps=true` turns the rule off. The one rule lives in
+`apps/note_visibility.py` (`visible_as_note_sql(alias)` for raw SQL,
+`visible_as_note()` for ORM queries). Session-scoped analysis endpoints
+(`/extract-knowledge`, `/insights/{session_id}`) are not note views and read
+every message of the session.
+
 ### Key Features
 
 - **GPT-Powered Insights**: Uses GPT-4 for intelligent insight extraction

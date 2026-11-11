@@ -12,6 +12,7 @@ from collections import Counter
 from contextlib import closing
 
 from .archive import archive, digest
+from .enrich import PATH_TITLED_PROVIDERS, best_candidate, enrich_envelope, resolve_title
 
 
 def timestamp(value):
@@ -26,6 +27,12 @@ def content_hash(content):
     return hashlib.sha256(content.replace('\r\n', '\n').replace('\r', '\n').encode()).hexdigest()
 
 
+def advisory_key(source_key):
+    """Signed 64-bit pg advisory-lock key for a source key. One lock per source conversation, shared with the backfill."""
+    lock = int(source_key[:16], 16)
+    return lock if lock < 2**63 else lock - 2**64
+
+
 def ingest(conn, envelope, archive_root):
     from psycopg2.extras import Json, execute_values
     e = envelope
@@ -36,6 +43,8 @@ def ingest(conn, envelope, archive_root):
         raise ValueError('duplicate source message IDs')
     key = digest([e['provider'], e['workspace'], e['source_id']])
     path = archive(archive_root, e)
+    enriched = enrich_envelope(e)  # after archive(), and it does not mutate e: archive bytes stay as received
+    kinds, best = enriched['kinds'], best_candidate(enriched['candidates'])
     receipt = dict(inserted=0, updated=0, unchanged=0, conflicts=0,
                    archive=path, source_key=key, durable=False)
     sync_meta = {'provider': e['provider'], 'workspace': e['workspace'],
@@ -43,28 +52,41 @@ def ingest(conn, envelope, archive_root):
                  'coverage': e['coverage'], 'expected_messages': len(e['messages'])}
     with conn:
         with conn.cursor() as c:
-            lock = int(key[:16], 16)
-            c.execute('SELECT pg_advisory_xact_lock(%s)', (lock if lock < 2**63 else lock-2**64,))
-            c.execute("SELECT id,meta FROM conversations WHERE session_id=%s OR meta->'nuul_sync'->>'source_key'=%s FOR UPDATE", ('nuul_sync_'+key, key))
+            c.execute('SELECT pg_advisory_xact_lock(%s)', (advisory_key(key),))
+            c.execute("SELECT id,meta,title FROM conversations WHERE session_id=%s OR meta->'nuul_sync'->>'source_key'=%s FOR UPDATE", ('nuul_sync_'+key, key))
             row = c.fetchone()
             if not row and e['provider'] in {'chatgpt', 'claude'}:
                 # Only adopt a legacy row before it has a scoped sync identity.
-                c.execute("SELECT id,meta FROM conversations WHERE "
+                c.execute("SELECT id,meta,title FROM conversations WHERE "
                           "(meta->>'original_chatgpt_id'=%s OR meta->>'source_conversation_id'=%s) "
                           "AND meta->'nuul_sync' IS NULL FOR UPDATE", (e['source_id'], e['source_id']))
                 legacy = c.fetchall()
                 if len(legacy) > 1:
                     raise ValueError('ambiguous legacy conversation identity')
                 row = legacy[0] if legacy else None
+            # Web providers (chatgpt, claude) keep the source's own title: no title and no nuul_title write for them.
+            derive_title = e['provider'] in PATH_TITLED_PROVIDERS
             if row:
                 cid, meta = str(row[0]), row[1] or {}
                 meta['nuul_sync'] = sync_meta
-                c.execute('UPDATE conversations SET meta=%s,updated_at=NOW() WHERE id=%s', (Json(meta), cid))
+                resolved = resolve_title(row[2], meta.get('nuul_title'), e['title'], best) if derive_title else None
+                if resolved:
+                    # One statement: title and meta['nuul_title']['title'] must land together, or the next sync
+                    # would read this write as a manual rename.
+                    meta['nuul_title'] = resolved['nuul_title']
+                    c.execute('UPDATE conversations SET title=%s,meta=%s,updated_at=NOW() WHERE id=%s',
+                              (resolved['title'], Json(meta), cid))
+                else:
+                    c.execute('UPDATE conversations SET meta=%s,updated_at=NOW() WHERE id=%s', (Json(meta), cid))
             else:
                 cid = str(uuid.uuid4())
+                title, new_meta = e['title'], {'nuul_sync': sync_meta}
+                resolved = resolve_title(None, None, e['title'], best) if derive_title else None
+                if resolved:
+                    title, new_meta['nuul_title'] = resolved['title'], resolved['nuul_title']
                 c.execute('INSERT INTO conversations(id,session_id,title,created_at,updated_at,meta) '
                           'VALUES (%s,%s,%s,%s,NOW(),%s)',
-                          (cid, 'nuul_sync_'+key, e['title'], timestamp(e.get('created_at')), Json({'nuul_sync': sync_meta})))
+                          (cid, 'nuul_sync_'+key, title, timestamp(e.get('created_at')), Json(new_meta)))
             receipt['conversation_id'] = cid
             c.execute('SELECT id,content,meta,current_revision_id,role FROM messages WHERE conversation_id=%s FOR UPDATE', (cid,))
             existing = c.fetchall()
@@ -79,6 +101,12 @@ def ingest(conn, envelope, archive_root):
                             'assets': [{k: v for k, v in a.items() if k != 'data_base64'} for a in m.get('assets', [])]}
                 if m.get('internal'):
                     metadata.update(archived_internal=True,internal_type='api-request-blob')
+                # kind and agent_id live in metadata, which the insert, update and conflict branches all write.
+                # Every provider gets a kind: web providers map by role (classify_kind), so the rule is uniform.
+                msg_kind, agent_id = kinds[m['source_id']]
+                metadata['kind'] = msg_kind
+                if agent_id is not None:
+                    metadata['agent_id'] = agent_id
                 old = scoped.get(m['source_id'])
                 if not old:
                     matches = [r for r in existing if not (r[2] or {}).get('nuul_sync') and r[1] == text and r[4] == m['role']]
