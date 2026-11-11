@@ -77,6 +77,7 @@ import { walkLiveSources } from './src/styles/live-sources.js';
 | `src/components/sheet.js` | The bottom-sheet primitive every phone menu and confirm uses. |
 | `src/components/command-palette.js` | ⌘K / Ctrl+K search and commands. Full-screen on phone. |
 | `src/components/conversation-toc.js` | Table of contents for the conversation modal. |
+| `src/components/conversation-render.js` | Pure HTML builders for the paged `/dialog` items (turns, collapsed steps rows), escape-first. Used by the Gespräche workspace and the conversation modal. |
 | `src/components/lookup-card.js` | Inline note preview card (lazy). |
 | `src/components/node-hover-card.js` | Graph node preview (lazy, via graph-view). |
 

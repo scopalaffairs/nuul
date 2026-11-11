@@ -6,6 +6,7 @@
 
 import toast from "../utils/toast.js";
 import { previewText, formatTocTimestamp } from "./conversation-toc.js";
+import { formatMessageContent } from "./conversation-render.js";
 import { NodeHoverCard, shortLabel } from "./node-hover-card.js";
 import { humanizeType } from "./graph-semantics.js";
 import { clusterColor } from "./cluster-colors.js";
@@ -1259,24 +1260,7 @@ export class ContextPanel {
   }
 
   formatMessageContent(content) {
-    // Simple markdown-like formatting
-    let formatted = this.escapeHtml(content);
-
-    // Convert markdown headings
-    formatted = formatted.replace(/^### (.+)$/gm, "<h4>$1</h4>");
-    formatted = formatted.replace(/^## (.+)$/gm, "<h3>$1</h3>");
-    formatted = formatted.replace(/^# (.+)$/gm, "<h2>$1</h2>");
-
-    // Convert bold
-    formatted = formatted.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
-
-    // Convert italic
-    formatted = formatted.replace(/\*(.+?)\*/g, "<em>$1</em>");
-
-    // Convert line breaks
-    formatted = formatted.replace(/\n/g, "<br>");
-
-    return formatted;
+    return formatMessageContent(content);
   }
 
   _renderBacklinksSection() {
