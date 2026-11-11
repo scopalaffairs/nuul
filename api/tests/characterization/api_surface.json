@@ -124,6 +124,12 @@
     "/api/conversations/{conversation_id}": [
       "GET"
     ],
+    "/api/conversations/{conversation_id}/dialog": [
+      "GET"
+    ],
+    "/api/conversations/{conversation_id}/steps": [
+      "GET"
+    ],
     "/api/deep-analysis/analyze/{message_id}": [
       "POST"
     ],

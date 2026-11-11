@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional, Union
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -106,6 +106,57 @@ class ConversationOverviewResponse(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+class DialogTurn(BaseModel):
+    type: Literal["turn"]
+    message_id: str
+    role: str
+    kind: str
+    created_at: Optional[datetime] = None
+    content: str
+
+
+class DialogStepSample(BaseModel):
+    kind: str
+    summary: str
+
+
+class DialogSteps(BaseModel):
+    type: Literal["steps"]
+    count: int
+    kinds: Dict[str, int]
+    tools: Dict[str, int]
+    agent_id: Optional[str] = None
+    label: Optional[str] = None
+    first_message_id: str
+    last_message_id: str
+    samples: List[DialogStepSample]
+
+
+class ConversationDialogResponse(BaseModel):
+    conversation_id: str
+    title: Optional[str] = None
+    provider: str
+    total_items: int
+    offset: int
+    limit: int
+    next_offset: Optional[int] = None
+    items: List[Union[DialogTurn, DialogSteps]]
+
+
+class ConversationStepRow(BaseModel):
+    message_id: str
+    kind: str
+    role: str
+    created_at: Optional[datetime] = None
+    preview: str
+    truncated: bool
+
+
+class ConversationStepsResponse(BaseModel):
+    items: List[ConversationStepRow]
+    next_after: Optional[str] = None
 
 
 # Analytics Models

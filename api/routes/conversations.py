@@ -1,10 +1,26 @@
 import uuid
 from typing import List, Optional
 
+from apps.conversation_reader import (
+    HEAD_CHARS,
+    SAMPLES,
+    build_items,
+    order_key,
+    row_kind,
+    step_summary,
+    steps_summary,
+    tool_name,
+)
 from apps.note_visibility import STEP_KIND_VALUES
 from fastapi import APIRouter, Depends, HTTPException, Query
 from models import Classification, ClassificationTag, Conversation, Message, get_db
-from schemas import ConversationOverviewResponse, ConversationResponse, MessageResponse
+from schemas import (
+    ConversationDialogResponse,
+    ConversationOverviewResponse,
+    ConversationResponse,
+    ConversationStepsResponse,
+    MessageResponse,
+)
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -240,6 +256,152 @@ def conversations_overview(
         "total": rows[0]["total"],  # the total row is always there
         "limit": limit,
         "offset": offset,
+    }
+
+
+# --- GET /api/conversations/{id}/dialog and /steps ----------------------------------------------
+# The whole conversation is grouped from a content-free projection; content is read afterwards,
+# by id, only for what a page shows. `size` (octet_length) is what lets the byte cut be decided
+# before any content is loaded. The projection keeps just the three nuul_sync keys the grouping reads.
+PAGE_BYTES = 800_000
+PREVIEW_CHARS = 2000
+
+_PROJECTION_SQL = text(
+    """
+SELECT m.id, m.role, m.created_at,
+       jsonb_build_object('nuul_sync', jsonb_build_object(
+           'kind', m.meta -> 'nuul_sync' -> 'kind',
+           'order', m.meta -> 'nuul_sync' -> 'order',
+           'agent_id', m.meta -> 'nuul_sync' -> 'agent_id')) AS meta,
+       COALESCE(octet_length(m.content), 0) AS size
+FROM messages m WHERE m.conversation_id = :cid
+"""
+)
+
+
+def _resolve_conversation(db: Session, conversation_id: str):
+    """id, title, provider of a conversation by UUID or session_id; 404 when unknown."""
+    if "\x00" in conversation_id:  # psycopg2 rejects NUL in a string literal
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    try:
+        where, value = "c.id = :v", str(uuid.UUID(conversation_id))
+    except ValueError:
+        where, value = "c.session_id = :v", conversation_id
+    found = db.execute(
+        text(f"SELECT c.id, c.title, {_OVERVIEW_PROVIDER} AS provider FROM conversations c WHERE {where}"),
+        {"v": value},
+    ).mappings().first()
+    if not found:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    return found
+
+
+def _projected_items(db: Session, conversation_id):
+    rows = [dict(r) for r in db.execute(_PROJECTION_SQL, {"cid": conversation_id}).mappings()]
+    return build_items(rows)
+
+
+def _heads(db: Session, ids, chars: int | None):
+    """{str(id): content}, whole (chars=None) or its first `chars` characters, for the given ids."""
+    if not ids:
+        return {}
+    column = "m.content" if chars is None else f"left(m.content, {int(chars)})"
+    found = db.execute(
+        text(f"SELECT m.id, {column} AS body FROM messages m WHERE m.id = ANY(CAST(:ids AS uuid[]))"),
+        {"ids": [str(i) for i in ids]},
+    )
+    return {str(r.id): r.body or "" for r in found}
+
+
+@router.get("/{conversation_id}/dialog", response_model=ConversationDialogResponse)
+def conversation_dialog(
+    conversation_id: str,
+    offset: int = Query(0, ge=0),
+    limit: int = Query(40, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
+    """Chronological dialogue: full turns, tool/thinking/subagent steps collapsed to summaries."""
+    conversation = _resolve_conversation(db, conversation_id)
+    items = _projected_items(db, conversation["id"])
+
+    page, spent = [], 0
+    for item in items[offset : offset + limit]:
+        if item["type"] == "turn":
+            size = item["row"]["size"]
+            if page and spent + size > PAGE_BYTES:
+                break
+            spent += size
+        page.append(item)
+
+    turn_ids = [i["row"]["id"] for i in page if i["type"] == "turn"]
+    step_rows = [r for i in page if i["type"] == "steps" for r in i["rows"]]
+    # a head is needed for tool_call rows (the tool name) and for the sample rows of each steps item
+    head_ids = {r["id"] for r in step_rows if row_kind(r) == "tool_call"}
+    head_ids.update(r["id"] for i in page if i["type"] == "steps" for r in sorted(i["rows"], key=order_key)[:SAMPLES])
+    contents = _heads(db, turn_ids, None)
+    heads = _heads(db, list(head_ids), HEAD_CHARS)
+
+    out = []
+    for item in page:
+        if item["type"] == "turn":
+            row = item["row"]
+            out.append({
+                "type": "turn", "message_id": str(row["id"]), "role": row["role"], "kind": row_kind(row),
+                "created_at": row["created_at"], "content": contents.get(str(row["id"]), ""),
+            })
+            continue
+        rows = item["rows"]
+        names = {str(r["id"]): tool_name(heads.get(str(r["id"]))) for r in rows if row_kind(r) == "tool_call"}
+        summary = steps_summary(rows, {k: v for k, v in names.items() if v})
+        samples = [
+            {"kind": row_kind(r), "summary": step_summary(row_kind(r), heads.get(str(r["id"])))}
+            for r in sorted(rows, key=order_key)[:SAMPLES]
+        ]
+        out.append({"type": "steps", **summary, "label": "subagent" if item["agent_id"] else None, "samples": samples})
+
+    end = offset + len(page)
+    return {
+        "conversation_id": str(conversation["id"]), "title": conversation["title"],
+        "provider": conversation["provider"], "total_items": len(items), "offset": offset, "limit": limit,
+        "next_offset": end if end < len(items) else None, "items": out,
+    }
+
+
+@router.get("/{conversation_id}/steps", response_model=ConversationStepsResponse)
+def conversation_steps(
+    conversation_id: str,
+    first: str = Query(..., description="Id of a message in the steps group to read"),
+    after: Optional[str] = Query(None, description="Cursor: the last message id of the previous page"),
+    limit: int = Query(50, ge=1, le=200),
+    db: Session = Depends(get_db),
+):
+    """One steps group (a tool run or one subagent) row by row, with a truncated preview."""
+    conversation = _resolve_conversation(db, conversation_id)
+    group = next(
+        (i["rows"] for i in _projected_items(db, conversation["id"])
+         if i["type"] == "steps" and any(str(r["id"]) == first for r in i["rows"])),
+        None,
+    )
+    if group is None:
+        raise HTTPException(status_code=404, detail="Steps group not found")
+    start = 0
+    if after is not None:
+        position = next((n for n, r in enumerate(group) if str(r["id"]) == after), None)
+        if position is None:
+            raise HTTPException(status_code=404, detail="Cursor not in this steps group")
+        start = position + 1
+    page = group[start : start + limit]
+    previews = _heads(db, [r["id"] for r in page], PREVIEW_CHARS + 1)  # one extra char tells truncation
+    return {
+        "items": [
+            {
+                "message_id": str(r["id"]), "kind": row_kind(r), "role": r["role"], "created_at": r["created_at"],
+                "preview": previews.get(str(r["id"]), "")[:PREVIEW_CHARS],
+                "truncated": len(previews.get(str(r["id"]), "")) > PREVIEW_CHARS,
+            }
+            for r in page
+        ],
+        "next_after": str(page[-1]["id"]) if page and start + limit < len(group) else None,
     }
 
 

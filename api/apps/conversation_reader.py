@@ -17,7 +17,14 @@ item, placed right after the main item that holds the last main row before the a
 
 Order is (created_at, meta.nuul_sync.order, str(id)). Many rows share one created_at (batch
 import) and `order` restarts at 0 per source file, so it only breaks ties within one instant.
+
+tool_name and step_summary read the first HEAD_CHARS characters of a stored message (the routes
+fetch no more for a steps item). nuul_sync stores a tool call or result as fenced, pretty-printed
+JSON (indent=2: type, id, name, input, ... as top-level keys), every other kind as the plain text of
+the source message.
 """
+import json
+import re
 from collections import Counter
 from datetime import datetime, timezone
 
@@ -25,6 +32,9 @@ _NO_ORDER = 2**63 - 1
 _UTC = timezone.utc
 _NEVER = datetime.min.replace(tzinfo=_UTC)  # stands in for a missing time inside the key tuple
 TOP_TOOLS = 5
+HEAD_CHARS = 300  # how much of a message the reader looks at to name a tool or write a sample
+SUMMARY_CHARS = 160
+SAMPLES = 4  # samples per steps item
 
 
 def _nuul_sync(row: dict) -> dict:
@@ -131,3 +141,59 @@ def steps_summary(rows, tool_names: dict[str, str]) -> dict:
         "last_message_id": last_id,
         "agent_id": agent_id,
     }
+
+
+# A key of the top-level object of a pretty-printed (indent=2) dump sits at exactly two spaces, and a
+# string value never holds a raw newline, so this cannot match a nested "name" or text inside a value.
+_TOP_LEVEL_NAME = re.compile(r'(?m)^  "name": "((?:[^"\\\n]|\\.)+)"')
+# One string field; the value may run into the end of the head (an unterminated string still matches).
+_STRING_FIELD = re.compile(r'"([A-Za-z_]+)":\s*"((?:[^"\\]|\\.)*)')
+_ID_FIELDS = {"type", "id", "tool_use_id", "call_id", "name"}
+
+
+def _unescape(raw: str) -> str:
+    """Decode the inside of a JSON string; a value cut off by the head is decoded as far as it goes."""
+    try:
+        return json.loads('"' + raw + '"')
+    except ValueError:
+        return raw.replace("\\n", "\n").replace('\\"', '"')
+
+
+def _first_line(value: str) -> str:
+    return next((line for line in value.splitlines() if line.strip()), "")
+
+
+def _one_line(value: str) -> str:
+    value = " ".join(value.split())
+    return value if len(value) <= SUMMARY_CHARS else value[: SUMMARY_CHARS - 1] + "\u2026"
+
+
+def _first_value(head: str) -> str:
+    """First non-empty line of the first string field that is not an identifier, else ''."""
+    for field in _STRING_FIELD.finditer(head):
+        if field.group(1) not in _ID_FIELDS:
+            line = _first_line(_unescape(field.group(2)))
+            if line:
+                return line
+    return ""
+
+
+def tool_name(head: str | None) -> str | None:
+    """Name of the tool of a stored tool_call, read from its head; None when it is not there."""
+    match = _TOP_LEVEL_NAME.search(head or "")
+    return _unescape(match.group(1)) if match else None
+
+
+def step_summary(kind: str, head: str | None) -> str:
+    """One line, at most SUMMARY_CHARS chars, for a step row. Never raises.
+
+    tool_call: "<tool>: <first argument>" (or just the tool); a fenced JSON message (tool_result,
+    attachments): its first descriptive string field; anything else: its first non-empty line.
+    """
+    head = head or ""
+    if kind == "tool_call" and (name := tool_name(head)):
+        hint = _first_value(head)
+        return _one_line(f"{name}: {hint}" if hint else name)
+    if head.lstrip().startswith("```") and (value := _first_value(head)):
+        return _one_line(value)
+    return _one_line(next((line for line in head.splitlines() if line.strip() and not line.startswith("```")), ""))

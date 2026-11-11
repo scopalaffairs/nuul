@@ -8,7 +8,7 @@ have no kind and are plain dialogue by role.
 import time
 from datetime import datetime, timedelta, timezone
 
-from apps.conversation_reader import build_items, order_key, row_kind, steps_summary
+from apps.conversation_reader import build_items, order_key, row_kind, step_summary, steps_summary, tool_name
 
 T0 = datetime(2026, 10, 12, 9, 14, tzinfo=timezone.utc)
 SECOND = timedelta(seconds=1)
@@ -431,3 +431,55 @@ def test_steps_summary_does_not_mutate_its_input():
     ids = [r["id"] for r in rows]
     steps_summary(rows, {})
     assert [r["id"] for r in rows] == ids
+
+
+# --- tool_name and step_summary: the stored text shapes ----------------------------------------------
+# nuul_sync stores a tool call as fenced, pretty-printed JSON; the reader sees only the first 300 chars.
+
+
+def stored(block):
+    import json
+
+    return "```json\n" + json.dumps(block, ensure_ascii=False, indent=2) + "\n```"
+
+
+CLAUDE_CALL = stored({"type": "tool_use", "id": "toolu_01", "name": "Bash", "input": {"command": "ls -la\npwd"}})
+CODEX_CALL = stored({"type": "function_call", "name": "exec_command", "arguments": '{"cmd":"ls"}', "call_id": "c1"})
+
+
+def test_tool_name_reads_the_top_level_name_of_a_claude_and_a_codex_call():
+    assert tool_name(CLAUDE_CALL[:300]) == "Bash"
+    assert tool_name(CODEX_CALL[:300]) == "exec_command"
+
+
+def test_tool_name_ignores_nested_name_keys_and_survives_the_cut():
+    nested = stored({"type": "tool_use", "id": "t", "input": {"name": "nested"}, "name": "Late"})
+    assert tool_name(nested) == "Late"  # only the top-level key counts, wherever it stands
+    assert tool_name(stored({"type": "tool_use", "input": {"name": "nested"}})) is None
+    assert tool_name(CLAUDE_CALL[:60]) is None  # cut before the name: not counted, no guess
+    assert tool_name(stored({"name": 'sa"y'})) == 'sa"y'
+
+
+def test_tool_name_of_anything_else_is_none_and_never_raises():
+    for head in ("", None, "plain text", "```json\n{", '"name": "x"', "```json\n{\n  \"name\": \"cut"):
+        assert tool_name(head) is None
+
+
+def test_step_summary_by_kind():
+    result = stored({"tool_use_id": "t", "type": "tool_result", "content": "\n\nerste echte Zeile\nzweite", "is_error": False})
+    attachment = stored({"type": "tool_result", "attachment": {"type": "hook_success", "hookName": "SessionStart:startup"}})
+    assert step_summary("tool_call", CLAUDE_CALL[:300]) == "Bash: ls -la"
+    assert step_summary("tool_call", CODEX_CALL[:300]) == 'exec_command: {"cmd":"ls"}'
+    assert step_summary("tool_result", result[:300]) == "erste echte Zeile"
+    assert step_summary("system", attachment[:300]) == "SessionStart:startup"
+    assert step_summary("thinking", "\n  Ich   denke\nweiter") == "Ich denke"
+    assert step_summary("subagent", "Pruefe Modul a.\nZweite Zeile") == "Pruefe Modul a."
+
+
+def test_step_summary_is_one_line_of_at_most_160_chars_and_never_raises():
+    assert step_summary("thinking", "w" * 500) == "w" * 159 + "\u2026"
+    assert step_summary("tool_call", "no json at all") == "no json at all"
+    assert step_summary("tool_call", stored({"type": "tool_use", "name": "Bash", "input": {}})) == "Bash"
+    for head in (None, "", "   \n\n", "```json\n{\n  ", '```json\n{\n  "content": "cut off \\'):
+        summary = step_summary("tool_result", head)
+        assert isinstance(summary, str) and len(summary) <= 160 and "\n" not in summary
