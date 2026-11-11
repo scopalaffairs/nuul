@@ -17,6 +17,7 @@ from typing import List, Dict, Tuple, Optional, Set
 from uuid import UUID
 
 import numpy as np
+from apps.note_visibility import visible_as_note_sql
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -40,12 +41,18 @@ class HybridSearchEngine:
         self.min_sim = min_sim
 
     def _build_filter_fragment(self, filters: Optional[Dict]) -> Tuple[str, Dict]:
-        """Build SQL WHERE fragment + params from optional filter dict."""
-        if not filters:
-            return "", {}
+        """Build SQL WHERE fragment + params from optional filter dict.
 
+        Used by BOTH sub-queries (lexical and pgvector), so a rule added here covers both.
+        Tool steps and harness noise (meta.nuul_sync.kind) are hidden unless the dict
+        carries include_steps=True; that applies even when no other filter is set.
+        """
+        filters = filters or {}
         clauses = []
         params: Dict = {}
+
+        if not filters.get("include_steps"):
+            clauses.append(visible_as_note_sql("m"))
 
         if filters.get("date_from"):
             clauses.append("m.created_at >= :f_date_from")
@@ -314,7 +321,8 @@ def hybrid_search(
         query_embedding: Optional precomputed query embedding
         limit: Maximum results to return
         min_sim: Minimum semantic similarity threshold
-        filters: Optional dict with keys date_from, date_to, role, session_id, tags
+        filters: Optional dict with keys date_from, date_to, role, session_id, tags,
+            include_steps (True = do not hide tool steps; see apps.note_visibility)
 
     Returns:
         List of search result dicts with RRF scores

@@ -47,6 +47,12 @@ export const WORKSPACES = [
     icon: "⬚",
     load: () => import("../components/canvas-view.js").then((m) => m.CanvasView),
   },
+  {
+    id: "conversations",
+    label: "Gespräche",
+    icon: "💬",
+    load: () => import("../components/conversations-view.js").then((m) => m.ConversationsView),
+  },
 ];
 
 /**

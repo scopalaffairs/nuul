@@ -30,6 +30,7 @@ from typing import Any
 
 from openai import AsyncOpenAI, OpenAI
 
+from infrastructure.external_apis.embedding_budget import guard_async_client, guard_sync_client
 from infrastructure.resilience import get_circuit_breaker
 
 # Name of the shared breaker used by the resilient_* helpers. Registered lazily.
@@ -58,12 +59,14 @@ def get_async_openai() -> AsyncOpenAI:
     ``AsyncOpenAI(api_key=os.getenv("OPENAI_API_KEY"))`` call sites (the SDK
     reads ``OPENAI_API_KEY`` from the environment by default).
     """
-    return AsyncOpenAI(**_client_kwargs())
+    # embeddings.create is wrapped with the monthly EUR budget cap (embedding_budget.py).
+    return guard_async_client(AsyncOpenAI(**_client_kwargs()))
 
 
 def get_openai() -> OpenAI:
     """Construct a synchronous OpenAI client from the central config."""
-    return OpenAI(**_client_kwargs())
+    # embeddings.create is wrapped with the monthly EUR budget cap (embedding_budget.py).
+    return guard_sync_client(OpenAI(**_client_kwargs()))
 
 
 async def resilient_chat(**kwargs: Any) -> Any:

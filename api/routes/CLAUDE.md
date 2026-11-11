@@ -148,6 +148,20 @@ delete proceeds and leaves the Work node as a dangling reference — reads of
 that Work annotate it `note_missing: true`. Deleting a Note never deletes or
 mutates a Work; see `works.py` below.
 
+#### Note visibility (`include_steps`)
+
+`GET /api/messages/recent`, `/date-histogram`, `/by-date` and
+`GET /api/analytics/search` (every branch: hybrid lexical + pgvector, quick,
+lexical, the broad "newest" fallback) hide tool steps and harness noise by
+default: messages whose `meta.nuul_sync.kind` is `thinking`, `tool_call`,
+`tool_result`, `system`, `internal` or `subagent`. Messages without a `kind`
+(web imports, notes) and kinds `human` / `assistant` are always visible.
+`?include_steps=true` turns the rule off. The one rule lives in
+`apps/note_visibility.py` (`visible_as_note_sql(alias)` for raw SQL,
+`visible_as_note()` for ORM queries). Session-scoped analysis endpoints
+(`/extract-knowledge`, `/insights/{session_id}`) are not note views and read
+every message of the session.
+
 ### Key Features
 
 - **GPT-Powered Insights**: Uses GPT-4 for intelligent insight extraction
@@ -665,3 +679,11 @@ curl -X POST http://localhost:8000/api/bulk-import/chatgpt-production \
 # Check job status
 curl http://localhost:8000/api/bulk-import/status/job-uuid-123
 ```
+
+Search results and recent notes have an additive optional `source` object for
+browser imports (`kind`, `title`, `url`, `visited_at`, `provider`, `annotation`).
+`/api/deep-analysis/analyze/{message_id}` returns 409 for browser-history sources,
+without scheduling work. Search and ordinary note saving remain available.
+
+Deep Analysis status has an additive boolean `eligible` field. The UI hides its
+analysis action when false; the POST and analyzer still enforce the same policy.

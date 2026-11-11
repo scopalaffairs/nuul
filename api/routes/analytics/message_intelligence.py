@@ -51,6 +51,19 @@ async def embed_message(
         raise HTTPException(status_code=500, detail=f"Embedding failed: {str(e)}")
 
 
+@router.get("/embedding-budget")
+async def embedding_budget() -> Dict:
+    """Month-to-date embedding spend vs. the monthly cap (EMBEDDING_BUDGET_EUR).
+
+    ``blocked`` means embedding calls are refused until next month; ``warn`` is
+    set from 80 % of the cap. Clients (ingest/backfill scripts) check this
+    before starting a batch.
+    """
+    from infrastructure.external_apis.embedding_budget import get_budget
+
+    return get_budget().status()
+
+
 @router.post("/batch-embed")
 async def batch_embed_messages(
     background_tasks: BackgroundTasks,

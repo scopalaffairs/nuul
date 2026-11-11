@@ -24,7 +24,7 @@ def _note(client, session_id, text):
 def test_notes_that_keep_failing_are_skipped_so_the_rest_get_their_turn(client):
     """The hourly job takes the 20 newest candidates; a note that fails every
     time must be skippable, or the same 20 are retried forever."""
-    from main import _deep_analysis_candidates
+    from apps.deep_connection_analyzer import get_pending_deep_analysis_messages
     from models import KBEdge, Message, SessionLocal
 
     ids = [
@@ -44,9 +44,9 @@ def test_notes_that_keep_failing_are_skipped_so_the_rest_get_their_turn(client):
             ))
         db.commit()
 
-        assert set(ids) <= {str(r.id) for r in _deep_analysis_candidates(db, [])}
+        assert set(ids) <= {str(r.id) for r in get_pending_deep_analysis_messages(db)}
 
-        without_third = {str(r.id) for r in _deep_analysis_candidates(db, [ids[2]])}
+        without_third = {str(r.id) for r in get_pending_deep_analysis_messages(db, skip_ids=[ids[2]])}
         assert ids[2] not in without_third
         assert {ids[0], ids[1]} <= without_third
     finally:

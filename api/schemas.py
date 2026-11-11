@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional, Union
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -71,6 +71,7 @@ class MessageResponse(BaseModel):
     created_at: datetime
     updated_at: Optional[datetime] = None
     classification: Optional[dict] = None
+    meta: Optional[dict] = None
 
 
 class ConversationResponse(BaseModel):
@@ -83,6 +84,81 @@ class ConversationResponse(BaseModel):
     message_count: int
 
 
+class ConversationOverviewCounts(BaseModel):
+    human: int
+    assistant: int
+    steps: int
+
+
+class ConversationOverviewItem(BaseModel):
+    id: str
+    title: Optional[str] = None
+    provider: str
+    project: Optional[str] = None
+    started_at: Optional[datetime] = None
+    last_message_at: Optional[datetime] = None
+    counts: ConversationOverviewCounts
+    message_count: int
+
+
+class ConversationOverviewResponse(BaseModel):
+    items: List[ConversationOverviewItem]
+    total: int
+    limit: int
+    offset: int
+
+
+class DialogTurn(BaseModel):
+    type: Literal["turn"]
+    message_id: str
+    role: str
+    kind: str
+    created_at: Optional[datetime] = None
+    content: str
+
+
+class DialogStepSample(BaseModel):
+    kind: str
+    summary: str
+
+
+class DialogSteps(BaseModel):
+    type: Literal["steps"]
+    count: int
+    kinds: Dict[str, int]
+    tools: Dict[str, int]
+    agent_id: Optional[str] = None
+    label: Optional[str] = None
+    first_message_id: str
+    last_message_id: str
+    samples: List[DialogStepSample]
+
+
+class ConversationDialogResponse(BaseModel):
+    conversation_id: str
+    title: Optional[str] = None
+    provider: str
+    total_items: int
+    offset: int
+    limit: int
+    next_offset: Optional[int] = None
+    items: List[Union[DialogTurn, DialogSteps]]
+
+
+class ConversationStepRow(BaseModel):
+    message_id: str
+    kind: str
+    role: str
+    created_at: Optional[datetime] = None
+    preview: str
+    truncated: bool
+
+
+class ConversationStepsResponse(BaseModel):
+    items: List[ConversationStepRow]
+    next_after: Optional[str] = None
+
+
 # Analytics Models
 class AnalyticsStatus(BaseModel):
     status: str
@@ -91,12 +167,22 @@ class AnalyticsStatus(BaseModel):
     details: Optional[Dict[str, Any]] = None
 
 
+class BrowserSourceResult(BaseModel):
+    kind: str = "browser_history"
+    title: str
+    url: str
+    visited_at: Optional[str] = None
+    provider: Optional[str] = None
+    annotation: str = ""
+
+
 class SearchResult(BaseModel):
     rank: int
     score: float
     type: str
     content: str
     tags: List[str]
+    source: Optional[BrowserSourceResult] = None
     clusters: Optional[List[int]] = None
     session_id: Optional[str] = None
     conversation_id: Optional[str] = None  # Added for frontend navigation

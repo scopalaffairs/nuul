@@ -1,6 +1,7 @@
 import os
 from datetime import datetime
 
+from apps.browser_sources import attach_browser_sources
 from apps.hybrid_search import hybrid_search
 from apps.interpretations import (
     Invalid,
@@ -10,6 +11,7 @@ from apps.interpretations import (
     revisions_at,
 )
 from apps.message_intelligence import MessageIntelligenceService
+from apps.note_visibility import INCLUDE_STEPS_DESCRIPTION, visible_as_note_sql
 from fastapi import APIRouter, HTTPException, Query
 from infrastructure.cache.embedding_cache import EmbeddingCacheService
 from models import engine, get_db
@@ -175,6 +177,7 @@ async def semantic_search(
     role: str = Query(None, regex="^(user|assistant)$", description="Filter: message role"),
     session_id: str = Query(None, description="Filter: specific session ID"),
     as_of: str = Query(None, description="ISO timestamp: show each hit and interpretation as the KB held it then"),
+    include_steps: bool = Query(False, description=INCLUDE_STEPS_DESCRIPTION),
 ):
     """
     Multi-Modal Search (North Star Spec - T1)
@@ -207,7 +210,14 @@ async def semantic_search(
             active_filters["role"] = role
         if session_id:
             active_filters["session_id"] = session_id
+        if include_steps:
+            active_filters["include_steps"] = True
         filters = active_filters if active_filters else None
+
+        # SQL for the two raw-SQL fallbacks below: hide tool steps and harness noise
+        # (meta.nuul_sync.kind) unless the caller asked for them. The hybrid path gets the
+        # same rule through filters["include_steps"] in HybridSearchEngine.
+        note_filter = "" if include_steps else f"AND {visible_as_note_sql('m')}"
 
         print(
             f"🔍 Search: '{query}' | method={search_type} | limit={limit} | min_sim={min_sim}"
@@ -272,6 +282,9 @@ async def semantic_search(
                     filters=filters,
                 )
 
+                # (The ids below already passed the note-visibility filter inside
+                # hybrid_search, so this detail lookup by id needs none.)
+                #
                 # Batch-fetch ALL message details in a single query. Previously
                 # this opened a fresh DB connection + ran a query per result
                 # (N+1), which scaled linearly with `limit` (~2-3s @ 100 hits).
@@ -338,11 +351,47 @@ async def semantic_search(
             print(
                 "🔍 Running ENHANCED global search (all messages, titles, tags, metadata)..."
             )
+            # note_filter (defined above) is applied once the candidates are joined back to
+            # messages, so the hit_ids branches stay as cheap (and index-friendly) as they
+            # are. Without it a title match would return every step message of a conversation.
             with engine.connect() as conn:
                 # COMPREHENSIVE SEARCH: All data sources with relevance ranking
                 enhanced_search_query = text(
-                    """
-                    WITH search_results AS (
+                    f"""
+                    WITH hit_ids AS (
+                        -- Candidate ids, one indexable branch per match source. A single WHERE
+                        -- with these conditions OR-ed across the joined tables cannot use any
+                        -- index and scans every message (18 s on 155k rows); each branch below
+                        -- is cheap. Raw metadata JSON text is deliberately not searched any
+                        -- more: it forced the same full scan for almost no useful hits.
+                        -- Message content (pg_trgm index idx_messages_content_trgm)
+                        SELECT id FROM messages WHERE content ILIKE :query_pattern
+                        UNION
+                        -- ERROR-RESILIENT: hashtag-agnostic content search
+                        SELECT id FROM messages
+                        WHERE content ILIKE :query_no_hash_pattern AND :query_no_hash_pattern != :query_pattern
+                        UNION
+                        -- Conversation titles: every message of a conversation whose title matches
+                        SELECT m.id FROM messages m
+                        JOIN conversations conv ON conv.id = m.conversation_id
+                        WHERE conv.title ILIKE :query_pattern
+                        UNION
+                        -- Classification summary and intent
+                        SELECT message_id FROM classifications
+                        WHERE summary ILIKE :query_pattern OR intent ILIKE :query_pattern
+                        UNION
+                        -- Tags
+                        SELECT c.message_id FROM classifications c
+                        JOIN classification_tags ct ON ct.classification_id = c.id
+                        WHERE ct.tag ILIKE :query_pattern
+                        UNION
+                        -- File source/title from metadata
+                        SELECT id FROM messages
+                        WHERE meta->>'source_file' ILIKE :exact_pattern
+                           OR meta->>'source_file' ILIKE :filename_pattern
+                           OR meta->>'source_file' ILIKE :query_pattern
+                    ),
+                    search_results AS (
                         SELECT DISTINCT
                             m.id,
                             LEFT(m.content, 500) as content,
@@ -387,38 +436,17 @@ async def semantic_search(
                                 WHEN COALESCE(m.meta->>'source_file', '') ILIKE :query_pattern THEN 
                                     CASE WHEN conv.session_id LIKE 'bulk_import%' THEN 85 ELSE 75 END
                                     
-                                -- Metadata JSON search (general)
-                                WHEN COALESCE(m.meta::text, '') ILIKE :query_pattern THEN 40
-                                WHEN COALESCE(conv.meta::text, '') ILIKE :query_pattern THEN 38
                                 
                                 ELSE 30
                             END as relevance_score
-                        FROM messages m
+                        FROM hit_ids h
+                        JOIN messages m ON m.id = h.id
                         LEFT JOIN classifications c ON c.message_id = m.id
                         LEFT JOIN conversations conv ON conv.id = m.conversation_id
                         WHERE m.role IN ('user', 'assistant')  -- INCLUDE ALL MESSAGES
+                          {note_filter}
                           AND m.content IS NOT NULL
                           AND LENGTH(m.content) > 5  -- Relaxed length requirement
-                          AND (
-                            -- Message content
-                            m.content ILIKE :query_pattern
-                            -- ERROR-RESILIENT: hashtag-agnostic content search
-                            OR (m.content ILIKE :query_no_hash_pattern AND :query_no_hash_pattern != :query_pattern)
-                            -- Classification data
-                            OR COALESCE(c.summary, '') ILIKE :query_pattern  
-                            OR COALESCE(c.intent, '') ILIKE :query_pattern
-                            -- Conversation titles
-                            OR COALESCE(conv.title, '') ILIKE :query_pattern
-                            -- Tags (separate check)
-                            OR EXISTS(SELECT 1 FROM classification_tags ct WHERE ct.classification_id = c.id AND ct.tag ILIKE :query_pattern)
-                            -- File source/title from metadata (KEY ADDITION!)
-                            OR COALESCE(m.meta->>'source_file', '') ILIKE :exact_pattern
-                            OR COALESCE(m.meta->>'source_file', '') ILIKE :filename_pattern
-                            OR COALESCE(m.meta->>'source_file', '') ILIKE :query_pattern
-                            -- Metadata JSON fields (general)
-                            OR COALESCE(m.meta::text, '') ILIKE :query_pattern
-                            OR COALESCE(conv.meta::text, '') ILIKE :query_pattern
-                          )
                     )
                     SELECT 
                         sr.*,
@@ -526,7 +554,7 @@ async def semantic_search(
 
             with engine.connect() as conn:
                 broad_query = text(
-                    """
+                    f"""
                     SELECT m.id, m.content, m.role, m.created_at, m.conversation_id, c.intent, conv.session_id,
                            ARRAY_AGG(DISTINCT ct.tag) FILTER (WHERE ct.tag IS NOT NULL AND ct.tag != 'error') as tags
                     FROM messages m
@@ -534,6 +562,7 @@ async def semantic_search(
                     LEFT JOIN classification_tags ct ON ct.classification_id = c.id
                     LEFT JOIN conversations conv ON conv.id = m.conversation_id
                     WHERE m.role IN ('user', 'assistant') AND m.content IS NOT NULL
+                      {note_filter}
                     GROUP BY m.id, m.content, m.role, m.created_at, m.conversation_id, c.intent, conv.session_id
                     ORDER BY m.created_at DESC
                     LIMIT :limit
@@ -593,6 +622,9 @@ async def semantic_search(
                 print(f"  📸 Media OCR: {len(media_results)} hits added")
         except Exception as media_err:
             print(f"  ⚠️  Media OCR search failed (non-critical): {media_err}")
+
+        with engine.connect() as conn:
+            attach_browser_sources(results, conn)
 
         print(f"🎯 Final search result: {len(results)} items via {search_method}")
 

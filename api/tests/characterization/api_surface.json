@@ -121,7 +121,16 @@
     "/api/conversations": [
       "GET"
     ],
+    "/api/conversations/overview": [
+      "GET"
+    ],
     "/api/conversations/{conversation_id}": [
+      "GET"
+    ],
+    "/api/conversations/{conversation_id}/dialog": [
+      "GET"
+    ],
+    "/api/conversations/{conversation_id}/steps": [
       "GET"
     ],
     "/api/deep-analysis/analyze/{message_id}": [
@@ -321,6 +330,9 @@
     ],
     "/api/analytics/messages/embed/{message_id}": [
       "POST"
+    ],
+    "/api/analytics/messages/embedding-budget": [
+      "GET"
     ],
     "/api/bulk-import/classify-bulk/{session_prefix}": [
       "POST"

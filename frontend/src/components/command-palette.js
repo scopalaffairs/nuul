@@ -23,6 +23,11 @@ import { icon } from "../assets/icons.js";
 
 let stylesInjected = false;
 
+// Notes are searched by substring on the server. Its trigram index only helps
+// from three characters on; one or two characters scan every message (about
+// 12 s on the Pi), and aborting the request does not stop that query.
+const MIN_NOTE_SEARCH_CHARS = 3;
+
 export class CommandPalette {
   constructor({ commands = [], searchProvider = null, recentProvider = null } = {}) {
     this.commands = commands;
@@ -115,7 +120,10 @@ export class CommandPalette {
     .cmdp-ico{width:30px;height:30px;border-radius:7px;background:rgba(var(--surface-rgb),.08);
       display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0}
     .cmdp-item.cmdp-sel .cmdp-ico{background:rgba(255,255,255,.2)}
-    .cmdp-title{font-size:14px;font-weight:600;color:var(--text-primary);flex:1;
+    .cmdp-text{flex:1;min-width:0}
+    .cmdp-subtitle{display:block;font-size:var(--text-sm);color:var(--text-muted);overflow-wrap:anywhere}
+    .cmdp-item.cmdp-sel .cmdp-subtitle{color:rgba(255,255,255,.85)}
+    .cmdp-title{display:block;font-size:14px;font-weight:600;color:var(--text-primary);flex:1;
       white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .cmdp-item.cmdp-sel .cmdp-title{color:#fff}
     .cmdp-hint{font-size:11.5px;color:var(--text-muted);margin-left:auto;flex-shrink:0}
@@ -200,7 +208,7 @@ export class CommandPalette {
   }
 
   _onQuery(q) {
-    const willSearch = this.searchProvider && q.trim().length >= 1;
+    const willSearch = this.searchProvider && q.trim().length >= MIN_NOTE_SEARCH_CHARS;
     // Flip the loading state BEFORE rendering so the empty state shows
     // "Suche läuft…" instead of "Keine Treffer" while results are in flight.
     this._setSearching(willSearch);
@@ -257,9 +265,13 @@ export class CommandPalette {
     this.selected = 0;
 
     if (this.filtered.length === 0) {
+      const tooShort =
+        this.searchProvider && q.trim().length > 0 && q.trim().length < MIN_NOTE_SEARCH_CHARS;
       this.list.innerHTML = this._searching
         ? `<div class="cmdp-empty"><span class="cmdp-spin"></span>Suche läuft…</div>`
-        : `<div class="cmdp-empty">Keine Treffer für „${this._esc(q)}"</div>`;
+        : tooShort
+          ? `<div class="cmdp-empty">Für die Notizsuche mindestens ${MIN_NOTE_SEARCH_CHARS} Zeichen eingeben</div>`
+          : `<div class="cmdp-empty">Keine Treffer für „${this._esc(q)}"</div>`;
       return;
     }
 
@@ -274,7 +286,7 @@ export class CommandPalette {
       html += `
         <div class="cmdp-item${i === 0 ? " cmdp-sel" : ""}" data-i="${i}">
           <span class="cmdp-ico">${c.iconName ? icon(c.iconName) : this._esc(c.icon || "•")}</span>
-          <span class="cmdp-title">${this._esc(c.title)}</span>
+          <span class="cmdp-text"><span class="cmdp-title">${this._esc(c.title)}</span>${c.subtitle ? `<span class="cmdp-subtitle">${this._esc(c.subtitle)}</span>` : ""}</span>
           ${c.hint ? `<span class="cmdp-hint">${this._esc(c.hint)}</span>` : ""}
         </div>`;
     });

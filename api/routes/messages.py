@@ -6,8 +6,10 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 import httpx
+from apps.browser_sources import browser_source_info
 from apps.interpretations import lock_current_revisions
 from apps.smart_classifier import classify_with_context, should_reclassify  # Smart classifier
+from apps.note_visibility import INCLUDE_STEPS_DESCRIPTION, visible_as_note
 from apps.work_composition import current_work_references
 # Clustering imports intentionally absent: clustering is not auto-triggered on
 # save. The cache producer is POST /api/analytics/clusters/refresh.
@@ -650,14 +652,19 @@ def generate_json_knowledge_doc(messages, insights, session_id):
 @router.get("/recent", response_model=dict)
 async def list_recent_messages(
     limit: int = Query(20, ge=1, le=50, description="Number of recent messages to return"),
+    include_steps: bool = Query(False, description=INCLUDE_STEPS_DESCRIPTION),
     db: Session = Depends(get_db),
 ):
     """
     List the most recently edited/created messages across all sessions,
-    for the command palette's "recent notes" view.
+    for the command palette's "recent notes" view. Tool steps are hidden
+    unless include_steps=true.
     """
+    query = db.query(Message)
+    if not include_steps:
+        query = query.filter(visible_as_note())
     messages = (
-        db.query(Message)
+        query
         .order_by(func.coalesce(Message.updated_at, Message.created_at).desc())
         .limit(limit)
         .all()
@@ -668,6 +675,7 @@ async def list_recent_messages(
                 "message_id": str(m.id),
                 "content": m.content,
                 "updated_at": (m.updated_at or m.created_at).isoformat(),
+                "source": browser_source_info(m.meta, m.content),
             }
             for m in messages
         ]
@@ -687,12 +695,17 @@ def _timeline_date_expr(date_field: str):
     return Message.created_at
 
 
-def _timeline_filters(date_expr, start, end, q, tag, intent):
-    """Shared filter list for date-histogram and by-date."""
+def _timeline_filters(date_expr, start, end, q, tag, intent, include_steps=False):
+    """Shared filter list for date-histogram and by-date.
+
+    Tool steps and harness noise (meta.nuul_sync.kind) are left out unless include_steps.
+    """
     from sqlalchemy import and_, exists
     from datetime import timedelta
 
     filters = []
+    if not include_steps:
+        filters.append(visible_as_note())
     if start:
         filters.append(date_expr >= datetime.fromisoformat(start))
     if end:
@@ -729,6 +742,7 @@ async def messages_date_histogram(
     q: Optional[str] = Query(None, description="Substring filter on content"),
     tag: Optional[str] = Query(None, description="Classification tag filter"),
     intent: Optional[str] = Query(None, description="Classification intent filter"),
+    include_steps: bool = Query(False, description=INCLUDE_STEPS_DESCRIPTION),
     db: Session = Depends(get_db),
 ):
     """
@@ -738,7 +752,7 @@ async def messages_date_histogram(
     so the client can size its full zoomable domain.
     """
     date_expr = _timeline_date_expr(date_field)
-    filters = _timeline_filters(date_expr, start, end, q, tag, intent)
+    filters = _timeline_filters(date_expr, start, end, q, tag, intent, include_steps)
 
     bucket = func.date_trunc(granularity, date_expr).label("bucket")
     rows = (
@@ -750,7 +764,7 @@ async def messages_date_histogram(
     )
 
     # Domain bounds ignore start/end but respect content filters (for "Alles").
-    domain_filters = _timeline_filters(date_expr, None, None, q, tag, intent)
+    domain_filters = _timeline_filters(date_expr, None, None, q, tag, intent, include_steps)
     min_date, max_date = (
         db.query(func.min(date_expr), func.max(date_expr)).filter(*domain_filters).first()
     )
@@ -778,6 +792,7 @@ async def list_messages_by_date(
     sort: str = Query("desc", pattern="^(asc|desc)$"),
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
+    include_steps: bool = Query(False, description=INCLUDE_STEPS_DESCRIPTION),
     db: Session = Depends(get_db),
 ):
     """
@@ -785,7 +800,7 @@ async def list_messages_by_date(
     Includes intent/tags per note (batch-loaded) and a total for pagination.
     """
     date_expr = _timeline_date_expr(date_field)
-    filters = _timeline_filters(date_expr, start, end, q, tag, intent)
+    filters = _timeline_filters(date_expr, start, end, q, tag, intent, include_steps)
 
     base = db.query(Message).filter(*filters)
     total = base.with_entities(func.count(Message.id)).scalar() or 0
@@ -881,7 +896,9 @@ async def get_message(
 
     # PHASE 3: Smart TiddlyWiki conversion
     # Detect and convert TiddlyWiki format to Markdown for editor
-    if detect_tiddlywiki_format(content):
+    sync_meta = message.meta if isinstance(message.meta,dict) else {}
+    is_synced = message.message_type == 'nuul_sync' or isinstance(sync_meta.get('nuul_sync'),dict)
+    if not is_synced and detect_tiddlywiki_format(content):
         print(f"🔄 Converting TiddlyWiki format to Markdown for message {message_id}")
         content = tiddlywiki_to_markdown(content)
 
@@ -1139,16 +1156,21 @@ async def process_embedding_with_debounce(
     # Wait for user to stop editing
     await asyncio.sleep(delay_seconds)
 
+    # Run the precondition checks on a short-lived session and release its
+    # connection BEFORE awaiting anything. embed_message() and
+    # process_edge_building() each check out their own connection, so holding
+    # this one across them needs two connections per task: with the pool at
+    # 10+20, a burst of ~15 messages deadlocks the whole API (every task holds
+    # one and waits for a second).
+    msg_uuid = UUID(message_id)
     db = SessionLocal()
     try:
         # Verify message still exists and content hasn't changed
-        msg_uuid = UUID(message_id)
         message = db.query(Message).filter(Message.id == msg_uuid).first()
 
         if not message:
             print(f"⚠️  Message {message_id} not found, skipping embedding")
             return
-
 
         if revision_id and str(message.current_revision_id) != revision_id:
             print(f"⚠️  Revision changed for {message_id}, skipping stale embedding")
@@ -1163,7 +1185,14 @@ async def process_embedding_with_debounce(
         if not content or len(content.strip()) < 10:
             print(f"⚠️  Content too short for {message_id}, skipping embedding")
             return
+    except Exception as e:
+        print(f"❌ Embedding error for {message_id}: {e}")
+        db.rollback()
+        return
+    finally:
+        db.close()
 
+    try:
         # Generate embedding using existing service
         service = MessageIntelligenceService()
         result = await service.embed_message(
@@ -1189,9 +1218,6 @@ async def process_embedding_with_debounce(
 
     except Exception as e:
         print(f"❌ Embedding error for {message_id}: {e}")
-        db.rollback()
-    finally:
-        db.close()
 
 
 @router.put("/{message_id}", response_model=dict)
@@ -1385,6 +1411,20 @@ async def delete_message(
     return {"deleted": message_id, "status": "success"}
 
 
+def _release_request_session(db: Session) -> None:
+    """Return the request's DB connection to the pool before the response goes out.
+
+    FastAPI 0.104 runs yield-dependency teardown (get_db's db.close()) only
+    AFTER background tasks complete. The embedding task sleeps for the debounce
+    delay and then checks out its own connections, so without this every
+    in-flight message pins one pool connection for the whole delay + embedding:
+    ~30 messages inside a few seconds exhaust the 10+20 pool and the API
+    deadlocks (the tasks wait on connections that only they would release).
+    Session.close() is idempotent, so get_db's later close() is harmless.
+    """
+    db.close()
+
+
 @router.post("", response_model=dict)
 async def create_message(
     message: MessageCreate,
@@ -1447,7 +1487,7 @@ async def create_message(
     )
     if existing_message:
         existing_revision_id = existing_message.current_revision_id
-        return {
+        response = {
             "success": True,
             "message_id": str(existing_message.id),
             "revision_id": (
@@ -1462,6 +1502,8 @@ async def create_message(
             "edge_building_scheduled": False,
             "embedding_delay_seconds": 0,
         }
+        _release_request_session(db)
+        return response
 
     # Create the stable note shell and its first immutable snapshot in one
     # transaction. Explicit IDs avoid a circular insert dependency between
@@ -1509,7 +1551,7 @@ async def create_message(
     # cost and latency source on this path. Rebuild the cluster cache explicitly
     # via POST /api/analytics/clusters/refresh (it takes no parameters).
 
-    return {
+    response = {
         "success": True,
         "message_id": str(db_message.id),
         "revision_id": str(initial_revision.id),
@@ -1521,6 +1563,8 @@ async def create_message(
         "edge_building_scheduled": auto_embed and auto_build_edges and message.role == "user",
         "embedding_delay_seconds": embed_delay if auto_embed else 0
     }
+    _release_request_session(db)
+    return response
 
 
 @router.post("/extract-knowledge")

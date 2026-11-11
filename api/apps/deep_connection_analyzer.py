@@ -26,8 +26,28 @@ from sqlalchemy.orm import Session
 
 from apps.interpretations import changed_revisions
 from models import Message, KBEdge, get_db
+from apps.browser_sources import BROWSER_HISTORY_SQL, is_browser_history
 
 logger = logging.getLogger(__name__)
+
+
+def get_pending_deep_analysis_messages(db, limit=20, skip_ids=()):
+    """Hourly candidates, filtering provenance before LIMIT to avoid starvation.
+
+    skip_ids are notes that keep failing; they are dropped before LIMIT for the same reason.
+    """
+    return db.execute(text(f"""
+        SELECT DISTINCT m.id, m.content, m.created_at
+        FROM messages m JOIN kb_edge e ON e.source_id = m.id
+        WHERE m.deep_analyzed_at IS NULL
+          AND m.role = 'user'
+          AND LENGTH(TRIM(m.content)) >= 20
+          AND m.embedding IS NOT NULL
+          AND NOT {BROWSER_HISTORY_SQL}
+          AND m.id::text != ALL(:skip)
+        ORDER BY m.created_at DESC, m.id
+        LIMIT :limit
+    """), {"limit": limit, "skip": list(skip_ids)}).fetchall()
 
 
 def revisions_before_analysis(db: Session, message_id: UUID) -> Dict[UUID, UUID]:
@@ -103,6 +123,9 @@ class DeepConnectionAnalyzer:
         Returns:
             Connection analysis dict or None if no deep connection found
         """
+        if is_browser_history(source_message.meta) or is_browser_history(target_message.meta):
+            return None
+
         # Skip if cosine similarity is too low (no point analyzing)
         if cosine_similarity < self.min_cosine_threshold:
             logger.debug(
@@ -348,8 +371,11 @@ Return JSON:
                 logger.error(f"Message {message_id} not found")
                 return []
 
-            # Get top-K neighbors from Layer 1 (KB edges)
-            candidates_query = text("""
+            if is_browser_history(source_message.meta):
+                return []
+
+            # Filter history before LIMIT; it must not displace eligible neighbors.
+            candidates_query = text(f"""
                 SELECT
                     e.target_id,
                     e.semantic_weight as cosine_similarity,
@@ -359,6 +385,7 @@ Return JSON:
                 JOIN messages m ON m.id = e.target_id
                 WHERE e.source_id = :message_id
                     AND e.semantic_weight >= :min_threshold
+                    AND NOT {BROWSER_HISTORY_SQL}
                 ORDER BY e.semantic_weight DESC
                 LIMIT :top_k
             """)
