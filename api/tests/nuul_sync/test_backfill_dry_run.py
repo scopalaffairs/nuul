@@ -479,7 +479,7 @@ def test_human_samples_are_per_provider_distinct_and_capped_at_20(db, archive_ro
               "# AGENTS.md instructions for /work/codexproj\n\nLies das."]  # the last one is injected: kind system
     ingest(db, make_envelope("codex", codex_events("cx-1", *texts), source_id="cx-1"), archive_root)
     ingest(db, make_envelope("claude_code", [
-        user("c-u1", "<bash-input>ls -la</bash-input>", "2026-11-01T11:00:00Z", "sess-c"),
+        user("c-u1", "<unlisted-tag>ls -la</unlisted-tag>", "2026-11-01T11:00:00Z", "sess-c"),
         user("c-u2", "Wie läuft der Build?\nUnd die Tests?", "2026-11-01T11:00:05Z", "sess-c")], source_id="sess-c"), archive_root)
     to_legacy(db)
 
@@ -493,7 +493,7 @@ def test_human_samples_are_per_provider_distinct_and_capped_at_20(db, archive_ro
     # Likely harness leaks are shown first, so the reviewer sees them even among thousands of ordinary turns.
     assert "<task-notification>Job fertig</task-notification>" in samples["codex"]
     assert not any(line.startswith("# AGENTS.md") for line in samples["codex"])  # classified system, not human
-    assert sorted(samples["claude_code"]) == ["<bash-input>ls -la</bash-input>", "Wie läuft der Build?"]
+    assert sorted(samples["claude_code"]) == ["<unlisted-tag>ls -la</unlisted-tag>", "Wie läuft der Build?"]
 
 
 def test_human_samples_are_deterministic(db, archive_root, make_envelope):
