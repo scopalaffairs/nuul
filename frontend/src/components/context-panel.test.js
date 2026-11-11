@@ -2,6 +2,9 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 import { ContextPanel } from "./context-panel.js";
 import viewport from "../services/viewport.js";
 
+// jsdom has no scrollIntoView; the modal scrolls on a 100 ms timer that outlives the test.
+Element.prototype.scrollIntoView = vi.fn();
+
 /**
  * itemCount() only reads this.contextData, so a panel constructed against a
  * containerId with no matching DOM element is safe here: init() logs and
