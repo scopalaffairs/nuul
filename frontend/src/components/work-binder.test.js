@@ -6,8 +6,8 @@ import { AppShell } from "./app-shell.js";
 import { closeAllSheets } from "./sheet.js";
 import { moveWorkNode, WorkBinder } from "./work-binder.js";
 
-const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }));
-vi.mock("../utils/toast.js", () => ({ default: { error: toastError } }));
+const { toastError, toastSuccess } = vi.hoisted(() => ({ toastError: vi.fn(), toastSuccess: vi.fn() }));
+vi.mock("../utils/toast.js", () => ({ default: { error: toastError, success: toastSuccess } }));
 
 function node(overrides = {}) {
   return {
@@ -107,6 +107,7 @@ let originalFetch;
 
 beforeEach(() => {
   toastError.mockReset();
+  toastSuccess.mockReset();
   originalFetch = globalThis.fetch;
   document.body.innerHTML = `
     <div class="app-container">
@@ -216,6 +217,26 @@ describe("WorkBinder", () => {
     await vi.waitFor(() => expect(toastError).toHaveBeenCalledWith("Werk konnte nicht geändert werden: offline"));
 
     expect(button.disabled).toBe(false);
+  });
+
+  it("confirms a note added from another workspace and names the Werk", async () => {
+    const { binder, store } = mountBinder();
+    store.insertNote = vi.fn(async () => {});
+
+    await binder.addNote("note-9", "Titel");
+
+    expect(store.insertNote).toHaveBeenCalledWith("note-9", { title: "Titel" });
+    expect(toastSuccess).toHaveBeenCalledWith("Zu „Essay“ hinzugefügt");
+  });
+
+  it("reports a failed add from another workspace", async () => {
+    const { binder, store } = mountBinder();
+    store.insertNote = vi.fn().mockRejectedValue(new Error("offline"));
+
+    await binder.addNote("note-9", "Titel");
+
+    expect(toastError).toHaveBeenCalledWith("Werk konnte nicht geändert werden: offline");
+    expect(toastSuccess).not.toHaveBeenCalled();
   });
 
   it("selects a Note-backed node and opens it through the injected editor flow", () => {

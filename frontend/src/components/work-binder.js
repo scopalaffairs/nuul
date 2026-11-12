@@ -207,6 +207,17 @@ export class WorkBinder {
     this.root.setAttribute("aria-hidden", "true");
   }
 
+  /** Adds a note on behalf of another workspace, which has no button here to carry the feedback. */
+  async addNote(noteId, title) {
+    try {
+      await this.store.insertNote(noteId, { title });
+      toast.success(`Zu „${this.store.work.title}“ hinzugefügt`);
+    } catch (error) {
+      console.error("Work action failed:", error);
+      toast.error(`Werk konnte nicht geändert werden: ${error?.message || "Unbekannter Fehler"}`);
+    }
+  }
+
   selectNode(nodeId) {
     const node = this.store.work?.nodes?.find((entry) => entry.nodeId === nodeId);
     if (!node) return false;

@@ -652,9 +652,10 @@ class FocusWriterApp {
     });
   }
 
-  async _addNoteToOpenWork(noteId, title) {
-    if (!this._workStore?.work) return;
-    await this._workStore.insertNote(noteId, { title });
+  _addNoteToOpenWork(noteId, title) {
+    return this._workBinder
+      ? this._workBinder.addNote(noteId, title)
+      : toast.warning('Öffne zuerst ein Werk.');
   }
 
   async _attachPendingWorkNote(noteId, content) {
