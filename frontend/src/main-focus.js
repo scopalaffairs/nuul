@@ -358,6 +358,8 @@ class FocusWriterApp {
       this.loadNote(id);
     } else if (type === 'tag') {
       this.searchByTag(id);
+    } else if (type === 'conversation') {
+      this._setView('conversations', { messageId: id });
     }
   }
 
@@ -1030,7 +1032,7 @@ class FocusWriterApp {
    * as a value is navigation; comparing it against a literal is coupling, and
    * workspace-contract.test.js fails on the second.
    */
-  async _setView(id) {
+  async _setView(id, target) {
     this._activeView = id;
     this.shell.setView(id);
     // Write-only on purpose. Nothing reads this attribute — visibility is the
@@ -1058,8 +1060,9 @@ class FocusWriterApp {
     // Every workspace is shown the same way and handed the same argument — the
     // note the user is on. Graph centres its ego graph on it; the editor and
     // the timeline ignore it. Same principle as _mount's two callbacks: hand
-    // everyone the same thing rather than branch on which one this is.
-    ws?.show(this.currentEditingNoteId);
+    // everyone the same thing rather than branch on which one this is. `target`
+    // is whatever the caller addressed to this workspace; most ignore it.
+    ws?.show(this.currentEditingNoteId, target);
   }
 
   /** Panels lie over the current workspace and never replace it. */

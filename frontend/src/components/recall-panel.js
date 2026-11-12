@@ -157,7 +157,7 @@ function onClick(event) {
     quoteIntoNote(state.editor, hit, state.insertAt);
     toast.success("Zitat eingefügt");
   } else if (action === "conversation") {
-    window.contextPanel?.showFullConversation(hit.message_id);
+    window.app?.handleContextItemClick("conversation", hit.message_id);
   } else if (action === "open") {
     window.app?.handleContextItemClick("note", hit.message_id);
   }

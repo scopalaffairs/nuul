@@ -28,7 +28,6 @@ const ALLOWED = {
   ".toast-prompt-overlay": "service-worker update prompt, a dialog (toast.css)",
   ".drawing-modal": "dialog (drawing-modal.css)",
   ".fum-overlay": "file-import dialog's scrim — the modal root is .fum-overlay, not .file-upload-modal (file-upload-modal.css)",
-  ".conversation-modal": "dialog (conversation-modal.css)",
 
   // Anchored transients: positioned from getBoundingClientRect(), so the
   // viewport IS their coordinate space. fixed is correct here, not a shortcut.

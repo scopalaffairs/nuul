@@ -5,7 +5,6 @@
  */
 
 import toast from "../utils/toast.js";
-import { previewText, formatTocTimestamp } from "./conversation-toc.js";
 import { NodeHoverCard, shortLabel } from "./node-hover-card.js";
 import { humanizeType } from "./graph-semantics.js";
 import { clusterColor } from "./cluster-colors.js";
@@ -13,10 +12,6 @@ import { onLongPress } from "../utils/long-press.js";
 import { icon } from "../assets/icons.js";
 import viewport from "../services/viewport.js";
 import { openSheet } from "./sheet.js";
-
-const DIALOG_PAGE = 40;
-// Bounds the paging that looks for the opened note, so a huge session cannot loop.
-const MAX_HIGHLIGHT_PAGES = 10;
 
 export class ContextPanel {
   constructor(options = {}) {
@@ -1036,10 +1031,9 @@ export class ContextPanel {
 
     // Click on "View Conversation" buttons
     document.querySelectorAll(".view-conversation-btn").forEach((btn) => {
-      btn.addEventListener("click", async (e) => {
+      btn.addEventListener("click", (e) => {
         e.stopPropagation(); // Prevent note loading
-        const messageId = btn.dataset.messageId;
-        await this.showFullConversation(messageId);
+        this.onItemClick?.("conversation", btn.dataset.messageId);
       });
     });
 
@@ -1063,200 +1057,6 @@ export class ContextPanel {
         }
       });
     });
-  }
-
-  async showFullConversation(messageId) {
-    try {
-      const API_BASE =
-        window.location.hostname === "localhost" ? "http://localhost:8000" : "";
-
-      // First, get the message to find its conversation_id
-      const messageResponse = await fetch(
-        `${API_BASE}/api/messages/${messageId}`
-      );
-      if (!messageResponse.ok) {
-        throw new Error("Failed to load message");
-      }
-
-      const message = await messageResponse.json();
-      const conversationId = message.conversation_id;
-
-      if (!conversationId) {
-        throw new Error("No conversation found for this message");
-      }
-
-      // Lazy: the renderer is only needed once a conversation is opened, and
-      // the initial payload has no headroom (bundle-budget.test.js).
-      const render = await import("./conversation-render.js");
-      const dialog = { id: conversationId, title: "", items: [], nextOffset: null, notice: "" };
-      const loadPage = async (offset) => {
-        const res = await fetch(
-          `${API_BASE}/api/conversations/${conversationId}/dialog?offset=${offset}&limit=${DIALOG_PAGE}`
-        );
-        if (!res.ok) throw new Error("Failed to load conversation");
-        const page = await res.json();
-        dialog.title = page.title || dialog.title;
-        dialog.items.push(...page.items);
-        dialog.nextOffset = page.next_offset;
-        return page.items;
-      };
-      dialog.loadMore = async () => loadPage(dialog.nextOffset);
-
-      // The opened note may sit beyond the first page: keep paging until it
-      // shows up, the conversation ends, or the cap is hit.
-      const holdsTarget = (items) => items.some((it) => it.message_id === messageId);
-      let found = holdsTarget(await loadPage(0));
-      for (let pages = 1; !found && dialog.nextOffset != null && pages < MAX_HIGHLIGHT_PAGES; pages++) {
-        found = holdsTarget(await dialog.loadMore());
-      }
-      if (!found && dialog.nextOffset != null) {
-        dialog.notice = "Die geöffnete Notiz liegt weiter hinten im Gespräch. Mit „Mehr laden“ weiterlesen.";
-      }
-
-      this.renderConversationModal(dialog, messageId, render);
-    } catch (error) {
-      console.error("Failed to load conversation:", error);
-      toast.error(`Fehler beim Laden der Conversation: ${error.message}`);
-    }
-  }
-
-  renderConversationModal(dialog, highlightMessageId, render) {
-    // Create modal if it doesn't exist
-    let modal = document.getElementById("conversationModal");
-    if (!modal) {
-      modal = document.createElement("div");
-      modal.id = "conversationModal";
-      modal.className = "conversation-modal";
-      document.body.appendChild(modal);
-    }
-
-    const { renderDialog, escapeHtml } = render;
-    const turnCount = (items) => items.filter((it) => it.type === "turn").length;
-
-    modal.innerHTML = `
-      <div class="modal-overlay" onclick="this.parentElement.remove()"></div>
-      <div class="modal-content conversation-modal-content">
-        <div class="modal-header">
-          <h2>${escapeHtml(dialog.title || "Gespräch")}</h2>
-          <p class="modal-subtitle"></p>
-          <button class="conversation-toc-toggle">Übersicht</button>
-          <button class="modal-close" onclick="this.closest('.conversation-modal').remove()">✕</button>
-        </div>
-        <div class="modal-body">
-          <div class="conversation-toc"></div>
-          <div class="conversation-timeline"></div>
-        </div>
-        <div class="modal-footer">
-          <button class="modal-btn secondary conversation-more" hidden>Mehr laden</button>
-          <button class="modal-btn secondary" onclick="this.closest('.conversation-modal').remove()">
-            Close
-          </button>
-        </div>
-      </div>
-    `;
-
-    const toc = modal.querySelector(".conversation-toc");
-    const timeline = modal.querySelector(".conversation-timeline");
-    const more = modal.querySelector(".conversation-more");
-
-    // Steps rows are display-only here; expanding them lives in the Gespräche
-    // workspace, so the rows must not look clickable.
-    const append = (items) => {
-      timeline.insertAdjacentHTML("beforeend", renderDialog(items));
-      timeline.querySelectorAll(".conv-steps:not([disabled])").forEach((b) => {
-        b.disabled = true;
-        b.title = "Schritte im Reiter Gespräche öffnen";
-      });
-      [...timeline.querySelectorAll(".conv-turn")]
-        .find((el) => el.dataset.messageId === highlightMessageId)
-        ?.classList.add("message-highlighted");
-      toc.insertAdjacentHTML("beforeend", this.renderConversationToc(items, highlightMessageId));
-      more.hidden = dialog.nextOffset == null;
-      modal.querySelector(".modal-subtitle").textContent =
-        `${turnCount(dialog.items)} Beiträge geladen${dialog.nextOffset == null ? "" : " …"}`;
-    };
-    append(dialog.items);
-    if (dialog.notice) {
-      timeline.insertAdjacentHTML("afterbegin", `<p class="conversation-notice">${escapeHtml(dialog.notice)}</p>`);
-    }
-
-    more.addEventListener("click", async () => {
-      more.disabled = true;
-      try {
-        append(await dialog.loadMore());
-      } catch (error) {
-        toast.error(`Fehler beim Laden: ${error.message}`);
-      }
-      more.disabled = false;
-    });
-
-    // Show modal
-    modal.style.display = "block";
-
-    // TOC entry click → scroll the matching timeline message into view and
-    // move the active highlight (TOC + timeline) to it.
-    toc.addEventListener("click", (e) => {
-      const entry = e.target.closest(".toc-entry");
-      if (!entry) return;
-      const target = [...timeline.querySelectorAll(".conv-turn")].find(
-        (el) => el.dataset.messageId === entry.dataset.messageId
-      );
-      if (!target) return;
-
-      modal
-        .querySelectorAll(".message-highlighted")
-        .forEach((el) => el.classList.remove("message-highlighted"));
-      modal
-        .querySelectorAll(".toc-entry-active")
-        .forEach((el) => el.classList.remove("toc-entry-active"));
-
-      target.classList.add("message-highlighted");
-      entry.classList.add("toc-entry-active");
-      target.scrollIntoView({ behavior: "smooth", block: "center" });
-    });
-
-    // Mobile: toggle the TOC sidebar
-    const tocToggle = modal.querySelector(".conversation-toc-toggle");
-    if (tocToggle) {
-      tocToggle.addEventListener("click", () => {
-        toc.classList.toggle("toc-open");
-      });
-    }
-
-    // Scroll to highlighted message (timeline + TOC) on open
-    setTimeout(() => {
-      const highlighted = modal.querySelector(".message-highlighted");
-      if (highlighted) {
-        highlighted.scrollIntoView({ behavior: "smooth", block: "center" });
-      }
-      const activeTocEntry = modal.querySelector(".toc-entry-active");
-      if (activeTocEntry) {
-        activeTocEntry.scrollIntoView({ block: "center" });
-      }
-    }, 100);
-  }
-
-  renderConversationToc(items, highlightMessageId) {
-    return items
-      .filter((it) => it.type === "turn")
-      .map((it) => {
-        const isActive = it.message_id === highlightMessageId;
-        const roleIcon = it.role === "user" ? "user" : "robot";
-        return `
-          <button class="toc-entry ${
-            isActive ? "toc-entry-active" : ""
-          }" data-message-id="${this.escapeHtml(it.message_id)}">
-            <span class="toc-role">${icon(roleIcon)}</span>
-            <span class="toc-preview">${this.escapeHtml(
-              previewText(it.content || "")
-            )}</span>
-            <span class="toc-time">${formatTocTimestamp(
-              it.created_at
-            )}</span>
-          </button>
-        `;
-      })
-      .join("");
   }
 
   _renderBacklinksSection() {
