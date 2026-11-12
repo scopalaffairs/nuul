@@ -13,6 +13,10 @@ import { escapeHtml, renderDialog } from "./conversation-render.js";
 const LIST_PAGE = 50;
 const DIALOG_PAGE = 40;
 const SEARCH_DEBOUNCE_MS = 250;
+// Shorter queries make the server scan for ~12 s (see command-palette.js).
+const CONTENT_MIN_CHARS = 3;
+const CONTENT_LIMIT = 50;
+const SNIPPET_CHARS = 120;
 
 const PROVIDERS = [["", "Alle Quellen"], ["claude", "Claude"], ["chatgpt", "ChatGPT"], ["other", "Andere"]];
 const PROVIDER_LABEL = { claude: "Claude", chatgpt: "ChatGPT", other: "Andere" };
@@ -28,6 +32,7 @@ export class ConversationsView {
     this.apiBase = apiBase;
     this.state = { q: "", provider: "", all: false };
     this._list = { items: [], total: 0 };
+    this._content = []; // [{ conversationId, snippet, createdAt }]
     this._current = null; // { id, nextOffset }
     this._listSeq = 0;
     this._dialogSeq = 0;
@@ -43,7 +48,7 @@ export class ConversationsView {
     this.root.innerHTML = `
       <section class="cv-list-pane" aria-label="Gespräche">
         <div class="cv-toolbar">
-          <input type="search" class="cv-search" placeholder="Titel durchsuchen…" aria-label="Titel durchsuchen">
+          <input type="search" class="cv-search" placeholder="Titel und Inhalt durchsuchen…" aria-label="Titel und Inhalt durchsuchen">
           <select class="cv-provider" aria-label="Quelle">
             ${PROVIDERS.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}
           </select>
@@ -114,6 +119,16 @@ export class ConversationsView {
     if (this.state.q) p.set("q", this.state.q);
     if (this.state.provider) p.set("provider", this.state.provider);
     if (this.state.all) p.set("all", "true");
+    if (reset) {
+      this._content = [];
+      if (this.state.q.length >= CONTENT_MIN_CHARS) {
+        this._searchContent(this.state.q).then((rows) => {
+          if (seq !== this._listSeq) return;
+          this._content = rows;
+          this._renderList();
+        });
+      }
+    }
     try {
       const res = await fetch(`${this.apiBase}/api/conversations/overview?${p}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -131,9 +146,39 @@ export class ConversationsView {
     }
   }
 
+  // Same search the command palette uses; a failure only costs the extra section.
+  async _searchContent(q) {
+    try {
+      const res = await fetch(`${this.apiBase}/api/analytics/search?query=${encodeURIComponent(q)}&limit=${CONTENT_LIMIT}&semantic=false`);
+      if (!res.ok) return [];
+      const data = await res.json();
+      const seen = new Map();
+      for (const r of data.results || []) {
+        if (r.conversation_id && !seen.has(r.conversation_id)) {
+          seen.set(r.conversation_id, { conversationId: r.conversation_id, snippet: r.content || "", createdAt: r.created_at });
+        }
+      }
+      return [...seen.values()];
+    } catch {
+      return [];
+    }
+  }
+
   _renderList() {
     const { items, total } = this._list;
-    this.listEl.innerHTML = items.length
+    const titled = new Set(items.map((c) => c.id));
+    const hits = this._content.filter((h) => !titled.has(h.conversationId));
+    const contentHtml = hits.length
+      ? `<div class="cv-section">Im Inhalt gefunden</div>` + hits.map((h) => {
+        const line = h.snippet.replace(/\s+/g, " ").trim();
+        const title = line.length > SNIPPET_CHARS ? `${line.slice(0, SNIPPET_CHARS)}…` : line;
+        return `<button type="button" class="cv-row" role="listitem" data-id="${escapeHtml(h.conversationId)}">
+          <span class="cv-row-title">${escapeHtml(title || "Ohne Titel")}</span>
+          <span class="cv-row-meta">${escapeHtml(dateOf(h.createdAt))}</span>
+        </button>`;
+      }).join("")
+      : "";
+    this.listEl.innerHTML = (items.length
       ? items.map((c) => {
         const meta = [PROVIDER_LABEL[c.provider] || c.provider, c.project, dateOf(c.last_message_at || c.started_at)]
           .filter(Boolean).map(escapeHtml).join(" · ");
@@ -142,7 +187,7 @@ export class ConversationsView {
           <span class="cv-row-meta">${meta}</span>
         </button>`;
       }).join("")
-      : `<div class="cv-empty">Keine Gespräche gefunden.</div>`;
+      : hits.length ? "" : `<div class="cv-empty">Keine Gespräche gefunden.</div>`) + contentHtml;
     this.listMore.hidden = items.length >= total;
   }
 
