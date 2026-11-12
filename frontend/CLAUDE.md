@@ -79,6 +79,7 @@ import { walkLiveSources } from './src/styles/live-sources.js';
 | `src/components/conversation-toc.js` | Table of contents for the conversation modal. |
 | `src/components/conversation-render.js` | Pure HTML builders for the paged `/dialog` items (turns, collapsed steps rows), escape-first. Used by the Gespräche workspace and the conversation modal. |
 | `src/components/lookup-card.js` | Inline note preview card (lazy). |
+| `src/components/recall-panel.js` | Erinnert (lazy, behind the bubble menu's "Erinnern" button): for the marked paragraph, verbatim earlier passages from `POST /api/recall`, own text before assistant text, each with the reason it was found. Renders inside the Kontext instrument above the per-note associations and never writes generated text; "Zitieren" inserts the stored passage as a quote with a `#note/{id}` link. |
 | `src/components/node-hover-card.js` | Graph node preview (lazy, via graph-view). |
 
 **Lazy surfaces**
@@ -557,7 +558,7 @@ Installable, with a precached shell. Configured in `vite.config.js` via
 The initial JS payload is capped at **700 KB uncompressed** (spec §12),
 measured as the entry chunk **plus its transitive static imports** — not the
 entry chunk alone, which `manualChunks` can satisfy by moving bytes into
-siblings that are still modulepreloaded. Current: 699.97 KiB.
+siblings that are still modulepreloaded. Current: 699.95 KiB.
 
 `bundle-budget.test.js` enforces it, cross-checks the walk against
 `index.html`'s modulepreloads, and asserts the boot path is exactly

@@ -63,7 +63,6 @@ class FocusWriterApp {
 
   async init() {
     viewport.start();
-    console.log('🚀 Initializing Focus Writer App...');
 
     // Initialize Focus Writer
     this.editor = new FocusWriter({
@@ -146,11 +145,6 @@ class FocusWriterApp {
     // to land in, and a failed registration must not delay anything above it.
     registerServiceWorker();
 
-    console.log('✅ Focus Writer App ready!');
-    console.log('💡 Keyboard shortcuts:');
-    console.log('   Ctrl+S - Save note');
-    console.log('   Ctrl+N - New note');
-    console.log('   Ctrl+K - Focus search');
   }
 
   async handleSave(content, plainText, { saveKind = 'checkpoint' } = {}) {

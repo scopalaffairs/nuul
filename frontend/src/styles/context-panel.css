@@ -793,3 +793,104 @@
   background: rgba(var(--accent-rgb), 0.12);
   border-color: rgba(var(--accent-rgb), 0.4);
 }
+
+/* Erinnert (components/recall-panel.js): verbatim passages for the marked paragraph.
+   Sits above the per-note associations and reuses their item, tag and button styles. */
+.recall {
+  padding-bottom: 1rem;
+}
+
+.recall[hidden] {
+  display: none;
+}
+
+/* While a recall is open it owns the instrument; the per-note associations return on close. */
+.recall:not([hidden]) + .context-content {
+  display: none;
+}
+
+.recall-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.recall-head h4,
+.recall-group h5 {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.recall-group h5 {
+  margin: 1rem 0 0.5rem;
+  color: var(--text-secondary);
+}
+
+.recall-count {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.recall-query {
+  margin: 0.5rem 0 0;
+  padding: 0.25rem 0 0.25rem 0.75rem;
+  border-left: 2px solid rgba(var(--accent-rgb), 0.5);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-style: italic;
+  line-height: 1.4;
+}
+
+.recall-note {
+  margin: 0.75rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-md);
+  background: rgba(var(--accent-rgb), 0.1);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.recall-item {
+  cursor: default;
+  margin-bottom: 0.5rem;
+}
+
+.recall-meta {
+  margin-bottom: 0.35rem;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.recall-passage {
+  margin: 0.5rem 0 0;
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.recall-passage.is-clamped {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 7;
+  line-clamp: 7;
+  overflow: hidden;
+}
+
+.recall-passage mark {
+  background: rgba(var(--accent-rgb), 0.25);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+.recall .item-actions {
+  flex-wrap: wrap;
+}
