@@ -23,10 +23,10 @@ function stubFetch(handler) {
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
 let view;
-function make() {
+function make(deps = {}) {
   const host = document.createElement("div");
   document.body.appendChild(host);
-  view = new ConversationsView({ apiBase: "" });
+  view = new ConversationsView({ apiBase: "", ...deps });
   view.mount(host);
   view.show();
   return host;
@@ -214,6 +214,152 @@ describe("ConversationsView", () => {
       await search(host, "audit");
       expect(host.querySelector(".cv-list img")).toBeNull();
       expect(host.querySelectorAll(".cv-row")[2].querySelector(".cv-row-title").textContent).toBe("<img src=x onerror=alert(1)>");
+    });
+  });
+
+  describe("opening at a message", () => {
+    const at = (over = {}) => ({ conversation_id: "c1", title: "Tief", offset: 0, next_offset: null, items: [turn(50), turn(51)], ...over });
+    const route = (pages) => (u) => {
+      for (const [needle, body] of Object.entries(pages)) if (u.includes(needle)) return body;
+      return OVERVIEW;
+    };
+
+    it("fetches the at-route, highlights only the first element and offers both directions", async () => {
+      stubFetch(route({ "/at/m50/dialog": at({ offset: 120, next_offset: 160 }), "before=120": { offset: 80, next_offset: 120, items: [turn(49)] } }));
+      const host = make();
+      await flush();
+      view.show(null, { messageId: "m50" });
+      await flush();
+      expect(calls.some((u) => u.includes("/api/conversations/at/m50/dialog?limit=40"))).toBe(true);
+      expect(host.querySelector(".conv-root").dataset.screen).toBe("reader");
+      expect(host.querySelectorAll(".is-target")).toHaveLength(1);
+      expect(host.querySelector(".cv-dialog-more").hidden).toBe(false);
+      expect(host.querySelector(".cv-dialog-earlier").hidden).toBe(false);
+    });
+
+    it("loads the earlier page by itself exactly once and keeps the target where it was", async () => {
+      stubFetch(route({ "/at/m50/dialog": at({ offset: 40, next_offset: null }), "before=40": { offset: 0, next_offset: 40, items: [turn(48), turn(49)] } }));
+      const host = make();
+      await flush();
+      const pane = host.querySelector(".cv-reader-pane");
+      Object.defineProperty(pane, "scrollHeight", { get: () => 300 * host.querySelectorAll(".conv-turn").length });
+      view.show(null, { messageId: "m50" });
+      await flush();
+      expect(calls.filter((u) => u.includes("before=40"))).toHaveLength(1);
+      const ids = [...host.querySelectorAll(".conv-turn")].map((t) => t.dataset.messageId);
+      expect(ids).toEqual(["m48", "m49", "m50", "m51"]);
+      expect(host.querySelector(".is-target").dataset.messageId).toBe("m50");
+      expect(pane.scrollTop).toBe(600);
+      expect(host.querySelector(".cv-dialog-earlier").hidden).toBe(true);
+    });
+
+    it("a double click on Mehr laden makes one request", async () => {
+      stubFetch(route({ "offset=40": { offset: 40, next_offset: null, items: [turn(41)] }, "/dialog": at({ next_offset: 40 }) }));
+      const host = make();
+      await flush();
+      host.querySelector(".cv-row").click();
+      await flush();
+      const more = host.querySelector(".cv-dialog-more");
+      more.click();
+      more.click();
+      await flush();
+      expect(calls.filter((u) => u.includes("offset=40"))).toHaveLength(1);
+    });
+
+    it("does not expand a highlighted steps item", async () => {
+      stubFetch(route({ "/at/s1/dialog": at({ items: [STEPS_ITEM, turn(2)] }) }));
+      const host = make();
+      await flush();
+      view.show(null, { messageId: "s1" });
+      await flush();
+      const steps = host.querySelector(".conv-steps");
+      expect(steps.classList.contains("is-target")).toBe(true);
+      expect(steps.getAttribute("aria-expanded")).toBe("false");
+      expect(calls.some((u) => u.includes("/steps"))).toBe(false);
+    });
+
+    it("renders nothing of a superseded open", async () => {
+      let release;
+      globalThis.fetch = vi.fn(async (u) => {
+        const body = String(u).includes("/at/ma/") ? await new Promise((r) => { release = r; }) : { conversation_id: "cb", title: "B", offset: 0, next_offset: null, items: [turn(2)] };
+        return { ok: true, status: 200, json: async () => (String(u).includes("overview") ? OVERVIEW : body) };
+      });
+      const host = make();
+      await flush();
+      view.show(null, { messageId: "ma" });
+      await flush();
+      view.show(null, { messageId: "mb" });
+      await flush();
+      release({ conversation_id: "ca", title: "A", offset: 7, next_offset: null, items: [turn(1)] });
+      await flush();
+      expect(host.querySelector(".cv-reader-title").textContent).toBe("B");
+      expect([...host.querySelectorAll(".conv-turn")].map((t) => t.dataset.messageId)).toEqual(["m2"]);
+    });
+
+    it("says so when the message belongs to no conversation", async () => {
+      globalThis.fetch = vi.fn(async (u) => (String(u).includes("/at/")
+        ? { ok: false, status: 404, json: async () => ({}) }
+        : { ok: true, status: 200, json: async () => OVERVIEW }));
+      const host = make();
+      await flush();
+      view.show(null, { messageId: "weg" });
+      await flush();
+      expect(host.querySelector(".cv-reader .cv-empty").textContent).toBe("Diese Nachricht gehört zu keinem Gespräch.");
+    });
+
+    it("back returns to the writer after a jump and to the list otherwise", async () => {
+      stubFetch(route({ "/dialog": at() }));
+      const onLeave = vi.fn();
+      const host = make({ onLeave });
+      await flush();
+      const root = host.querySelector(".conv-root");
+      view.show(null, { messageId: "m50" });
+      await flush();
+      expect(root.dataset.from).toBe("writer");
+      host.querySelector(".cv-back").click();
+      expect(onLeave).toHaveBeenCalledTimes(1);
+      expect(root.dataset.screen).toBe("reader");
+      host.querySelector(".cv-row").click();
+      await flush();
+      expect(root.dataset.from).toBe("list");
+      host.querySelector(".cv-back").click();
+      expect(root.dataset.screen).toBe("list");
+      expect(onLeave).toHaveBeenCalledTimes(1);
+    });
+
+    it("opens a content hit at its message", async () => {
+      vi.useFakeTimers();
+      stubFetch((u) => {
+        if (u.includes("/api/analytics/search")) return { results: [{ conversation_id: "c9", message_id: "m77", content: "Treffer" }] };
+        if (u.includes("/dialog")) return at({ items: [turn(77)] });
+        return OVERVIEW;
+      });
+      const host = make();
+      await vi.advanceTimersByTimeAsync(0);
+      const input = host.querySelector(".cv-search");
+      input.value = "treffer";
+      input.dispatchEvent(new Event("input"));
+      await vi.advanceTimersByTimeAsync(400);
+      host.querySelector('.cv-row[data-id="c9"]').click();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(calls.some((u) => u.includes("/api/conversations/at/m77/dialog"))).toBe(true);
+      expect(host.querySelectorAll(".is-target")).toHaveLength(1);
+    });
+
+    it("opens a turn in the writer and shows the saved text on the next plain show", async () => {
+      stubFetch(route({ "/api/messages/m1": { content: "neu **fett**" }, "/dialog": at({ items: [turn(1, "alt"), turn(2)] }) }));
+      const onOpenNote = vi.fn();
+      const host = make({ onOpenNote });
+      await flush();
+      host.querySelector(".cv-row").click();
+      await flush();
+      host.querySelector('[data-message-id="m2"] .conv-turn-edit').click();
+      expect(onOpenNote).toHaveBeenCalledWith("m2", { leave: true });
+      host.querySelector('[data-message-id="m1"] .conv-turn-edit').click();
+      expect(onOpenNote).toHaveBeenLastCalledWith("m1", { leave: true });
+      view.show(null);
+      await flush();
+      expect(host.querySelector('[data-message-id="m1"] .conv-turn-body').innerHTML).toBe("neu <strong>fett</strong>");
     });
   });
 });
