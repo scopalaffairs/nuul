@@ -14,7 +14,7 @@ from `index.html`, driven by tokens in `styles/tokens.css`. There is no router,
 no state container and no build-time framework — the shell swaps workspaces by
 toggling one class.
 
-**Nearly all of `src/` is live.** 44 modules are live; 2 more are unreachable
+**Nearly all of `src/` is live.** 45 modules are live; 2 more are unreachable
 on purpose. See "Unreachable legacy modules" before assuming a file you found
 is wired to anything.
 
@@ -127,6 +127,7 @@ import { walkLiveSources } from './src/styles/live-sources.js';
 | `src/utils/note-search-result.js` | Lazy source-aware search titles: own annotation, source, visit time; no RRF percentage. |
 | `src/utils/browser-source-url.js` | HTTP(S) source guard: rejects loopback, unspecified local addresses, credentials and non-web URLs; Tailnet hosts remain eligible. Derives a Maps embed without replacing the source URL. |
 | `src/utils/export-markdown.js` | Filename derivation and download for "Als Markdown exportieren". |
+| `src/utils/note-markdown.js` | Note markdown to HTML (lazy, owns `marked`): a lone indented line is text, not code. |
 | `src/utils/session-id.js` | **The one rule for session identity.** Daily default vs explicit new session; see "Session identity" below. |
 | `src/utils/sw-register.js` | Service worker registration and the update prompt. |
 | `src/assets/icons.js` | `icon(name, opts)` — the local SVG sprite. |

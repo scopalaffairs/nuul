@@ -1815,8 +1815,8 @@ export class FocusWriter {
     if (!(await this._whenReady())) return;
 
     try {
-      const { marked } = await import("marked");
-      const html = marked.parse(content || "");
+      const { noteMarkdownToHtml } = await import("../utils/note-markdown.js");
+      const html = noteMarkdownToHtml(content);
 
       // Set the HTML content
       this.editor.commands.setContent(html);
