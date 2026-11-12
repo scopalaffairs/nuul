@@ -171,7 +171,6 @@ export class ContextPanel {
       if (this.contextData) this.render();
     });
 
-    console.log("ContextPanel initialized");
   }
 
   async loadContext(noteId) {

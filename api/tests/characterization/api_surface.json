@@ -290,6 +290,9 @@
     "/api/messages/{message_id}/revisions/{revision_id}/restore": [
       "POST"
     ],
+    "/api/recall": [
+      "POST"
+    ],
     "/api/uploads/tus-hook": [
       "POST"
     ],

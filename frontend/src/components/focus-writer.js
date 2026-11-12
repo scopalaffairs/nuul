@@ -306,6 +306,9 @@ export class FocusWriter {
           <button class="bubble-btn" data-action="lookup" aria-label="Nachschlagen (Wörterbuch/Web)" title="Nachschlagen (Wörterbuch/Web)">
             ${icon("book-open")}
           </button>
+          <button class="bubble-btn" data-action="recall" aria-label="Erinnern" title="Erinnern">
+            ${icon("brain")}
+          </button>
         </div>
 
         <div class="note-meta" id="noteMeta" hidden></div>
@@ -460,7 +463,6 @@ export class FocusWriter {
     // Setup link opening (⌘/Strg-Klick öffnet, Klick editiert)
     this.setupLinkOpening();
 
-    console.log("✅ FocusWriter initialized with modern toolbar");
   }
 
   /**
@@ -780,6 +782,9 @@ export class FocusWriter {
           break;
         case "lookup":
           this.lookupSelection();
+          break;
+        case "recall":
+          import("./recall-panel.js").then((m) => m.recallSelection(this));
           break;
       }
     });
