@@ -131,6 +131,20 @@ describe("a failed load leaves the workspace willing to retry", () => {
       expect(fetchMock, "re-fetched a neighbourhood that was already loaded").toHaveBeenCalledTimes(1);
     });
 
+    it("keeps the legend filter on a revisit of the same note, and drops it for another", async () => {
+      const g = fakeGraph();
+      globalThis.fetch = vi.fn(() => okJson({ nodes: [], edges: [] }));
+      await g.show("note-1");
+      g.state.typeFilter = "supports";
+
+      g._stale = true;
+      await g.show("note-1");
+      expect(g.state.typeFilter, "a revisit of the same note lost the filter").toBe("supports");
+
+      await g.show("note-2");
+      expect(g.state.typeFilter).toBeNull();
+    });
+
     it("keeps an invalidation that arrives while the load is in flight", async () => {
       const g = fakeGraph();
       let release;
