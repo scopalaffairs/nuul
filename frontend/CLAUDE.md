@@ -14,7 +14,7 @@ from `index.html`, driven by tokens in `styles/tokens.css`. There is no router,
 no state container and no build-time framework — the shell swaps workspaces by
 toggling one class.
 
-**Nearly all of `src/` is live.** 44 modules are live; 2 more are unreachable
+**Nearly all of `src/` is live.** 45 modules are live; 2 more are unreachable
 on purpose. See "Unreachable legacy modules" before assuming a file you found
 is wired to anything.
 
@@ -87,7 +87,7 @@ import { walkLiveSources } from './src/styles/live-sources.js';
 |---|---|
 | `src/components/graph-view.js` | d3 SVG force graph — pinch/pan/tap on touch, node sheet, collapsed HUD. A workspace: mounts into `#workspace-host` (see "Workspaces and panels"). |
 | `src/components/timeline-view.js` | d3 histogram + brush, windowed note list, row action sheet. A workspace: mounts into `#workspace-host` (see "Workspaces and panels"). |
-| `src/components/conversations-view.js` | Gespräche: paged conversation list (title search, provider, "Alle") and a chronological reader with tool steps collapsed, fetched lazily. A workspace: mounts into `#workspace-host`. Styled by `src/styles/conversations.css`. |
+| `src/components/conversations-view.js` | Gespräche: paged conversation list (title and content search, provider, "Alle") and a chronological reader with tool steps collapsed, fetched lazily. A workspace: mounts into `#workspace-host`. Styled by `src/styles/conversations.css`. |
 | `src/components/canvas-view.js` | Spatial note board — d3 zoom plane, draggable cards. A workspace: mounts into `#workspace-host` (see "Workspaces and panels"). |
 | `src/components/canvas-store.js` | The only code touching the `agentic_canvas_layout` localStorage key; shape-validating, never throwing. Holds the *working* board, plus a reference to the saved board it came from. |
 | `src/components/canvas-conversation.js` | The only code that knows a saved canvas is a conversation — owns the `/api/canvas` wire format. Cards cross as ids and geometry, never content; see "Canvas boards" below. |
@@ -127,6 +127,7 @@ import { walkLiveSources } from './src/styles/live-sources.js';
 | `src/utils/note-search-result.js` | Lazy source-aware search titles: own annotation, source, visit time; no RRF percentage. |
 | `src/utils/browser-source-url.js` | HTTP(S) source guard: rejects loopback, unspecified local addresses, credentials and non-web URLs; Tailnet hosts remain eligible. Derives a Maps embed without replacing the source URL. |
 | `src/utils/export-markdown.js` | Filename derivation and download for "Als Markdown exportieren". |
+| `src/utils/note-markdown.js` | Note markdown to HTML (lazy, owns `marked`): a lone indented line is text, not code. |
 | `src/utils/session-id.js` | **The one rule for session identity.** Daily default vs explicit new session; see "Session identity" below. |
 | `src/utils/sw-register.js` | Service worker registration and the update prompt. |
 | `src/assets/icons.js` | `icon(name, opts)` — the local SVG sprite. |
@@ -453,8 +454,8 @@ wire's `work_id`; see `api/routes/CLAUDE.md` → "Canvas Routes") — a plumbed,
 tested seam with no UI action that currently sets it. Binder's "Auf Canvas
 zeigen" switches to the Canvas workspace and calls its public
 `showNote(noteId)`; a Canvas card's "Zum Werk hinzufügen" calls the
-`onAddNoteToWork(noteId)` callback the shell injects, which delegates to
-`WorkStore.insertNote` — this adds that Note as a node inside the open Work,
+`onAddNoteToWork(noteId, title)` callback the shell injects, which delegates to
+the Binder's `addNote` (and warns when no Work is open) — this adds that Note as a node inside the open Work,
 the only mutation a Canvas gesture is allowed to make, and it never touches
 the board's own `workId`. Grep `frontend/src` for `workId` to confirm: every
 writer of that field is a `normalizeWorkId(...)` round-trip of a value
@@ -556,7 +557,7 @@ Installable, with a precached shell. Configured in `vite.config.js` via
 The initial JS payload is capped at **700 KB uncompressed** (spec §12),
 measured as the entry chunk **plus its transitive static imports** — not the
 entry chunk alone, which `manualChunks` can satisfy by moving bytes into
-siblings that are still modulepreloaded. Current: 695.27 KiB.
+siblings that are still modulepreloaded. Current: 699.97 KiB.
 
 `bundle-budget.test.js` enforces it, cross-checks the walk against
 `index.html`'s modulepreloads, and asserts the boot path is exactly

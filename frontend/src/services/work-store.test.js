@@ -290,6 +290,23 @@ describe("WorkStore", () => {
     ]);
   });
 
+  it("stores a given note title and treats a blank one as none", async () => {
+    const replaceWork = vi.fn(async (_apiBase, document) => ({
+      changed: true,
+      work: { ...document, revisionId: REVISION_2 },
+    }));
+    const store = new WorkStore({
+      client: client({ loadWork: vi.fn(async () => work({ nodes: [] })), replaceWork }),
+      idFactory: () => "10000000-0000-4000-8000-000000000003",
+    });
+    await store.open(WORK_ID);
+
+    await store.insertNote("note-a", { title: "\n# Erster Titel \nText" });
+    await store.insertNote("note-b", { title: "   " });
+
+    expect(store.work.nodes.map((node) => node.titleOverride)).toEqual(["Erster Titel", null]);
+  });
+
   it("inserts a structural container without inventing a Note", async () => {
     const newNodeId = "10000000-0000-4000-8000-000000000003";
     const replaceWork = vi.fn(async (_apiBase, document) => ({

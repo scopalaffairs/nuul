@@ -126,12 +126,94 @@ describe("ConversationsView", () => {
     vi.useFakeTimers();
     stubFetch(() => OVERVIEW);
     const host = make();
-    expect(host.querySelector(".cv-root").classList.contains("is-active")).toBe(true);
+    expect(host.querySelector(".conv-root").classList.contains("is-active")).toBe(true);
     host.querySelector(".cv-search").dispatchEvent(new Event("input"));
     view.hide();
-    expect(host.querySelector(".cv-root").classList.contains("is-active")).toBe(false);
+    expect(host.querySelector(".conv-root").classList.contains("is-active")).toBe(false);
     const before = calls.length;
     vi.advanceTimersByTime(1000);
     expect(calls.length).toBe(before);
+  });
+
+  describe("content search", () => {
+    const hit = (cid, content, mid = "m") => ({ conversation_id: cid, message_id: mid, content, created_at: "2026-10-12T09:14:00Z" });
+    async function search(host, q) {
+      const input = host.querySelector(".cv-search");
+      input.value = q;
+      input.dispatchEvent(new Event("input"));
+      await vi.advanceTimersByTimeAsync(400);
+    }
+    const isSearch = (u) => u.includes("/api/analytics/search");
+
+    it("shows deduplicated content hits under a heading and opens them", async () => {
+      vi.useFakeTimers();
+      stubFetch((u) => {
+        if (isSearch(u)) return { results: [hit("c1", "schon als Titel"), hit("c9", "erster Treffer"), hit("c9", "zweiter Treffer")] };
+        if (u.includes("/dialog")) return { title: "Neun", next_offset: null, items: [turn(1)] };
+        return OVERVIEW;
+      });
+      const host = make();
+      await vi.advanceTimersByTimeAsync(0);
+      await search(host, "treffer");
+      expect(host.querySelector(".cv-section").textContent).toBe("Im Inhalt gefunden");
+      expect(calls.find(isSearch)).toContain("limit=50");
+      const rows = [...host.querySelectorAll(".cv-row")];
+      expect(rows.map((r) => r.dataset.id)).toEqual(["c1", "c2", "c9"]);
+      expect(rows[2].querySelector(".cv-row-title").textContent).toBe("erster Treffer");
+      rows[2].click();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(host.querySelector(".cv-reader-title").textContent).toBe("Neun");
+      await search(host, "");
+      expect(host.querySelector(".cv-section")).toBeNull();
+    });
+
+    it("sends no content search below 3 characters", async () => {
+      vi.useFakeTimers();
+      stubFetch(() => OVERVIEW);
+      const host = make();
+      await vi.advanceTimersByTimeAsync(0);
+      await search(host, "ab");
+      expect(calls.some(isSearch)).toBe(false);
+    });
+
+    it("still shows content hits when the list is paged before they arrive", async () => {
+      vi.useFakeTimers();
+      let answer;
+      globalThis.fetch = vi.fn(async (u) => {
+        if (isSearch(String(u))) return new Promise((resolve) => { answer = resolve; });
+        return { ok: true, status: 200, json: async () => OVERVIEW };
+      });
+      const host = make();
+      await vi.advanceTimersByTimeAsync(0);
+      await search(host, "treffer");
+      host.querySelector(".cv-list-more").click();
+      await vi.advanceTimersByTimeAsync(0);
+      answer({ ok: true, status: 200, json: async () => ({ results: [hit("c9", "später Treffer")] }) });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(host.querySelector('.cv-row[data-id="c9"]')).not.toBeNull();
+    });
+
+    it("keeps title rows when the content search fails", async () => {
+      vi.useFakeTimers();
+      globalThis.fetch = vi.fn(async (u) => {
+        if (isSearch(String(u))) throw new Error("boom");
+        return { ok: true, status: 200, json: async () => OVERVIEW };
+      });
+      const host = make();
+      await vi.advanceTimersByTimeAsync(0);
+      await search(host, "audit");
+      expect(host.querySelectorAll(".cv-row")).toHaveLength(2);
+      expect(host.querySelector(".cv-section")).toBeNull();
+    });
+
+    it("escapes injected HTML in a snippet", async () => {
+      vi.useFakeTimers();
+      stubFetch((u) => (isSearch(u) ? { results: [hit("c9", "<img src=x onerror=alert(1)>")] } : OVERVIEW));
+      const host = make();
+      await vi.advanceTimersByTimeAsync(0);
+      await search(host, "audit");
+      expect(host.querySelector(".cv-list img")).toBeNull();
+      expect(host.querySelectorAll(".cv-row")[2].querySelector(".cv-row-title").textContent).toBe("<img src=x onerror=alert(1)>");
+    });
   });
 });

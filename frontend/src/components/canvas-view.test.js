@@ -244,7 +244,7 @@ describe("CanvasView cards", () => {
 
     view._cardEl("n1").querySelector('[data-action="add-note-to-work"]').click();
 
-    expect(onAddNoteToWork).toHaveBeenCalledWith("n1");
+    expect(onAddNoteToWork).toHaveBeenCalledWith("n1", "Erster Titel");
   });
 
   it("showNote adds an absent note to the board", async () => {

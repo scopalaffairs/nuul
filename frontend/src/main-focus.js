@@ -648,8 +648,11 @@ class FocusWriterApp {
       await this._applyNote(null);
       this._pendingWorkNoteStore = targetWorkStore;
       await this.editor.focus();
-      console.log('📄 Neue Notiz erstellen');
     });
+  }
+
+  _addToWork(noteId, title) {
+    return this._workBinder?.addNote(noteId, title) ?? toast.warning('Öffne zuerst ein Werk.');
   }
 
   async _attachPendingWorkNote(noteId) {
@@ -906,6 +909,7 @@ class FocusWriterApp {
         onOpenNote: (noteId) => {
           this.loadNote(noteId, { fromWork: true });
           this._setView('editor');
+          viewport.isPhone() && binder.hide();
         },
         onShowOnCanvas: async (noteId) => {
           await this._setView('canvas');
@@ -917,8 +921,7 @@ class FocusWriterApp {
             toast.warning('Speichere die aktuelle Notiz zuerst.');
             return false;
           }
-          await store.insertNote(this.currentEditingNoteId);
-          toast.success('Notiz zum Werk hinzugefügt');
+          await binder.addNote(this.currentEditingNoteId, this.editor.getContent());
           return true;
         },
         onClose: () => this.editor?.focus?.(),
@@ -1012,10 +1015,7 @@ class FocusWriterApp {
             if (leave) this._setView('editor');
           },
           onLeave: () => this._setView('editor'),
-          onAddNoteToWork: async (noteId) => {
-            if (!this._workStore?.work) return;
-            await this._workStore.insertNote(noteId);
-          },
+          onAddNoteToWork: (noteId, title) => this._addToWork(noteId, title),
         });
       }
       instance.mount(this._workspaceHost());

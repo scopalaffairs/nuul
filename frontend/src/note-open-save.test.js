@@ -6,6 +6,7 @@ import FocusWriterApp from "./main-focus.js";
 import { FocusWriter } from "./components/focus-writer.js";
 import { ContextPanel } from "./components/context-panel.js";
 import wsService from "./services/ws-service.js";
+import toast from "./utils/toast.js";
 
 beforeEach(() => {
   confirmAction.mockReset();
@@ -808,5 +809,26 @@ describe("optional browser preview lifecycle", () => {
     expect(await writer.newSession()).toBe(proceed);
     expect(writer.setBrowserSource).toHaveBeenCalledTimes(proceed ? 1 : 0);
     if (proceed) expect(writer.setBrowserSource).toHaveBeenCalledWith(null);
+  });
+});
+
+describe("adding a Canvas note to the open Work", () => {
+  it("passes the card title on as the node title", async () => {
+    const app = Object.create(FocusWriterApp.prototype);
+    app._workBinder = { addNote: vi.fn(async () => {}) };
+
+    await app._addToWork("note-1", "Erster Titel");
+
+    expect(app._workBinder.addNote).toHaveBeenCalledWith("note-1", "Erster Titel");
+  });
+
+  it("warns instead of staying silent when no Work is open", () => {
+    const app = Object.create(FocusWriterApp.prototype);
+    const warning = vi.spyOn(toast, "warning").mockImplementation(() => {});
+
+    app._addToWork("note-1", "Erster Titel");
+
+    expect(warning).toHaveBeenCalledWith("Öffne zuerst ein Werk.");
+    warning.mockRestore();
   });
 });

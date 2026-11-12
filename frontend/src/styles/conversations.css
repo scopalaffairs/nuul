@@ -1,13 +1,13 @@
 /* Gespräche workspace. Mobile-first: one screen at a time, list and reader
    side by side from the desktop breakpoint. */
-.cv-root {
+.conv-root {
   position: absolute;
   inset: 0;
   display: none;
   color: var(--text-primary);
   background: var(--primary-dark);
 }
-.cv-root.is-active { display: flex; }
+.conv-root.is-active { display: flex; }
 
 .cv-list-pane,
 .cv-reader-pane {
@@ -18,8 +18,8 @@
   overflow-y: auto;
   padding: var(--space-md) calc(var(--space-md) + var(--safe-r)) var(--space-xl) calc(var(--space-md) + var(--safe-l));
 }
-.cv-root[data-screen="list"] .cv-reader-pane,
-.cv-root[data-screen="reader"] .cv-list-pane { display: none; }
+.conv-root[data-screen="list"] .cv-reader-pane,
+.conv-root[data-screen="reader"] .cv-list-pane { display: none; }
 
 .cv-toolbar { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-bottom: var(--space-sm); }
 .cv-toolbar input[type="search"] { flex: 1 1 100%; }
@@ -69,6 +69,7 @@
 }
 
 .cv-reader { max-width: var(--content-max-width); width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-sm); }
+.cv-section { margin: var(--space-md) 0 var(--space-xs); font-size: var(--text-xs); color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .cv-empty { text-align: center; color: var(--text-muted); font-size: var(--text-sm); padding: var(--space-xl) 0; }
 
 .conv-turn {
@@ -125,8 +126,10 @@
 }
 
 @media (min-width: 1024px) {
-  .cv-root[data-screen] .cv-list-pane,
-  .cv-root[data-screen] .cv-reader-pane { display: flex; }
+  /* shell.css's `#workspace-host > .workspace.is-active` (1,2,0) sets column; match its id to win. */
+  #workspace-host > .conv-root.is-active { flex-direction: row; }
+  .conv-root[data-screen] .cv-list-pane,
+  .conv-root[data-screen] .cv-reader-pane { display: flex; }
   .cv-list-pane { flex: 0 0 340px; border-right: 1px solid var(--border-subtle); }
   .cv-back { display: none; }
   .cv-toolbar input[type="search"],

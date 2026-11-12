@@ -5,9 +5,10 @@ import { resolve } from "node:path";
 import { AppShell } from "./app-shell.js";
 import { closeAllSheets } from "./sheet.js";
 import { moveWorkNode, WorkBinder } from "./work-binder.js";
+import viewport from "../services/viewport.js";
 
-const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }));
-vi.mock("../utils/toast.js", () => ({ default: { error: toastError } }));
+const { toastError, toastSuccess } = vi.hoisted(() => ({ toastError: vi.fn(), toastSuccess: vi.fn() }));
+vi.mock("../utils/toast.js", () => ({ default: { error: toastError, success: toastSuccess } }));
 
 function node(overrides = {}) {
   return {
@@ -107,6 +108,7 @@ let originalFetch;
 
 beforeEach(() => {
   toastError.mockReset();
+  toastSuccess.mockReset();
   originalFetch = globalThis.fetch;
   document.body.innerHTML = `
     <div class="app-container">
@@ -216,6 +218,26 @@ describe("WorkBinder", () => {
     await vi.waitFor(() => expect(toastError).toHaveBeenCalledWith("Werk konnte nicht geändert werden: offline"));
 
     expect(button.disabled).toBe(false);
+  });
+
+  it("confirms a note added from another workspace and names the Werk", async () => {
+    const { binder, store } = mountBinder();
+    store.insertNote = vi.fn(async () => {});
+
+    await binder.addNote("note-9", "Titel");
+
+    expect(store.insertNote).toHaveBeenCalledWith("note-9", { title: "Titel" });
+    expect(toastSuccess).toHaveBeenCalledWith("Zu „Essay“ hinzugefügt");
+  });
+
+  it("reports a failed add from another workspace", async () => {
+    const { binder, store } = mountBinder();
+    store.insertNote = vi.fn().mockRejectedValue(new Error("offline"));
+
+    await binder.addNote("note-9", "Titel");
+
+    expect(toastError).toHaveBeenCalledWith("Werk konnte nicht geändert werden: offline");
+    expect(toastSuccess).not.toHaveBeenCalled();
   });
 
   it("selects a Note-backed node and opens it through the injected editor flow", () => {
@@ -341,6 +363,30 @@ describe("WorkBinder", () => {
     });
 
     expect(store.work.nodes.find((entry) => entry.nodeId === "node-2").position).toBe(0);
+  });
+
+  it("moves a node to the end when it is dropped on the empty area below the list", async () => {
+    const store = fakeStore(workWithNodes([
+      node({ nodeId: "node-1", position: 0 }),
+      node({ nodeId: "node-2", noteId: "note-2", position: 1, titleOverride: "Mitte" }),
+      node({ nodeId: "node-3", noteId: "note-3", position: 2, titleOverride: "Schluss" }),
+    ]));
+    mountBinder({ store });
+    const transfer = { setData: vi.fn(), getData: vi.fn(() => "node-1"), effectAllowed: "" };
+    const drag = new Event("dragstart", { bubbles: true, cancelable: true });
+    Object.defineProperty(drag, "dataTransfer", { value: transfer });
+    document.querySelector('[data-node-id="node-1"]').dispatchEvent(drag);
+    const body = document.querySelector(".work-binder-body");
+    const over = new Event("dragover", { bubbles: true, cancelable: true });
+    body.dispatchEvent(over);
+    const drop = new Event("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(drop, "dataTransfer", { value: transfer });
+    body.dispatchEvent(drop);
+    await vi.waitFor(() => expect(store.mutate).toHaveBeenCalledTimes(1));
+
+    expect(over.defaultPrevented).toBe(true);
+    const order = [...store.work.nodes].sort((a, b) => a.position - b.position).map((entry) => entry.nodeId);
+    expect(order).toEqual(["node-2", "node-3", "node-1"]);
   });
 
   it("commits one mutation for one pointer drop", async () => {
@@ -510,6 +556,13 @@ describe("Work command", () => {
     });
     document.querySelector('[data-node-id="node-1"] [data-action="show-on-canvas"]').click();
     await vi.waitFor(() => expect(canvas.showNote).toHaveBeenCalledWith("note-1"));
+
+    const binder = document.querySelector(".work-binder");
+    expect(binder.hidden, "the Binder stays open off the phone").toBe(false);
+    const phone = vi.spyOn(viewport, "isPhone").mockReturnValue(true);
+    document.querySelector('[data-node-id="node-1"] [data-action="select-node"]').click();
+    phone.mockRestore();
+    expect(binder.hidden, "on a phone, picking a Note returns to writing").toBe(true);
   });
 
   it("keeps the Inspector/Kontext switcher visible in work-overview mode, before any node is selected", async () => {
