@@ -105,8 +105,11 @@ export class WorkStore {
     });
   }
 
-  insertNote(noteId, options = {}) {
-    return this._insertNode({ ...options, noteId });
+  /** `title` may be a bare title or the note's markdown: its first non-empty line names the node. */
+  insertNote(noteId, { title, ...options } = {}) {
+    const line = String(title || "").split("\n").map((l) => l.trim()).find(Boolean) || "";
+    const titleOverride = line.replace(/^#{1,6}\s*/, "").replace(/^[-*>]\s+/, "").replace(/[*_`]/g, "").trim() || null;
+    return this._insertNode({ ...options, titleOverride, noteId });
   }
 
   insertContainer({

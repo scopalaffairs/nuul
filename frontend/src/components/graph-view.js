@@ -261,8 +261,8 @@ export class GraphView {
    *   edges is NOT a failure: retrying it would never produce anything new.
    */
   async _loadEgo(noteId) {
+    if (this.centerId !== noteId) this.state.typeFilter = null;
     this.centerId = noteId;
-    this.state.typeFilter = null;
     let data = null;
     try {
       const res = await fetch(`${this.apiBase}/api/kb/${noteId}/ego-graph`);
