@@ -50,13 +50,14 @@ import asyncio
 import json
 import os
 import sys
+import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List
 
 import asyncpg
 
 sys.path.insert(0, str(Path(__file__).parent))
-from import_chatgpt_folder import build_asset_map, upload_image  # noqa: E402
+from import_chatgpt_folder import API_BASE, build_asset_map, upload_image  # noqa: E402
 
 DB_URL = os.getenv("DATABASE_URL", "postgresql://agent:secret@localhost:5432/agentic")
 
@@ -68,6 +69,21 @@ def placeholder_for(pointer: str) -> str:
     this pointer (it always used pointer.split("//")[-1] because local_file
     was None at the time — that's *why* it fell back)."""
     return f"[Bild: {pointer.split('//')[-1]}]"
+
+
+def put_content(message_id, content: str) -> bool:
+    req = urllib.request.Request(
+        f"{API_BASE}/api/messages/{message_id}",
+        data=json.dumps({"content": content, "save_kind": "checkpoint"}).encode(),
+        headers={"Content-Type": "application/json"},
+        method="PUT",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            return resp.status == 200
+    except Exception as e:
+        print(f"    [PUT failed: {e}]")
+        return False
 
 
 async def fetch_pending(conn: asyncpg.Connection, limit: int = None) -> List[Dict[str, Any]]:
@@ -159,9 +175,15 @@ async def run(folder: Path, apply: bool, limit: int, missing_report: Path):
                 changed = True
 
             if changed and apply:
+                # Content goes through the API so the note gets a new revision;
+                # a raw UPDATE would leave messages.content and its current
+                # revision disagreeing.
+                if content != msg["content"] and not put_content(msg["id"], content):
+                    print(f"  WARNING: content update failed for {msg['id']} — meta left unresolved, rerun to retry.")
+                    continue
                 await conn.execute(
-                    "UPDATE messages SET content = $1, meta = $2 WHERE id = $3",
-                    content, json.dumps(meta), msg["id"],
+                    "UPDATE messages SET meta = $1 WHERE id = $2",
+                    json.dumps(meta), msg["id"],
                 )
                 messages_updated += 1
 
