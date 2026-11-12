@@ -648,14 +648,11 @@ class FocusWriterApp {
       await this._applyNote(null);
       this._pendingWorkNoteStore = targetWorkStore;
       await this.editor.focus();
-      console.log('📄 Neue Notiz erstellen');
     });
   }
 
-  _addNoteToOpenWork(noteId, title) {
-    return this._workBinder
-      ? this._workBinder.addNote(noteId, title)
-      : toast.warning('Öffne zuerst ein Werk.');
+  _addToWork(noteId, title) {
+    return this._workBinder?.addNote(noteId, title) ?? toast.warning('Öffne zuerst ein Werk.');
   }
 
   async _attachPendingWorkNote(noteId, content) {
@@ -1018,7 +1015,7 @@ class FocusWriterApp {
             if (leave) this._setView('editor');
           },
           onLeave: () => this._setView('editor'),
-          onAddNoteToWork: (noteId, title) => this._addNoteToOpenWork(noteId, title),
+          onAddNoteToWork: (noteId, title) => this._addToWork(noteId, title),
         });
       }
       instance.mount(this._workspaceHost());

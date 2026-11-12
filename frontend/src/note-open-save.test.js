@@ -817,7 +817,7 @@ describe("adding a Canvas note to the open Work", () => {
     const app = Object.create(FocusWriterApp.prototype);
     app._workBinder = { addNote: vi.fn(async () => {}) };
 
-    await app._addNoteToOpenWork("note-1", "Erster Titel");
+    await app._addToWork("note-1", "Erster Titel");
 
     expect(app._workBinder.addNote).toHaveBeenCalledWith("note-1", "Erster Titel");
   });
@@ -826,7 +826,7 @@ describe("adding a Canvas note to the open Work", () => {
     const app = Object.create(FocusWriterApp.prototype);
     const warning = vi.spyOn(toast, "warning").mockImplementation(() => {});
 
-    app._addNoteToOpenWork("note-1", "Erster Titel");
+    app._addToWork("note-1", "Erster Titel");
 
     expect(warning).toHaveBeenCalledWith("Öffne zuerst ein Werk.");
     warning.mockRestore();
