@@ -38,7 +38,7 @@ export class ConversationsView {
 
   mount(host) {
     this.root = document.createElement("div");
-    this.root.className = "cv-root workspace";
+    this.root.className = "conv-root workspace";
     this.root.dataset.screen = "list";
     this.root.innerHTML = `
       <section class="cv-list-pane" aria-label="Gespräche">

@@ -126,10 +126,10 @@ describe("ConversationsView", () => {
     vi.useFakeTimers();
     stubFetch(() => OVERVIEW);
     const host = make();
-    expect(host.querySelector(".cv-root").classList.contains("is-active")).toBe(true);
+    expect(host.querySelector(".conv-root").classList.contains("is-active")).toBe(true);
     host.querySelector(".cv-search").dispatchEvent(new Event("input"));
     view.hide();
-    expect(host.querySelector(".cv-root").classList.contains("is-active")).toBe(false);
+    expect(host.querySelector(".conv-root").classList.contains("is-active")).toBe(false);
     const before = calls.length;
     vi.advanceTimersByTime(1000);
     expect(calls.length).toBe(before);
