@@ -454,8 +454,8 @@ wire's `work_id`; see `api/routes/CLAUDE.md` → "Canvas Routes") — a plumbed,
 tested seam with no UI action that currently sets it. Binder's "Auf Canvas
 zeigen" switches to the Canvas workspace and calls its public
 `showNote(noteId)`; a Canvas card's "Zum Werk hinzufügen" calls the
-`onAddNoteToWork(noteId)` callback the shell injects, which delegates to
-`WorkStore.insertNote` — this adds that Note as a node inside the open Work,
+`onAddNoteToWork(noteId, title)` callback the shell injects, which delegates to
+the Binder's `addNote` (and warns when no Work is open) — this adds that Note as a node inside the open Work,
 the only mutation a Canvas gesture is allowed to make, and it never touches
 the board's own `workId`. Grep `frontend/src` for `workId` to confirm: every
 writer of that field is a `normalizeWorkId(...)` round-trip of a value
@@ -557,7 +557,7 @@ Installable, with a precached shell. Configured in `vite.config.js` via
 The initial JS payload is capped at **700 KB uncompressed** (spec §12),
 measured as the entry chunk **plus its transitive static imports** — not the
 entry chunk alone, which `manualChunks` can satisfy by moving bytes into
-siblings that are still modulepreloaded. Current: 695.27 KiB.
+siblings that are still modulepreloaded. Current: 699.98 KiB.
 
 `bundle-budget.test.js` enforces it, cross-checks the walk against
 `index.html`'s modulepreloads, and asserts the boot path is exactly
