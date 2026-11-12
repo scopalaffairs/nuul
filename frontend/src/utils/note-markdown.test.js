@@ -25,4 +25,11 @@ describe("noteMarkdownToHtml", () => {
     const html = noteMarkdownToHtml("```js\nlet a = 1;\n```\n");
     expect(html).toContain('<pre><code class="language-js">');
   });
+
+  it("treats indented single lines separated by blank lines as text", () => {
+    const html = noteMarkdownToHtml("Intro.\n\n        1. Metabolism with Alcohol\n\n            1. Metabolism of THC and CBD\n\nWhen THC is consumed.");
+    expect(html).not.toContain("<pre>");
+    expect(html).toContain("Metabolism with Alcohol");
+    expect(html).toContain("Metabolism of THC and CBD");
+  });
 });

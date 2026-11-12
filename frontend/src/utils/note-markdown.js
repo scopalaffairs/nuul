@@ -7,10 +7,15 @@ const noteMarked = new Marked({
   tokenizer: {
     code(src) {
       const token = Tokenizer.prototype.code.call(this, src);
-      if (!token || token.text.includes("\n")) return token;
-      const tokens = this.lexer.blockTokens(token.text.trim(), []);
+      if (!token) return token;
+      // Several such lines separated by blank lines arrive as one code token.
+      // Adjacent lines mean real code; otherwise hand back only the first line.
+      const paragraphs = token.text.split(/\n\s*\n/);
+      if (paragraphs.some((p) => p.includes("\n"))) return token;
+      const tokens = this.lexer.blockTokens(paragraphs[0].trim(), []);
       if (tokens.length !== 1) return token;
-      return { ...tokens[0], raw: token.raw };
+      const end = src.indexOf("\n");
+      return { ...tokens[0], raw: end === -1 ? src : src.slice(0, end + 1) };
     },
   },
 });
