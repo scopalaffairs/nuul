@@ -67,7 +67,7 @@ export function createLowlightCodeBlock(nodeView) {
     },
   }).configure({
     lowlight,
-    defaultLanguage: "javascript",
+    defaultLanguage: null,
   });
 }
 

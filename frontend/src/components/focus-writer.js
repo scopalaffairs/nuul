@@ -509,7 +509,7 @@ export class FocusWriter {
             return createCodeBlockNodeView;
           },
         }).configure({
-          defaultLanguage: "javascript",
+          defaultLanguage: null,
         });
 
     return [
