@@ -39,15 +39,23 @@ def scratch_db(monkeypatch):
     monkeypatch.setattr(recall, "embed", lambda paragraph: NEAR)
 
 
-def message(content, role="user", embedding=None, message_type="text", title="Gespräch"):
+def conversation(title="Gespräch"):
     from models import engine
 
-    conv, mid = str(uuid.uuid4()), str(uuid.uuid4())
+    conv = str(uuid.uuid4())
     with engine.begin() as c:
         c.execute(
             text("INSERT INTO conversations(id, session_id, title) VALUES (:id, :sid, :t)"),
             {"id": conv, "sid": f"chatgpt_{conv}", "t": title},
         )
+    return conv
+
+
+def message(content, role="user", embedding=None, message_type="text", title="Gespräch", conv=None):
+    from models import engine
+
+    conv, mid = conv or conversation(title), str(uuid.uuid4())
+    with engine.begin() as c:
         c.execute(
             text(
                 "INSERT INTO messages(id, conversation_id, role, content, message_type) "
@@ -88,8 +96,9 @@ def test_similar_passages_come_back_split_into_own_and_assistant(client):
 
 
 def test_a_message_about_the_text_is_found_by_its_rare_word_without_an_embedding(client):
-    about = message("Eher Handke trifft Asiapalast. Ich fühle mich gesehen.")
-    answer = message("Der Asiapalast ist bei dir kein Ort, sondern eine Haltung.", role="assistant")
+    talk = conversation()
+    about = message("Eher Handke trifft Asiapalast. Ich fühle mich gesehen.", conv=talk)
+    answer = message("Der Asiapalast ist bei dir kein Ort, sondern eine Haltung.", role="assistant", conv=talk)
 
     found = recall(client)
 
@@ -99,6 +108,14 @@ def test_a_message_about_the_text_is_found_by_its_rare_word_without_an_embedding
     assert found["own"][0]["similarity"] is None
     assert found["rare_words"] == ["asiapalast"]
     assert found["legs"]["mentions"] == "ok"
+
+
+def test_one_shared_word_in_an_unrelated_conversation_is_a_coincidence(client):
+    message("Im Urlaub gab es auch einen Asiapalast, sonst nichts dazu.")
+
+    found = recall(client)
+
+    assert found["own"] == [] and found["rare_words"] == ["asiapalast"]
 
 
 def test_the_note_being_written_and_its_verbatim_copies_are_left_out(client):
@@ -111,11 +128,25 @@ def test_the_note_being_written_and_its_verbatim_copies_are_left_out(client):
     assert ids(found["own"]) == [other]
 
 
+def test_a_word_that_only_the_note_being_written_uses_is_not_searched_for(client):
+    source = message(f"{PARAGRAPH} Dazu die Fundstellle.", embedding=FAR)
+    talk = conversation()
+    about = message("Handke trifft Asiapalast.", conv=talk)
+    message("Der Asiapalast als Haltung.", role="assistant", conv=talk)
+    message("Fundstellle steht auch in einer Coding-Sitzung.", message_type="nuul_sync")
+
+    found = recall(client, f"{PARAGRAPH} Dazu die Fundstellle.", source_message_id=source)
+
+    assert found["rare_words"] == ["asiapalast"]
+    assert ids(found["own"]) == [about]
+
+
 def test_every_passage_is_a_verbatim_slice_of_the_stored_message(client):
     long_content = ("Vorrede ohne Belang. " * 200) + "Dann der Asiapalast, endlich." + (" Nachsatz." * 300)
     short_content = "Kurz: Asiapalast."
-    message(long_content)
-    message(short_content, embedding=NEAR)
+    talk = conversation()
+    message(long_content, conv=talk)
+    message(short_content, embedding=NEAR, conv=talk)
 
     hits = recall(client)["own"]
 
@@ -135,13 +166,40 @@ def test_a_failed_embedding_is_reported_and_mentions_still_answer(client, monkey
 
     monkeypatch.setattr(recall_module, "embed", broken)
     message("Alte Paare im Restaurant.", embedding=NEAR)
-    about = message("Handke trifft Asiapalast.")
-    message("Noch einmal Asiapalast, anderswo.", role="assistant")
+    talk = conversation()
+    about = message("Handke trifft Asiapalast.", conv=talk)
+    message("Noch einmal Asiapalast, anderswo.", role="assistant", conv=talk)
 
     found = recall(client)
 
     assert found["legs"]["similar"] == "failed: TimeoutError"
     assert ids(found["own"]) == [about]
+
+
+def test_a_failed_query_in_one_leg_leaves_the_other_leg_standing(client, monkeypatch):
+    from apps import recall as recall_module
+
+    def broken(db, vector, role):
+        db.execute(text("SELECT 1 / 0"))
+
+    monkeypatch.setattr(recall_module, "_similar", broken)
+    talk = conversation()
+    about = message("Handke trifft Asiapalast.", conv=talk)
+    message("Noch einmal Asiapalast, anderswo.", role="assistant", conv=talk)
+
+    found = recall(client)
+
+    assert found["legs"] == {"mentions": "ok", "similar": "failed: DataError"}
+    assert ids(found["own"]) == [about]
+
+
+def test_at_equal_rank_the_passage_that_sounds_alike_comes_before_the_one_that_shares_a_word(client):
+    alike = message("Alte Paare im Restaurant, einer führt.", embedding=NEAR)
+    talk = conversation()
+    shares_word = message("Handke trifft Asiapalast.", conv=talk)
+    message("Noch einmal Asiapalast, anderswo.", role="assistant", conv=talk)
+
+    assert ids(recall(client)["own"]) == [alike, shares_word]
 
 
 def test_a_paragraph_with_nothing_like_it_in_the_corpus_returns_nothing(client):
@@ -155,8 +213,9 @@ def test_a_paragraph_with_nothing_like_it_in_the_corpus_returns_nothing(client):
 
 def test_synced_coding_sessions_are_not_part_of_the_memory(client):
     message("Asiapalast kommt in einer Coding-Sitzung vor.", message_type="nuul_sync", embedding=NEAR)
-    kept = message("Asiapalast im Gespräch.")
-    message("Asiapalast, die Antwort.", role="assistant")
+    talk = conversation()
+    kept = message("Asiapalast im Gespräch.", conv=talk)
+    message("Asiapalast, die Antwort.", role="assistant", conv=talk)
 
     assert ids(recall(client)["own"]) == [kept]
 
