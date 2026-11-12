@@ -585,7 +585,7 @@ export class CanvasView {
     addToWork.addEventListener("pointerdown", (ev) => ev.stopPropagation());
     addToWork.addEventListener("click", (ev) => {
       ev.stopPropagation();
-      this.onAddNoteToWork(noteId);
+      this.onAddNoteToWork(noteId, this.state.cards.get(noteId)?.title);
     });
     this.worldEl.appendChild(el);
     if (noteId === this._currentNoteId) el.classList.add("is-current");

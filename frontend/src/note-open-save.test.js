@@ -433,7 +433,7 @@ describe("revision-aware saves", () => {
     }));
 
     const saving = app.handleSave("New content", "New content", { saveKind: "autosave" });
-    await vi.waitFor(() => expect(store.insertNote).toHaveBeenCalledWith("note-new"));
+    await vi.waitFor(() => expect(store.insertNote).toHaveBeenCalledWith("note-new", { title: "New content" }));
     const contextReady = wsService.listeners.get("context_ready").at(-1);
     contextReady({ note_id: "note-new" });
     await saving;
@@ -808,5 +808,16 @@ describe("optional browser preview lifecycle", () => {
     expect(await writer.newSession()).toBe(proceed);
     expect(writer.setBrowserSource).toHaveBeenCalledTimes(proceed ? 1 : 0);
     if (proceed) expect(writer.setBrowserSource).toHaveBeenCalledWith(null);
+  });
+});
+
+describe("adding a Canvas note to the open Work", () => {
+  it("passes the card title on as the node title", async () => {
+    const app = Object.create(FocusWriterApp.prototype);
+    app._workStore = { work: { workId: "work-1" }, insertNote: vi.fn(async () => {}) };
+
+    await app._addNoteToOpenWork("note-1", "Erster Titel");
+
+    expect(app._workStore.insertNote).toHaveBeenCalledWith("note-1", { title: "Erster Titel" });
   });
 });

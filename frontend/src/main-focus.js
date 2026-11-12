@@ -205,7 +205,7 @@ class FocusWriterApp {
           };
         }
         if (unchanged) {
-          await this._attachPendingWorkNote(noteId);
+          await this._attachPendingWorkNote(noteId, content);
           this._setSave('saved');
           return noteId;
         }
@@ -246,7 +246,7 @@ class FocusWriterApp {
       this._syncNavigationState();
       this.updateEditIndicator();
       this.editor.setNoteDates(this._noteDates);
-      await this._attachPendingWorkNote(noteId);
+      await this._attachPendingWorkNote(noteId, content);
       this._setSave('saved');
       this._signal('note-saved');
 
@@ -652,10 +652,15 @@ class FocusWriterApp {
     });
   }
 
-  async _attachPendingWorkNote(noteId) {
+  async _addNoteToOpenWork(noteId, title) {
+    if (!this._workStore?.work) return;
+    await this._workStore.insertNote(noteId, { title });
+  }
+
+  async _attachPendingWorkNote(noteId, content) {
     const store = this._pendingWorkNoteStore;
     if (!store || !noteId) return;
-    await store.insertNote(noteId);
+    await store.insertNote(noteId, { title: content });
     if (this._pendingWorkNoteStore === store) this._pendingWorkNoteStore = null;
   }
 
@@ -917,7 +922,7 @@ class FocusWriterApp {
             toast.warning('Speichere die aktuelle Notiz zuerst.');
             return false;
           }
-          await store.insertNote(this.currentEditingNoteId);
+          await store.insertNote(this.currentEditingNoteId, { title: this.editor.getContent() });
           toast.success('Notiz zum Werk hinzugefügt');
           return true;
         },
@@ -1012,10 +1017,7 @@ class FocusWriterApp {
             if (leave) this._setView('editor');
           },
           onLeave: () => this._setView('editor'),
-          onAddNoteToWork: async (noteId) => {
-            if (!this._workStore?.work) return;
-            await this._workStore.insertNote(noteId);
-          },
+          onAddNoteToWork: (noteId, title) => this._addNoteToOpenWork(noteId, title),
         });
       }
       instance.mount(this._workspaceHost());
