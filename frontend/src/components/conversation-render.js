@@ -1,6 +1,5 @@
 /**
- * Pure HTML builders for the conversation reader (Gespräche workspace and the
- * conversation modal). Item shapes: GET /api/conversations/{id}/dialog.
+ * Pure HTML builders for the conversation reader (Gespräche workspace). Item shapes: GET /api/conversations/{id}/dialog.
  * No DOM. Every message-derived string passes escapeHtml before it is wrapped
  * in markup.
  */
@@ -37,7 +36,7 @@ export function renderTurn(item) {
   const d = item.created_at ? new Date(item.created_at) : null;
   const when = d && !Number.isNaN(d.getTime()) ? fmtStamp.format(d) : "";
   return `<article class="conv-turn conv-turn--${human ? "human" : "assistant"}" data-message-id="${escapeHtml(item.message_id)}">
-  <header class="conv-turn-head"><span class="conv-turn-who">${human ? "Du" : "Assistant"}</span><span class="conv-turn-time">${escapeHtml(when)}</span></header>
+  <header class="conv-turn-head"><span class="conv-turn-who">${human ? "Du" : "Assistant"}</span><span class="conv-turn-time">${escapeHtml(when)}</span><button type="button" class="conv-turn-edit">Im Writer öffnen</button></header>
   <div class="conv-turn-body">${formatMessageContent(item.content || "")}</div>
 </article>`;
 }

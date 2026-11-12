@@ -2,13 +2,19 @@
  * ConversationsView — "Gespräche": synced and imported sessions as titled,
  * chronological conversations with tool steps collapsed.
  *
- * Data: GET /api/conversations/overview (list), /{id}/dialog (paged reader),
- * /{id}/steps (one collapsed group, fetched on first expand).
+ * Data: GET /api/conversations/overview (list), /{id}/dialog (paged reader, forward
+ * with `offset`, backward with `before`), /at/{messageId}/dialog (the page that starts
+ * at a message), /{id}/steps (one collapsed group, fetched on first expand).
  * Variable-height turns do not fit VirtualList, so the DOM grows only when the
- * user presses "Mehr laden". Message text is only ever rendered through
- * conversation-render.js, which escapes first.
+ * user presses "Mehr laden" or "Frühere Beiträge". Message text is only ever
+ * rendered through conversation-render.js, which escapes first.
+ *
+ * Reader state is one object per opened conversation, `_current`
+ * { id, start, end, from }; its identity is the stale-response token. `start` / `end`
+ * are item indices of the loaded window (end null = loaded to the end), `from` says
+ * what the back arrow returns to: "list" or "writer".
  */
-import { escapeHtml, renderDialog } from "./conversation-render.js";
+import { escapeHtml, formatMessageContent, renderDialog } from "./conversation-render.js";
 
 const LIST_PAGE = 50;
 const DIALOG_PAGE = 40;
@@ -28,15 +34,17 @@ function dateOf(iso) {
 }
 
 export class ConversationsView {
-  constructor({ apiBase = "" } = {}) {
+  constructor({ apiBase = "", onOpenNote = () => {}, onLeave = () => {} } = {}) {
     this.apiBase = apiBase;
+    this.onOpenNote = onOpenNote;
+    this.onLeave = onLeave;
     this.state = { q: "", provider: "", all: false };
     this._list = { items: [], total: 0 };
-    this._content = []; // [{ conversationId, snippet, createdAt }]
-    this._current = null; // { id, nextOffset }
+    this._content = []; // [{ conversationId, messageId, snippet, createdAt }]
+    this._current = null; // OpenConversation, see the header
+    this._edited = null; // message id sent to the writer, refreshed on the next plain show()
     this._listSeq = 0;
     this._contentSeq = 0;
-    this._dialogSeq = 0;
     this._debounce = null;
     this._loadedOnce = false;
     this.root = null;
@@ -63,6 +71,7 @@ export class ConversationsView {
           <button type="button" class="cv-back" aria-label="Zurück zur Liste">←</button>
           <div class="cv-reader-title"></div>
         </div>
+        <button type="button" class="cv-more cv-dialog-earlier" hidden>Frühere Beiträge</button>
         <div class="cv-reader">
           <div class="cv-empty">Wähle ein Gespräch aus der Liste.</div>
         </div>
@@ -76,6 +85,9 @@ export class ConversationsView {
     this.readerEl = $(".cv-reader");
     this.titleEl = $(".cv-reader-title");
     this.dialogMore = $(".cv-dialog-more");
+    this.dialogEarlier = $(".cv-dialog-earlier");
+    this.paneEl = $(".cv-reader-pane");
+    this.backEl = $(".cv-back");
 
     $(".cv-search").addEventListener("input", (e) => {
       clearTimeout(this._debounce);
@@ -84,13 +96,22 @@ export class ConversationsView {
     $(".cv-provider").addEventListener("change", (e) => { this.state.provider = e.target.value; this._loadList(true); });
     $(".cv-all-toggle").addEventListener("change", (e) => { this.state.all = e.target.checked; this._loadList(true); });
     this.listMore.addEventListener("click", () => this._loadList(false));
-    this.dialogMore.addEventListener("click", () => this._loadDialog(false));
-    $(".cv-back").addEventListener("click", () => { this.root.dataset.screen = "list"; });
+    this.dialogMore.addEventListener("click", () => this._loadPage("later"));
+    this.dialogEarlier.addEventListener("click", () => this._loadPage("earlier"));
+    this.backEl.addEventListener("click", () => this._back());
     this.listEl.addEventListener("click", (e) => {
       const row = e.target.closest(".cv-row");
-      if (row) this._open(row.dataset.id);
+      if (!row) return;
+      const { messageId, id } = row.dataset;
+      this._open(messageId ? { messageId } : { conversationId: id }, "list");
     });
     this.readerEl.addEventListener("click", (e) => {
+      const edit = e.target.closest(".conv-turn-edit");
+      if (edit) {
+        this._edited = edit.closest(".conv-turn").dataset.messageId;
+        this.onOpenNote(this._edited, { leave: true });
+        return;
+      }
       const btn = e.target.closest(".conv-steps");
       if (btn) this._toggleSteps(btn);
       const more = e.target.closest(".cv-steps-more");
@@ -98,12 +119,16 @@ export class ConversationsView {
     });
   }
 
-  show() {
+  /** @param {string|null} _noteId ignored
+   *  @param {{ messageId: string }} [target] open the conversation at this message */
+  show(_noteId, target) {
     this.root.classList.add("is-active"); // synchronous — this IS the switch
     if (!this._loadedOnce) {
       this._loadedOnce = true;
       this._loadList(true);
     }
+    if (target) this._open({ messageId: target.messageId }, "writer");
+    else if (this._edited) this._refreshEdited();
   }
 
   hide() {
@@ -161,7 +186,7 @@ export class ConversationsView {
       const seen = new Map();
       for (const r of data.results || []) {
         if (r.conversation_id && !seen.has(r.conversation_id)) {
-          seen.set(r.conversation_id, { conversationId: r.conversation_id, snippet: r.content || "", createdAt: r.created_at });
+          seen.set(r.conversation_id, { conversationId: r.conversation_id, messageId: r.message_id || r.id, snippet: r.content || "", createdAt: r.created_at });
         }
       }
       return [...seen.values()];
@@ -178,7 +203,7 @@ export class ConversationsView {
       ? `<div class="cv-section">Im Inhalt gefunden</div>` + hits.map((h) => {
         const line = h.snippet.replace(/\s+/g, " ").trim();
         const title = line.length > SNIPPET_CHARS ? `${line.slice(0, SNIPPET_CHARS)}…` : line;
-        return `<button type="button" class="cv-row" role="listitem" data-id="${escapeHtml(h.conversationId)}">
+        return `<button type="button" class="cv-row" role="listitem" data-id="${escapeHtml(h.conversationId)}"${h.messageId ? ` data-message-id="${escapeHtml(h.messageId)}"` : ""}>
           <span class="cv-row-title">${escapeHtml(title || "Ohne Titel")}</span>
           <span class="cv-row-meta">${escapeHtml(dateOf(h.createdAt))}</span>
         </button>`;
@@ -199,37 +224,107 @@ export class ConversationsView {
 
   // ---------------------------------------------------------------- reader
 
-  _open(id) {
-    const row = this._list.items.find((c) => c.id === id);
-    this._current = { id, nextOffset: 0 };
+  /** The one way the reader opens a conversation.
+   *  @param {{ conversationId: string } | { messageId: string }} at
+   *  @param {"list" | "writer"} from */
+  async _open(at, from) {
+    const row = at.conversationId && this._list.items.find((c) => c.id === at.conversationId);
+    const cur = (this._current = { id: at.conversationId ?? null, start: 0, end: 0, from });
     this.titleEl.textContent = row?.title || "Gespräch";
     this.readerEl.innerHTML = "";
+    this.dialogEarlier.hidden = this.dialogMore.hidden = true;
     this.root.dataset.screen = "reader";
-    return this._loadDialog(true);
-  }
-
-  async _loadDialog(reset) {
-    const cur = this._current;
-    if (!cur) return;
-    const seq = ++this._dialogSeq;
-    const offset = reset ? 0 : cur.nextOffset;
+    this.root.dataset.from = from;
+    this.backEl.setAttribute("aria-label", from === "writer" ? "Zurück zum Schreiben" : "Zurück zur Liste");
+    const url = at.messageId
+      ? `/api/conversations/at/${encodeURIComponent(at.messageId)}/dialog?limit=${DIALOG_PAGE}`
+      : `/api/conversations/${encodeURIComponent(at.conversationId)}/dialog?offset=0&limit=${DIALOG_PAGE}`;
     try {
-      const res = await fetch(`${this.apiBase}/api/conversations/${encodeURIComponent(cur.id)}/dialog?offset=${offset}&limit=${DIALOG_PAGE}`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      if (seq !== this._dialogSeq) return;
+      const data = await this._fetchPage(url);
+      if (cur !== this._current) return;
+      cur.id = data.conversation_id ?? cur.id;
+      cur.start = data.offset ?? 0;
+      cur.end = data.next_offset;
       if (data.title) this.titleEl.textContent = data.title;
-      if (reset && !(data.items || []).length) {
+      if (!(data.items || []).length) {
         this.readerEl.innerHTML = `<div class="cv-empty">Dieses Gespräch hat keine lesbaren Beiträge.</div>`;
       } else {
-        this.readerEl.insertAdjacentHTML("beforeend", renderDialog(data.items));
+        this.readerEl.innerHTML = renderDialog(data.items);
+        if (at.messageId) {
+          const target = this.readerEl.firstElementChild;
+          target.classList.add("is-target");
+          target.scrollIntoView?.({ block: "start" });
+        }
       }
-      cur.nextOffset = data.next_offset;
-      this.dialogMore.hidden = data.next_offset == null;
+      this._syncMore();
+      if (at.messageId && cur.start > 0) await this._loadPage("earlier");
     } catch (err) {
-      if (seq !== this._dialogSeq) return;
-      this.readerEl.insertAdjacentHTML("beforeend", `<div class="cv-empty">Fehler beim Laden: ${escapeHtml(err.message)}</div>`);
-      this.dialogMore.hidden = true;
+      if (cur !== this._current) return;
+      const text = err.status === 404 && at.messageId ? "Diese Nachricht gehört zu keinem Gespräch." : `Fehler beim Laden: ${escapeHtml(err.message)}`;
+      this.readerEl.innerHTML = `<div class="cv-empty">${text}</div>`;
+    }
+  }
+
+  async _fetchPage(url) {
+    const res = await fetch(`${this.apiBase}${url}`);
+    if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status });
+    return res.json();
+  }
+
+  _syncMore() {
+    const { start, end } = this._current;
+    this.dialogEarlier.hidden = start <= 0;
+    this.dialogMore.hidden = end == null;
+  }
+
+  /** @param {"earlier" | "later"} dir */
+  async _loadPage(dir) {
+    const cur = this._current;
+    if (!cur) return;
+    if (cur[dir]) return; // one request per direction at a time, per opened conversation
+    cur[dir] = true;
+    const button = dir === "later" ? this.dialogMore : this.dialogEarlier;
+    const cursor = dir === "later" ? `offset=${cur.end}` : `before=${cur.start}`;
+    try {
+      const data = await this._fetchPage(`/api/conversations/${encodeURIComponent(cur.id)}/dialog?${cursor}&limit=${DIALOG_PAGE}`);
+      if (cur !== this._current) return;
+      if (dir === "later") {
+        this.readerEl.insertAdjacentHTML("beforeend", renderDialog(data.items));
+        cur.end = data.next_offset;
+      } else {
+        // The pane scrolls; adding content above would push the reader down.
+        const before = this.paneEl.scrollHeight;
+        this.readerEl.insertAdjacentHTML("afterbegin", renderDialog(data.items));
+        this.paneEl.scrollTop += this.paneEl.scrollHeight - before;
+        cur.start = data.offset ?? 0;
+      }
+      this._syncMore();
+    } catch (err) {
+      if (cur !== this._current) return;
+      this.readerEl.insertAdjacentHTML(dir === "later" ? "beforeend" : "afterbegin", `<div class="cv-empty">Fehler beim Laden: ${escapeHtml(err.message)}</div>`);
+      button.hidden = true;
+    } finally {
+      cur[dir] = false;
+    }
+  }
+
+  _back() {
+    if (this._current?.from === "writer") this.onLeave();
+    else this.root.dataset.screen = "list";
+  }
+
+  // The writer may have changed the message; the hidden reader would otherwise show the old text.
+  async _refreshEdited() {
+    const id = this._edited;
+    this._edited = null;
+    try {
+      const res = await fetch(`${this.apiBase}/api/messages/${encodeURIComponent(id)}`);
+      if (!res.ok) return;
+      const { content } = await res.json();
+      const body = [...this.readerEl.querySelectorAll(".conv-turn")].find((t) => t.dataset.messageId === id)?.querySelector(".conv-turn-body");
+      if (body) body.innerHTML = formatMessageContent(content || "");
+    } catch {
+      // the reader keeps the text it has
     }
   }
 

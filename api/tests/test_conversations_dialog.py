@@ -647,6 +647,92 @@ def test_the_cursor_after_the_last_row_is_an_empty_page_not_an_error(client, gro
     assert body == {"items": [], "next_after": None}
 
 
+# --- dialog: at a message and backward paging -------------------------------------------------------
+
+
+def at_dialog(client, message_id, **params):
+    return client.get(f"/api/conversations/at/{message_id}/dialog", params=params)
+
+
+def read_all(client, cid, start, limit):
+    """Item ids of the whole conversation, built from the page at `start` going back and forward."""
+    first = dialog(client, cid, offset=start, limit=limit)
+    ids, cursor = item_ids(first), first["offset"]
+    while cursor > 0:
+        page = dialog(client, cid, before=cursor, limit=limit)
+        assert page["offset"] + len(page["items"]) == cursor
+        ids, cursor = item_ids(page) + ids, page["offset"]
+    nxt = first["next_offset"]
+    while nxt is not None:
+        page = dialog(client, cid, offset=nxt, limit=limit)
+        ids, nxt = ids + item_ids(page), page["next_offset"]
+    return ids
+
+
+def test_at_lands_on_a_deep_turn_and_pages_from_there(client):
+    cid = conversation("Tief")
+    ids = [put(cid, "user" if n % 2 == 0 else "assistant", "human" if n % 2 == 0 else "assistant", at(n), f"m{n}") for n in range(120)]
+
+    response = at_dialog(client, ids[100])
+    body = response.json()
+
+    assert response.status_code == 200
+    assert item_ids(body)[0] == ids[100]
+    assert body["conversation_id"] == cid and body["offset"] == 100 and body["next_offset"] is None
+    assert item_ids(at_dialog(client, ids[50], limit=10).json()) == ids[50:60]
+
+
+def test_at_lands_on_the_steps_group_holding_the_message(client):
+    cid = conversation("Gruppen", meta={"nuul_sync": {"provider": "claude_code"}})
+    put(cid, "user", "human", at(0), "los")
+    main = insert(cid, [row("assistant", "tool_call", at(1, n), tool_use("Read", n=n), order=n) for n in range(3)])
+    put(cid, "assistant", "assistant", at(5), "fertig")
+    sub = insert(cid, [row("user", "subagent", at(2, n), f"s{n}", order=n, agent_id="agent-a") for n in range(3)])
+
+    for target, group in ((main[1], main), (sub[2], sub)):
+        first = at_dialog(client, target).json()["items"][0]
+        assert first["type"] == "steps" and (first["first_message_id"], first["last_message_id"]) == (group[0], group[-1])
+
+
+def test_at_is_404_for_unknown_malformed_and_orphan_messages(client):
+    from models import engine
+
+    orphan = str(uuid.uuid4())
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO messages(id, role, content, message_type, created_at) VALUES (:id, 'user', 'x', 'text', :at)"),
+                  {"id": orphan, "at": T0})
+
+    for bad in (str(uuid.uuid4()), "not-a-uuid", orphan):
+        assert at_dialog(client, bad).status_code == 404
+
+
+@pytest.mark.parametrize("same_instant", [False, True])
+@pytest.mark.parametrize("big_middle", [False, True])
+def test_backward_and_forward_paging_rebuild_the_whole_conversation(client, same_instant, big_middle):
+    cid = conversation("Rundweg")
+    rows = [
+        row("user" if n % 2 == 0 else "assistant", "human" if n % 2 == 0 else "assistant", at(0 if same_instant else n),
+            "M" * 900_000 if big_middle and n == 30 else f"msg {n}", order=n)
+        for n in range(80)
+    ]
+    ids = insert(cid, rows)
+    expected = [r["id"] for r in rows]
+
+    assert read_all(client, cid, start=45, limit=7) == expected
+    assert item_ids(at_dialog(client, ids[45], limit=7).json())[0] == ids[45]
+
+
+def test_before_ends_exactly_at_before_and_zero_is_empty(client):
+    cid = conversation("Davor")
+    ids = [put(cid, "user", "human", at(0), "k"), put(cid, "assistant", "assistant", at(1), "G" * 900_000), put(cid, "user", "human", at(2), "k")]
+
+    page = dialog(client, cid, before=2)
+
+    assert item_ids(page) == [ids[1]] and page["offset"] == 1 and page["next_offset"] == 2
+    empty = dialog(client, cid, before=0)
+    assert empty["items"] == [] and empty["offset"] == 0
+
+
 # --- route properties ------------------------------------------------------------------------------
 
 
@@ -659,6 +745,10 @@ def test_both_reader_routes_are_plain_def():
     endpoints = {r.path: r.endpoint for r in app.routes if hasattr(r, "endpoint")}
     assert endpoints["/api/conversations/{conversation_id}/dialog"] is conversation_dialog
     assert endpoints["/api/conversations/{conversation_id}/steps"] is conversation_steps
+    from routes.conversations import conversation_dialog_at
+
+    assert not inspect.iscoroutinefunction(conversation_dialog_at)
+    assert endpoints["/api/conversations/at/{message_id}/dialog"] is conversation_dialog_at
 
 
 def test_existing_get_conversation_keeps_its_shape(client):

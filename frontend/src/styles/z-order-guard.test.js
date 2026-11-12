@@ -142,10 +142,10 @@ describe("z-order guard — live code stays inside the scale", () => {
   /**
    * The check above only flags values ABOVE --z-toast, which left the entire
    * --z-rail..--z-toast interior unguarded — and that interior is where every
-   * one of this branch's z-order defects has actually lived. Three raw
+   * one of this branch's z-order defects has actually lived. Raw
    * `z-index: 1000` declarations sat inside it undetected: .fum-overlay
-   * (file-upload-modal.css), .conversation-modal and .dropdown-menu
-   * (focus-writer.css). All three happened to equal --z-sheet exactly, so
+   * (file-upload-modal.css) and .dropdown-menu
+   * (focus-writer.css). Both happened to equal --z-sheet exactly, so
    * nothing was visibly broken — but a raw number cannot move when the scale
    * moves, so the next time a token is renumbered they would silently land in
    * the wrong layer. .fum-overlay's own sibling, .drawing-modal, was migrated

@@ -325,65 +325,17 @@ describe("ContextPanel section headers", () => {
   });
 });
 
-describe("ContextPanel conversation modal", () => {
-  const originalFetch = globalThis.fetch;
-  afterEach(() => {
-    globalThis.fetch = originalFetch;
-    document.body.innerHTML = "";
-  });
-
-  const turn = (id, content, role = "user") => ({
-    type: "turn", message_id: id, role, kind: role === "user" ? "human" : "assistant",
-    created_at: "2026-10-12T09:14:00Z", content,
-  });
-  const steps = { type: "steps", count: 12, kinds: { tool_call: 6 }, tools: { Bash: 5, Read: 7 }, agent_id: null, first_message_id: "s1", last_message_id: "s12", samples: [] };
-
-  function stub(pages) {
-    const urls = [];
-    globalThis.fetch = vi.fn(async (url) => {
-      urls.push(String(url));
-      const u = String(url);
-      const body = u.endsWith("/api/messages/m2")
-        ? { id: "m2", conversation_id: "c1" }
-        : pages[Number(new URL(u, "http://x").searchParams.get("offset"))];
-      return { ok: true, status: 200, json: async () => body };
-    });
-    return urls;
-  }
-
-  it("reads one page of /dialog, shows the title and marks the opened turn", async () => {
-    const urls = stub({ 0: { title: "Audit der Startseite", next_offset: null, items: [turn("m1", "Frage"), turn("m2", "Antwort", "assistant"), steps] } });
+describe("ContextPanel conversation button", () => {
+  it("asks the app to show the message in its conversation and does not load the note", () => {
     const panel = makeRenderedPanel();
-    await panel.showFullConversation("m2");
+    panel.onItemClick = vi.fn();
+    document.body.insertAdjacentHTML("beforeend",
+      '<div class="note-item" data-id="m2"><button class="view-conversation-btn" data-message-id="m2"></button></div>');
+    panel.attachEventListeners();
 
-    expect(urls.some((u) => /\/api\/conversations\/c1$/.test(u))).toBe(false);
-    expect(urls.some((u) => u.includes("/api/conversations/c1/dialog?offset=0"))).toBe(true);
-    const modal = document.getElementById("conversationModal");
-    expect(modal.querySelector("h2").textContent).toBe("Audit der Startseite");
-    expect(modal.querySelectorAll(".conv-steps")).toHaveLength(1);
-    expect(modal.querySelector(".conv-steps").textContent).toContain("12 Tool-Schritte (Read ×7, Bash ×5)");
-    expect(modal.querySelector(".message-highlighted").dataset.messageId).toBe("m2");
-    expect(modal.querySelectorAll(".toc-entry")).toHaveLength(2);
-  });
+    document.querySelector(".view-conversation-btn").click();
 
-  it("keeps paging until the opened turn appears and then offers more", async () => {
-    const urls = stub({
-      0: { title: "T", next_offset: 40, items: [turn("m1", "a")] },
-      40: { title: "T", next_offset: 80, items: [turn("m2", "b")] },
-    });
-    const panel = makeRenderedPanel();
-    await panel.showFullConversation("m2");
-    expect(urls.filter((u) => u.includes("/dialog"))).toHaveLength(2);
-    const modal = document.getElementById("conversationModal");
-    expect(modal.querySelector(".message-highlighted")).not.toBeNull();
-    expect(modal.querySelector(".conversation-more").hidden).toBe(false);
-  });
-
-  it("escapes message content", async () => {
-    stub({ 0: { title: "<i>t</i>", next_offset: null, items: [turn("m2", "<img src=x onerror=alert(1)>")] } });
-    const panel = makeRenderedPanel();
-    await panel.showFullConversation("m2");
-    const modal = document.getElementById("conversationModal");
-    expect(modal.querySelector("img, h2 i")).toBeNull();
+    expect(panel.onItemClick).toHaveBeenCalledTimes(1);
+    expect(panel.onItemClick).toHaveBeenCalledWith("conversation", "m2");
   });
 });

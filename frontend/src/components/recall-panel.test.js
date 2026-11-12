@@ -39,7 +39,6 @@ const PARAGRAPH = "Der Triumph in ihrer Person, hier im Asiapalast.";
 beforeEach(() => {
   document.body.innerHTML = '<div id="knowledge-context-instrument"><div id="contextContent">Assoziationen</div></div>';
   window.app = { currentEditingNoteId: "note-1", handleContextItemClick: vi.fn() };
-  window.contextPanel = { showFullConversation: vi.fn() };
 });
 
 afterEach(() => {
@@ -127,12 +126,11 @@ describe("Erinnert", () => {
     expect(content[1].content[0].marks[0].attrs.href).toBe("#note/11111111-1111-1111-1111-111111111111");
   });
 
-  it("opens the conversation around a hit without leaving the note", async () => {
+  it("shows the hit in its conversation through the app", async () => {
     respond({ own: [hit()], assistant: [], legs: {} });
     await recallSelection(writer(PARAGRAPH));
     document.querySelector('[data-recall="conversation"]').click();
-    expect(window.contextPanel.showFullConversation).toHaveBeenCalledWith("11111111-1111-1111-1111-111111111111");
-    expect(window.app.handleContextItemClick).not.toHaveBeenCalled();
+    expect(window.app.handleContextItemClick).toHaveBeenCalledWith("conversation", "11111111-1111-1111-1111-111111111111");
   });
 
   it("closes when the user moves to another note, and stays through a first save", async () => {

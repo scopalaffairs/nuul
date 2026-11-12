@@ -48,8 +48,8 @@ describe("viewport contract", () => {
   });
 
   // The check above only ever read shell.css, so the rest of the live CSS
-  // could disagree with the system and nothing said so — conversation-modal.css
-  // and tiptap-extensions.css both carried `@media (max-width: 768px)`, a
+  // could disagree with the system and nothing said so — tiptap-extensions.css
+  // carried `@media (max-width: 768px)`, a
   // breakpoint belonging to no device class here. At a 700px viewport that
   // meant the tablet rules (min-width: 640px) and the phone rules
   // (max-width: 768px) both applied, so "phone" and "tablet" overlapped for a
@@ -98,7 +98,7 @@ describe("viewport contract", () => {
   });
 
   it("no full-height rule uses bare 100vh without a dvh companion", () => {
-    for (const file of ["index.html", "src/styles/main.css", "src/styles/conversation-modal.css"]) {
+    for (const file of ["index.html", "src/styles/main.css"]) {
       const src = read(file);
       const lines = src.split("\n");
       lines.forEach((line, i) => {

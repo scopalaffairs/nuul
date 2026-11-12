@@ -44,4 +44,10 @@ describe("conversation-render", () => {
     expect(html.indexOf("one")).toBeLessThan(html.indexOf("conv-steps"));
     expect(html.indexOf("conv-steps")).toBeLessThan(html.indexOf("two"));
   });
+
+  it("gives every turn one edit button and steps none; the id stays escaped", () => {
+    const html = renderDialog([turn({ message_id: 'a"b' }), turn({ role: "assistant", kind: "assistant" }), { type: "steps", count: 1, first_message_id: "s", tools: {} }]);
+    expect(html.match(/class="conv-turn-edit"/g)).toHaveLength(2);
+    expect(html).toContain('data-message-id="a&quot;b"');
+  });
 });

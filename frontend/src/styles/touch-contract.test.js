@@ -8,8 +8,7 @@ const read = (repoPath) => readFileSync(resolve(ROOT, repoPath), "utf8");
 
 /**
  * DERIVED, never hardcoded. Both lists below used to be hand-written arrays,
- * and both drifted: a hand-written SHEETS list missed conversation-modal.css
- * and tiptap-extensions.css (both <link>ed in index.html), and a hand-written
+ * and both drifted: a hand-written SHEETS list missed tiptap-extensions.css (both <link>ed in index.html), and a hand-written
  * INJECTORS list missed context-panel.js, focus-writer.js,
  * note-link-autocomplete.js and tiptap-codeblock-nodeview.js. That was the
  * THIRD occurrence of "the guard covers a stale subset of the live set" on
@@ -222,7 +221,6 @@ describe("touch contract — the guarded file set is derived, not hardcoded", ()
     expect(SHEETS.length).toBeGreaterThanOrEqual(8);
     for (const f of [
       "src/styles/shell.css",
-      "src/styles/conversation-modal.css",
       "src/styles/tiptap-extensions.css",
     ]) {
       expect(SHEETS, `${f} is <link>ed in index.html but not in the derived sheet list`).toContain(f);

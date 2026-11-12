@@ -5,7 +5,9 @@ from apps.conversation_reader import (
     HEAD_CHARS,
     SAMPLES,
     build_items,
+    item_index,
     order_key,
+    page_window,
     row_kind,
     step_summary,
     steps_summary,
@@ -263,7 +265,6 @@ def conversations_overview(
 # The whole conversation is grouped from a content-free projection; content is read afterwards,
 # by id, only for what a page shows. `size` (octet_length) is what lets the byte cut be decided
 # before any content is loaded. The projection keeps just the three nuul_sync keys the grouping reads.
-PAGE_BYTES = 800_000
 PREVIEW_CHARS = 2000
 
 _PROJECTION_SQL = text(
@@ -316,23 +317,39 @@ def _heads(db: Session, ids, chars: int | None):
 @router.get("/{conversation_id}/dialog", response_model=ConversationDialogResponse)
 def conversation_dialog(
     conversation_id: str,
-    offset: int = Query(0, ge=0),
+    offset: int = Query(0, ge=0, description="First item index; ignored when `before` is given"),
+    before: Optional[int] = Query(None, ge=0, description="Page ending right before this item index"),
     limit: int = Query(40, ge=1, le=100),
     db: Session = Depends(get_db),
 ):
     """Chronological dialogue: full turns, tool/thinking/subagent steps collapsed to summaries."""
     conversation = _resolve_conversation(db, conversation_id)
     items = _projected_items(db, conversation["id"])
+    lo, hi = page_window(items, before=before, limit=limit) if before is not None else page_window(items, start=offset, limit=limit)
+    return _dialog_page(db, conversation, items, lo, hi, limit)
 
-    page, spent = [], 0
-    for item in items[offset : offset + limit]:
-        if item["type"] == "turn":
-            size = item["row"]["size"]
-            if page and spent + size > PAGE_BYTES:
-                break
-            spent += size
-        page.append(item)
 
+@router.get("/at/{message_id}/dialog", response_model=ConversationDialogResponse)
+def conversation_dialog_at(message_id: str, limit: int = Query(40, ge=1, le=100), db: Session = Depends(get_db)):
+    """The page of the message's conversation that starts at the item holding the message."""
+    try:
+        mid = str(uuid.UUID(message_id))
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Message not found")
+    cid = db.execute(text("SELECT conversation_id FROM messages WHERE id = :id"), {"id": mid}).scalar()
+    if cid is None:
+        raise HTTPException(status_code=404, detail="Message not found")
+    conversation = _resolve_conversation(db, str(cid))
+    items = _projected_items(db, conversation["id"])
+    index = item_index(items, mid)
+    if index is None:
+        raise HTTPException(status_code=404, detail="Message not found")
+    lo, hi = page_window(items, start=index, limit=limit)
+    return _dialog_page(db, conversation, items, lo, hi, limit)
+
+
+def _dialog_page(db: Session, conversation, items: list[dict], lo: int, hi: int, limit: int) -> dict:
+    page = items[lo:hi]
     turn_ids = [i["row"]["id"] for i in page if i["type"] == "turn"]
     step_rows = [r for i in page if i["type"] == "steps" for r in i["rows"]]
     # a head is needed for tool_call rows (the tool name) and for the sample rows of each steps item
@@ -359,11 +376,10 @@ def conversation_dialog(
         ]
         out.append({"type": "steps", **summary, "label": "subagent" if item["agent_id"] else None, "samples": samples})
 
-    end = offset + len(page)
     return {
         "conversation_id": str(conversation["id"]), "title": conversation["title"],
-        "provider": conversation["provider"], "total_items": len(items), "offset": offset, "limit": limit,
-        "next_offset": end if end < len(items) else None, "items": out,
+        "provider": conversation["provider"], "total_items": len(items), "offset": lo, "limit": limit,
+        "next_offset": hi if hi < len(items) else None, "items": out,
     }
 
 
