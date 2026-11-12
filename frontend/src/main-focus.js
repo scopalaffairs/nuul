@@ -912,6 +912,7 @@ class FocusWriterApp {
         onOpenNote: (noteId) => {
           this.loadNote(noteId, { fromWork: true });
           this._setView('editor');
+          viewport.isPhone() && binder.hide();
         },
         onShowOnCanvas: async (noteId) => {
           await this._setView('canvas');
@@ -923,8 +924,7 @@ class FocusWriterApp {
             toast.warning('Speichere die aktuelle Notiz zuerst.');
             return false;
           }
-          await store.insertNote(this.currentEditingNoteId, { title: this.editor.getContent() });
-          toast.success('Notiz zum Werk hinzugefügt');
+          await binder.addNote(this.currentEditingNoteId, this.editor.getContent());
           return true;
         },
         onClose: () => this.editor?.focus?.(),

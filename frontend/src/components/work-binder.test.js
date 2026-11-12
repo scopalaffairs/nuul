@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { AppShell } from "./app-shell.js";
 import { closeAllSheets } from "./sheet.js";
 import { moveWorkNode, WorkBinder } from "./work-binder.js";
+import viewport from "../services/viewport.js";
 
 const { toastError, toastSuccess } = vi.hoisted(() => ({ toastError: vi.fn(), toastSuccess: vi.fn() }));
 vi.mock("../utils/toast.js", () => ({ default: { error: toastError, success: toastSuccess } }));
@@ -555,6 +556,13 @@ describe("Work command", () => {
     });
     document.querySelector('[data-node-id="node-1"] [data-action="show-on-canvas"]').click();
     await vi.waitFor(() => expect(canvas.showNote).toHaveBeenCalledWith("note-1"));
+
+    const binder = document.querySelector(".work-binder");
+    expect(binder.hidden, "the Binder stays open off the phone").toBe(false);
+    const phone = vi.spyOn(viewport, "isPhone").mockReturnValue(true);
+    document.querySelector('[data-node-id="node-1"] [data-action="select-node"]').click();
+    phone.mockRestore();
+    expect(binder.hidden, "on a phone, picking a Note returns to writing").toBe(true);
   });
 
   it("keeps the Inspector/Kontext switcher visible in work-overview mode, before any node is selected", async () => {
