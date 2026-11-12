@@ -121,6 +121,9 @@
     "/api/conversations": [
       "GET"
     ],
+    "/api/conversations/at/{message_id}/dialog": [
+      "GET"
+    ],
     "/api/conversations/overview": [
       "GET"
     ],

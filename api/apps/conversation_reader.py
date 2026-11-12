@@ -35,6 +35,7 @@ TOP_TOOLS = 5
 HEAD_CHARS = 300  # how much of a message the reader looks at to name a tool or write a sample
 SUMMARY_CHARS = 160
 SAMPLES = 4  # samples per steps item
+PAGE_BYTES = 800_000  # turn content one dialog page may carry (the first item is always kept)
 
 
 def _nuul_sync(row: dict) -> dict:
@@ -112,6 +113,37 @@ def build_items(rows) -> list[dict]:
         items.append(item)
         items.extend(placed.get(index, []))
     return items
+
+
+def item_index(items: list[dict], message_id: str) -> int | None:
+    """Index of the item holding `message_id` (a turn row or a row of a steps item), else None."""
+    for index, item in enumerate(items):
+        rows = [item["row"]] if item["type"] == "turn" else item["rows"]
+        if any(str(row.get("id")) == message_id for row in rows):
+            return index
+    return None
+
+
+def page_window(items: list[dict], *, start: int | None = None, before: int | None = None, limit: int) -> tuple[int, int]:
+    """Half-open [lo, hi): at most `limit` items under the PAGE_BYTES turn budget.
+
+    `start` walks forward from that index; `before` walks backward so hi == before. The first item
+    taken is always kept, so one oversized turn is a page of its own. Steps items cost 0 bytes.
+    """
+    n = len(items)
+    forward = before is None
+    order = range(min(start or 0, n), min((start or 0) + limit, n)) if forward else range(min(before, n) - 1, max(min(before, n) - limit, 0) - 1, -1)
+    taken, spent = [], 0
+    for i in order:
+        size = items[i]["row"]["size"] if items[i]["type"] == "turn" else 0
+        if taken and spent + size > PAGE_BYTES:
+            break
+        spent += size
+        taken.append(i)
+    if not taken:
+        edge = min(start or 0, n) if forward else min(before, n)
+        return edge, edge
+    return (taken[0], taken[-1] + 1) if forward else (taken[-1], taken[0] + 1)
 
 
 def steps_summary(rows, tool_names: dict[str, str]) -> dict:

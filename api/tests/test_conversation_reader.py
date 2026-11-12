@@ -8,7 +8,7 @@ have no kind and are plain dialogue by role.
 import time
 from datetime import datetime, timedelta, timezone
 
-from apps.conversation_reader import build_items, order_key, row_kind, step_summary, steps_summary, tool_name
+from apps.conversation_reader import PAGE_BYTES, build_items, item_index, order_key, page_window, row_kind, step_summary, steps_summary, tool_name
 
 T0 = datetime(2026, 10, 12, 9, 14, tzinfo=timezone.utc)
 SECOND = timedelta(seconds=1)
@@ -483,3 +483,52 @@ def test_step_summary_is_one_line_of_at_most_160_chars_and_never_raises():
     for head in (None, "", "   \n\n", "```json\n{\n  ", '```json\n{\n  "content": "cut off \\'):
         summary = step_summary("tool_result", head)
         assert isinstance(summary, str) and len(summary) <= 160 and "\n" not in summary
+
+
+# --- item_index and page_window --------------------------------------------------------------------
+
+
+def _turn(id, size=10):
+    return {"type": "turn", "row": {"id": id, "size": size}}
+
+
+def _steps(*ids):
+    return {"type": "steps", "agent_id": None, "rows": [{"id": i} for i in ids]}
+
+
+def test_item_index_finds_a_turn_and_a_row_inside_a_steps_item():
+    items = [_turn("a"), _steps("s1", "s2"), _turn("b")]
+
+    assert [item_index(items, m) for m in ("a", "s2", "b")] == [0, 1, 2]
+    assert item_index(items, "nope") is None
+
+
+def test_page_window_applies_the_limit_and_the_byte_cut_in_both_directions():
+    items = [_turn(str(i), 300_000) for i in range(5)]
+
+    assert page_window(items, start=1, limit=10) == (1, 3)  # a third 300 kB turn would pass 800 kB
+    assert page_window(items, before=5, limit=10) == (3, 5)
+    assert page_window(items, before=0, limit=10) == (0, 0)
+    assert page_window([_turn("x", PAGE_BYTES * 2), _turn("y")], before=1, limit=5) == (0, 1)
+    assert page_window([_turn("x"), _turn("y", PAGE_BYTES * 2)], start=1, limit=5) == (1, 2)
+
+
+def test_page_windows_tile_the_list_forward_and_backward():
+    sizes = [10, 500_000, 400_000, 0, 700_000, 10, 10, 900_000, 5, 5, 5]
+    items = [_steps(f"s{i}") if n == 0 else _turn(str(i), n) for i, n in enumerate(sizes)]
+    for limit in (1, 3, 4, 40):
+        cursor, forward = 0, []
+        while cursor < len(items):
+            lo, hi = page_window(items, start=cursor, limit=limit)
+            assert lo == cursor and hi > lo
+            forward.append((lo, hi))
+            cursor = hi
+        cursor, backward = len(items), []
+        while cursor > 0:
+            lo, hi = page_window(items, before=cursor, limit=limit)
+            assert hi == cursor and lo < hi
+            backward.append((lo, hi))
+            cursor = lo
+        for pages in (forward, backward):
+            flat = [i for lo, hi in sorted(pages) for i in range(lo, hi)]
+            assert flat == list(range(len(items)))
