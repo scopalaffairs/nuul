@@ -176,6 +176,23 @@ describe("ConversationsView", () => {
       expect(calls.some(isSearch)).toBe(false);
     });
 
+    it("still shows content hits when the list is paged before they arrive", async () => {
+      vi.useFakeTimers();
+      let answer;
+      globalThis.fetch = vi.fn(async (u) => {
+        if (isSearch(String(u))) return new Promise((resolve) => { answer = resolve; });
+        return { ok: true, status: 200, json: async () => OVERVIEW };
+      });
+      const host = make();
+      await vi.advanceTimersByTimeAsync(0);
+      await search(host, "treffer");
+      host.querySelector(".cv-list-more").click();
+      await vi.advanceTimersByTimeAsync(0);
+      answer({ ok: true, status: 200, json: async () => ({ results: [hit("c9", "später Treffer")] }) });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(host.querySelector('.cv-row[data-id="c9"]')).not.toBeNull();
+    });
+
     it("keeps title rows when the content search fails", async () => {
       vi.useFakeTimers();
       globalThis.fetch = vi.fn(async (u) => {

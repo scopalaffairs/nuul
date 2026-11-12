@@ -205,7 +205,7 @@ class FocusWriterApp {
           };
         }
         if (unchanged) {
-          await this._attachPendingWorkNote(noteId, content);
+          await this._attachPendingWorkNote(noteId);
           this._setSave('saved');
           return noteId;
         }
@@ -246,7 +246,7 @@ class FocusWriterApp {
       this._syncNavigationState();
       this.updateEditIndicator();
       this.editor.setNoteDates(this._noteDates);
-      await this._attachPendingWorkNote(noteId, content);
+      await this._attachPendingWorkNote(noteId);
       this._setSave('saved');
       this._signal('note-saved');
 
@@ -655,10 +655,10 @@ class FocusWriterApp {
     return this._workBinder?.addNote(noteId, title) ?? toast.warning('Öffne zuerst ein Werk.');
   }
 
-  async _attachPendingWorkNote(noteId, content) {
+  async _attachPendingWorkNote(noteId) {
     const store = this._pendingWorkNoteStore;
     if (!store || !noteId) return;
-    await store.insertNote(noteId, { title: content });
+    await store.insertNote(noteId);
     if (this._pendingWorkNoteStore === store) this._pendingWorkNoteStore = null;
   }
 

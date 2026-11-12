@@ -35,6 +35,7 @@ export class ConversationsView {
     this._content = []; // [{ conversationId, snippet, createdAt }]
     this._current = null; // { id, nextOffset }
     this._listSeq = 0;
+    this._contentSeq = 0;
     this._dialogSeq = 0;
     this._debounce = null;
     this._loadedOnce = false;
@@ -120,12 +121,16 @@ export class ConversationsView {
     if (this.state.provider) p.set("provider", this.state.provider);
     if (this.state.all) p.set("all", "true");
     if (reset) {
+      // Its own counter: paging bumps _listSeq and must not discard this answer.
+      const contentSeq = ++this._contentSeq;
       this._content = [];
+      this._titlesLoaded = false;
       if (this.state.q.length >= CONTENT_MIN_CHARS) {
         this._searchContent(this.state.q).then((rows) => {
-          if (seq !== this._listSeq) return;
+          if (contentSeq !== this._contentSeq) return;
           this._content = rows;
-          this._renderList();
+          // Before the titles land the list still shows the previous query.
+          if (this._titlesLoaded) this._renderList();
         });
       }
     }
@@ -138,6 +143,7 @@ export class ConversationsView {
         items: reset ? data.items || [] : this._list.items.concat(data.items || []),
         total: data.total || 0,
       };
+      this._titlesLoaded = true;
       this._renderList();
     } catch (err) {
       if (seq !== this._listSeq) return;

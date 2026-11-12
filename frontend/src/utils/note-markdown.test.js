@@ -32,4 +32,21 @@ describe("noteMarkdownToHtml", () => {
     expect(html).toContain("Metabolism with Alcohol");
     expect(html).toContain("Metabolism of THC and CBD");
   });
+  // Each of these lost text when the replacement token went through the
+  // lexer's shared inline queue; the editor then saved the loss.
+  it.each([
+    ["    foo\n\n    bar\n", ["foo", "bar"]],
+    ["\tfoo\n\n\tbar\n", ["foo", "bar"]],
+    ["Intro.\n\n    foo\n\n    bar\n\nEnd.\n", ["Intro.", "foo", "bar", "End."]],
+    ["Intro.\n\n        plain\n\n        1. A\n", ["plain", "A"]],
+    ["1. Step one\n       detail line\n2. Step two\n", ["Step one", "detail line", "Step two"]],
+    ["- a\n      wrapped tail\n- b\n", ["wrapped tail"]],
+    ["* item\n\n      foo\n\n      bar\n", ["item", "foo", "bar"]],
+    ["Notes:\n\n    [ref]: http://x.com\n", ["[ref]: http://x.com"]],
+    ["    <!-- note -->\n", ["&lt;!-- note --&gt;"]],
+    ["Run:\n\n    psql -h <your-vps-ip-address> -p 5432\n", ["&lt;your-vps-ip-address&gt;"]],
+  ])("keeps every line of %j", (markdown, kept) => {
+    const html = noteMarkdownToHtml(markdown);
+    for (const text of kept) expect(html).toContain(text);
+  });
 });

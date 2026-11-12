@@ -434,7 +434,7 @@ describe("revision-aware saves", () => {
     }));
 
     const saving = app.handleSave("New content", "New content", { saveKind: "autosave" });
-    await vi.waitFor(() => expect(store.insertNote).toHaveBeenCalledWith("note-new", { title: "New content" }));
+    await vi.waitFor(() => expect(store.insertNote).toHaveBeenCalledWith("note-new"));
     const contextReady = wsService.listeners.get("context_ready").at(-1);
     contextReady({ note_id: "note-new" });
     await saving;
