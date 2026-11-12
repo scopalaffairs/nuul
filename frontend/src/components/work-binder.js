@@ -80,6 +80,15 @@ export function moveWorkNode(draft, nodeId, operation, targetNodeId = null) {
     return true;
   }
 
+  if (operation === "end") {
+    const roots = siblings(nodes, null);
+    if (moving.parentNodeId == null && roots[roots.length - 1] === moving) return false;
+    moving.parentNodeId = null;
+    moving.position = roots.length;
+    normalizePositions(nodes);
+    return true;
+  }
+
   if (operation === "before") {
     const target = nodes.find((node) => node.nodeId === targetNodeId);
     if (!target || target === moving || descendantsOf(nodes, moving.nodeId).has(target.nodeId)) return false;
@@ -254,17 +263,23 @@ export class WorkBinder {
     if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
   }
 
+  // Only the body's own empty area counts, not the gaps between rows, which are the list's.
+  _isEndZone(event) {
+    return event.target.classList?.contains("work-binder-body");
+  }
+
   _handleDragOver(event) {
-    if (event.target.closest("[data-node-id]")) event.preventDefault();
+    if (event.target.closest("[data-node-id]") || this._isEndZone(event)) event.preventDefault();
   }
 
   _handleDrop(event) {
     const target = event.target.closest("[data-node-id]");
     const movingId = event.dataTransfer?.getData("text/plain") || this._draggedNodeId;
     this._draggedNodeId = null;
-    if (!target || !movingId) return;
+    if (!movingId || !(target || this._isEndZone(event))) return;
     event.preventDefault();
-    this._commitMove(movingId, "before", target.dataset.nodeId);
+    if (target) this._commitMove(movingId, "before", target.dataset.nodeId);
+    else this._commitMove(movingId, "end");
   }
 
   async _handleClick(event) {

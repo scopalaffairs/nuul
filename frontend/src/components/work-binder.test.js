@@ -364,6 +364,30 @@ describe("WorkBinder", () => {
     expect(store.work.nodes.find((entry) => entry.nodeId === "node-2").position).toBe(0);
   });
 
+  it("moves a node to the end when it is dropped on the empty area below the list", async () => {
+    const store = fakeStore(workWithNodes([
+      node({ nodeId: "node-1", position: 0 }),
+      node({ nodeId: "node-2", noteId: "note-2", position: 1, titleOverride: "Mitte" }),
+      node({ nodeId: "node-3", noteId: "note-3", position: 2, titleOverride: "Schluss" }),
+    ]));
+    mountBinder({ store });
+    const transfer = { setData: vi.fn(), getData: vi.fn(() => "node-1"), effectAllowed: "" };
+    const drag = new Event("dragstart", { bubbles: true, cancelable: true });
+    Object.defineProperty(drag, "dataTransfer", { value: transfer });
+    document.querySelector('[data-node-id="node-1"]').dispatchEvent(drag);
+    const body = document.querySelector(".work-binder-body");
+    const over = new Event("dragover", { bubbles: true, cancelable: true });
+    body.dispatchEvent(over);
+    const drop = new Event("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(drop, "dataTransfer", { value: transfer });
+    body.dispatchEvent(drop);
+    await vi.waitFor(() => expect(store.mutate).toHaveBeenCalledTimes(1));
+
+    expect(over.defaultPrevented).toBe(true);
+    const order = [...store.work.nodes].sort((a, b) => a.position - b.position).map((entry) => entry.nodeId);
+    expect(order).toEqual(["node-2", "node-3", "node-1"]);
+  });
+
   it("commits one mutation for one pointer drop", async () => {
     const store = fakeStore(workWithNodes([
       node({ nodeId: "node-1", position: 0 }),
