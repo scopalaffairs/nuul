@@ -690,10 +690,10 @@ export class ContextPanel {
     if (frac == null || isNaN(frac)) return "";
     const pct = Math.round(frac * 100);
     const color =
-      pct >= 70 ? "#22c55e"
+      pct >= 70 ? "var(--success-color)"
       : pct >= 40 ? "var(--accent-blue-light)"
-      : pct >= 20 ? "#f59e0b"
-      : "#ef4444";
+      : pct >= 20 ? "var(--warning-color)"
+      : "var(--error-color)";
     return `<div class="item-score" style="color:${color}">${pct}%
       <span class="score-bar"><i style="width:${Math.max(pct, 4)}%;background:${color}"></i></span></div>`;
   }
@@ -705,17 +705,17 @@ export class ContextPanel {
     el.textContent = `
       .context-controls{padding:8px 10px 10px;margin-bottom:6px;border-bottom:1px solid var(--border-subtle)}
       .ctx-thresh-row{display:flex;align-items:center;gap:10px}
-      .ctx-thresh-label{font-size:12px;color:var(--text-secondary);white-space:nowrap}
+      .ctx-thresh-label{font-size:var(--text-xs);color:var(--text-secondary);white-space:nowrap}
       .ctx-thresh-label b{color:var(--accent-blue-light)}
       #ctxThresh{flex:1;accent-color:var(--accent-blue);cursor:pointer}
-      .ctx-hidden-note{font-size:11px;color:var(--text-muted);margin-top:6px}
-      .score-bar{display:inline-block;width:46px;height:4px;border-radius:99px;background:var(--surface-glass-hover);
+      .ctx-hidden-note{font-size:var(--text-2xs);color:var(--text-muted);margin-top:6px}
+      .score-bar{display:inline-block;width:46px;height:4px;border-radius:var(--radius-pill);background:var(--surface-glass-hover);
         overflow:hidden;vertical-align:middle;margin-left:6px}
-      .score-bar > i{display:block;height:100%;border-radius:99px}
+      .score-bar > i{display:block;height:100%;border-radius:var(--radius-pill)}
       .ctx-graph-section{margin-top:6px}
       .ctx-mini-graph{display:block;width:100%;height:auto;margin-top:6px;
         background:radial-gradient(circle at 50% 50%,rgba(var(--accent-rgb),.07),transparent 70%);
-        border:1px solid var(--border-subtle);border-radius:12px}
+        border:1px solid var(--border-subtle);border-radius:var(--radius-lg)}
       .ctx-graph-node{cursor:pointer;transition:opacity .15s}
       /* Hover only where a real pointer exists. This node is the mini-graph's
          tap target — it carries the long-press sheet, inside a panel that is a
@@ -724,8 +724,8 @@ export class ContextPanel {
          own press feedback, and never sticks. */
       @media (hover:hover){.ctx-graph-node:hover{opacity:1;stroke:var(--text-primary);stroke-width:1.5}}
       .ctx-graph-node:active{opacity:1;stroke:var(--text-primary);stroke-width:2}
-      .ctx-graph-label{font-size:9px;fill:var(--text-secondary);pointer-events:none}
-      .ctx-graph-label-center{font-size:9.5px;fill:var(--text-muted);font-style:italic}
+      .ctx-graph-label{font-size:var(--text-2xs);fill:var(--text-secondary);pointer-events:none}
+      .ctx-graph-label-center{font-size:var(--text-2xs);fill:var(--text-muted);font-style:italic}
     `;
     document.head.appendChild(el);
   }
@@ -792,7 +792,7 @@ export class ContextPanel {
     return `
       <div class="context-section deep-connections-section">
         ${this._sectionHead(
-          `<span style="margin-right:0.4rem;color:var(--accent-purple)">${icon("brain")}</span>
+          `<span style="margin-right:0.4rem;color:var(--accent-blue)">${icon("brain")}</span>
           Tiefe Verbindungen
           <span class="deep-count-badge">${deepConnections.length}</span>`,
           "deep"
@@ -1145,7 +1145,7 @@ export class ContextPanel {
     if (neighbors.length === 0) return "";
 
     const cx = 160, cy = 140, R = 92;
-    const color = (w) => (w >= 0.7 ? "#22c55e" : w >= 0.4 ? "var(--accent-blue-light)" : "var(--accent-blue)");
+    const color = (w) => (w >= 0.7 ? "var(--success-color)" : w >= 0.4 ? "var(--accent-blue-light)" : "var(--accent-blue)");
     let lines = "";
     let dots = "";
     let labels = "";

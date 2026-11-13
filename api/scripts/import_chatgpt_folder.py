@@ -21,6 +21,7 @@ Run from host (not inside Docker) — connects to localhost:5432.
 import asyncio
 import json
 import os
+import re
 import sys
 import uuid
 from datetime import datetime, timedelta
@@ -48,13 +49,16 @@ IMPORTS_DIR = Path(__file__).parent.parent.parent / "imports"
 # Asset mapping
 # ---------------------------------------------------------------------------
 
+_SEDIMENT_NAME = re.compile(r"(?:^|#)(file_[0-9a-f]{32})[#-]")
+
+
 def build_asset_map(folder: Path) -> Dict[str, Path]:
     """
     Map asset_pointer keys to local file paths.
 
     Handles two pointer schemes used by OpenAI exports:
       file-service://file-ABC123  ->  file-ABC123-Description.jpg
-      sediment://file_HEXHASH    ->  *#file_HEXHASH#*.jpg
+      sediment://file_HEXHASH    ->  *#file_HEXHASH#*.jpg  or  file_HEXHASH-Name.jpeg
     """
     asset_map: Dict[str, Path] = {}
 
@@ -70,15 +74,11 @@ def build_asset_map(folder: Path) -> Dict[str, Path]:
                 file_id = f"file-{parts[1]}"
                 asset_map[f"file-service://{file_id}"] = f
 
-        # sediment scheme: filename contains "#file_HEXHASH#"
-        if "#file_" in name:
-            try:
-                start = name.index("#file_") + 1  # start of "file_HEX"
-                end = name.index("#", start)
-                file_key = name[start:end]         # "file_HEXHASH"
-                asset_map[f"sediment://{file_key}"] = f
-            except ValueError:
-                pass
+        # sediment scheme: "<x>#file_HEX#<y>.jpg" (older exports) or
+        # "file_HEX-<original name>.jpeg" (exports since late 2025)
+        m = _SEDIMENT_NAME.search(name)
+        if m:
+            asset_map[f"sediment://{m.group(1)}"] = f
 
     return asset_map
 

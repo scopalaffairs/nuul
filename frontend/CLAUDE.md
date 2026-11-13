@@ -160,15 +160,16 @@ this file. The token groups are:
 
 | Group | Examples | Note |
 |---|---|---|
-| Colour | `--primary-dark`, `--accent-blue`, `--text-primary`, `--panel-rgb`, `--surface-rgb` | Light by default; dark via `prefers-color-scheme` **and** `:root[data-theme="dark"]`. |
-| Shadows | `--shadow-subtle`, `--shadow-medium` | Composed from `--shadow-geo-*` + `--shadow-alpha-*`. See "Shadows" below — this split is load-bearing. |
+| Colour | `--primary-dark`, `--accent-blue`, `--text-primary`, `--panel-rgb`, `--surface-rgb`, `--success-color`, `--error-color`, `--warning-color`, `--on-accent`, `--scrim`, `--code-bg` | Light by default; dark via `prefers-color-scheme` **and** `:root[data-theme="dark"]`. No hex or `rgb()` outside `tokens.css`: a status colour is its token (a tint is `color-mix(in srgb, var(--error-color) 16%, transparent)`), text on an accent fill is `--on-accent`, a dimming backdrop is `--scrim`. Colours that are data stay in one named table each (`cluster-colors.js`, `graph-semantics.js`, `TEXT_COLORS`, `PAPER`, `TERM`), listed in `surface-tokens.test.js`. A resting line is `1px solid var(--border-subtle)`; an accent or status line marks a state only (focus, hover, selected, active, drag-over, error), and 2px or more is for focus, selection and blockquote or callout bars. |
+| Shadows | `--shadow-subtle`, `--shadow-medium` | Only a layer that floats above the page has one: palette, dialog, sheet, dropdown, popover, toast, hover card. Buttons, cards, rows, inputs and hover states have none. A focus or status ring (`0 0 0 Npx colour`) is not a shadow. Composed from `--shadow-geo-*` + `--shadow-alpha-*`, see "Shadows" below — this split is load-bearing. |
 | Blur | `--blur-scrim-sm`, `--blur-scrim`, `--blur-panel`, `--blur-card`, `--blur-glass` | **`none` below 1024px.** Never write a literal `blur()` in a live file. |
 | Touch | `--touch-min` (44px), `--touch-nav` (48px), `--text-input-min` | |
 | Safe areas | `--safe-t/r/b/l` | `env(safe-area-inset-*)`; `0px` off-device. |
 | Keyboard | `--kb-height` | Published by `services/viewport.js` from the VisualViewport API. |
-| Header controls | `--header-control-height`, `--header-control-radius`, `--header-gap` | The one geometry every header control reads — `.cmd-pill`, `.view-seg` and its tabs, `.header-btn`. 44px on phone/tablet, 40px from 1024px up. `header-tokens.test.js` fails on a hard-coded height in the header. |
+| Header controls | `--header-control-height`, `--header-control-radius`, `--header-gap` | The one geometry every header control reads — `.cmd-pill`, `.view-seg` and its tabs, `.header-btn`. 44px on phone/tablet, 40px from 1024px up. `header-tokens.test.js` fails on a hard-coded height in the header. A control is outlined or filled, not both: toolbar and header buttons are plain at rest (transparent, no visible border) and show `--surface-glass-hover` on hover. |
 | Layering | `--z-nav`, `--z-rail`, `--z-sheet`, `--z-overlay`, `--z-prompt`, `--z-toast` | Guarded by `z-order-guard.test.js`; raw z-index values are a test failure. |
-| Spacing / type / radius / motion | `--space-*`, `--text-*`, `--radius-*`, `--transition-*` | |
+| Type | `--font-ui`, `--font-display`, `--font-reading`, `--font-mono`, `--text-2xs`…`--text-3xl`, `--line-height-*`, `--tracking-label` | Arial and Georgia, no web font, so only weights 400 and 700 exist: chrome is 400, headings are 400 (`main.css` resets them), 700 is content emphasis only. Chrome inherits `--font-ui` from `body`; `--font-display` is for content headings, the conversation title and the wordmark; `--font-reading` is only the editor body and `.conv-turn-body`. `type-tokens.test.js` fails on a literal font family, a weight other than 400/700, a literal size, line height or tracking. `--text-2xs` (11px) is the floor for any text; `em`/`%` sizes follow their parent. |
+| Spacing / radius / motion | `--space-*`, `--radius-sm`, `--radius-md`, `--radius-lg`, `--radius-pill`, `--transition-*` | Three radius steps (4, 8, 12px) and a pill. A radius is a step, `--header-control-radius`, `0` or `50%`, never a pixel value. |
 
 ### Shadows
 
@@ -230,6 +231,11 @@ it; you use it while you are somewhere. When you are unsure which you are
 building, ask whether a user can *be* there. Panels are driven by
 `data-panel-open` on `.app-container` and never replace the workspace under
 them — from 640px up Kontext is a rail *beside* it.
+
+The bar under the app header is one shared thing, `.workspace-bar` with
+`-title` and `-sub` in `main.css`: one height, edges that match `.app-header`,
+plain buttons. A workspace renders it and adds no geometry of its own
+(`workspace-bar.test.js`).
 
 Both lists live in **`src/workspaces/registry.js`** as pure data:
 `{ id, label, icon, load? }`. Descriptors carry identity only. The moment one
@@ -557,7 +563,7 @@ Installable, with a precached shell. Configured in `vite.config.js` via
 The initial JS payload is capped at **700 KB uncompressed** (spec §12),
 measured as the entry chunk **plus its transitive static imports** — not the
 entry chunk alone, which `manualChunks` can satisfy by moving bytes into
-siblings that are still modulepreloaded. Current: 699.95 KiB.
+siblings that are still modulepreloaded. Current: 695.70 KiB.
 
 `bundle-budget.test.js` enforces it, cross-checks the walk against
 `index.html`'s modulepreloads, and asserts the boot path is exactly
@@ -593,6 +599,9 @@ regressed:
 |---|---|
 | `bundle-budget.test.js` | The real boot payload. Its predecessor read 434.91 KiB and passed while a cold load pulled 1,046.80 KiB. |
 | `external-origins.test.js` | No external origin in the built output. Three render-blocking CDN references lived here for months. |
+| `type-tokens.test.js` | Every font family, weight, size, line height and letter spacing in a linked sheet or live JS comes from `tokens.css`. Before it: ten font stacks, 36 literal sizes, 50 weights. |
+| `surface-tokens.test.js` | Every shadow, radius, line and colour in a linked sheet or live JS comes from `tokens.css`, and a shadow means the layer floats. Before it: 35 shadow declarations of 14 values, 121 literal radii, the same status colours written thirty times. |
+| `workspace-bar.test.js` | That Graph, Timeline, Canvas and the Writer render the one `.workspace-bar` from `main.css`, and that no workspace declares its own height, padding or bottom line on a head or toolbar. |
 | `touch-contract.test.js` | 44px targets and hover parity, across stylesheets *and* JS-injected CSS. |
 | `viewport-contract.test.js` | Mobile-first only, on the two sanctioned breakpoints, in every `<link>`ed sheet. |
 | `phone-compositing.test.js` | No literal `blur()`, no layout-property transitions, no shadow geometry in theme blocks. |

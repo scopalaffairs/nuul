@@ -54,6 +54,16 @@ import { buildEditorPhoneConfig } from "./editor-phone-config.js";
 import { icon } from "../assets/icons.js";
 import { getOrCreateSessionId, startNewSession } from "../utils/session-id.js";
 
+// The text colours the picker offers. They are the user's choice, not chrome.
+const TEXT_COLORS = [
+  ["Rot", "#ef4444"],
+  ["Orange", "#f59e0b"],
+  ["Grün", "#10b981"],
+  ["Blau", "#3b82f6"],
+  ["Violett", "#8b5cf6"],
+  ["Pink", "#ec4899"],
+];
+
 export function noteNavigationMarkup() {
   return `
     <div class="note-navigation" role="group" aria-label="Notiznavigation">
@@ -128,7 +138,7 @@ export class FocusWriter {
     // Create editor wrapper with modern redesigned toolbar
     container.innerHTML = `
       <div class="focus-writer">
-        <div class="editor-toolbar">
+        <div class="editor-toolbar workspace-bar">
           <div class="toolbar-left">
             <!-- History Controls -->
             <button class="toolbar-btn" data-action="undo" aria-label="Rückgängig (Ctrl+Z)" title="Rückgängig (Ctrl+Z)">
@@ -204,15 +214,10 @@ export class FocusWriter {
               </button>
               <div class="dropdown-menu color-picker">
                 <div class="color-grid">
-                  <button class="color-btn" data-color="" aria-label="Standard" title="Standard" style="background: transparent; border: 2px solid #64748b;">
+                  <button class="color-btn" data-color="" aria-label="Standard" title="Standard" style="background: transparent; border: 1px solid var(--text-muted);">
                     ${icon("xmark", { size: 14 })}
                   </button>
-                  <button class="color-btn" data-color="#ef4444" aria-label="Rot" title="Rot" style="background: #ef4444;"></button>
-                  <button class="color-btn" data-color="#f59e0b" aria-label="Orange" title="Orange" style="background: #f59e0b;"></button>
-                  <button class="color-btn" data-color="#10b981" aria-label="Grün" title="Grün" style="background: #10b981;"></button>
-                  <button class="color-btn" data-color="#3b82f6" aria-label="Blau" title="Blau" style="background: #3b82f6;"></button>
-                  <button class="color-btn" data-color="#8b5cf6" aria-label="Violett" title="Violett" style="background: #8b5cf6;"></button>
-                  <button class="color-btn" data-color="#ec4899" aria-label="Pink" title="Pink" style="background: #ec4899;"></button>
+                  ${TEXT_COLORS.map(([name, hex]) => `<button class="color-btn" data-color="${hex}" aria-label="${name}" title="${name}" style="background: ${hex};"></button>`).join("")}
                 </div>
                 <div class="dropdown-divider"></div>
                 <button class="dropdown-item" data-action="highlight">
@@ -852,14 +857,14 @@ export class FocusWriter {
            blur (>= 1024px). At 0.7 with no blur the editor text underneath
            reads straight through the chip. */
         .fw-link-chip{position:fixed;z-index:var(--z-overlay);pointer-events:none;
-          background:rgba(17,19,26,0.94);-webkit-backdrop-filter:var(--blur-panel);
-          backdrop-filter:var(--blur-panel);border:1px solid rgba(255,255,255,0.14);
-          border-radius:8px;padding:4px 10px;font-size:11px;color:#cbd5e1;
+          background:rgba(var(--panel-rgb),0.94);-webkit-backdrop-filter:var(--blur-panel);
+          backdrop-filter:var(--blur-panel);border:1px solid var(--border-subtle);
+          border-radius:var(--radius-md);padding:4px 10px;font-size:var(--text-2xs);color:var(--text-secondary);
           max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-          box-shadow:0 6px 20px rgba(0,0,0,.4);opacity:0;transition:opacity .12s}
-        @media (min-width:1024px){.fw-link-chip{background:rgba(17,19,26,0.7)}}
+          box-shadow:var(--shadow-subtle);opacity:0;transition:opacity .12s}
+        @media (min-width:1024px){.fw-link-chip{background:rgba(var(--panel-rgb),0.7)}}
         .fw-link-chip.on{opacity:1}
-        .fw-link-chip .hk{color:#94a3b8;margin-left:6px}`;
+        .fw-link-chip .hk{color:var(--text-muted);margin-left:6px}`;
       document.head.appendChild(st);
     }
 

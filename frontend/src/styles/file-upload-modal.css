@@ -9,7 +9,7 @@
   position: fixed;
   inset: 0;
   z-index: var(--z-overlay);
-  background: rgba(0, 0, 0, 0.6);
+  background: var(--scrim);
   backdrop-filter: var(--blur-scrim);
   display: flex;
   align-items: center;
@@ -23,8 +23,8 @@
 }
 
 .fum-dialog {
-  background: var(--color-primary-medium, var(--primary-medium));
-  border: 1px solid var(--color-border-subtle, rgba(var(--surface-rgb), 0.1));
+  background: var(--primary-medium);
+  border: 1px solid var(--border-subtle);
   border-radius: 0;
   width: 100%;
   max-width: none;
@@ -48,11 +48,11 @@
 /* Tablet and up: restore the centred dialog phone made full-screen above. */
 @media (min-width: 640px) {
   .fum-dialog {
-    border-radius: 16px;
+    border-radius: var(--radius-lg);
     width: min(520px, 95vw);
     height: auto;
     max-height: 85vh;
-    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+    box-shadow: var(--shadow-medium);
     padding-top: 0;
     padding-bottom: 0;
   }
@@ -64,29 +64,28 @@
   align-items: center;
   justify-content: space-between;
   padding: 1rem 1.25rem;
-  border-bottom: 1px solid var(--color-border-subtle, rgba(var(--surface-rgb), 0.08));
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .fum-title {
-  font-size: 0.95rem;
-  font-weight: 600;
-  color: var(--color-text-primary, var(--text-primary));
+  font-size: var(--text-ui);
+  color: var(--text-primary);
   display: flex;
   align-items: center;
   gap: 0.5rem;
 }
 
 .fum-title .icon {
-  color: var(--color-accent-blue, var(--accent-blue));
+  color: var(--accent-blue);
 }
 
 .fum-close {
   background: none;
   border: none;
-  color: var(--color-text-muted, var(--text-muted));
+  color: var(--text-muted);
   cursor: pointer;
   padding: 0.25rem;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   line-height: 1;
   transition: color 0.15s, background 0.15s;
 }
@@ -96,8 +95,8 @@
 /* Drop Zone */
 .fum-dropzone {
   margin: 1rem;
-  border: 2px dashed rgba(var(--surface-rgb), 0.15);
-  border-radius: 12px;
+  border: 1px dashed var(--border-subtle);
+  border-radius: var(--radius-lg);
   padding: 2rem 1.5rem;
   min-height: 160px;
   display: flex;
@@ -112,37 +111,36 @@
 }
 
 .fum-dropzone.fum-dragover {
-  border-color: var(--color-accent-blue, var(--accent-blue));
+  border-color: var(--accent-blue);
   background: rgba(var(--accent-rgb), 0.08);
 }
 
 /* Sized at the call site (file-upload-modal.js passes size: 32) — an <svg>
    ignores font-size, which is what this rule used to set. */
 .fum-drop-icon {
-  color: var(--color-accent-blue, var(--accent-blue));
+  color: var(--accent-blue);
   opacity: 0.7;
 }
 
 .fum-drop-text {
-  font-size: 0.9rem;
-  color: var(--color-text-secondary, var(--text-secondary));
-  font-weight: 500;
+  font-size: var(--text-ui);
+  color: var(--text-secondary);
 }
 
 .fum-drop-hint {
-  font-size: 0.75rem;
-  color: var(--color-text-muted, var(--text-muted));
-  letter-spacing: 0.05em;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  letter-spacing: var(--tracking-label);
 }
 
 .fum-pick-btn {
   margin-top: 0.5rem;
   background: rgba(var(--accent-rgb), 0.15);
-  border: 1px solid rgba(var(--accent-rgb), 0.3);
+  border: 1px solid var(--border-subtle);
   color: var(--accent-blue-light);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   padding: 0.45rem 1rem;
-  font-size: 0.82rem;
+  font-size: var(--text-sm);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -171,8 +169,8 @@
   align-items: center;
   gap: 0.6rem;
   background: rgba(var(--surface-rgb), 0.04);
-  border: 1px solid rgba(var(--surface-rgb), 0.07);
-  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
   padding: 0.5rem 0.75rem;
 }
 
@@ -183,26 +181,26 @@
 
 .fum-file-name {
   flex: 1;
-  font-size: 0.82rem;
-  color: var(--color-text-secondary, var(--text-secondary));
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .fum-file-size {
-  font-size: 0.72rem;
-  color: var(--color-text-muted, var(--text-muted));
+  font-size: var(--text-xs);
+  color: var(--text-muted);
   flex-shrink: 0;
 }
 
 .fum-file-remove {
   background: none;
   border: none;
-  color: var(--color-text-muted, var(--text-muted));
+  color: var(--text-muted);
   cursor: pointer;
   padding: 0.15rem 0.3rem;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   line-height: 1;
   flex-shrink: 0;
   transition: color 0.15s, background 0.15s;
@@ -216,7 +214,7 @@
   align-items: center;
   gap: 1rem;
   padding: 1rem 1.25rem;
-  border-top: 1px solid var(--color-border-subtle, rgba(var(--surface-rgb), 0.08));
+  border-top: 1px solid var(--border-subtle);
   flex-wrap: wrap;
 }
 
@@ -224,14 +222,14 @@
   display: flex;
   align-items: center;
   gap: 0.4rem;
-  font-size: 0.8rem;
-  color: var(--color-text-secondary, var(--text-secondary));
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
   cursor: pointer;
   user-select: none;
 }
 
 .fum-option input[type="checkbox"] {
-  accent-color: var(--color-accent-blue, var(--accent-blue));
+  accent-color: var(--accent-blue);
   width: 14px;
   height: 14px;
   cursor: pointer;
@@ -245,9 +243,9 @@
 
 .fum-btn {
   border: none;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   padding: 0.5rem 1rem;
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -262,15 +260,14 @@
 
 .fum-btn-cancel {
   background: rgba(var(--surface-rgb), 0.06);
-  color: var(--color-text-secondary, var(--text-secondary));
+  color: var(--text-secondary);
 }
 
 /* :hover moved to the trailing @media (hover: hover) block. */
 
 .fum-btn-upload {
-  background: var(--color-accent-blue, var(--accent-blue));
-  color: #fff;
-  font-weight: 500;
+  background: var(--accent-blue);
+  color: var(--on-accent);
 }
 
 /* :hover moved to the trailing @media (hover: hover) block. */
@@ -281,7 +278,7 @@
    guard. */
 @media (hover: hover) {
   .fum-close:hover {
-    color: var(--color-text-primary, var(--text-primary));
+    color: var(--text-primary);
     background: rgba(var(--surface-rgb), 0.08);
   }
 
@@ -291,8 +288,8 @@
   }
 
   .fum-file-remove:hover {
-    color: var(--color-accent-red-light, #f87171);
-    background: rgba(239, 68, 68, 0.1);
+    color: var(--error-color);
+    background: color-mix(in srgb, var(--error-color) 10%, transparent);
   }
 
   .fum-btn-cancel:hover:not(:disabled) {
@@ -300,14 +297,14 @@
   }
 
   .fum-btn-upload:hover:not(:disabled) {
-    background: var(--color-accent-blue-hover, var(--accent-blue-hover));
+    background: var(--accent-blue-hover);
   }
 }
 
 /* Touch feedback — :hover above is unreachable on touch, so :active is the
    only press feedback a tap gets; it never gets "stuck" the way :hover does. */
 .fum-close:active {
-  color: var(--color-text-primary, var(--text-primary));
+  color: var(--text-primary);
   background: rgba(var(--surface-rgb), 0.12);
 }
 
@@ -317,8 +314,8 @@
 }
 
 .fum-file-remove:active {
-  color: var(--color-accent-red-light, #f87171);
-  background: rgba(239, 68, 68, 0.15);
+  color: var(--error-color);
+  background: color-mix(in srgb, var(--error-color) 15%, transparent);
 }
 
 .fum-btn-cancel:active:not(:disabled) {
@@ -326,5 +323,5 @@
 }
 
 .fum-btn-upload:active:not(:disabled) {
-  background: var(--color-accent-blue-hover, var(--accent-blue-hover));
+  background: var(--accent-blue-hover);
 }

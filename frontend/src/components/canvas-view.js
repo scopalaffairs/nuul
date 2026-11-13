@@ -196,59 +196,48 @@ export class CanvasView {
     /* Absolute inside #workspace-host (the shell's workspace pane), not fixed over
        the document. No z-index: there is no layer to win, only the pane it fills. */
     .cv-root{position:absolute;inset:0;display:none;flex-direction:column;
-      background:radial-gradient(1100px 700px at 70% -10%,rgba(var(--accent-rgb),.10),transparent 60%),
-                 var(--primary-dark)}
+      background:var(--primary-dark)}
     .cv-root.is-active{display:flex}
-    .cv-head{display:flex;align-items:center;justify-content:space-between;
-      padding:14px calc(18px + var(--safe-r)) 14px calc(18px + var(--safe-l));
-      border-bottom:1px solid var(--border-subtle);flex-shrink:0;gap:14px}
-    /* The board name can be long and the actions must never be pushed off the
-       edge, so the title is the part that shrinks and ellipsises. */
-    .cv-title{font-size:1.05rem;font-weight:700;color:var(--text-primary);
-      white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
     .cv-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
-    .cv-btn{min-height:var(--touch-min);min-width:var(--touch-min);padding:0 16px;border-radius:99px;
-      background:rgba(var(--panel-rgb),.92);border:1px solid var(--border-subtle);
-      color:var(--text-secondary);font-size:13px;cursor:pointer;touch-action:manipulation}
     /* touch-action:none so wheel/pinch/drag reach d3.zoom instead of scrolling
        the pane — the shell never scrolls, so there is nothing to lose here. */
     .cv-viewport{flex:1;position:relative;min-height:0;overflow:hidden;touch-action:none}
     /* The world and every card move by transform only — never top/left — so
        pans, zooms and drags stay on the compositor. */
     .cv-world{position:absolute;transform-origin:0 0;will-change:transform}
-    .cv-card{position:absolute;width:${CARD_W}px;padding:12px 14px;border-radius:12px;
+    .cv-card{position:absolute;width:${CARD_W}px;padding:12px 14px;border-radius:var(--radius-lg);
       background:rgba(var(--panel-rgb),.92);border:1px solid var(--border-subtle);
-      box-shadow:var(--shadow-subtle);cursor:grab;user-select:none;touch-action:none}
+      cursor:grab;user-select:none;touch-action:none}
     .cv-card:active{cursor:grabbing}
     .cv-card.is-current{border-color:var(--accent-blue-light)}
-    .cv-card-title{font-size:14px;font-weight:700;color:var(--text-primary);
+    .cv-card-title{font-size:var(--text-ui);color:var(--text-primary);
       white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:36px}
-    .cv-card-snippet{font-size:12px;color:var(--text-muted);margin-top:4px;
+    .cv-card-snippet{font-size:var(--text-xs);color:var(--text-muted);margin-top:4px;
       display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-    .cv-card-add-work{margin-top:10px;min-height:44px;padding:0 10px;border-radius:8px;
+    .cv-card-add-work{margin-top:10px;min-height:44px;padding:0 10px;border-radius:var(--radius-md);
       border:1px solid var(--border-subtle);background:transparent;color:var(--text-secondary);
-      font-size:12px;cursor:pointer}
+      font-size:var(--text-xs);cursor:pointer}
     .cv-card-remove{position:absolute;top:0;right:0;min-width:var(--touch-min);min-height:var(--touch-min);
-      border:0;background:transparent;color:var(--text-muted);font-size:12px;cursor:pointer;
-      border-radius:0 12px 0 8px}
-    .cv-hint{color:var(--text-muted);font-size:14px;text-align:center;padding:24px;
+      border:0;background:transparent;color:var(--text-muted);font-size:var(--text-xs);cursor:pointer;
+      border-radius:0 var(--radius-lg) 0 var(--radius-md)}
+    .cv-hint{color:var(--text-muted);font-size:var(--text-ui);text-align:center;padding:24px;
       position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
     .cv-picker{display:flex;flex-direction:column;gap:10px}
-    .cv-pick-input{min-height:var(--touch-min);padding:0 14px;border-radius:10px;
+    .cv-pick-input{min-height:var(--touch-min);padding:0 14px;border-radius:var(--radius-md);
       border:1px solid var(--border-subtle);background:rgba(var(--surface-rgb),.06);
       color:var(--text-primary);font-size:var(--text-input-min,16px)}
     .cv-pick-results{display:flex;flex-direction:column;gap:2px;max-height:50vh;overflow:auto}
     .cv-pick-row{min-height:var(--touch-min);display:flex;align-items:center;gap:8px;
-      padding:6px 10px;border:0;border-radius:8px;background:transparent;text-align:left;
-      color:var(--text-secondary);font-size:14px;cursor:pointer}
+      padding:6px 10px;border:0;border-radius:var(--radius-md);background:transparent;text-align:left;
+      color:var(--text-secondary);font-size:var(--text-ui);cursor:pointer}
     .cv-pick-row small{color:var(--text-muted)}
-    .cv-pick-empty{color:var(--text-muted);font-size:13px;padding:10px;text-align:center}
+    .cv-pick-empty{color:var(--text-muted);font-size:var(--text-sm);padding:10px;text-align:center}
     /* A saved board is one row with two targets: open it, or delete it. Both
        are full touch targets rather than a row with a tiny corner ✕. */
     .cv-board-row{display:flex;align-items:center;gap:6px}
     .cv-board-row .cv-pick-row{flex:1;min-width:0}
     .cv-board-del{min-width:var(--touch-min);min-height:var(--touch-min);border:0;
-      background:transparent;color:var(--text-muted);font-size:13px;cursor:pointer;border-radius:8px}
+      background:transparent;color:var(--text-muted);font-size:var(--text-sm);cursor:pointer;border-radius:var(--radius-md)}
     /* The edge layer lives INSIDE .cv-world, so it inherits the camera
        transform: a pan or a zoom moves cards and edges together with no
        recomputation. 1x1 with overflow visible because the world is unbounded
@@ -264,7 +253,7 @@ export class CanvasView {
     .cv-edge-line{fill:none;stroke:var(--text-muted);stroke-width:1.5px;opacity:.6;
       vector-effect:non-scaling-stroke}
     .cv-edge.is-selected .cv-edge-line{stroke:var(--accent-blue-light);opacity:1}
-    .cv-edge-text{font-size:11px;fill:var(--text-secondary);text-anchor:middle;
+    .cv-edge-text{font-size:var(--text-2xs);fill:var(--text-secondary);text-anchor:middle;
       paint-order:stroke;stroke:var(--primary-dark);stroke-width:4px;
       stroke-linejoin:round;pointer-events:none;user-select:none}
     .cv-edge-arrow{fill:var(--text-muted)}
@@ -307,13 +296,13 @@ export class CanvasView {
     this.root = document.createElement("div");
     this.root.className = "cv-root workspace";
     this.root.innerHTML = `
-      <div class="cv-head">
-        <div class="cv-title"><span aria-hidden="true">⬚</span> <span class="cv-board-name">Canvas</span></div>
+      <div class="workspace-bar">
+        <div class="workspace-bar-title"><span aria-hidden="true">⬚</span> <span class="cv-board-name">Canvas</span></div>
         <div class="cv-actions">
-          <button class="cv-btn" data-act="new" aria-label="Neues Board" title="Neues Board">Neu</button>
-          <button class="cv-btn" data-act="boards" aria-label="Gespeicherte Boards" title="Gespeicherte Boards">${icon("folder-open")}</button>
-          <button class="cv-btn" data-act="save" aria-label="Board speichern" title="Board speichern">${icon("floppy-disk")}</button>
-          <button class="cv-btn" data-act="add" aria-label="Notiz hinzufügen">${icon("plus")} Notiz</button>
+          <button class="toolbar-btn" data-act="new" aria-label="Neues Board" title="Neues Board">Neu</button>
+          <button class="toolbar-btn" data-act="boards" aria-label="Gespeicherte Boards" title="Gespeicherte Boards">${icon("folder-open")}</button>
+          <button class="toolbar-btn" data-act="save" aria-label="Board speichern" title="Board speichern">${icon("floppy-disk")}</button>
+          <button class="toolbar-btn" data-act="add" aria-label="Notiz hinzufügen">${icon("plus")} Notiz</button>
         </div>
       </div>
       <div class="cv-viewport">
@@ -334,7 +323,7 @@ export class CanvasView {
       new: () => this._newCanvas(),
     };
     this.root.querySelector(".cv-actions").addEventListener("click", (ev) => {
-      const btn = ev.target.closest(".cv-btn");
+      const btn = ev.target.closest(".toolbar-btn");
       if (btn) actions[btn.dataset.act]?.();
     });
 

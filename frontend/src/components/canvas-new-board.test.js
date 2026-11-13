@@ -423,7 +423,7 @@ describe("new canvas", () => {
   describe("the action", () => {
     it("is a header button that calls _newCanvas", async () => {
       const view = await board();
-      const btn = view.root.querySelector('.cv-btn[data-act="new"]');
+      const btn = view.root.querySelector('.toolbar-btn[data-act="new"]');
       expect(btn, "no New Canvas control in the Canvas UI").not.toBeNull();
       expect(btn.getAttribute("aria-label")).toBeTruthy();
 
