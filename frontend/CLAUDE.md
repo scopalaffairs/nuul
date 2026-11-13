@@ -160,7 +160,7 @@ this file. The token groups are:
 
 | Group | Examples | Note |
 |---|---|---|
-| Colour | `--primary-dark`, `--accent-blue`, `--text-primary`, `--panel-rgb`, `--surface-rgb` | Light by default; dark via `prefers-color-scheme` **and** `:root[data-theme="dark"]`. |
+| Colour | `--primary-dark`, `--accent-blue`, `--text-primary`, `--panel-rgb`, `--surface-rgb` | Light by default; dark via `prefers-color-scheme` **and** `:root[data-theme="dark"]`. A resting line is `1px solid var(--border-subtle)`; an accent or status line marks a state only (focus, hover, selected, active, drag-over, error), and 2px or more is for focus, selection and blockquote or callout bars. |
 | Shadows | `--shadow-subtle`, `--shadow-medium` | Only a layer that floats above the page has one: palette, dialog, sheet, dropdown, popover, toast, hover card. Buttons, cards, rows, inputs and hover states have none. A focus or status ring (`0 0 0 Npx colour`) is not a shadow. Composed from `--shadow-geo-*` + `--shadow-alpha-*`, see "Shadows" below — this split is load-bearing. |
 | Blur | `--blur-scrim-sm`, `--blur-scrim`, `--blur-panel`, `--blur-card`, `--blur-glass` | **`none` below 1024px.** Never write a literal `blur()` in a live file. |
 | Touch | `--touch-min` (44px), `--touch-nav` (48px), `--text-input-min` | |

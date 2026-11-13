@@ -204,7 +204,7 @@ export class FocusWriter {
               </button>
               <div class="dropdown-menu color-picker">
                 <div class="color-grid">
-                  <button class="color-btn" data-color="" aria-label="Standard" title="Standard" style="background: transparent; border: 2px solid #64748b;">
+                  <button class="color-btn" data-color="" aria-label="Standard" title="Standard" style="background: transparent; border: 1px solid var(--text-muted);">
                     ${icon("xmark", { size: 14 })}
                   </button>
                   <button class="color-btn" data-color="#ef4444" aria-label="Rot" title="Rot" style="background: #ef4444;"></button>
@@ -853,7 +853,7 @@ export class FocusWriter {
            reads straight through the chip. */
         .fw-link-chip{position:fixed;z-index:var(--z-overlay);pointer-events:none;
           background:rgba(17,19,26,0.94);-webkit-backdrop-filter:var(--blur-panel);
-          backdrop-filter:var(--blur-panel);border:1px solid rgba(255,255,255,0.14);
+          backdrop-filter:var(--blur-panel);border:1px solid var(--border-subtle);
           border-radius:var(--radius-md);padding:4px 10px;font-size:var(--text-2xs);color:#cbd5e1;
           max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
           box-shadow:var(--shadow-subtle);opacity:0;transition:opacity .12s}

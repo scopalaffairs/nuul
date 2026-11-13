@@ -130,7 +130,7 @@ export class CommandPalette {
     .cmdp-item.cmdp-sel .cmdp-hint{color:rgba(255,255,255,.85)}
     .cmdp-empty{padding:24px 12px;text-align:center;color:var(--text-muted);font-size:var(--text-sm)}
     .cmdp-spin{display:inline-block;width:14px;height:14px;vertical-align:-2px;
-      border:2px solid rgba(var(--surface-rgb),.2);border-top-color:var(--accent-blue);border-radius:50%;
+      border:2px solid var(--border-subtle);border-top-color:var(--accent-blue);border-radius:50%;
       animation:cmdpSpin .6s linear infinite}
     .cmdp-empty .cmdp-spin{margin-right:8px}
     @keyframes cmdpSpin{to{transform:rotate(360deg)}}

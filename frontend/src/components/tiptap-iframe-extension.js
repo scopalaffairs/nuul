@@ -46,7 +46,7 @@ export const Iframe = Node.create({
 
   renderHTML({ HTMLAttributes }) {
     return ['iframe', mergeAttributes(HTMLAttributes, {
-      style: 'max-width: 100%; border-radius: var(--radius-md); border: 1px solid rgba(255,255,255,0.1);',
+      style: 'max-width: 100%; border-radius: var(--radius-md); border: 1px solid var(--border-subtle);',
       sandbox: 'allow-same-origin allow-scripts allow-popups allow-forms',
     })];
   },

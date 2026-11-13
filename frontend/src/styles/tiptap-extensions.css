@@ -95,7 +95,7 @@ pre {
 /* Inline code */
 code:not(.hljs) {
   background: rgba(var(--surface-rgb), 0.1);
-  border: 1px solid rgba(var(--surface-rgb), 0.15);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   padding: 0.15rem 0.4rem;
   font-family: var(--font-mono);
@@ -122,12 +122,12 @@ th {
   color: var(--text-primary);
   text-align: left;
   padding: 0.5rem 0.75rem;
-  border: 1px solid rgba(var(--surface-rgb), 0.1);
+  border: 1px solid var(--border-subtle);
 }
 
 td {
   padding: 0.5rem 0.75rem;
-  border: 1px solid rgba(var(--surface-rgb), 0.1);
+  border: 1px solid var(--border-subtle);
   color: var(--text-secondary);
 }
 

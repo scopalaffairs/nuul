@@ -218,7 +218,7 @@ export class TimelineView {
     .tl-title{font-size:var(--text-body);color:var(--text-primary);white-space:nowrap}
     .tl-sub{font-size:var(--text-xs);color:var(--text-muted);margin-left:10px}
     .tl-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:10px 18px;
-      border-bottom:1px solid rgba(var(--surface-rgb),.06);flex-shrink:0}
+      border-bottom:1px solid var(--border-subtle);flex-shrink:0}
     .tl-toolbar label{display:flex;align-items:center;gap:6px;font-size:var(--text-2xs);color:var(--text-muted)}
     .tl-in,.tl-toolbar select,.tl-toolbar input{background:rgba(var(--surface-rgb),.06);border:1px solid var(--border-subtle);
       color:var(--text-primary);border-radius:var(--radius-md);padding:6px 9px;font-size:var(--text-sm);outline:none;font-family:inherit}
@@ -271,7 +271,7 @@ export class TimelineView {
     .tl-item-meta{display:flex;gap:5px;margin-top:4px;flex-wrap:wrap}
     .tl-chip{font-size:var(--text-2xs);color:var(--text-secondary);background:rgba(var(--surface-rgb),.07);border:1px solid var(--border-subtle);
       border-radius:var(--radius-pill);padding:1px 7px}
-    .tl-chip.intent{color:var(--accent-blue-light);background:rgba(var(--accent-rgb),.14);border-color:rgba(var(--accent-rgb),.35)}
+    .tl-chip.intent{color:var(--accent-blue-light);background:rgba(var(--accent-rgb),.14)}
     .tl-empty,.tl-loading{text-align:center;color:var(--text-muted);font-size:var(--text-sm);padding:40px 0}
     .tl-more{display:block;margin:14px auto 0;background:rgba(var(--surface-rgb),.06);border:1px solid var(--border-subtle);
       color:var(--text-secondary);border-radius:var(--radius-md);padding:8px 16px;font-size:var(--text-xs);cursor:pointer;min-height:var(--touch-min);width:100%}

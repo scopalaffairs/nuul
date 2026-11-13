@@ -82,7 +82,7 @@ function injectStyles() {
   .nhc-head{display:flex;align-items:center;gap:8px;margin-bottom:8px;min-height:20px}
   .nhc-dot{width:9px;height:9px;border-radius:var(--radius-pill);flex-shrink:0}
   .nhc-intent{font-size:var(--text-2xs);color:var(--accent-blue-light);background:rgba(var(--accent-rgb),0.16);
-    border:1px solid rgba(var(--accent-rgb),0.35);padding:1px 8px;border-radius:var(--radius-pill);
+    border:1px solid var(--border-subtle);padding:1px 8px;border-radius:var(--radius-pill);
     white-space:nowrap;max-width:130px;overflow:hidden;text-overflow:ellipsis}
   .nhc-meta{font-size:var(--text-2xs);color:var(--text-muted);margin-left:auto;white-space:nowrap}
   .nhc-title{margin:0 0 6px;font-size:var(--text-ui);color:var(--text-primary);line-height:var(--line-height-tight)}

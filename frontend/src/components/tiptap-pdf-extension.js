@@ -61,7 +61,7 @@ export const PDF = Node.create({
       const dom = document.createElement('div');
       dom.setAttribute('data-type', 'pdf');
       dom.className = 'pdf-preview';
-      dom.style.cssText = 'padding: 1rem; background: rgba(var(--accent-rgb), 0.1); border: 2px solid rgba(var(--accent-rgb), 0.3); border-radius: var(--radius-md); margin: 1rem 0; cursor: pointer;';
+      dom.style.cssText = 'padding: 1rem; background: rgba(var(--accent-rgb), 0.1); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); margin: 1rem 0; cursor: pointer;';
 
       const container = document.createElement('div');
       container.style.cssText = 'display: flex; align-items: center; gap: 0.75rem;';

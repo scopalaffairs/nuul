@@ -45,8 +45,8 @@ function injectLookupStyles() {
     overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .lkc-kind{font-size:var(--text-2xs);text-transform:uppercase;letter-spacing:var(--tracking-label);color:var(--text-muted);
     border:1px solid var(--border-subtle);padding:1px 7px;border-radius:var(--radius-pill);white-space:nowrap}
-  .lkc-kind.web{color:#fbbf24;border-color:rgba(251,191,36,.4)}
-  .lkc-kind.llm_only{color:#f87171;border-color:rgba(248,113,113,.4)}
+  .lkc-kind.web{color:#fbbf24}
+  .lkc-kind.llm_only{color:#f87171}
   .lkc-close{width:var(--touch-min);height:var(--touch-min);border-radius:var(--radius-sm);background:transparent;flex-shrink:0;
     border:1px solid var(--border-subtle);color:var(--text-muted);font-size:var(--text-xs);cursor:pointer;line-height:1}
   @media (hover:hover){.lkc-close:hover{color:var(--text-primary);background:rgba(var(--surface-rgb),.08)}}
@@ -58,7 +58,7 @@ function injectLookupStyles() {
   .lkc-body strong{color:var(--text-primary)}
   .lkc-loading{display:flex;align-items:center;gap:10px;color:var(--text-muted);font-size:var(--text-xs);
     font-style:italic;padding:6px 0}
-  .lkc-spin{width:14px;height:14px;border:2px solid rgba(var(--surface-rgb),.15);flex-shrink:0;
+  .lkc-spin{width:14px;height:14px;border:2px solid var(--border-subtle);flex-shrink:0;
     border-top-color:var(--accent-blue-light);border-radius:50%;animation:lkcspin .8s linear infinite}
   @keyframes lkcspin{to{transform:rotate(360deg)}}
   .lkc-sources{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
@@ -73,7 +73,7 @@ function injectLookupStyles() {
     transition:all .15s;min-height:var(--touch-min)}
   @media (hover:hover){.lkc-btn:hover{background:rgba(var(--surface-rgb),.12)}}
   .lkc-btn:active{background:rgba(var(--surface-rgb),.12)}
-  .lkc-btn.primary{background:rgba(var(--accent-rgb),.2);border-color:rgba(var(--accent-rgb),.45);color:var(--accent-blue-light)}
+  .lkc-btn.primary{background:rgba(var(--accent-rgb),.2);color:var(--accent-blue-light)}
   @media (hover:hover){.lkc-btn.primary:hover{background:rgba(var(--accent-rgb),.35)}}
   .lkc-btn.primary:active{background:rgba(var(--accent-rgb),.35)}
   .lkc-btn:disabled{opacity:.5;cursor:default}

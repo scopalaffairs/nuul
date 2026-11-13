@@ -70,3 +70,14 @@ describe("radii", () => {
     expect(bad, `set it in CSS text with a token:\n${bad.join("\n")}`).toEqual([]);
   });
 });
+
+describe("lines", () => {
+  it("a line colour is a token, never a literal or the surface alpha", () => {
+    const prop = "(?:border(?:-(?:top|right|bottom|left))?(?:-color)?|outline(?:-color)?)";
+    const bad = offenders(prop, (v) => !/#[0-9a-f]{3,8}\b|rgba?\(\s*\d|hsla?\(\s*\d|rgba?\(var\(--surface-rgb\)/i.test(v), "line");
+    expect(
+      bad,
+      `A resting line is "1px solid var(--border-subtle)". Never write a literal colour or rgba(var(--surface-rgb), x) for a line. An accent or status line is for focus, hover, selected, active, drag-over and error only:\n${bad.join("\n")}`,
+    ).toEqual([]);
+  });
+});
