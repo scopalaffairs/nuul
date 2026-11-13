@@ -166,6 +166,11 @@
   font-family: var(--font-reading);
 }
 
+/* Controls embedded in a note are chrome, so they keep the UI font inside the reading face. */
+.focus-writer-editor :is(.code-block-wrapper, .pdf-preview) {
+  font-family: var(--font-ui);
+}
+
 /* Placeholder */
 .focus-writer-editor p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);

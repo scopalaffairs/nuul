@@ -64,7 +64,7 @@
   /* Font roles. Arial and Georgia ship regular and bold only, so no other weight exists. */
   --font-ui: Arial, Helvetica, sans-serif;
   --font-display: Georgia, "Times New Roman", serif;
-  --font-reading: var(--font-ui);
+  --font-reading: var(--font-display);
   --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* Typography Scale - Updated for better readability */
