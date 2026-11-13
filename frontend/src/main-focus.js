@@ -526,7 +526,6 @@ class FocusWriterApp {
 
   updateEditIndicator() {
     this.shell?.setNoteState({ canDelete: !!this.currentEditingNoteId });
-    this.shell?.setTitle(this.currentEditingNoteId ? 'Notiz' : '');
   }
 
   _syncNavigationState() {

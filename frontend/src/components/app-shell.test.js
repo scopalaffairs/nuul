@@ -157,11 +157,8 @@ describe("AppShell", () => {
     expect(document.getElementById("bottomNav").classList.contains("nav-hidden")).toBe(false);
   });
 
-  it("puts the note title in the top bar and falls back to the brand", () => {
-    const shell = new AppShell({ onViewChange: () => {} });
-    shell.setTitle("Meine Notiz");
-    expect(document.querySelector(".shell-title").textContent).toBe("Meine Notiz");
-    shell.setTitle("");
+  it("shows the brand in the top bar", () => {
+    new AppShell({ onViewChange: () => {} });
     expect(document.querySelector(".shell-title").textContent).toBe("Nuul");
   });
 

@@ -166,11 +166,6 @@ export class AppShell {
     badge.textContent = count > 99 ? "99+" : String(count);
   }
 
-  setTitle(text) {
-    const el = this.header.querySelector("#shellTitle");
-    if (el) el.textContent = text || BRAND;
-  }
-
   setSaveState(state, label) {
     const el = this.header.querySelector("#saveStatus");
     if (!el) return;

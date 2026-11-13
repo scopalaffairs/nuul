@@ -310,7 +310,7 @@ describe("opening a note cannot retarget a pending autosave", () => {
       canGoForward: () => false,
     };
     app.contextPanel = { clear: vi.fn() };
-    app.shell = { setContextBadge: vi.fn(), setNoteState: vi.fn(), setTitle: vi.fn() };
+    app.shell = { setContextBadge: vi.fn(), setNoteState: vi.fn() };
     app._signal = vi.fn();
 
     await app.newSession();
