@@ -218,7 +218,7 @@ export class CanvasView {
     .cv-world{position:absolute;transform-origin:0 0;will-change:transform}
     .cv-card{position:absolute;width:${CARD_W}px;padding:12px 14px;border-radius:12px;
       background:rgba(var(--panel-rgb),.92);border:1px solid var(--border-subtle);
-      box-shadow:var(--shadow-subtle);cursor:grab;user-select:none;touch-action:none}
+      cursor:grab;user-select:none;touch-action:none}
     .cv-card:active{cursor:grabbing}
     .cv-card.is-current{border-color:var(--accent-blue-light)}
     .cv-card-title{font-size:var(--text-ui);color:var(--text-primary);

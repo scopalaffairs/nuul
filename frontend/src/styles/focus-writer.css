@@ -252,7 +252,6 @@
   height: auto;
   border-radius: 8px;
   margin: 1.5rem 0;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
 }
 
 /* Code */
@@ -336,7 +335,7 @@
   border-radius: 8px;
   padding: 0.5rem;
   min-width: 180px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-medium);
   /* --z-overlay per tokens.css's --z-prompt rationale: this is an anchored
      popup hanging off its toolbar button, not a full-screen blocking dialog.
      It was a raw 1000 (exactly --z-sheet), which claimed the bottom-sheet
@@ -496,7 +495,7 @@
   border: 1px solid rgba(var(--surface-rgb), 0.1);
   border-radius: 8px;
   padding: 0.5rem;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-medium);
   backdrop-filter: var(--blur-glass);
 }
 
@@ -758,7 +757,6 @@
   .toolbar-btn.primary:hover {
     background: var(--accent-blue-hover);
     transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(var(--accent-rgb), 0.3);
   }
 
   .toolbar-btn.danger:hover {
@@ -796,7 +794,6 @@
 
   .color-btn:hover {
     transform: scale(1.1);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
   }
 
   .dropdown-item:hover {

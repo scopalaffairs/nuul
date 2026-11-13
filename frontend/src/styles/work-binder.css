@@ -11,7 +11,6 @@
   padding: 0 var(--safe-r) var(--safe-b) var(--safe-l);
   background: var(--primary-medium);
   color: var(--text-primary);
-  box-shadow: var(--shadow-medium);
 }
 
 .work-binder[hidden] { display: none; }

@@ -52,7 +52,7 @@
     width: min(520px, 95vw);
     height: auto;
     max-height: 85vh;
-    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+    box-shadow: var(--shadow-medium);
     padding-top: 0;
     padding-bottom: 0;
   }

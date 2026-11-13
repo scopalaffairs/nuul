@@ -42,7 +42,7 @@
   background: rgba(var(--panel-rgb), 0.98);
   border: 1px solid rgba(var(--surface-rgb), 0.1);
   border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-medium);
   backdrop-filter: var(--blur-glass);
   min-width: auto;
   max-width: 100%;
@@ -152,7 +152,7 @@
   background: rgba(var(--panel-rgb), 0.98);
   border: 1px solid rgba(var(--surface-rgb), 0.1);
   border-radius: 12px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--shadow-medium);
   min-width: auto;
   max-width: calc(100vw - 2rem);
   margin: 0 1rem;
@@ -348,7 +348,6 @@
 
   .toast-prompt-confirm:hover {
     background: var(--accent-blue-hover);
-    box-shadow: 0 4px 12px rgba(var(--accent-rgb), 0.3);
   }
 
   .toast-action-btn:hover {

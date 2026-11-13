@@ -103,7 +103,7 @@ export class CommandPalette {
     .cmdp-scrim.cmdp-on{display:flex;animation:cmdpFade .15s ease}
     .cmdp{margin-top:0;width:100%;height:100dvh;max-height:100dvh;background:rgba(var(--panel-rgb),.98);
       border:1px solid var(--border-subtle);border-radius:0;
-      box-shadow:0 24px 64px rgba(0,0,0,.35);overflow:hidden;animation:cmdpRise .18s cubic-bezier(.4,0,.2,1);
+      box-shadow:var(--shadow-medium);overflow:hidden;animation:cmdpRise .18s cubic-bezier(.4,0,.2,1);
       display:flex;flex-direction:column;
       padding-top:var(--safe-t);padding-bottom:calc(var(--kb-height) + var(--safe-b))}
     .cmdp-input-row{display:flex;align-items:center;gap:12px;padding:15px 18px;border-bottom:1px solid var(--border-subtle);flex-shrink:0}

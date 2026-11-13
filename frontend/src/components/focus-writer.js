@@ -856,7 +856,7 @@ export class FocusWriter {
           backdrop-filter:var(--blur-panel);border:1px solid rgba(255,255,255,0.14);
           border-radius:8px;padding:4px 10px;font-size:var(--text-2xs);color:#cbd5e1;
           max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-          box-shadow:0 6px 20px rgba(0,0,0,.4);opacity:0;transition:opacity .12s}
+          box-shadow:var(--shadow-subtle);opacity:0;transition:opacity .12s}
         @media (min-width:1024px){.fw-link-chip{background:rgba(17,19,26,0.7)}}
         .fw-link-chip.on{opacity:1}
         .fw-link-chip .hk{color:#94a3b8;margin-left:6px}`;

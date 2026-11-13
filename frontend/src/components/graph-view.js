@@ -130,7 +130,7 @@ export class GraphView {
       color:var(--text-muted);font-size:var(--text-ui);text-align:center;padding:24px;z-index:2;pointer-events:none}
     .gv-panel{position:absolute;background:rgba(var(--panel-rgb),.82);border:1px solid var(--border-subtle);
       border-radius:10px;backdrop-filter:var(--blur-panel);-webkit-backdrop-filter:var(--blur-panel);
-      box-shadow:0 8px 32px rgba(0,0,0,.25);z-index:3}
+      box-shadow:var(--shadow-subtle);z-index:3}
     .gv-stats{left:16px;bottom:16px;display:flex;gap:18px;padding:12px 16px}
     .gv-stat .n{font-size:var(--text-xl);color:var(--text-primary);line-height:1}
     .gv-stat .k{font-size:var(--text-2xs);text-transform:uppercase;letter-spacing:var(--tracking-label);color:var(--text-muted);margin-top:4px}

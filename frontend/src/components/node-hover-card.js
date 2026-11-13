@@ -70,7 +70,7 @@ function injectStyles() {
   .nhc-card{width:340px;max-width:calc(100vw - 32px);border-radius:14px;padding:14px 16px;
     background:rgba(var(--panel-rgb),0.94);-webkit-backdrop-filter:var(--blur-card);
     backdrop-filter:var(--blur-card);border:1px solid var(--border-subtle);
-    box-shadow:0 12px 40px rgba(0,0,0,0.35);color:var(--text-primary);font-size:var(--text-sm);line-height:var(--line-height-normal);
+    box-shadow:var(--shadow-medium);color:var(--text-primary);font-size:var(--text-sm);line-height:var(--line-height-normal);
     text-align:left}
   @media (min-width:1024px){.nhc-card{background:rgba(var(--panel-rgb),0.7)}}
   @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){

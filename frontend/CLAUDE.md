@@ -161,7 +161,7 @@ this file. The token groups are:
 | Group | Examples | Note |
 |---|---|---|
 | Colour | `--primary-dark`, `--accent-blue`, `--text-primary`, `--panel-rgb`, `--surface-rgb` | Light by default; dark via `prefers-color-scheme` **and** `:root[data-theme="dark"]`. |
-| Shadows | `--shadow-subtle`, `--shadow-medium` | Composed from `--shadow-geo-*` + `--shadow-alpha-*`. See "Shadows" below — this split is load-bearing. |
+| Shadows | `--shadow-subtle`, `--shadow-medium` | Only a layer that floats above the page has one: palette, dialog, sheet, dropdown, popover, toast, hover card. Buttons, cards, rows, inputs and hover states have none. A focus or status ring (`0 0 0 Npx colour`) is not a shadow. Composed from `--shadow-geo-*` + `--shadow-alpha-*`, see "Shadows" below — this split is load-bearing. |
 | Blur | `--blur-scrim-sm`, `--blur-scrim`, `--blur-panel`, `--blur-card`, `--blur-glass` | **`none` below 1024px.** Never write a literal `blur()` in a live file. |
 | Touch | `--touch-min` (44px), `--touch-nav` (48px), `--text-input-min` | |
 | Safe areas | `--safe-t/r/b/l` | `env(safe-area-inset-*)`; `0px` off-device. |
@@ -595,6 +595,7 @@ regressed:
 | `bundle-budget.test.js` | The real boot payload. Its predecessor read 434.91 KiB and passed while a cold load pulled 1,046.80 KiB. |
 | `external-origins.test.js` | No external origin in the built output. Three render-blocking CDN references lived here for months. |
 | `type-tokens.test.js` | Every font family, weight, size, line height and letter spacing in a linked sheet or live JS comes from `tokens.css`. Before it: ten font stacks, 36 literal sizes, 50 weights. |
+| `surface-tokens.test.js` | Every shadow, radius, line and colour in a linked sheet or live JS comes from `tokens.css`, and a shadow means the layer floats. Before it: 35 shadow declarations of 14 values, 121 literal radii, the same status colours written thirty times. |
 | `touch-contract.test.js` | 44px targets and hover parity, across stylesheets *and* JS-injected CSS. |
 | `viewport-contract.test.js` | Mobile-first only, on the two sanctioned breakpoints, in every `<link>`ed sheet. |
 | `phone-compositing.test.js` | No literal `blur()`, no layout-property transitions, no shadow geometry in theme blocks. |
