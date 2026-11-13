@@ -98,8 +98,7 @@ export class GraphView {
        only the pane it fills. --safe-t is gone with the fixed positioning:
        this box no longer touches the top of the screen, the app header does. */
     .gv-overlay{position:absolute;inset:0;display:none;flex-direction:column;
-      background:radial-gradient(1100px 700px at 70% -10%,rgba(var(--accent-rgb),.10),transparent 60%),
-                 radial-gradient(900px 600px at 8% 112%,rgba(var(--accent-rgb),.08),transparent 55%),var(--primary-dark)}
+      background:var(--primary-dark)}
     .gv-overlay.is-active{display:flex}
     .gv-canvas{flex:1;position:relative;min-height:0}
     .gv-svg{width:100%;height:100%;display:block;cursor:grab;touch-action:none}

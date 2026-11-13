@@ -196,8 +196,7 @@ export class CanvasView {
     /* Absolute inside #workspace-host (the shell's workspace pane), not fixed over
        the document. No z-index: there is no layer to win, only the pane it fills. */
     .cv-root{position:absolute;inset:0;display:none;flex-direction:column;
-      background:radial-gradient(1100px 700px at 70% -10%,rgba(var(--accent-rgb),.10),transparent 60%),
-                 var(--primary-dark)}
+      background:var(--primary-dark)}
     .cv-root.is-active{display:flex}
     .cv-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
     .cv-btn{min-height:var(--touch-min);min-width:var(--touch-min);padding:0 16px;border-radius:var(--radius-pill);

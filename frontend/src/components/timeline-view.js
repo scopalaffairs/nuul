@@ -209,8 +209,7 @@ export class TimelineView {
        matching comment in graph-view.js. --safe-t goes with it: the app header
        owns the top inset now. */
     .tl-overlay{position:absolute;inset:0;display:none;flex-direction:column;color:var(--text-primary);
-      background:radial-gradient(1100px 700px at 70% -10%,rgba(var(--accent-rgb),.12),transparent 60%),
-                 radial-gradient(900px 600px at 8% 112%,rgba(var(--accent-rgb),.10),transparent 55%),var(--primary-dark)}
+      background:var(--primary-dark)}
     .tl-overlay.is-active{display:flex}
     .tl-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:10px var(--workspace-edge-r) 10px var(--workspace-edge-l);
       border-bottom:1px solid var(--border-subtle);flex-shrink:0}
