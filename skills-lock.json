@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "skills": {
+    "thermo-nuclear-review": {
+      "source": "Gastonchevarria/god-mode",
+      "sourceType": "github",
+      "skillPath": "plugins/god-mode-core/skills/thermo-nuclear-review/SKILL.md",
+      "computedHash": "f00e7d5e5d132e9851af362eb76be583f158582fa3fddb8a568348032af1e73f"
+    }
+  }
+}
