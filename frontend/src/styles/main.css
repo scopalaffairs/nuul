@@ -24,6 +24,7 @@ input,
 textarea,
 select {
   font-family: inherit;
+  letter-spacing: inherit;
 }
 
 /* Arial and Georgia have no semibold, and a heading's default bold is the one weight the UI keeps out. */
@@ -38,6 +39,7 @@ h6 {
 
 body {
   font-family: var(--font-ui);
+  letter-spacing: var(--tracking-ui);
   color: var(--text-primary);
   min-height: 100vh;
   min-height: 100dvh;

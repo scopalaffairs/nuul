@@ -158,6 +158,7 @@
   font-size: var(--text-body);
   line-height: var(--line-height-loose);
   font-family: var(--font-reading);
+  letter-spacing: normal;
 }
 
 /* Controls embedded in a note are chrome, so they keep the UI font inside the reading face. */
