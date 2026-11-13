@@ -68,8 +68,8 @@
 .toast-message {
   flex: 1;
   color: var(--text-primary);
-  font-size: 0.9rem;
-  line-height: 1.4;
+  font-size: var(--text-ui);
+  line-height: var(--line-height-tight);
 }
 
 /* Toast Types */
@@ -175,7 +175,7 @@
 
 .toast-prompt-title {
   color: var(--text-primary);
-  font-size: 1rem;
+  font-size: var(--text-base);
 }
 
 .toast-prompt-close {
@@ -184,7 +184,7 @@
   color: var(--text-muted);
   cursor: pointer;
   padding: 0.25rem;
-  font-size: 1.25rem;
+  font-size: var(--text-xl);
   transition: color 0.2s ease;
 }
 
@@ -202,7 +202,7 @@
   color: var(--text-primary);
   padding: 0.75rem 1rem;
   border-radius: 8px;
-  font-size: 0.95rem;
+  font-size: var(--text-base);
   outline: none;
   transition: all 0.2s ease;
 }
@@ -229,7 +229,7 @@
 .toast-prompt-btn {
   padding: 0.625rem 1.25rem;
   border-radius: 6px;
-  font-size: 0.9rem;
+  font-size: var(--text-ui);
   cursor: pointer;
   transition: all 0.2s ease;
   border: 1px solid rgba(var(--surface-rgb), 0.1);
@@ -264,7 +264,7 @@
 
 .toast-title {
   color: var(--text-primary);
-  font-size: 0.92rem;
+  font-size: var(--text-ui);
 }
 
 .toast-actions {
@@ -284,7 +284,7 @@
   min-height: var(--touch-min);
   padding: 0.4rem 0.8rem;
   border-radius: 6px;
-  font-size: 0.8rem;
+  font-size: var(--text-sm);
   cursor: pointer;
   border: 1px solid rgba(var(--surface-rgb), 0.12);
   background: rgba(var(--surface-rgb), 0.06);
@@ -312,7 +312,7 @@
   border: none;
   color: var(--text-muted);
   cursor: pointer;
-  font-size: 0.9rem;
+  font-size: var(--text-ui);
   align-self: flex-start;
   padding: 0.1rem 0.15rem;
   line-height: 1;

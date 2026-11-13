@@ -72,7 +72,7 @@
 
 .cv-reader-pane { overflow-anchor: none; } /* the manual scrollTop correction after a prepend must not be applied twice */
 .cv-reader { max-width: var(--content-max-width); width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-sm); }
-.cv-section { margin: var(--space-md) 0 var(--space-xs); font-size: var(--text-xs); color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.cv-section { margin: var(--space-md) 0 var(--space-xs); font-size: var(--text-xs); color: var(--text-muted); text-transform: uppercase; letter-spacing: var(--tracking-label); }
 .cv-empty { text-align: center; color: var(--text-muted); font-size: var(--text-sm); padding: var(--space-xl) 0; }
 
 .conv-turn {
@@ -116,7 +116,7 @@
 
 .cv-steps-body { display: flex; flex-direction: column; gap: var(--space-xs); padding-left: var(--space-md); border-left: 1px solid var(--border-subtle); }
 .cv-step { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: baseline; font-size: var(--text-xs); color: var(--text-secondary); }
-.cv-step-kind { color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.cv-step-kind { color: var(--text-muted); text-transform: uppercase; letter-spacing: var(--tracking-label); }
 .cv-step-preview { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; font-family: var(--font-mono); }
 .cv-step-open { color: var(--accent-blue-light); display: inline-flex; align-items: center; min-height: var(--touch-min); }
 

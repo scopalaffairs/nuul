@@ -69,7 +69,7 @@
   color: var(--text-muted);
   font-size: var(--text-xs);
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: var(--tracking-label);
 }
 
 .work-inspector-form {
@@ -209,7 +209,7 @@
 
 .context-header h3 {
   margin: 0;
-  font-size: 1.1rem;
+  font-size: var(--text-body);
   color: var(--text-primary);
 }
 
@@ -221,7 +221,7 @@
   /* border-radius: 6px; */
   cursor: pointer;
   transition: all 0.2s ease;
-  font-size: 1.1rem;
+  font-size: var(--text-body);
 }
 
 /* :hover moved to the trailing @media (hover: hover) block. */
@@ -260,7 +260,7 @@
 }
 
 .context-hint {
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   margin-top: 0.5rem;
   opacity: 0.7;
 }
@@ -286,9 +286,9 @@
   background: none;
   border: 0;
   color: var(--text-secondary);
-  font-size: 0.9rem;
+  font-size: var(--text-ui);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: var(--tracking-label);
   text-align: left;
   cursor: pointer;
   touch-action: manipulation;
@@ -351,8 +351,8 @@
 .item-preview {
   margin: 0 0 0.5rem 0;
   color: var(--text-secondary);
-  font-size: 0.9rem;
-  line-height: 1.4;
+  font-size: var(--text-ui);
+  line-height: var(--line-height-tight);
 }
 
 .item-tags {
@@ -368,11 +368,11 @@
   color: var(--accent-blue);
   padding: 0.15rem 0.4rem;
   border-radius: 4px;
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
 }
 
 .item-score {
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   color: var(--accent-cyan);
 }
 
@@ -397,12 +397,12 @@
 }
 
 .connection-label {
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   color: var(--text-secondary);
 }
 
 .connection-strength {
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   color: var(--accent-purple);
 }
 
@@ -419,7 +419,7 @@
   color: var(--accent-blue);
   padding: 0.4rem 0.75rem;
   border-radius: 4px;
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   cursor: pointer;
   transition: background 0.15s ease, border-color 0.15s ease;
 }
@@ -471,13 +471,13 @@
   color: var(--accent-purple);
   padding: 0.2rem 0.5rem;
   border-radius: 4px;
-  font-size: 0.7rem;
-  line-height: 1.2;
+  font-size: var(--text-2xs);
+  line-height: var(--line-height-tight);
 }
 
 .kb-score {
   color: var(--accent-purple);
-  font-size: 0.9rem;
+  font-size: var(--text-ui);
   padding: 0.25rem 0.5rem;
   background: rgba(var(--accent-rgb), 0.1);
   border-radius: 6px;
@@ -496,7 +496,7 @@
   color: var(--text-secondary);
   padding: 0.3rem 0.6rem;
   border-radius: 4px;
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   cursor: pointer;
   transition: all 0.2s ease;
 }
@@ -511,10 +511,10 @@
   color: var(--accent-purple);
   padding: 0.4rem 0.75rem;
   border-radius: 6px;
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   margin-bottom: 0.5rem;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: var(--tracking-label);
 }
 
 .deep-explanation {
@@ -524,8 +524,8 @@
   border-left: 3px solid var(--accent-purple);
   border-radius: 4px;
   color: var(--text-secondary);
-  font-size: 0.85rem;
-  line-height: 1.5;
+  font-size: var(--text-sm);
+  line-height: var(--line-height-normal);
   font-style: italic;
 }
 
@@ -543,7 +543,7 @@
   color: var(--accent-blue);
   padding: 0.25rem 0.6rem;
   border-radius: 4px;
-  font-size: 0.7rem;
+  font-size: var(--text-2xs);
 }
 
 .kb-note-item.has-deep-analysis {
@@ -562,7 +562,7 @@
   display: inline-block;
   background: rgba(var(--accent-rgb), 0.2);
   color: var(--accent-blue);
-  font-size: 0.65rem;
+  font-size: var(--text-2xs);
   padding: 0.1rem 0.45rem;
   border-radius: 10px;
   margin-left: 0.4rem;
@@ -618,22 +618,22 @@
 }
 
 .reason-badge {
-  font-size: 0.65rem;
+  font-size: var(--text-2xs);
   padding: 0.15rem 0.4rem;
 }
 
 .connection-type-badge {
-  font-size: 0.7rem;
+  font-size: var(--text-2xs);
   padding: 0.3rem 0.6rem;
 }
 
 .deep-explanation {
-  font-size: 0.8rem;
+  font-size: var(--text-sm);
   padding: 0.6rem;
 }
 
 .axis-badge {
-  font-size: 0.65rem;
+  font-size: var(--text-2xs);
   padding: 0.2rem 0.5rem;
 }
 
@@ -834,7 +834,7 @@
   color: var(--text-muted);
   font-size: var(--text-sm);
   font-style: italic;
-  line-height: 1.4;
+  line-height: var(--line-height-tight);
 }
 
 .recall-note {
@@ -860,8 +860,8 @@
 .recall-passage {
   margin: 0.5rem 0 0;
   color: var(--text-primary);
-  font-size: 0.9rem;
-  line-height: 1.5;
+  font-size: var(--text-ui);
+  line-height: var(--line-height-normal);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

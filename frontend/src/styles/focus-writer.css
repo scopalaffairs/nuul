@@ -42,7 +42,7 @@
   padding: 0.5rem 0.75rem;
   border-radius: 6px;
   cursor: pointer;
-  font-size: 0.9rem;
+  font-size: var(--text-ui);
   transition: all 0.2s ease;
   display: flex;
   align-items: center;
@@ -88,7 +88,7 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   color: var(--text-muted);
   padding: 0.25rem 0.75rem;
   border-radius: 6px;
@@ -135,10 +135,10 @@
 .note-meta {
   align-self: flex-end;
   padding: 0.4rem 1.5rem 0;
-  font-size: 0.72rem;
+  font-size: var(--text-xs);
   color: var(--text-muted);
   opacity: 0.8;
-  letter-spacing: 0.02em;
+  letter-spacing: var(--tracking-label);
   white-space: nowrap;
   user-select: none;
 }
@@ -161,8 +161,8 @@
   max-width: 900px;
   margin: 0 auto;
   color: var(--text-primary);
-  font-size: 1.1rem;
-  line-height: 1.8;
+  font-size: var(--text-body);
+  line-height: var(--line-height-loose);
   font-family: var(--font-reading);
 }
 
@@ -178,23 +178,24 @@
 /* Typography */
 .focus-writer-editor :is(h1, h2, h3, h4, h5, h6) {
   font-family: var(--font-display);
+  font-size: var(--text-lg);
 }
 
 .focus-writer-editor h1 {
-  font-size: 2.5rem;
+  font-size: var(--text-3xl);
   margin: 2rem 0 1rem;
   color: var(--text-primary);
-  line-height: 1.2;
+  line-height: var(--line-height-tight);
 }
 
 .focus-writer-editor h2 {
-  font-size: 2rem;
+  font-size: var(--text-2xl);
   margin: 1.5rem 0 0.75rem;
   color: var(--text-primary);
 }
 
 .focus-writer-editor h3 {
-  font-size: 1.5rem;
+  font-size: var(--text-xl);
   margin: 1.25rem 0 0.5rem;
   color: var(--text-primary);
 }
@@ -363,7 +364,7 @@
   padding: 0.6rem 0.75rem;
   border-radius: 6px;
   cursor: pointer;
-  font-size: 0.9rem;
+  font-size: var(--text-ui);
   text-align: left;
   transition: all 0.2s ease;
   display: flex;
@@ -399,7 +400,7 @@
   border: 1px solid rgba(var(--surface-rgb), 0.2);
   border-radius: 6px;
   padding: 0.25rem 0.5rem;
-  font-size: 0.85rem;
+  font-size: var(--text-ui);
   cursor: pointer;
   z-index: 10;
   backdrop-filter: var(--blur-panel);
@@ -428,8 +429,8 @@
   background: none;
   color: var(--text-primary);
   font-family: var(--font-mono);
-  font-size: 0.9rem;
-  line-height: 1.6;
+  font-size: var(--text-ui);
+  line-height: var(--line-height-relaxed);
 }
 
 .code-block-wrapper.ProseMirror-selectednode {
@@ -471,7 +472,7 @@
   padding: 0.6rem 0.75rem;
   border-radius: 6px;
   cursor: pointer;
-  font-size: 0.9rem;
+  font-size: var(--text-ui);
   text-align: left;
   transition: all 0.2s ease;
   display: flex;
@@ -501,7 +502,7 @@
   padding: 0.4rem 0.6rem;
   border-radius: 6px;
   cursor: pointer;
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   transition: all 0.2s ease;
   /* min-width is set responsively below (touch-min on phone, 32px from
      640px up) — see .toolbar-btn above for why no unguarded value lives here. */
@@ -631,7 +632,7 @@
   min-width: var(--touch-min);
   min-height: var(--touch-min);
   padding: 0.35rem 0.5rem;
-  font-size: 0.8rem;
+  font-size: var(--text-sm);
 }
 
 /* Phone: the bubble menu becomes a bar docked above the software keyboard.
@@ -693,7 +694,7 @@
     min-width: 36px;
     min-height: 0;
     padding: 0.5rem 0.75rem;
-    font-size: 0.9rem;
+    font-size: var(--text-ui);
   }
 
   .toolbar-divider {
@@ -718,7 +719,7 @@
   }
 
   .focus-writer-editor {
-    font-size: 1.1rem;
+    font-size: var(--text-body);
   }
 
   .dropdown-menu {
@@ -736,7 +737,7 @@
     min-width: 32px;
     min-height: 0;
     padding: 0.4rem 0.6rem;
-    font-size: 0.85rem;
+    font-size: var(--text-sm);
   }
 }
 

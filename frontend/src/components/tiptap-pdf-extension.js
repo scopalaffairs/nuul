@@ -78,7 +78,7 @@ export const PDF = Node.create({
       filenameDiv.textContent = node.attrs.filename;
 
       const typeDiv = document.createElement('div');
-      typeDiv.style.cssText = 'font-size: 0.875rem; color: var(--accent-blue-light);';
+      typeDiv.style.cssText = 'font-size: var(--text-ui); color: var(--accent-blue-light);';
       typeDiv.textContent = 'PDF-Dokument';
 
       const button = document.createElement('div');

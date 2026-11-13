@@ -30,7 +30,7 @@
   display: block;
   color: var(--text-muted);
   font-size: var(--text-xs);
-  letter-spacing: 0.08em;
+  letter-spacing: var(--tracking-label);
   text-transform: uppercase;
 }
 

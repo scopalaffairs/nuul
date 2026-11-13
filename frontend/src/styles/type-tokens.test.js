@@ -65,3 +65,28 @@ describe("font weights", () => {
     expect(bad, `set it in CSS text, 400 or 700:\n${bad.join("\n")}`).toEqual([]);
   });
 });
+
+describe("sizes, line heights, tracking", () => {
+  it("every font-size is on the scale", () => {
+    const ok = (v) =>
+      /^(var\(--text-[a-z0-9-]+(,[^)]*)?\)|inherit|0|-?[\d.]+(em|%))$/.test(v) ||
+      (/^(calc|clamp)\(/.test(v) && /var\(--text-/.test(v));
+    const bad = offenders("font-size", ok);
+    expect(bad, `write the nearest var(--text-2xs|xs|sm|ui|base|body|lg|xl|2xl|3xl), or em/% to follow the parent:\n${bad.join("\n")}`).toEqual([]);
+  });
+
+  it("every line-height is a token, 1 or normal", () => {
+    const bad = offenders("line-height", (v) => /^(var\(--line-height-(tight|normal|relaxed|loose)\)|1|normal|inherit)$/.test(v));
+    expect(bad, `write var(--line-height-tight|normal|relaxed|loose), or 1 for an icon or single-line control:\n${bad.join("\n")}`).toEqual([]);
+  });
+
+  it("every letter-spacing is the label token", () => {
+    const bad = offenders("letter-spacing", (v) => /^(var\(--tracking-[a-z]+\)|normal|0)$/.test(v));
+    expect(bad, `write var(--tracking-label), or delete it:\n${bad.join("\n")}`).toEqual([]);
+  });
+
+  it("no JS sets size, line height or tracking outside CSS text", () => {
+    const bad = jsApiForms({ camel: "fontSize|lineHeight|letterSpacing", css: "font-size|line-height|letter-spacing" });
+    expect(bad, `set it in CSS text with a token:\n${bad.join("\n")}`).toEqual([]);
+  });
+});

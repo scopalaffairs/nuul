@@ -705,10 +705,10 @@ export class ContextPanel {
     el.textContent = `
       .context-controls{padding:8px 10px 10px;margin-bottom:6px;border-bottom:1px solid var(--border-subtle)}
       .ctx-thresh-row{display:flex;align-items:center;gap:10px}
-      .ctx-thresh-label{font-size:12px;color:var(--text-secondary);white-space:nowrap}
+      .ctx-thresh-label{font-size:var(--text-xs);color:var(--text-secondary);white-space:nowrap}
       .ctx-thresh-label b{color:var(--accent-blue-light)}
       #ctxThresh{flex:1;accent-color:var(--accent-blue);cursor:pointer}
-      .ctx-hidden-note{font-size:11px;color:var(--text-muted);margin-top:6px}
+      .ctx-hidden-note{font-size:var(--text-2xs);color:var(--text-muted);margin-top:6px}
       .score-bar{display:inline-block;width:46px;height:4px;border-radius:99px;background:var(--surface-glass-hover);
         overflow:hidden;vertical-align:middle;margin-left:6px}
       .score-bar > i{display:block;height:100%;border-radius:99px}
@@ -724,8 +724,8 @@ export class ContextPanel {
          own press feedback, and never sticks. */
       @media (hover:hover){.ctx-graph-node:hover{opacity:1;stroke:var(--text-primary);stroke-width:1.5}}
       .ctx-graph-node:active{opacity:1;stroke:var(--text-primary);stroke-width:2}
-      .ctx-graph-label{font-size:9px;fill:var(--text-secondary);pointer-events:none}
-      .ctx-graph-label-center{font-size:9.5px;fill:var(--text-muted);font-style:italic}
+      .ctx-graph-label{font-size:var(--text-2xs);fill:var(--text-secondary);pointer-events:none}
+      .ctx-graph-label-center{font-size:var(--text-2xs);fill:var(--text-muted);font-style:italic}
     `;
     document.head.appendChild(el);
   }
