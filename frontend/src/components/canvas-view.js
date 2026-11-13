@@ -199,9 +199,6 @@ export class CanvasView {
       background:var(--primary-dark)}
     .cv-root.is-active{display:flex}
     .cv-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
-    .cv-btn{min-height:var(--touch-min);min-width:var(--touch-min);padding:0 16px;border-radius:var(--radius-pill);
-      background:rgba(var(--panel-rgb),.92);border:1px solid var(--border-subtle);
-      color:var(--text-secondary);font-size:var(--text-sm);cursor:pointer;touch-action:manipulation}
     /* touch-action:none so wheel/pinch/drag reach d3.zoom instead of scrolling
        the pane — the shell never scrolls, so there is nothing to lose here. */
     .cv-viewport{flex:1;position:relative;min-height:0;overflow:hidden;touch-action:none}
@@ -302,10 +299,10 @@ export class CanvasView {
       <div class="workspace-bar">
         <div class="workspace-bar-title"><span aria-hidden="true">⬚</span> <span class="cv-board-name">Canvas</span></div>
         <div class="cv-actions">
-          <button class="cv-btn" data-act="new" aria-label="Neues Board" title="Neues Board">Neu</button>
-          <button class="cv-btn" data-act="boards" aria-label="Gespeicherte Boards" title="Gespeicherte Boards">${icon("folder-open")}</button>
-          <button class="cv-btn" data-act="save" aria-label="Board speichern" title="Board speichern">${icon("floppy-disk")}</button>
-          <button class="cv-btn" data-act="add" aria-label="Notiz hinzufügen">${icon("plus")} Notiz</button>
+          <button class="toolbar-btn" data-act="new" aria-label="Neues Board" title="Neues Board">Neu</button>
+          <button class="toolbar-btn" data-act="boards" aria-label="Gespeicherte Boards" title="Gespeicherte Boards">${icon("folder-open")}</button>
+          <button class="toolbar-btn" data-act="save" aria-label="Board speichern" title="Board speichern">${icon("floppy-disk")}</button>
+          <button class="toolbar-btn" data-act="add" aria-label="Notiz hinzufügen">${icon("plus")} Notiz</button>
         </div>
       </div>
       <div class="cv-viewport">
@@ -326,7 +323,7 @@ export class CanvasView {
       new: () => this._newCanvas(),
     };
     this.root.querySelector(".cv-actions").addEventListener("click", (ev) => {
-      const btn = ev.target.closest(".cv-btn");
+      const btn = ev.target.closest(".toolbar-btn");
       if (btn) actions[btn.dataset.act]?.();
     });
 
