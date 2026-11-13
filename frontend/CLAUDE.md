@@ -168,7 +168,8 @@ this file. The token groups are:
 | Keyboard | `--kb-height` | Published by `services/viewport.js` from the VisualViewport API. |
 | Header controls | `--header-control-height`, `--header-control-radius`, `--header-gap` | The one geometry every header control reads — `.cmd-pill`, `.view-seg` and its tabs, `.header-btn`. 44px on phone/tablet, 40px from 1024px up. `header-tokens.test.js` fails on a hard-coded height in the header. |
 | Layering | `--z-nav`, `--z-rail`, `--z-sheet`, `--z-overlay`, `--z-prompt`, `--z-toast` | Guarded by `z-order-guard.test.js`; raw z-index values are a test failure. |
-| Spacing / type / radius / motion | `--space-*`, `--text-*`, `--radius-*`, `--transition-*` | |
+| Type | `--font-ui`, `--font-display`, `--font-reading`, `--font-mono` | Arial and Georgia, no web font. Chrome inherits `--font-ui` from `body`; `--font-display` is for content headings, the conversation title and the wordmark; `--font-reading` is only the editor body and `.conv-turn-body`. `type-tokens.test.js` fails on a literal font family. |
+| Spacing / radius / motion | `--space-*`, `--text-*`, `--radius-*`, `--transition-*` | |
 
 ### Shadows
 
@@ -593,6 +594,7 @@ regressed:
 |---|---|
 | `bundle-budget.test.js` | The real boot payload. Its predecessor read 434.91 KiB and passed while a cold load pulled 1,046.80 KiB. |
 | `external-origins.test.js` | No external origin in the built output. Three render-blocking CDN references lived here for months. |
+| `type-tokens.test.js` | Every font family in a linked sheet or live JS is a `--font-*` role. Before it: ten font stacks. |
 | `touch-contract.test.js` | 44px targets and hover parity, across stylesheets *and* JS-injected CSS. |
 | `viewport-contract.test.js` | Mobile-first only, on the two sanctioned breakpoints, in every `<link>`ed sheet. |
 | `phone-compositing.test.js` | No literal `blur()`, no layout-property transitions, no shadow geometry in theme blocks. |

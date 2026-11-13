@@ -4,8 +4,7 @@
    Replaces the inline <style> block that used to live in index.html.
    ============================================================================= */
 
-body { margin: 0; padding: 0; background: var(--primary-dark); color: var(--text-primary);
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif; }
+body { margin: 0; padding: 0; background: var(--primary-dark); color: var(--text-primary); }
 
 html, body { overflow-x: hidden; }
 
@@ -68,7 +67,7 @@ html, body { overflow-x: hidden; }
   background: rgba(var(--surface-rgb), 0.02);
   border-bottom: 1px solid rgba(var(--surface-rgb), 0.06);
 }
-.shell-title { font-weight: 800; font-size: 1.05rem; letter-spacing: -0.02em; color: var(--text-primary);
+.shell-title { font-family: var(--font-display); font-weight: 800; font-size: 1.05rem; letter-spacing: -0.02em; color: var(--text-primary);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40vw; }
 .cmd-pill { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px;
   height: var(--header-control-height); padding: 0 12px; border-radius: var(--header-control-radius);
@@ -222,7 +221,7 @@ body.sheet-open { overflow: hidden; }
     background: transparent; border: none; cursor: pointer; }
   .view-seg button.seg-on { background: var(--accent-blue); color: #fff; }
   #toggleRail { display: inline-flex; }
-  .cmd-pill kbd { display: inline-block; font-family: "SF Mono", Monaco, monospace; font-size: 11px;
+  .cmd-pill kbd { display: inline-block; font-family: var(--font-mono); font-size: 11px;
     background: rgba(var(--surface-rgb), 0.08); border: 1px solid rgba(var(--surface-rgb), 0.12);
     border-radius: 5px; padding: 1px 6px; color: var(--text-secondary); }
 

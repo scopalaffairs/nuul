@@ -164,7 +164,7 @@
   color: var(--text-primary);
   font-size: 1.1rem;
   line-height: 1.8;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  font-family: var(--font-reading);
 }
 
 /* Placeholder */
@@ -177,6 +177,10 @@
 }
 
 /* Typography */
+.focus-writer-editor :is(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--font-display);
+}
+
 .focus-writer-editor h1 {
   font-size: 2.5rem;
   font-weight: 700;
@@ -255,7 +259,7 @@
   background: rgba(var(--surface-rgb), 0.05);
   padding: 0.2rem 0.4rem;
   border-radius: 4px;
-  font-family: 'SF Mono', Monaco, 'Cascadia Code', 'Courier New', monospace;
+  font-family: var(--font-mono);
   font-size: 0.9em;
   color: var(--accent-blue);
 }
@@ -428,7 +432,7 @@
 .code-block-wrapper pre code {
   background: none;
   color: var(--text-primary);
-  font-family: 'JetBrains Mono', 'Fira Code', 'Courier New', monospace;
+  font-family: var(--font-mono);
   font-size: 0.9rem;
   line-height: 1.6;
 }

@@ -136,7 +136,7 @@ export class CommandPalette {
     @keyframes cmdpSpin{to{transform:rotate(360deg)}}
     .cmdp-foot{display:none;gap:16px;padding:9px 16px;border-top:1px solid var(--border-subtle);
       font-size:11px;color:var(--text-muted);flex-shrink:0}
-    .cmdp-foot kbd{font-family:"SF Mono",Monaco,monospace;font-size:10px;background:rgba(var(--surface-rgb),.08);
+    .cmdp-foot kbd{font-family:var(--font-mono);font-size:10px;background:rgba(var(--surface-rgb),.08);
       border:1px solid var(--border-subtle);border-radius:4px;padding:1px 5px}
     @keyframes cmdpFade{from{opacity:0}to{opacity:1}}
     @keyframes cmdpRise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}

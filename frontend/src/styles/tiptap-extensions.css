@@ -51,7 +51,7 @@
   border-radius: 8px;
   padding: 0.75rem;
   overflow-x: auto;
-  font-family: "Fira Code", "Courier New", monospace;
+  font-family: var(--font-mono);
   font-size: 0.85rem;
   line-height: 1.6;
 }
@@ -81,7 +81,7 @@ pre[data-language]::before {
   font-size: 0.75rem;
   color: var(--text-secondary);
   text-transform: uppercase;
-  font-family: sans-serif;
+  font-family: var(--font-ui);
 }
 
 pre {
@@ -98,7 +98,7 @@ code:not(.hljs) {
   border: 1px solid rgba(var(--surface-rgb), 0.15);
   border-radius: 4px;
   padding: 0.15rem 0.4rem;
-  font-family: "Fira Code", "Courier New", monospace;
+  font-family: var(--font-mono);
   font-size: 0.9em;
   color: var(--accent-cyan);
 }
