@@ -209,15 +209,9 @@ export class TimelineView {
        matching comment in graph-view.js. --safe-t goes with it: the app header
        owns the top inset now. */
     .tl-overlay{position:absolute;inset:0;display:none;flex-direction:column;color:var(--text-primary);
-      background:radial-gradient(1100px 700px at 70% -10%,rgba(var(--accent-rgb),.12),transparent 60%),
-                 radial-gradient(900px 600px at 8% 112%,rgba(var(--accent-rgb),.10),transparent 55%),var(--primary-dark)}
+      background:var(--primary-dark)}
     .tl-overlay.is-active{display:flex}
-    .tl-head{display:flex;align-items:center;justify-content:space-between;
-      padding:14px calc(18px + var(--safe-r)) 14px calc(18px + var(--safe-l));
-      border-bottom:1px solid var(--border-subtle);flex-shrink:0;gap:14px}
-    .tl-title{font-size:var(--text-body);color:var(--text-primary);white-space:nowrap}
-    .tl-sub{font-size:var(--text-xs);color:var(--text-muted);margin-left:10px}
-    .tl-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:10px 18px;
+    .tl-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:10px var(--workspace-edge-r) 10px var(--workspace-edge-l);
       border-bottom:1px solid var(--border-subtle);flex-shrink:0}
     .tl-toolbar label{display:flex;align-items:center;gap:6px;font-size:var(--text-2xs);color:var(--text-muted)}
     .tl-in,.tl-toolbar select,.tl-toolbar input{background:rgba(var(--surface-rgb),.06);border:1px solid var(--border-subtle);
@@ -304,8 +298,8 @@ export class TimelineView {
     this.overlay = document.createElement("div");
     this.overlay.className = "tl-overlay workspace";
     this.overlay.innerHTML = `
-      <div class="tl-head">
-        <div class="tl-title">▤ Timeline <span class="tl-sub" id="tlCount"></span></div>
+      <div class="workspace-bar">
+        <div class="workspace-bar-title">▤ Timeline <span class="workspace-bar-sub" id="tlCount"></span></div>
       </div>
       <div class="tl-toolbar">
         <div class="tl-presets" id="tlPresets">

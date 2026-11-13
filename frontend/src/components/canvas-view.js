@@ -196,20 +196,9 @@ export class CanvasView {
     /* Absolute inside #workspace-host (the shell's workspace pane), not fixed over
        the document. No z-index: there is no layer to win, only the pane it fills. */
     .cv-root{position:absolute;inset:0;display:none;flex-direction:column;
-      background:radial-gradient(1100px 700px at 70% -10%,rgba(var(--accent-rgb),.10),transparent 60%),
-                 var(--primary-dark)}
+      background:var(--primary-dark)}
     .cv-root.is-active{display:flex}
-    .cv-head{display:flex;align-items:center;justify-content:space-between;
-      padding:14px calc(18px + var(--safe-r)) 14px calc(18px + var(--safe-l));
-      border-bottom:1px solid var(--border-subtle);flex-shrink:0;gap:14px}
-    /* The board name can be long and the actions must never be pushed off the
-       edge, so the title is the part that shrinks and ellipsises. */
-    .cv-title{font-size:var(--text-body);color:var(--text-primary);
-      white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
     .cv-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
-    .cv-btn{min-height:var(--touch-min);min-width:var(--touch-min);padding:0 16px;border-radius:var(--radius-pill);
-      background:rgba(var(--panel-rgb),.92);border:1px solid var(--border-subtle);
-      color:var(--text-secondary);font-size:var(--text-sm);cursor:pointer;touch-action:manipulation}
     /* touch-action:none so wheel/pinch/drag reach d3.zoom instead of scrolling
        the pane — the shell never scrolls, so there is nothing to lose here. */
     .cv-viewport{flex:1;position:relative;min-height:0;overflow:hidden;touch-action:none}
@@ -307,13 +296,13 @@ export class CanvasView {
     this.root = document.createElement("div");
     this.root.className = "cv-root workspace";
     this.root.innerHTML = `
-      <div class="cv-head">
-        <div class="cv-title"><span aria-hidden="true">⬚</span> <span class="cv-board-name">Canvas</span></div>
+      <div class="workspace-bar">
+        <div class="workspace-bar-title"><span aria-hidden="true">⬚</span> <span class="cv-board-name">Canvas</span></div>
         <div class="cv-actions">
-          <button class="cv-btn" data-act="new" aria-label="Neues Board" title="Neues Board">Neu</button>
-          <button class="cv-btn" data-act="boards" aria-label="Gespeicherte Boards" title="Gespeicherte Boards">${icon("folder-open")}</button>
-          <button class="cv-btn" data-act="save" aria-label="Board speichern" title="Board speichern">${icon("floppy-disk")}</button>
-          <button class="cv-btn" data-act="add" aria-label="Notiz hinzufügen">${icon("plus")} Notiz</button>
+          <button class="toolbar-btn" data-act="new" aria-label="Neues Board" title="Neues Board">Neu</button>
+          <button class="toolbar-btn" data-act="boards" aria-label="Gespeicherte Boards" title="Gespeicherte Boards">${icon("folder-open")}</button>
+          <button class="toolbar-btn" data-act="save" aria-label="Board speichern" title="Board speichern">${icon("floppy-disk")}</button>
+          <button class="toolbar-btn" data-act="add" aria-label="Notiz hinzufügen">${icon("plus")} Notiz</button>
         </div>
       </div>
       <div class="cv-viewport">
@@ -334,7 +323,7 @@ export class CanvasView {
       new: () => this._newCanvas(),
     };
     this.root.querySelector(".cv-actions").addEventListener("click", (ev) => {
-      const btn = ev.target.closest(".cv-btn");
+      const btn = ev.target.closest(".toolbar-btn");
       if (btn) actions[btn.dataset.act]?.();
     });
 

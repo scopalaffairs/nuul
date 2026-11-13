@@ -42,7 +42,7 @@
   gap: 2px;
   width: 100%;
   min-height: var(--touch-min);
-  padding: var(--space-sm);
+  padding: 12px var(--space-sm);
   text-align: left;
   background: transparent;
   border: none;
@@ -152,5 +152,5 @@
   .cv-toolbar input[type="search"],
   .cv-toolbar select { min-height: 0; padding: 6px 9px; font-size: var(--text-sm); }
   .cv-row, .cv-more, .conv-steps, .cv-all, .cv-step-open, .conv-turn-edit { min-height: 0; }
-  .cv-row { padding: 8px 10px; }
+  .cv-row { padding: 12px 10px; }
 }

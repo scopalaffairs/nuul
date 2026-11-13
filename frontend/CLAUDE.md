@@ -232,6 +232,11 @@ building, ask whether a user can *be* there. Panels are driven by
 `data-panel-open` on `.app-container` and never replace the workspace under
 them — from 640px up Kontext is a rail *beside* it.
 
+The bar under the app header is one shared thing, `.workspace-bar` with
+`-title` and `-sub` in `main.css`: one height, edges that match `.app-header`,
+plain buttons. A workspace renders it and adds no geometry of its own
+(`workspace-bar.test.js`).
+
 Both lists live in **`src/workspaces/registry.js`** as pure data:
 `{ id, label, icon, load? }`. Descriptors carry identity only. The moment one
 grows a behaviour field the shell has to learn what that field means, and the
@@ -558,7 +563,7 @@ Installable, with a precached shell. Configured in `vite.config.js` via
 The initial JS payload is capped at **700 KB uncompressed** (spec §12),
 measured as the entry chunk **plus its transitive static imports** — not the
 entry chunk alone, which `manualChunks` can satisfy by moving bytes into
-siblings that are still modulepreloaded. Current: 695.69 KiB.
+siblings that are still modulepreloaded. Current: 695.70 KiB.
 
 `bundle-budget.test.js` enforces it, cross-checks the walk against
 `index.html`'s modulepreloads, and asserts the boot path is exactly
@@ -596,6 +601,7 @@ regressed:
 | `external-origins.test.js` | No external origin in the built output. Three render-blocking CDN references lived here for months. |
 | `type-tokens.test.js` | Every font family, weight, size, line height and letter spacing in a linked sheet or live JS comes from `tokens.css`. Before it: ten font stacks, 36 literal sizes, 50 weights. |
 | `surface-tokens.test.js` | Every shadow, radius, line and colour in a linked sheet or live JS comes from `tokens.css`, and a shadow means the layer floats. Before it: 35 shadow declarations of 14 values, 121 literal radii, the same status colours written thirty times. |
+| `workspace-bar.test.js` | That Graph, Timeline, Canvas and the Writer render the one `.workspace-bar` from `main.css`, and that no workspace declares its own height, padding or bottom line on a head or toolbar. |
 | `touch-contract.test.js` | 44px targets and hover parity, across stylesheets *and* JS-injected CSS. |
 | `viewport-contract.test.js` | Mobile-first only, on the two sanctioned breakpoints, in every `<link>`ed sheet. |
 | `phone-compositing.test.js` | No literal `blur()`, no layout-property transitions, no shadow geometry in theme blocks. |
