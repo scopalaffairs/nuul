@@ -42,6 +42,8 @@ body {
   min-height: 100vh;
   min-height: 100dvh;
   overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 /* The one bar under the app header (Graph, Timeline, Canvas, Writer). Its edges
