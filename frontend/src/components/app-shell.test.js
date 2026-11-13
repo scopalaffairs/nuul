@@ -80,6 +80,20 @@ describe("AppShell", () => {
     expect(onCommand).toHaveBeenCalledWith("focus-fullscreen");
   });
 
+  it("flips the theme that is on screen from the header toggle", () => {
+    const onCommand = vi.fn();
+    new AppShell({ onCommand });
+    const toggle = document.getElementById("themeToggle");
+
+    document.documentElement.dataset.theme = "dark";
+    toggle.click();
+    document.documentElement.dataset.theme = "light";
+    toggle.click();
+
+    expect(onCommand.mock.calls).toEqual([["theme-light"], ["theme-dark"]]);
+    delete document.documentElement.dataset.theme;
+  });
+
   it("disables delete in More until a saved note is open", () => {
     const shell = new AppShell({ onViewChange: () => {} });
     document.getElementById("shellMore").click();
