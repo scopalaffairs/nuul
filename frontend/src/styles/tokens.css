@@ -22,16 +22,16 @@
 
   /* Color Palette - Monochrome Theme (light default; see dark override below).
      Names (primary-dark/medium) denote role — base/surface — not literal darkness. */
-  --primary-dark: #fafafa;
-  --primary-medium: #ffffff;
-  --panel-rgb: 255, 255, 255; /* rgb() of --primary-medium, for translucent panels over busy content (canvas/lists) */
+  --primary-dark: #f3f1eb; /* house paper */
+  --primary-medium: #faf8f4;
+  --panel-rgb: 250, 248, 244; /* rgb() of --primary-medium, for translucent panels over busy content (canvas/lists) */
   --accent-blue: #475569;
   --accent-blue-hover: #334155;
   --accent-blue-light: #94a3b8;
   --accent-rgb: 71, 85, 105;
-  --text-primary: #18181b;
-  --text-secondary: #52525b;
-  --text-muted: #71717a;
+  --text-primary: #1f1e1c;
+  --text-secondary: #4a4844;
+  --text-muted: #6b6963;
   --surface-rgb: 0, 0, 0;
   --surface-glass: rgba(var(--surface-rgb), 0.03);
   --surface-glass-hover: rgba(var(--surface-rgb), 0.06);

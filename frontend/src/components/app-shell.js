@@ -71,6 +71,7 @@ export class AppShell {
       <div class="app-header-right">
         <div class="save-status" id="saveStatus"><span class="save-dot"></span><span class="save-text">Bereit</span></div>
         <button id="toggleRail" class="header-btn active" aria-label="Sidebar ein- oder ausblenden" title="Sidebar ein/aus"><span aria-hidden="true">☰</span> Sidebar</button>
+        <button id="themeToggle" class="header-btn" aria-label="Hell oder dunkel umschalten" title="Hell/Dunkel"><span aria-hidden="true">◐</span></button>
         <button id="shellMore" class="header-btn" aria-label="Weitere Aktionen" title="Weitere Aktionen">⋯</button>
       </div>`;
   }
@@ -113,6 +114,12 @@ export class AppShell {
     this.nav.addEventListener("click", activate);
     this.header.querySelector("#viewSeg").addEventListener("click", activate);
     this.header.querySelector("#shellMore").addEventListener("click", () => this._openMoreSheet());
+    this.header.querySelector("#themeToggle").addEventListener("click", () => {
+      // The effective theme, so the first click always flips what is on screen, also in "system" mode.
+      const dark = (document.documentElement.dataset.theme
+        || (window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark";
+      this.onCommand(dark ? "theme-light" : "theme-dark");
+    });
     this.focusExit?.addEventListener("click", () => this.onCommand("focus-fullscreen"));
   }
 
