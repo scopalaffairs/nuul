@@ -19,6 +19,11 @@
   gap: 0.5rem;
 }
 
+/* A plain button's glyph sits inside its padding. Pull the first one back by that padding so the glyph, not the invisible box, starts at the bar's edge. */
+.toolbar-left > :first-child {
+  margin-left: -0.75rem;
+}
+
 .note-navigation {
   display: flex;
   align-items: center;
