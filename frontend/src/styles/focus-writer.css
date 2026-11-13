@@ -18,7 +18,7 @@
   align-items: center;
   padding: 0.75rem 1rem;
   background: rgba(var(--surface-rgb), 0.02);
-  border-bottom: 1px solid rgba(var(--surface-rgb), 0.06);
+  border-bottom: 1px solid var(--border-subtle);
   flex-shrink: 0;
 }
 
@@ -37,10 +37,10 @@
 
 .toolbar-btn {
   background: transparent;
-  border: 1px solid rgba(var(--surface-rgb), 0.1);
+  border: 1px solid transparent;
   color: var(--text-secondary);
   padding: 0.5rem 0.75rem;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   font-size: var(--text-ui);
   transition: all 0.2s ease;
@@ -55,18 +55,17 @@
 
 .toolbar-btn.is-active {
   background: rgba(var(--surface-rgb), 0.1);
-  border-color: rgba(var(--surface-rgb), 0.25);
   color: var(--text-primary);
 }
 
 .toolbar-btn.primary {
   background: var(--accent-blue);
   border-color: transparent;
-  color: white;
+  color: var(--on-accent);
 }
 
 .toolbar-btn.danger {
-  color: #f87171;
+  color: var(--error-color);
 }
 
 .toolbar-btn:disabled {
@@ -91,7 +90,7 @@
   font-size: var(--text-sm);
   color: var(--text-muted);
   padding: 0.25rem 0.75rem;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: rgba(var(--surface-rgb), 0.02);
 }
 
@@ -103,7 +102,7 @@
 }
 
 .save-indicator.unsaved .status-dot {
-  background: #f59e0b;
+  background: var(--warning-color);
   animation: pulse 2s ease-in-out infinite;
 }
 
@@ -113,11 +112,11 @@
 }
 
 .save-indicator.saved .status-dot {
-  background: #10b981;
+  background: var(--success-color);
 }
 
 .save-indicator.error .status-dot {
-  background: #ef4444;
+  background: var(--error-color);
   animation: pulse 0.5s ease-in-out 3;
 }
 
@@ -250,28 +249,27 @@
 .focus-writer-editor img {
   max-width: 100%;
   height: auto;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   margin: 1.5rem 0;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
 }
 
 /* Code */
 .focus-writer-editor code {
   background: rgba(var(--surface-rgb), 0.05);
   padding: 0.2rem 0.4rem;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font-family: var(--font-mono);
   font-size: 0.9em;
-  color: var(--accent-blue);
+  color: var(--text-secondary);
 }
 
 .focus-writer-editor pre {
   background: rgba(var(--surface-rgb), 0.03);
   padding: 1rem;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   overflow-x: auto;
   margin: 1rem 0;
-  border: 1px solid rgba(var(--surface-rgb), 0.1);
+  border: 1px solid var(--border-subtle);
 }
 
 .focus-writer-editor pre code {
@@ -292,7 +290,7 @@
 /* Horizontal Rule */
 .focus-writer-editor hr {
   border: none;
-  border-top: 2px solid rgba(var(--surface-rgb), 0.1);
+  border-top: 1px solid var(--border-subtle);
   margin: 2rem 0;
 }
 
@@ -312,7 +310,7 @@
 
 .editor-content::-webkit-scrollbar-thumb {
   background: rgba(var(--surface-rgb), 0.1);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 
 /* :hover moved to the trailing @media (hover: hover) block. */
@@ -331,12 +329,12 @@
   position: absolute;
   top: calc(100% + 0.5rem);
   left: 0;
-  background: rgba(26, 29, 33, 0.98);
-  border: 1px solid rgba(var(--surface-rgb), 0.1);
-  border-radius: 8px;
+  background: rgba(var(--panel-rgb), 0.98);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
   padding: 0.5rem;
   min-width: 180px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-medium);
   /* --z-overlay per tokens.css's --z-prompt rationale: this is an anchored
      popup hanging off its toolbar button, not a full-screen blocking dialog.
      It was a raw 1000 (exactly --z-sheet), which claimed the bottom-sheet
@@ -367,7 +365,7 @@
   border: none;
   color: var(--text-secondary);
   padding: 0.6rem 0.75rem;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   font-size: var(--text-ui);
   text-align: left;
@@ -402,8 +400,8 @@
   right: 0.5rem;
   background: rgba(var(--surface-rgb), 0.1);
   color: var(--text-primary);
-  border: 1px solid rgba(var(--surface-rgb), 0.2);
-  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
   padding: 0.25rem 0.5rem;
   font-size: var(--text-ui);
   cursor: pointer;
@@ -422,9 +420,9 @@
 }
 
 .code-block-wrapper pre {
-  background: rgba(26, 29, 33, 0.95);
-  border: 1px solid rgba(var(--surface-rgb), 0.1);
-  border-radius: 8px;
+  background: var(--code-bg);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
   padding: 2.5rem 1rem 1rem 1rem;
   overflow-x: auto;
   margin: 0;
@@ -440,7 +438,7 @@
 
 .code-block-wrapper.ProseMirror-selectednode {
   outline: 2px solid var(--accent-blue);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 
 /* Color Picker */
@@ -454,8 +452,8 @@
 .color-btn {
   width: 32px;
   height: 32px;
-  border-radius: 6px;
-  border: 2px solid rgba(var(--surface-rgb), 0.2);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
   cursor: pointer;
   transition: all 0.2s ease;
   display: flex;
@@ -475,7 +473,7 @@
   border: none;
   color: var(--text-secondary);
   padding: 0.6rem 0.75rem;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   font-size: var(--text-ui);
   text-align: left;
@@ -492,20 +490,20 @@
   display: flex;
   align-items: center;
   gap: 0.25rem;
-  background: rgba(26, 29, 33, 0.98);
-  border: 1px solid rgba(var(--surface-rgb), 0.1);
-  border-radius: 8px;
+  background: rgba(var(--panel-rgb), 0.98);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
   padding: 0.5rem;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-medium);
   backdrop-filter: var(--blur-glass);
 }
 
 .bubble-btn {
   background: transparent;
-  border: 1px solid rgba(var(--surface-rgb), 0.1);
+  border: 1px solid transparent;
   color: var(--text-secondary);
   padding: 0.4rem 0.6rem;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   font-size: var(--text-sm);
   transition: all 0.2s ease;
@@ -545,10 +543,10 @@
 
 /* Highlight */
 .focus-writer-editor mark {
-  background: rgba(251, 191, 36, 0.3);
+  background: color-mix(in srgb, var(--warning-color) 30%, transparent);
   color: var(--text-primary);
   padding: 0.1rem 0.2rem;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
 }
 
 /* Responsive — mobile-first (min-width). Phone (<640px) rules apply by
@@ -750,26 +748,23 @@
    transforms on touch, where the first tap would otherwise "hover". */
 @media (hover: hover) {
   .toolbar-btn:hover {
-    background: rgba(var(--surface-rgb), 0.05);
-    border-color: rgba(var(--surface-rgb), 0.2);
+    background: var(--surface-glass-hover);
     transform: translateY(-1px);
   }
 
   .toolbar-btn.primary:hover {
     background: var(--accent-blue-hover);
     transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(var(--accent-rgb), 0.3);
   }
 
   .toolbar-btn.danger:hover {
-    background: rgba(239, 68, 68, 0.16);
-    border-color: rgba(239, 68, 68, 0.4);
-    color: #f87171;
+    background: color-mix(in srgb, var(--error-color) 16%, transparent);
+    border-color: color-mix(in srgb, var(--error-color) 40%, transparent);
+    color: var(--error-color);
   }
 
   .bubble-btn:hover {
-    background: rgba(var(--surface-rgb), 0.05);
-    border-color: rgba(var(--surface-rgb), 0.2);
+    background: var(--surface-glass-hover);
     transform: translateY(-1px);
   }
 
@@ -777,7 +772,7 @@
      "moved to the trailing @media (hover: hover) block" marker behind. */
   .focus-writer-editor a:hover {
     text-decoration-color: rgba(var(--accent-rgb), 0.8);
-    color: var(--accent-cyan);
+    color: var(--accent-blue);
   }
 
   .editor-content::-webkit-scrollbar-thumb:hover {
@@ -796,7 +791,6 @@
 
   .color-btn:hover {
     transform: scale(1.1);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
   }
 
   .dropdown-item:hover {
@@ -817,8 +811,8 @@
 }
 
 .toolbar-btn.danger:active {
-  background: rgba(239, 68, 68, 0.22);
-  color: #f87171;
+  background: color-mix(in srgb, var(--error-color) 22%, transparent);
+  color: var(--error-color);
 }
 
 .bubble-btn:active {
@@ -827,7 +821,7 @@
 
 .focus-writer-editor a:active {
   text-decoration-color: rgba(var(--accent-rgb), 0.8);
-  color: var(--accent-cyan);
+  color: var(--accent-blue);
 }
 
 .dropdown-menu button:active {
@@ -856,7 +850,7 @@
   padding: var(--space-md);
   color: var(--text-primary);
   background: rgba(var(--surface-rgb), 0.03);
-  border: 1px solid rgba(var(--surface-rgb), 0.12);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
 }
 
@@ -889,7 +883,7 @@
   padding: var(--space-sm);
   color: var(--text-primary);
   background: transparent;
-  border: 1px solid rgba(var(--surface-rgb), 0.15);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   font: inherit;
   cursor: pointer;

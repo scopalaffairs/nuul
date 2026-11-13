@@ -7,7 +7,7 @@
   grid-template-columns: 1fr 1fr;
   min-height: var(--touch-nav);
   padding: var(--space-xs);
-  border-bottom: 1px solid rgba(var(--surface-rgb), 0.08);
+  border-bottom: 1px solid var(--border-subtle);
   background: var(--primary-dark);
 }
 
@@ -57,7 +57,7 @@
   align-items: flex-start;
   gap: calc(var(--space-sm) + var(--space-xs));
   padding-bottom: var(--space-md);
-  border-bottom: 1px solid rgba(var(--surface-rgb), 0.08);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .work-inspector-header h2 {
@@ -91,7 +91,7 @@
   width: 100%;
   min-height: var(--text-input-min);
   box-sizing: border-box;
-  border: 1px solid rgba(var(--surface-rgb), 0.14);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   padding: var(--space-sm) calc(var(--space-sm) + var(--space-xs));
   background: rgba(var(--surface-rgb), 0.04);
@@ -147,7 +147,7 @@
   justify-content: space-between;
   gap: calc(var(--space-sm) + var(--space-xs));
   padding-bottom: var(--space-sm);
-  border-bottom: 1px solid rgba(var(--surface-rgb), 0.06);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .work-overview-meta dt {
@@ -172,7 +172,7 @@
 
 .context-panel {
   background: rgba(var(--surface-rgb), 0.02);
-  border-top: 1px solid rgba(var(--surface-rgb), 0.06);
+  border-top: 1px solid var(--border-subtle);
   padding: 1.5rem;
   max-height: 60vh;
   overflow-y: auto;
@@ -202,7 +202,7 @@
   align-items: center;
   margin-bottom: 1rem;
   padding-bottom: 0.75rem;
-  border-bottom: 1px solid rgba(var(--surface-rgb), 0.06);
+  border-bottom: 1px solid var(--border-subtle);
   cursor: pointer;
   user-select: none;
 }
@@ -215,10 +215,9 @@
 
 .refresh-btn {
   background: transparent;
-  border: 0px solid rgba(var(--surface-rgb), 0.1);
+  border: 0;
   color: var(--text-secondary);
   padding: 0.4rem 0.6rem;
-  /* border-radius: 6px; */
   cursor: pointer;
   transition: all 0.2s ease;
   font-size: var(--text-body);
@@ -253,7 +252,7 @@
   width: 40px;
   height: 40px;
   margin: 0 auto 1rem;
-  border: 3px solid rgba(var(--surface-rgb), 0.1);
+  border: 3px solid var(--border-subtle);
   border-top-color: var(--accent-blue);
   border-radius: 50%;
   animation: spin 1s linear infinite;
@@ -328,8 +327,8 @@
 /* Note Items */
 .context-item {
   background: rgba(var(--surface-rgb), 0.03);
-  border: 1px solid rgba(var(--surface-rgb), 0.06);
-  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
   padding: 0.75rem;
   cursor: pointer;
   transition: all 0.2s ease;
@@ -364,16 +363,16 @@
 .item-tags .tag,
 .message-tags .tag {
   background: rgba(var(--accent-rgb), 0.1);
-  border: 1px solid rgba(var(--accent-rgb), 0.2);
+  border: 1px solid var(--border-subtle);
   color: var(--accent-blue);
   padding: 0.15rem 0.4rem;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font-size: var(--text-xs);
 }
 
 .item-score {
   font-size: var(--text-sm);
-  color: var(--accent-cyan);
+  color: var(--accent-blue);
 }
 
 /* Image Items */
@@ -403,7 +402,7 @@
 
 .connection-strength {
   font-size: var(--text-sm);
-  color: var(--accent-purple);
+  color: var(--accent-blue);
 }
 
 /* Tags Section */
@@ -415,10 +414,10 @@
 
 .context-tag {
   background: rgba(var(--accent-rgb), 0.08);
-  border: 1px solid rgba(var(--accent-rgb), 0.2);
+  border: 1px solid var(--border-subtle);
   color: var(--accent-blue);
   padding: 0.4rem 0.75rem;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font-size: var(--text-sm);
   cursor: pointer;
   transition: background 0.15s ease, border-color 0.15s ease;
@@ -437,7 +436,7 @@
 
 .context-panel::-webkit-scrollbar-thumb {
   background: rgba(var(--surface-rgb), 0.1);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 
 /* :hover moved to the trailing @media (hover: hover) block. */
@@ -453,7 +452,6 @@
   align-items: flex-start;
   gap: 0.75rem;
   background: rgba(var(--accent-rgb), 0.03);
-  border-color: rgba(var(--accent-rgb), 0.15);
 }
 
 /* :hover moved to the trailing @media (hover: hover) block. */
@@ -467,21 +465,21 @@
 
 .reason-badge {
   background: rgba(var(--accent-rgb), 0.15);
-  border: 1px solid rgba(var(--accent-rgb), 0.3);
-  color: var(--accent-purple);
+  border: 1px solid var(--border-subtle);
+  color: var(--accent-blue);
   padding: 0.2rem 0.5rem;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font-size: var(--text-2xs);
   line-height: var(--line-height-tight);
 }
 
 .kb-score {
-  color: var(--accent-purple);
+  color: var(--accent-blue);
   font-size: var(--text-ui);
   padding: 0.25rem 0.5rem;
   background: rgba(var(--accent-rgb), 0.1);
-  border-radius: 6px;
-  border: 1px solid rgba(var(--accent-rgb), 0.2);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
 }
 
 .item-actions {
@@ -492,10 +490,10 @@
 
 .item-action-btn {
   background: rgba(var(--surface-rgb), 0.05);
-  border: 1px solid rgba(var(--surface-rgb), 0.1);
+  border: 1px solid var(--border-subtle);
   color: var(--text-secondary);
   padding: 0.3rem 0.6rem;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font-size: var(--text-xs);
   cursor: pointer;
   transition: all 0.2s ease;
@@ -507,10 +505,10 @@
 .connection-type-badge {
   display: inline-block;
   background: rgba(var(--accent-rgb), 0.12);
-  border: 1px solid rgba(var(--accent-rgb), 0.3);
-  color: var(--accent-purple);
+  border: 1px solid var(--border-subtle);
+  color: var(--accent-blue);
   padding: 0.4rem 0.75rem;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   font-size: var(--text-xs);
   margin-bottom: 0.5rem;
   text-transform: uppercase;
@@ -521,8 +519,8 @@
   margin: 0.75rem 0;
   padding: 0.75rem;
   background: rgba(var(--accent-rgb), 0.08);
-  border-left: 3px solid var(--accent-purple);
-  border-radius: 4px;
+  border-left: 3px solid var(--accent-blue);
+  border-radius: var(--radius-sm);
   color: var(--text-secondary);
   font-size: var(--text-sm);
   line-height: var(--line-height-normal);
@@ -539,16 +537,15 @@
 
 .axis-badge {
   background: rgba(var(--accent-rgb), 0.15);
-  border: 1px solid rgba(var(--accent-rgb), 0.3);
+  border: 1px solid var(--border-subtle);
   color: var(--accent-blue);
   padding: 0.25rem 0.6rem;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font-size: var(--text-2xs);
 }
 
 .kb-note-item.has-deep-analysis {
   background: rgba(var(--accent-rgb), 0.05);
-  border-color: rgba(var(--accent-rgb), 0.25);
 }
 
 /* :hover moved to the trailing @media (hover: hover) block. */
@@ -564,7 +561,7 @@
   color: var(--accent-blue);
   font-size: var(--text-2xs);
   padding: 0.1rem 0.45rem;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   margin-left: 0.4rem;
   vertical-align: middle;
 }
@@ -675,7 +672,7 @@
      rule's absence of border-left cleanly (equal specificity, later source
      wins), instead of fighting a lower-specificity plain-class override. */
   #context-panel-container .context-panel {
-    border-left: 1px solid rgba(var(--surface-rgb), 0.08);
+    border-left: 1px solid var(--border-subtle);
   }
 }
 
@@ -722,7 +719,6 @@
 
   .context-item:hover {
     background: rgba(var(--surface-rgb), 0.05);
-    border-color: rgba(var(--surface-rgb), 0.12);
   }
 
   .context-tag:hover {
@@ -741,7 +737,6 @@
 
   .item-action-btn:hover {
     background: rgba(var(--surface-rgb), 0.1);
-    border-color: rgba(var(--surface-rgb), 0.2);
     color: var(--text-primary);
   }
 
@@ -762,7 +757,6 @@
 
 .context-item:active {
   background: rgba(var(--surface-rgb), 0.08);
-  border-color: rgba(var(--surface-rgb), 0.16);
 }
 
 .context-tag:active {
@@ -777,7 +771,6 @@
 
 .item-action-btn:active {
   background: rgba(var(--surface-rgb), 0.14);
-  border-color: rgba(var(--surface-rgb), 0.24);
   color: var(--text-primary);
 }
 
@@ -877,7 +870,7 @@
 .recall-passage mark {
   background: rgba(var(--accent-rgb), 0.25);
   color: inherit;
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   padding: 0 1px;
 }
 

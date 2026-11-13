@@ -33,6 +33,9 @@ const CUSTOM_BRUSHES = {
   },
 };
 
+// Paper and starting ink. The drawing is exported as a PNG, so it does not follow the theme.
+const PAPER = { ground: "#ffffff", ink: "#1a1a1a" };
+
 /** Curated brush picker. `id` is a p5.brush brush name (built-in or a key in
  *  CUSTOM_BRUSHES); `icon` is any name from assets/icons.js. */
 const BRUSHES = [
@@ -75,7 +78,7 @@ export class DrawingModal {
     // drawing).
     this.canvasWidth = 800;
     this.canvasHeight = 600;
-    this.currentColor = "#1a1a1a";
+    this.currentColor = PAPER.ink;
     this.currentWidth = 3;
     this.currentBrush = BRUSHES[0].id;
     this.isEraser = false;
@@ -333,7 +336,7 @@ export class DrawingModal {
   /** Full redraw pass: clear -> every committed stroke -> optional in-progress
    *  stroke -> flush. Immediate-mode WebGL has no partial-update path. */
   _redraw(extraStroke = null) {
-    brush.clear("#ffffff");
+    brush.clear(PAPER.ground);
     brush.push();
     brush.translate(-this.canvasWidth / 2, -this.canvasHeight / 2);
     for (const stroke of this.strokes) this._drawStroke(stroke);

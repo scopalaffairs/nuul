@@ -47,7 +47,7 @@ export function formatCardDate(iso) {
   return d.toLocaleDateString("de-DE", { day: "numeric", month: "short", year: "numeric" });
 }
 
-const weightColor = (w) => (w >= 0.7 ? "#22c55e" : w >= 0.4 ? "var(--accent-blue-light)" : "var(--accent-blue)");
+const weightColor = (w) => (w >= 0.7 ? "var(--success-color)" : w >= 0.4 ? "var(--accent-blue-light)" : "var(--accent-blue)");
 
 let stylesInjected = false;
 /** Shared glass-card base styles (.nhc-card) — also used by LookupCard. */
@@ -67,10 +67,10 @@ function injectStyles() {
   // the min-width rule: the two have equal specificity, so source order is
   // what lets the fallback win on such a browser at desktop width.
   const css = `
-  .nhc-card{width:340px;max-width:calc(100vw - 32px);border-radius:14px;padding:14px 16px;
+  .nhc-card{width:340px;max-width:calc(100vw - 32px);border-radius:var(--radius-lg);padding:14px 16px;
     background:rgba(var(--panel-rgb),0.94);-webkit-backdrop-filter:var(--blur-card);
     backdrop-filter:var(--blur-card);border:1px solid var(--border-subtle);
-    box-shadow:0 12px 40px rgba(0,0,0,0.35);color:var(--text-primary);font-size:var(--text-sm);line-height:var(--line-height-normal);
+    box-shadow:var(--shadow-medium);color:var(--text-primary);font-size:var(--text-sm);line-height:var(--line-height-normal);
     text-align:left}
   @media (min-width:1024px){.nhc-card{background:rgba(var(--panel-rgb),0.7)}}
   @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
@@ -80,9 +80,9 @@ function injectStyles() {
   .nhc-float.nhc-on{opacity:1;transform:translateY(0)}
   .nhc-dock{position:absolute;top:16px;right:16px;z-index:5}
   .nhc-head{display:flex;align-items:center;gap:8px;margin-bottom:8px;min-height:20px}
-  .nhc-dot{width:9px;height:9px;border-radius:99px;flex-shrink:0}
+  .nhc-dot{width:9px;height:9px;border-radius:var(--radius-pill);flex-shrink:0}
   .nhc-intent{font-size:var(--text-2xs);color:var(--accent-blue-light);background:rgba(var(--accent-rgb),0.16);
-    border:1px solid rgba(var(--accent-rgb),0.35);padding:1px 8px;border-radius:99px;
+    border:1px solid var(--border-subtle);padding:1px 8px;border-radius:var(--radius-pill);
     white-space:nowrap;max-width:130px;overflow:hidden;text-overflow:ellipsis}
   .nhc-meta{font-size:var(--text-2xs);color:var(--text-muted);margin-left:auto;white-space:nowrap}
   .nhc-title{margin:0 0 6px;font-size:var(--text-ui);color:var(--text-primary);line-height:var(--line-height-tight)}
@@ -91,13 +91,13 @@ function injectStyles() {
   .nhc-summary.nhc-fallback{font-style:italic;color:var(--accent-blue-light)}
   .nhc-tags{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
   .nhc-tag{font-size:var(--text-2xs);color:var(--accent-blue-light);background:rgba(var(--accent-rgb),0.14);
-    padding:1px 8px;border-radius:99px;white-space:nowrap}
+    padding:1px 8px;border-radius:var(--radius-pill);white-space:nowrap}
   .nhc-conn{border-top:1px solid var(--border-subtle);padding-top:10px}
   .nhc-conn-row{display:flex;align-items:center;gap:8px;margin-bottom:6px}
   .nhc-conn-k{font-size:var(--text-2xs);color:var(--text-muted);white-space:nowrap}
   .nhc-conn-type{font-size:var(--text-2xs);color:var(--accent-blue-light);white-space:nowrap}
-  .nhc-bar{flex:1;height:4px;border-radius:99px;background:rgba(var(--surface-rgb),0.10);overflow:hidden}
-  .nhc-bar > i{display:block;height:100%;border-radius:99px}
+  .nhc-bar{flex:1;height:4px;border-radius:var(--radius-pill);background:rgba(var(--surface-rgb),0.10);overflow:hidden}
+  .nhc-bar > i{display:block;height:100%;border-radius:var(--radius-pill)}
   .nhc-pct{font-size:var(--text-xs);font-variant-numeric:tabular-nums}
   .nhc-axis{font-size:var(--text-2xs);color:var(--text-secondary);margin:0 0 4px}
   .nhc-axis .arrow{color:var(--accent-blue-light)}

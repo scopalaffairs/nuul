@@ -44,7 +44,7 @@ export const Video = Node.create({
   renderHTML({ HTMLAttributes }) {
     return ['video', mergeAttributes(HTMLAttributes, {
       controls: true,
-      style: 'max-width: 100%; height: auto; border-radius: 8px;',
+      style: 'max-width: 100%; height: auto; border-radius: var(--radius-md);',
     })];
   },
 

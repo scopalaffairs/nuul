@@ -11,17 +11,14 @@
   color-scheme: light;
 
   /* Color Palette - Monochrome Theme (light default; see dark override below).
-     Names (primary-dark/medium/light) denote role — base/surface/raised — not literal darkness. */
+     Names (primary-dark/medium) denote role — base/surface — not literal darkness. */
   --primary-dark: #fafafa;
   --primary-medium: #ffffff;
-  --primary-light: #f4f4f5;
   --panel-rgb: 255, 255, 255; /* rgb() of --primary-medium, for translucent panels over busy content (canvas/lists) */
   --accent-blue: #475569;
   --accent-blue-hover: #334155;
   --accent-blue-light: #94a3b8;
   --accent-rgb: 71, 85, 105;
-  --accent-purple: var(--accent-blue);
-  --accent-cyan: var(--accent-blue);
   --text-primary: #18181b;
   --text-secondary: #52525b;
   --text-muted: #71717a;
@@ -52,6 +49,7 @@
   --radius-sm: 4px;
   --radius-md: 8px;
   --radius-lg: 12px;
+  --radius-pill: 999px; /* fully rounded ends */
 
   /* Consistent Spacing Scale */
   --space-xs: 0.25rem; /* 4px */
@@ -59,7 +57,6 @@
   --space-md: 1rem; /* 16px */
   --space-lg: 1.5rem; /* 24px */
   --space-xl: 2rem; /* 32px */
-  --space-2xl: 3rem; /* 48px */
 
   /* Font roles. Arial and Georgia ship regular and bold only, so no other weight exists. */
   --font-ui: Arial, Helvetica, sans-serif;
@@ -90,14 +87,17 @@
 
   /* Transition System */
   --transition-fast: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  --transition-normal: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   --transition-slow: 0.4s cubic-bezier(0.4, 0, 0.2, 1);
 
   /* Status Colors */
   --success-color: #10b981;
   --error-color: #ef4444;
   --warning-color: #f59e0b;
-  --info-color: #06b6d4;
+
+  --on-accent: #fff; /* text and icons on an accent or status fill */
+  --scrim: rgba(0, 0, 0, 0.45); /* the dimming layer behind a dialog, sheet or palette */
+  /* Code surface: dark in both themes because the syntax colours (atom-one-dark) are light. */
+  --code-bg: rgba(26, 29, 33, 0.95);
 }
 
 /* System preference ("Auto"): applies unless the user has explicitly forced light via data-theme. */
@@ -106,7 +106,6 @@
     color-scheme: dark;
     --primary-dark: #18181b;
     --primary-medium: #27272a;
-    --primary-light: #3f3f46;
     --panel-rgb: 39, 39, 42;
     --accent-blue: #64748b;
     --accent-blue-hover: #7c8ba0;
@@ -114,7 +113,7 @@
     --accent-rgb: 100, 116, 139;
     --text-primary: #fafafa;
     --text-secondary: #d4d4d8;
-    --text-muted: #71717a;
+    --text-muted: #a1a1aa;
     --surface-rgb: 255, 255, 255;
     --surface-glass: rgba(var(--surface-rgb), 0.05);
     --surface-glass-hover: rgba(var(--surface-rgb), 0.1);
@@ -131,7 +130,6 @@
   color-scheme: dark;
   --primary-dark: #18181b;
   --primary-medium: #27272a;
-  --primary-light: #3f3f46;
   --panel-rgb: 39, 39, 42;
   --accent-blue: #64748b;
   --accent-blue-hover: #7c8ba0;
@@ -139,7 +137,7 @@
   --accent-rgb: 100, 116, 139;
   --text-primary: #fafafa;
   --text-secondary: #d4d4d8;
-  --text-muted: #71717a;
+  --text-muted: #a1a1aa;
   --surface-rgb: 255, 255, 255;
   --surface-glass: rgba(var(--surface-rgb), 0.05);
   --surface-glass-hover: rgba(var(--surface-rgb), 0.1);
