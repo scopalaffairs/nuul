@@ -44,6 +44,46 @@ body {
   overflow-x: hidden;
 }
 
+/* The one bar under the app header (Graph, Timeline, Canvas, Writer). Its edges
+   match .app-header's padding, which drops the safe-area insets from 1024px up. */
+:root {
+  --workspace-edge-l: calc(0.75rem + var(--safe-l));
+  --workspace-edge-r: calc(0.75rem + var(--safe-r));
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --workspace-edge-l: 1.5rem;
+    --workspace-edge-r: 1.5rem;
+  }
+}
+
+.workspace-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 3.25rem;
+  padding: 0 var(--workspace-edge-r) 0 var(--workspace-edge-l);
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.workspace-bar-title {
+  min-width: 0;
+  font-size: var(--text-body);
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.workspace-bar-sub {
+  margin-left: 10px;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
 /* Geometric Background Pattern */
 body::before {
   content: "";

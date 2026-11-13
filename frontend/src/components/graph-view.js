@@ -101,11 +101,6 @@ export class GraphView {
       background:radial-gradient(1100px 700px at 70% -10%,rgba(var(--accent-rgb),.10),transparent 60%),
                  radial-gradient(900px 600px at 8% 112%,rgba(var(--accent-rgb),.08),transparent 55%),var(--primary-dark)}
     .gv-overlay.is-active{display:flex}
-    .gv-head{display:flex;align-items:center;justify-content:space-between;
-      padding:14px calc(18px + var(--safe-r)) 14px calc(18px + var(--safe-l));
-      border-bottom:1px solid var(--border-subtle);flex-shrink:0;gap:14px}
-    .gv-title{font-size:var(--text-body);color:var(--text-primary);white-space:nowrap}
-    .gv-sub{font-size:var(--text-xs);color:var(--text-muted);margin-left:10px}
     .gv-canvas{flex:1;position:relative;min-height:0}
     .gv-svg{width:100%;height:100%;display:block;cursor:grab;touch-action:none}
     .gv-svg:active{cursor:grabbing}
@@ -154,8 +149,8 @@ export class GraphView {
     this.overlay = document.createElement("div");
     this.overlay.className = "gv-overlay workspace";
     this.overlay.innerHTML = `
-      <div class="gv-head">
-        <div class="gv-title">⟢ Knowledge Graph <span class="gv-sub" id="gvSub"></span></div>
+      <div class="workspace-bar">
+        <div class="workspace-bar-title">⟢ Knowledge Graph <span class="workspace-bar-sub" id="gvSub"></span></div>
       </div>
       <div class="gv-canvas" id="gvCanvas">
         <div class="gv-hint" id="gvHint">Öffne oder speichere eine Notiz (und baue KB-Edges), um den Graphen zu sehen.</div>

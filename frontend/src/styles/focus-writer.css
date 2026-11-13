@@ -12,16 +12,6 @@
 }
 
 /* Toolbar */
-.editor-toolbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 0.75rem 1rem;
-  background: rgba(var(--surface-rgb), 0.02);
-  border-bottom: 1px solid var(--border-subtle);
-  flex-shrink: 0;
-}
-
 .toolbar-left,
 .toolbar-right {
   display: flex;
@@ -555,7 +545,6 @@
    stays in the DOM (hidden) — the overflow sheet reaches it through the same
    handleToolbarAction() delegation, so behaviour never drifts. */
 .editor-toolbar {
-  padding: 0.5rem 0.75rem;
   gap: 0.25rem;
 }
 
@@ -682,7 +671,6 @@
   .bubble-menu.format-bar { display: none; }
 
   .editor-toolbar {
-    padding: 0.75rem 1rem;
     gap: 0.5rem;
   }
 

@@ -199,13 +199,6 @@ export class CanvasView {
       background:radial-gradient(1100px 700px at 70% -10%,rgba(var(--accent-rgb),.10),transparent 60%),
                  var(--primary-dark)}
     .cv-root.is-active{display:flex}
-    .cv-head{display:flex;align-items:center;justify-content:space-between;
-      padding:14px calc(18px + var(--safe-r)) 14px calc(18px + var(--safe-l));
-      border-bottom:1px solid var(--border-subtle);flex-shrink:0;gap:14px}
-    /* The board name can be long and the actions must never be pushed off the
-       edge, so the title is the part that shrinks and ellipsises. */
-    .cv-title{font-size:var(--text-body);color:var(--text-primary);
-      white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
     .cv-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
     .cv-btn{min-height:var(--touch-min);min-width:var(--touch-min);padding:0 16px;border-radius:var(--radius-pill);
       background:rgba(var(--panel-rgb),.92);border:1px solid var(--border-subtle);
@@ -307,8 +300,8 @@ export class CanvasView {
     this.root = document.createElement("div");
     this.root.className = "cv-root workspace";
     this.root.innerHTML = `
-      <div class="cv-head">
-        <div class="cv-title"><span aria-hidden="true">⬚</span> <span class="cv-board-name">Canvas</span></div>
+      <div class="workspace-bar">
+        <div class="workspace-bar-title"><span aria-hidden="true">⬚</span> <span class="cv-board-name">Canvas</span></div>
         <div class="cv-actions">
           <button class="cv-btn" data-act="new" aria-label="Neues Board" title="Neues Board">Neu</button>
           <button class="cv-btn" data-act="boards" aria-label="Gespeicherte Boards" title="Gespeicherte Boards">${icon("folder-open")}</button>

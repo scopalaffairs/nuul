@@ -138,7 +138,7 @@ export class FocusWriter {
     // Create editor wrapper with modern redesigned toolbar
     container.innerHTML = `
       <div class="focus-writer">
-        <div class="editor-toolbar">
+        <div class="editor-toolbar workspace-bar">
           <div class="toolbar-left">
             <!-- History Controls -->
             <button class="toolbar-btn" data-action="undo" aria-label="Rückgängig (Ctrl+Z)" title="Rückgängig (Ctrl+Z)">
