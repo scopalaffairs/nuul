@@ -37,7 +37,7 @@
 
 .toolbar-btn {
   background: transparent;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid transparent;
   color: var(--text-secondary);
   padding: 0.5rem 0.75rem;
   border-radius: var(--radius-sm);
@@ -500,7 +500,7 @@
 
 .bubble-btn {
   background: transparent;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid transparent;
   color: var(--text-secondary);
   padding: 0.4rem 0.6rem;
   border-radius: var(--radius-sm);
@@ -748,7 +748,7 @@
    transforms on touch, where the first tap would otherwise "hover". */
 @media (hover: hover) {
   .toolbar-btn:hover {
-    background: rgba(var(--surface-rgb), 0.05);
+    background: var(--surface-glass-hover);
     transform: translateY(-1px);
   }
 
@@ -764,7 +764,7 @@
   }
 
   .bubble-btn:hover {
-    background: rgba(var(--surface-rgb), 0.05);
+    background: var(--surface-glass-hover);
     transform: translateY(-1px);
   }
 

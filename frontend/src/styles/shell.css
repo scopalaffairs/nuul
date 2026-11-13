@@ -81,8 +81,8 @@ html, body { overflow-x: hidden; }
 .view-seg, .app-header-right .save-status, #toggleRail { display: none; }
 .header-btn { min-width: var(--header-control-height); min-height: var(--header-control-height);
   display: inline-flex; align-items: center; justify-content: center;
-  gap: 7px; padding: 0 0.75rem; border-radius: var(--header-control-radius); background: rgba(var(--surface-rgb), 0.05);
-  border: 1px solid var(--border-subtle); color: var(--text-secondary);
+  gap: 7px; padding: 0 0.75rem; border-radius: var(--header-control-radius); background: transparent;
+  border: 1px solid transparent; color: var(--text-secondary);
   font-size: var(--text-ui); cursor: pointer; white-space: nowrap;
   touch-action: manipulation; }
 /* #toggleRail (context-panel.js) toggles "active" to reflect the rail's collapsed
@@ -260,7 +260,7 @@ body.sheet-open { overflow: hidden; }
    sticky hover states on touch devices. */
 @media (hover: hover) {
   .cmd-pill:hover { background: rgba(var(--surface-rgb), 0.08); }
-  .header-btn:hover { background: rgba(var(--accent-rgb), 0.2); border-color: rgba(var(--accent-rgb), 0.5); }
+  .header-btn:hover { background: var(--surface-glass-hover); }
   .nav-item:hover { color: var(--text-primary); }
   .sheet-item:hover { background: rgba(var(--surface-rgb), 0.08); }
   .view-seg button:not(.seg-on):hover { color: var(--text-primary); background: rgba(var(--surface-rgb), 0.06); }
