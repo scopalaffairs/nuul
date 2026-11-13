@@ -59,7 +59,7 @@
 /* Sticky: a jump lands mid-conversation, and the back arrow and title must stay reachable there.
    The negative top and margin cover the pane's own top padding, which sticky does not. */
 .cv-reader-head { display: flex; align-items: center; gap: var(--space-sm); margin-bottom: var(--space-md); position: sticky; top: calc(-1 * var(--space-md)); z-index: 1; margin-top: calc(-1 * var(--space-md)); padding: var(--space-md) 0 var(--space-xs); background: var(--primary-dark); }
-.cv-reader-title { font-family: var(--font-display); font-size: var(--text-lg); overflow-wrap: anywhere; }
+.cv-reader-title { font-family: var(--font-display); letter-spacing: normal; font-size: var(--text-lg); overflow-wrap: anywhere; }
 .cv-back {
   min-width: var(--touch-min);
   min-height: var(--touch-min);
@@ -97,7 +97,7 @@
 .conv-turn.is-target,
 .conv-steps.is-target { outline: 2px solid rgba(var(--accent-rgb), 0.6); outline-offset: 2px; border-radius: var(--radius-md); scroll-margin-top: calc(var(--touch-min) + var(--space-lg)); }
 .conv-turn-who { color: var(--text-primary); }
-.conv-turn-body { font-family: var(--font-reading); line-height: var(--line-height-relaxed); font-size: var(--text-base); overflow-wrap: anywhere; }
+.conv-turn-body { font-family: var(--font-reading); letter-spacing: normal; line-height: var(--line-height-relaxed); font-size: var(--text-base); overflow-wrap: anywhere; }
 
 .conv-steps {
   min-height: var(--touch-min);
