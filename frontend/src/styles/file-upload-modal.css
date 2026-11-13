@@ -69,7 +69,6 @@
 
 .fum-title {
   font-size: 0.95rem;
-  font-weight: 600;
   color: var(--color-text-primary, var(--text-primary));
   display: flex;
   align-items: center;
@@ -126,7 +125,6 @@
 .fum-drop-text {
   font-size: 0.9rem;
   color: var(--color-text-secondary, var(--text-secondary));
-  font-weight: 500;
 }
 
 .fum-drop-hint {
@@ -270,7 +268,6 @@
 .fum-btn-upload {
   background: var(--color-accent-blue, var(--accent-blue));
   color: #fff;
-  font-weight: 500;
 }
 
 /* :hover moved to the trailing @media (hover: hover) block. */

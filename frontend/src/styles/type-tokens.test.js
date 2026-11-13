@@ -53,3 +53,15 @@ describe("font families", () => {
     expect(bad, `set it in CSS with var(--font-*):\n${bad.join("\n")}`).toEqual([]);
   });
 });
+
+describe("font weights", () => {
+  it("only regular and bold exist", () => {
+    const bad = offenders("font-weight", (v) => /^(400|700|normal|bold|inherit)$/.test(v));
+    expect(bad, `Arial and Georgia have two cuts, write 400 or 700, or delete it if 400 is inherited:\n${bad.join("\n")}`).toEqual([]);
+  });
+
+  it("no JS sets a weight outside CSS text", () => {
+    const bad = jsApiForms({ camel: "fontWeight", css: "font-weight" });
+    expect(bad, `set it in CSS text, 400 or 700:\n${bad.join("\n")}`).toEqual([]);
+  });
+});

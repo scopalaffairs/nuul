@@ -126,7 +126,6 @@
   background: var(--accent-blue);
   color: var(--primary-dark);
   font: inherit;
-  font-weight: 600;
   cursor: pointer;
 }
 
@@ -288,7 +287,6 @@
   border: 0;
   color: var(--text-secondary);
   font-size: 0.9rem;
-  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   text-align: left;
@@ -376,7 +374,6 @@
 .item-score {
   font-size: 0.85rem;
   color: var(--accent-cyan);
-  font-weight: 500;
 }
 
 /* Image Items */
@@ -407,7 +404,6 @@
 .connection-strength {
   font-size: 0.85rem;
   color: var(--accent-purple);
-  font-weight: 600;
 }
 
 /* Tags Section */
@@ -481,7 +477,6 @@
 
 .kb-score {
   color: var(--accent-purple);
-  font-weight: 600;
   font-size: 0.9rem;
   padding: 0.25rem 0.5rem;
   background: rgba(var(--accent-rgb), 0.1);
@@ -517,7 +512,6 @@
   padding: 0.4rem 0.75rem;
   border-radius: 6px;
   font-size: 0.75rem;
-  font-weight: 600;
   margin-bottom: 0.5rem;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -550,7 +544,6 @@
   padding: 0.25rem 0.6rem;
   border-radius: 4px;
   font-size: 0.7rem;
-  font-weight: 500;
 }
 
 .kb-note-item.has-deep-analysis {
@@ -570,7 +563,6 @@
   background: rgba(var(--accent-rgb), 0.2);
   color: var(--accent-blue);
   font-size: 0.65rem;
-  font-weight: 700;
   padding: 0.1rem 0.45rem;
   border-radius: 10px;
   margin-left: 0.4rem;
@@ -824,7 +816,6 @@
   margin: 0;
   color: var(--text-primary);
   font-size: var(--text-sm);
-  font-weight: 600;
 }
 
 .recall-group h5 {
@@ -834,7 +825,6 @@
 
 .recall-count {
   color: var(--text-muted);
-  font-weight: 400;
 }
 
 .recall-query {

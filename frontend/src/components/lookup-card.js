@@ -41,7 +41,7 @@ function injectLookupStyles() {
     transition:opacity .14s ease,transform .14s ease}
   .lkc-card.lkc-on{opacity:1;transform:translateY(0)}
   .lkc-head{display:flex;align-items:center;gap:8px;margin-bottom:8px}
-  .lkc-term{font-size:15px;font-weight:600;color:var(--text-primary);flex:1;min-width:0;
+  .lkc-term{font-size:15px;color:var(--text-primary);flex:1;min-width:0;
     overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .lkc-kind{font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);
     border:1px solid var(--border-subtle);padding:1px 7px;border-radius:99px;white-space:nowrap}

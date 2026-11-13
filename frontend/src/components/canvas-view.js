@@ -204,7 +204,7 @@ export class CanvasView {
       border-bottom:1px solid var(--border-subtle);flex-shrink:0;gap:14px}
     /* The board name can be long and the actions must never be pushed off the
        edge, so the title is the part that shrinks and ellipsises. */
-    .cv-title{font-size:1.05rem;font-weight:700;color:var(--text-primary);
+    .cv-title{font-size:1.05rem;color:var(--text-primary);
       white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
     .cv-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
     .cv-btn{min-height:var(--touch-min);min-width:var(--touch-min);padding:0 16px;border-radius:99px;
@@ -221,7 +221,7 @@ export class CanvasView {
       box-shadow:var(--shadow-subtle);cursor:grab;user-select:none;touch-action:none}
     .cv-card:active{cursor:grabbing}
     .cv-card.is-current{border-color:var(--accent-blue-light)}
-    .cv-card-title{font-size:14px;font-weight:700;color:var(--text-primary);
+    .cv-card-title{font-size:14px;color:var(--text-primary);
       white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:36px}
     .cv-card-snippet{font-size:12px;color:var(--text-muted);margin-top:4px;
       display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}

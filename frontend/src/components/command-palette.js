@@ -123,7 +123,7 @@ export class CommandPalette {
     .cmdp-text{flex:1;min-width:0}
     .cmdp-subtitle{display:block;font-size:var(--text-sm);color:var(--text-muted);overflow-wrap:anywhere}
     .cmdp-item.cmdp-sel .cmdp-subtitle{color:rgba(255,255,255,.85)}
-    .cmdp-title{display:block;font-size:14px;font-weight:600;color:var(--text-primary);flex:1;
+    .cmdp-title{display:block;font-size:14px;color:var(--text-primary);flex:1;
       white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .cmdp-item.cmdp-sel .cmdp-title{color:#fff}
     .cmdp-hint{font-size:11.5px;color:var(--text-muted);margin-left:auto;flex-shrink:0}

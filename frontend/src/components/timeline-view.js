@@ -215,8 +215,8 @@ export class TimelineView {
     .tl-head{display:flex;align-items:center;justify-content:space-between;
       padding:14px calc(18px + var(--safe-r)) 14px calc(18px + var(--safe-l));
       border-bottom:1px solid var(--border-subtle);flex-shrink:0;gap:14px}
-    .tl-title{font-size:1.05rem;font-weight:700;color:var(--text-primary);white-space:nowrap}
-    .tl-sub{font-size:12px;color:var(--text-muted);margin-left:10px;font-weight:400}
+    .tl-title{font-size:1.05rem;color:var(--text-primary);white-space:nowrap}
+    .tl-sub{font-size:12px;color:var(--text-muted);margin-left:10px}
     .tl-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:10px 18px;
       border-bottom:1px solid rgba(var(--surface-rgb),.06);flex-shrink:0}
     .tl-toolbar label{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--text-muted)}
@@ -249,7 +249,7 @@ export class TimelineView {
     .tl-hint{text-align:center;font-size:11px;color:var(--text-muted);padding:2px 18px 8px;flex-shrink:0}
     .tl-list{flex:1;overflow-y:auto;padding:4px 18px 32px}
     .tl-list-inner{max-width:920px;margin:0 auto}
-    .tl-day{position:sticky;top:0;z-index:2;font-size:11.5px;font-weight:700;text-transform:uppercase;
+    .tl-day{position:sticky;top:0;z-index:2;font-size:11.5px;text-transform:uppercase;
       letter-spacing:.05em;color:var(--accent-blue-light);padding:12px 8px 6px;background:rgba(var(--panel-rgb),.92);backdrop-filter:var(--blur-panel)}
     .tl-item{display:flex;gap:12px;padding:9px 10px;border-radius:10px;cursor:pointer;align-items:baseline;
       min-height:var(--touch-min);touch-action:manipulation}

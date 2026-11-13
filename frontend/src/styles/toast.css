@@ -176,7 +176,6 @@
 .toast-prompt-title {
   color: var(--text-primary);
   font-size: 1rem;
-  font-weight: 500;
 }
 
 .toast-prompt-close {
@@ -231,7 +230,6 @@
   padding: 0.625rem 1.25rem;
   border-radius: 6px;
   font-size: 0.9rem;
-  font-weight: 500;
   cursor: pointer;
   transition: all 0.2s ease;
   border: 1px solid rgba(var(--surface-rgb), 0.1);
@@ -266,7 +264,6 @@
 
 .toast-title {
   color: var(--text-primary);
-  font-weight: 600;
   font-size: 0.92rem;
 }
 
@@ -288,7 +285,6 @@
   padding: 0.4rem 0.8rem;
   border-radius: 6px;
   font-size: 0.8rem;
-  font-weight: 600;
   cursor: pointer;
   border: 1px solid rgba(var(--surface-rgb), 0.12);
   background: rgba(var(--surface-rgb), 0.06);
