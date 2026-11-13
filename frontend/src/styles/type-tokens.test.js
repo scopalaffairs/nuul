@@ -80,9 +80,9 @@ describe("sizes, line heights, tracking", () => {
     expect(bad, `write var(--line-height-tight|normal|relaxed|loose), or 1 for an icon or single-line control:\n${bad.join("\n")}`).toEqual([]);
   });
 
-  it("every letter-spacing is the label token", () => {
-    const bad = offenders("letter-spacing", (v) => /^(var\(--tracking-[a-z]+\)|normal|0)$/.test(v));
-    expect(bad, `write var(--tracking-label), or delete it:\n${bad.join("\n")}`).toEqual([]);
+  it("every letter-spacing is a tracking token", () => {
+    const bad = offenders("letter-spacing", (v) => /^(var\(--tracking-[a-z]+\)|normal|inherit|0)$/.test(v));
+    expect(bad, `write var(--tracking-label|ui), or delete it:\n${bad.join("\n")}`).toEqual([]);
   });
 
   it("no JS sets size, line height or tracking outside CSS text", () => {
