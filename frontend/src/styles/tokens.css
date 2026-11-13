@@ -113,7 +113,7 @@
     --accent-rgb: 100, 116, 139;
     --text-primary: #fafafa;
     --text-secondary: #d4d4d8;
-    --text-muted: #71717a;
+    --text-muted: #a1a1aa;
     --surface-rgb: 255, 255, 255;
     --surface-glass: rgba(var(--surface-rgb), 0.05);
     --surface-glass-hover: rgba(var(--surface-rgb), 0.1);
@@ -137,7 +137,7 @@
   --accent-rgb: 100, 116, 139;
   --text-primary: #fafafa;
   --text-secondary: #d4d4d8;
-  --text-muted: #71717a;
+  --text-muted: #a1a1aa;
   --surface-rgb: 255, 255, 255;
   --surface-glass: rgba(var(--surface-rgb), 0.05);
   --surface-glass-hover: rgba(var(--surface-rgb), 0.1);
