@@ -107,36 +107,36 @@ export class CommandPalette {
       display:flex;flex-direction:column;
       padding-top:var(--safe-t);padding-bottom:calc(var(--kb-height) + var(--safe-b))}
     .cmdp-input-row{display:flex;align-items:center;gap:12px;padding:15px 18px;border-bottom:1px solid var(--border-subtle);flex-shrink:0}
-    .cmdp-input-row .cmdp-mag{font-size:16px;opacity:.6}
+    .cmdp-input-row .cmdp-mag{font-size:var(--text-base);opacity:.6}
     .cmdp-input{flex:1;background:none;border:none;outline:none;color:var(--text-primary);
       font-size:var(--text-input-min,16px);font-family:inherit}
     .cmdp-input::placeholder{color:var(--text-muted)}
     .cmdp-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:8px}
-    .cmdp-group{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;
+    .cmdp-group{font-size:var(--text-2xs);text-transform:uppercase;letter-spacing:var(--tracking-label);
       color:var(--text-muted);padding:10px 12px 5px}
     .cmdp-item{display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:9px;cursor:pointer;
       min-height:var(--touch-min)}
     .cmdp-item.cmdp-sel{background:var(--accent-blue);color:#fff}
     .cmdp-ico{width:30px;height:30px;border-radius:7px;background:rgba(var(--surface-rgb),.08);
-      display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0}
+      display:flex;align-items:center;justify-content:center;font-size:var(--text-ui);flex-shrink:0}
     .cmdp-item.cmdp-sel .cmdp-ico{background:rgba(255,255,255,.2)}
     .cmdp-text{flex:1;min-width:0}
     .cmdp-subtitle{display:block;font-size:var(--text-sm);color:var(--text-muted);overflow-wrap:anywhere}
     .cmdp-item.cmdp-sel .cmdp-subtitle{color:rgba(255,255,255,.85)}
-    .cmdp-title{display:block;font-size:14px;font-weight:600;color:var(--text-primary);flex:1;
+    .cmdp-title{display:block;font-size:var(--text-ui);color:var(--text-primary);flex:1;
       white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .cmdp-item.cmdp-sel .cmdp-title{color:#fff}
-    .cmdp-hint{font-size:11.5px;color:var(--text-muted);margin-left:auto;flex-shrink:0}
+    .cmdp-hint{font-size:var(--text-2xs);color:var(--text-muted);margin-left:auto;flex-shrink:0}
     .cmdp-item.cmdp-sel .cmdp-hint{color:rgba(255,255,255,.85)}
-    .cmdp-empty{padding:24px 12px;text-align:center;color:var(--text-muted);font-size:13px}
+    .cmdp-empty{padding:24px 12px;text-align:center;color:var(--text-muted);font-size:var(--text-sm)}
     .cmdp-spin{display:inline-block;width:14px;height:14px;vertical-align:-2px;
       border:2px solid rgba(var(--surface-rgb),.2);border-top-color:var(--accent-blue);border-radius:50%;
       animation:cmdpSpin .6s linear infinite}
     .cmdp-empty .cmdp-spin{margin-right:8px}
     @keyframes cmdpSpin{to{transform:rotate(360deg)}}
     .cmdp-foot{display:none;gap:16px;padding:9px 16px;border-top:1px solid var(--border-subtle);
-      font-size:11px;color:var(--text-muted);flex-shrink:0}
-    .cmdp-foot kbd{font-family:"SF Mono",Monaco,monospace;font-size:10px;background:rgba(var(--surface-rgb),.08);
+      font-size:var(--text-2xs);color:var(--text-muted);flex-shrink:0}
+    .cmdp-foot kbd{font-family:var(--font-mono);font-size:var(--text-2xs);background:rgba(var(--surface-rgb),.08);
       border:1px solid var(--border-subtle);border-radius:4px;padding:1px 5px}
     @keyframes cmdpFade{from{opacity:0}to{opacity:1}}
     @keyframes cmdpRise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}

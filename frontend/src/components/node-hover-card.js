@@ -70,7 +70,7 @@ function injectStyles() {
   .nhc-card{width:340px;max-width:calc(100vw - 32px);border-radius:14px;padding:14px 16px;
     background:rgba(var(--panel-rgb),0.94);-webkit-backdrop-filter:var(--blur-card);
     backdrop-filter:var(--blur-card);border:1px solid var(--border-subtle);
-    box-shadow:0 12px 40px rgba(0,0,0,0.35);color:var(--text-primary);font-size:13px;line-height:1.5;
+    box-shadow:0 12px 40px rgba(0,0,0,0.35);color:var(--text-primary);font-size:var(--text-sm);line-height:var(--line-height-normal);
     text-align:left}
   @media (min-width:1024px){.nhc-card{background:rgba(var(--panel-rgb),0.7)}}
   @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
@@ -81,30 +81,30 @@ function injectStyles() {
   .nhc-dock{position:absolute;top:16px;right:16px;z-index:5}
   .nhc-head{display:flex;align-items:center;gap:8px;margin-bottom:8px;min-height:20px}
   .nhc-dot{width:9px;height:9px;border-radius:99px;flex-shrink:0}
-  .nhc-intent{font-size:11px;color:var(--accent-blue-light);background:rgba(var(--accent-rgb),0.16);
+  .nhc-intent{font-size:var(--text-2xs);color:var(--accent-blue-light);background:rgba(var(--accent-rgb),0.16);
     border:1px solid rgba(var(--accent-rgb),0.35);padding:1px 8px;border-radius:99px;
     white-space:nowrap;max-width:130px;overflow:hidden;text-overflow:ellipsis}
-  .nhc-meta{font-size:11px;color:var(--text-muted);margin-left:auto;white-space:nowrap}
-  .nhc-title{margin:0 0 6px;font-size:14px;font-weight:600;color:var(--text-primary);line-height:1.35}
-  .nhc-summary{margin:0 0 10px;font-size:12.5px;color:var(--text-secondary);line-height:1.55;
+  .nhc-meta{font-size:var(--text-2xs);color:var(--text-muted);margin-left:auto;white-space:nowrap}
+  .nhc-title{margin:0 0 6px;font-size:var(--text-ui);color:var(--text-primary);line-height:var(--line-height-tight)}
+  .nhc-summary{margin:0 0 10px;font-size:var(--text-xs);color:var(--text-secondary);line-height:var(--line-height-normal);
     display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
   .nhc-summary.nhc-fallback{font-style:italic;color:var(--accent-blue-light)}
   .nhc-tags{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
-  .nhc-tag{font-size:11px;color:var(--accent-blue-light);background:rgba(var(--accent-rgb),0.14);
+  .nhc-tag{font-size:var(--text-2xs);color:var(--accent-blue-light);background:rgba(var(--accent-rgb),0.14);
     padding:1px 8px;border-radius:99px;white-space:nowrap}
   .nhc-conn{border-top:1px solid var(--border-subtle);padding-top:10px}
   .nhc-conn-row{display:flex;align-items:center;gap:8px;margin-bottom:6px}
-  .nhc-conn-k{font-size:11px;color:var(--text-muted);white-space:nowrap}
-  .nhc-conn-type{font-size:11px;color:var(--accent-blue-light);white-space:nowrap}
+  .nhc-conn-k{font-size:var(--text-2xs);color:var(--text-muted);white-space:nowrap}
+  .nhc-conn-type{font-size:var(--text-2xs);color:var(--accent-blue-light);white-space:nowrap}
   .nhc-bar{flex:1;height:4px;border-radius:99px;background:rgba(var(--surface-rgb),0.10);overflow:hidden}
   .nhc-bar > i{display:block;height:100%;border-radius:99px}
-  .nhc-pct{font-size:12px;font-variant-numeric:tabular-nums}
-  .nhc-axis{font-size:11px;color:var(--text-secondary);margin:0 0 4px}
-  .nhc-axis .arrow{color:var(--accent-blue-light);font-weight:600}
-  .nhc-expl{margin:0;font-size:12px;color:var(--text-secondary);font-style:italic;line-height:1.5;
+  .nhc-pct{font-size:var(--text-xs);font-variant-numeric:tabular-nums}
+  .nhc-axis{font-size:var(--text-2xs);color:var(--text-secondary);margin:0 0 4px}
+  .nhc-axis .arrow{color:var(--accent-blue-light)}
+  .nhc-expl{margin:0;font-size:var(--text-xs);color:var(--text-secondary);font-style:italic;line-height:var(--line-height-normal);
     display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
-  .nhc-hint{margin:10px 0 0;font-size:10.5px;color:var(--text-muted)}
-  .nhc-empty{font-size:12px;color:var(--text-muted);font-style:italic;margin:0}`;
+  .nhc-hint{margin:10px 0 0;font-size:var(--text-2xs);color:var(--text-muted)}
+  .nhc-empty{font-size:var(--text-xs);color:var(--text-muted);font-style:italic;margin:0}`;
   const el = document.createElement("style");
   el.id = "nhc-styles";
   el.textContent = css;

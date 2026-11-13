@@ -51,15 +51,15 @@
   border-radius: 8px;
   padding: 0.75rem;
   overflow-x: auto;
-  font-family: "Fira Code", "Courier New", monospace;
-  font-size: 0.85rem;
-  line-height: 1.6;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: var(--line-height-relaxed);
 }
 
 @media (min-width: 640px) {
   .hljs {
     padding: 1rem;
-    font-size: 0.9rem;
+    font-size: var(--text-ui);
   }
 }
 
@@ -78,10 +78,10 @@ pre[data-language]::before {
   padding: 0.2rem 0.5rem;
   background: rgba(var(--surface-rgb), 0.1);
   border-radius: 4px;
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   color: var(--text-secondary);
   text-transform: uppercase;
-  font-family: sans-serif;
+  font-family: var(--font-ui);
 }
 
 pre {
@@ -98,7 +98,7 @@ code:not(.hljs) {
   border: 1px solid rgba(var(--surface-rgb), 0.15);
   border-radius: 4px;
   padding: 0.15rem 0.4rem;
-  font-family: "Fira Code", "Courier New", monospace;
+  font-family: var(--font-mono);
   font-size: 0.9em;
   color: var(--accent-cyan);
 }
@@ -114,13 +114,12 @@ table {
   overflow: hidden;
   background: rgba(var(--surface-rgb), 0.02);
   border-radius: 8px;
-  font-size: 0.9rem;
+  font-size: var(--text-ui);
 }
 
 th {
   background: rgba(var(--accent-rgb), 0.15);
   color: var(--text-primary);
-  font-weight: 600;
   text-align: left;
   padding: 0.5rem 0.75rem;
   border: 1px solid rgba(var(--surface-rgb), 0.1);
@@ -228,7 +227,7 @@ ul[data-type="taskList"] ul[data-type="taskList"] {
   min-height: 300px;
   padding: 1rem;
   color: var(--text-primary);
-  line-height: 1.7;
+  line-height: var(--line-height-relaxed);
 }
 
 @media (min-width: 640px) {

@@ -104,47 +104,47 @@ export class GraphView {
     .gv-head{display:flex;align-items:center;justify-content:space-between;
       padding:14px calc(18px + var(--safe-r)) 14px calc(18px + var(--safe-l));
       border-bottom:1px solid var(--border-subtle);flex-shrink:0;gap:14px}
-    .gv-title{font-size:1.05rem;font-weight:700;color:var(--text-primary);white-space:nowrap}
-    .gv-sub{font-size:12px;color:var(--text-muted);margin-left:10px;font-weight:400}
+    .gv-title{font-size:var(--text-body);color:var(--text-primary);white-space:nowrap}
+    .gv-sub{font-size:var(--text-xs);color:var(--text-muted);margin-left:10px}
     .gv-canvas{flex:1;position:relative;min-height:0}
     .gv-svg{width:100%;height:100%;display:block;cursor:grab;touch-action:none}
     .gv-svg:active{cursor:grabbing}
     .gv-node{cursor:pointer}
     .gv-node .gv-hit{cursor:pointer}
-    .gv-node .gv-node-label{font-size:10.5px;fill:var(--text-secondary);pointer-events:none;user-select:none}
+    .gv-node .gv-node-label{font-size:var(--text-2xs);fill:var(--text-secondary);pointer-events:none;user-select:none}
     /* The node the user picked. A CSS rule rather than another .attr() call in
        _render: presentation attributes lose to stylesheets, so this overrides
        the per-node stroke set there without _render needing to know about
        selection at all. Reuses the centre node's own ring colour, one step
        heavier, so the two read as the same visual language. */
     .gv-node.is-selected .gv-node-circle{stroke:var(--accent-blue-light);stroke-width:3.5;stroke-opacity:.95}
-    .gv-node.is-selected .gv-node-label{fill:var(--text-primary);font-weight:700}
+    .gv-node.is-selected .gv-node-label{fill:var(--text-primary)}
     .gv-chip{position:absolute;right:calc(12px + var(--safe-r));bottom:calc(12px + var(--safe-b));
       min-height:var(--touch-min);padding:0 14px;border-radius:99px;z-index:4;
       background:rgba(var(--panel-rgb),.92);border:1px solid var(--border-subtle);
-      color:var(--text-secondary);font-size:13px;cursor:pointer;touch-action:manipulation}
+      color:var(--text-secondary);font-size:var(--text-sm);cursor:pointer;touch-action:manipulation}
     @media (min-width:640px){.gv-chip{display:none}}
     .gv-hud-sheet{display:flex;flex-direction:column;gap:16px}
     .gv-hud-sheet-stats{display:flex;gap:18px;flex-wrap:wrap}
     .gv-hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
-      color:var(--text-muted);font-size:14px;text-align:center;padding:24px;z-index:2;pointer-events:none}
+      color:var(--text-muted);font-size:var(--text-ui);text-align:center;padding:24px;z-index:2;pointer-events:none}
     .gv-panel{position:absolute;background:rgba(var(--panel-rgb),.82);border:1px solid var(--border-subtle);
       border-radius:10px;backdrop-filter:var(--blur-panel);-webkit-backdrop-filter:var(--blur-panel);
       box-shadow:0 8px 32px rgba(0,0,0,.25);z-index:3}
     .gv-stats{left:16px;bottom:16px;display:flex;gap:18px;padding:12px 16px}
-    .gv-stat .n{font-size:20px;font-weight:800;color:var(--text-primary);line-height:1}
-    .gv-stat .k{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted);margin-top:4px}
+    .gv-stat .n{font-size:var(--text-xl);color:var(--text-primary);line-height:1}
+    .gv-stat .k{font-size:var(--text-2xs);text-transform:uppercase;letter-spacing:var(--tracking-label);color:var(--text-muted);margin-top:4px}
     .gv-legend{right:16px;bottom:16px;max-width:280px;padding:10px 12px;max-height:46vh;overflow:auto}
-    .gv-legend h4{font-size:10px;text-transform:uppercase;letter-spacing:.07em;color:var(--text-muted);margin:0 0 8px;font-weight:700}
+    .gv-legend h4{font-size:var(--text-2xs);text-transform:uppercase;letter-spacing:var(--tracking-label);color:var(--text-muted);margin:0 0 8px}
     .gv-legend-row{display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:6px;cursor:pointer;
-      font-size:12.5px;color:var(--text-secondary);transition:background .12s}
+      font-size:var(--text-xs);color:var(--text-secondary);transition:background .12s}
     @media (hover:hover){.gv-legend-row:hover{background:rgba(var(--surface-rgb),.06)}}
     .gv-legend-row.on{background:rgba(var(--surface-rgb),.10)}
     .gv-legend-row i{width:9px;height:9px;border-radius:99px;flex-shrink:0}
     .gv-legend-row .lbl{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .gv-legend-row .cnt{color:var(--text-muted);font-variant-numeric:tabular-nums}
     .gv-legend-row.sim i{background:${SIMILARITY_COLOR};opacity:.7}
-    .gv-legend-note{font-size:11px;color:var(--text-muted);margin-top:8px;line-height:1.4}`;
+    .gv-legend-note{font-size:var(--text-2xs);color:var(--text-muted);margin-top:8px;line-height:var(--line-height-tight)}`;
     const el = document.createElement("style");
     el.textContent = css;
     document.head.appendChild(el);

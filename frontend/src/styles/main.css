@@ -19,8 +19,25 @@ html {
   background: var(--primary-dark);
 }
 
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
+}
+
+/* Arial and Georgia have no semibold, and a heading's default bold is the one weight the UI keeps out. */
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-weight: 400;
+}
+
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font-ui);
   /* background: linear-gradient(
     135deg,
     var(--primary-dark) 0%,

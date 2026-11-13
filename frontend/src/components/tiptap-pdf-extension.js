@@ -74,16 +74,16 @@ export const PDF = Node.create({
       info.style.cssText = 'flex: 1;';
 
       const filenameDiv = document.createElement('div');
-      filenameDiv.style.cssText = 'font-weight: 600; color: var(--accent-blue); margin-bottom: 0.25rem;';
+      filenameDiv.style.cssText = 'color: var(--accent-blue); margin-bottom: 0.25rem;';
       filenameDiv.textContent = node.attrs.filename;
 
       const typeDiv = document.createElement('div');
-      typeDiv.style.cssText = 'font-size: 0.875rem; color: var(--accent-blue-light);';
+      typeDiv.style.cssText = 'font-size: var(--text-ui); color: var(--accent-blue-light);';
       typeDiv.textContent = 'PDF-Dokument';
 
       const button = document.createElement('div');
       button.className = 'pdf-open-button';
-      button.style.cssText = 'padding: 0.5rem 1rem; background: var(--accent-blue); color: white; border-radius: 6px; font-weight: 500; white-space: nowrap;';
+      button.style.cssText = 'padding: 0.5rem 1rem; background: var(--accent-blue); color: white; border-radius: 6px; white-space: nowrap;';
       button.textContent = 'Öffnen';
 
       info.appendChild(filenameDiv);
