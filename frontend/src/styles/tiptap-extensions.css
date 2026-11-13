@@ -100,7 +100,7 @@ code:not(.hljs) {
   padding: 0.15rem 0.4rem;
   font-family: var(--font-mono);
   font-size: 0.9em;
-  color: var(--accent-blue);
+  color: var(--text-secondary);
 }
 
 /* ============================================
