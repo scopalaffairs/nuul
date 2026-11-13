@@ -207,7 +207,7 @@ export class CanvasView {
     .cv-title{font-size:var(--text-body);color:var(--text-primary);
       white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
     .cv-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
-    .cv-btn{min-height:var(--touch-min);min-width:var(--touch-min);padding:0 16px;border-radius:99px;
+    .cv-btn{min-height:var(--touch-min);min-width:var(--touch-min);padding:0 16px;border-radius:var(--radius-pill);
       background:rgba(var(--panel-rgb),.92);border:1px solid var(--border-subtle);
       color:var(--text-secondary);font-size:var(--text-sm);cursor:pointer;touch-action:manipulation}
     /* touch-action:none so wheel/pinch/drag reach d3.zoom instead of scrolling
@@ -216,7 +216,7 @@ export class CanvasView {
     /* The world and every card move by transform only — never top/left — so
        pans, zooms and drags stay on the compositor. */
     .cv-world{position:absolute;transform-origin:0 0;will-change:transform}
-    .cv-card{position:absolute;width:${CARD_W}px;padding:12px 14px;border-radius:12px;
+    .cv-card{position:absolute;width:${CARD_W}px;padding:12px 14px;border-radius:var(--radius-lg);
       background:rgba(var(--panel-rgb),.92);border:1px solid var(--border-subtle);
       cursor:grab;user-select:none;touch-action:none}
     .cv-card:active{cursor:grabbing}
@@ -225,21 +225,21 @@ export class CanvasView {
       white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:36px}
     .cv-card-snippet{font-size:var(--text-xs);color:var(--text-muted);margin-top:4px;
       display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-    .cv-card-add-work{margin-top:10px;min-height:44px;padding:0 10px;border-radius:8px;
+    .cv-card-add-work{margin-top:10px;min-height:44px;padding:0 10px;border-radius:var(--radius-md);
       border:1px solid var(--border-subtle);background:transparent;color:var(--text-secondary);
       font-size:var(--text-xs);cursor:pointer}
     .cv-card-remove{position:absolute;top:0;right:0;min-width:var(--touch-min);min-height:var(--touch-min);
       border:0;background:transparent;color:var(--text-muted);font-size:var(--text-xs);cursor:pointer;
-      border-radius:0 12px 0 8px}
+      border-radius:0 var(--radius-lg) 0 var(--radius-md)}
     .cv-hint{color:var(--text-muted);font-size:var(--text-ui);text-align:center;padding:24px;
       position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
     .cv-picker{display:flex;flex-direction:column;gap:10px}
-    .cv-pick-input{min-height:var(--touch-min);padding:0 14px;border-radius:10px;
+    .cv-pick-input{min-height:var(--touch-min);padding:0 14px;border-radius:var(--radius-md);
       border:1px solid var(--border-subtle);background:rgba(var(--surface-rgb),.06);
       color:var(--text-primary);font-size:var(--text-input-min,16px)}
     .cv-pick-results{display:flex;flex-direction:column;gap:2px;max-height:50vh;overflow:auto}
     .cv-pick-row{min-height:var(--touch-min);display:flex;align-items:center;gap:8px;
-      padding:6px 10px;border:0;border-radius:8px;background:transparent;text-align:left;
+      padding:6px 10px;border:0;border-radius:var(--radius-md);background:transparent;text-align:left;
       color:var(--text-secondary);font-size:var(--text-ui);cursor:pointer}
     .cv-pick-row small{color:var(--text-muted)}
     .cv-pick-empty{color:var(--text-muted);font-size:var(--text-sm);padding:10px;text-align:center}
@@ -248,7 +248,7 @@ export class CanvasView {
     .cv-board-row{display:flex;align-items:center;gap:6px}
     .cv-board-row .cv-pick-row{flex:1;min-width:0}
     .cv-board-del{min-width:var(--touch-min);min-height:var(--touch-min);border:0;
-      background:transparent;color:var(--text-muted);font-size:var(--text-sm);cursor:pointer;border-radius:8px}
+      background:transparent;color:var(--text-muted);font-size:var(--text-sm);cursor:pointer;border-radius:var(--radius-md)}
     /* The edge layer lives INSIDE .cv-world, so it inherits the camera
        transform: a pan or a zoom moves cards and edges together with no
        recomputation. 1x1 with overflow visible because the world is unbounded

@@ -218,7 +218,6 @@
   border: 0px solid rgba(var(--surface-rgb), 0.1);
   color: var(--text-secondary);
   padding: 0.4rem 0.6rem;
-  /* border-radius: 6px; */
   cursor: pointer;
   transition: all 0.2s ease;
   font-size: var(--text-body);
@@ -329,7 +328,7 @@
 .context-item {
   background: rgba(var(--surface-rgb), 0.03);
   border: 1px solid rgba(var(--surface-rgb), 0.06);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   padding: 0.75rem;
   cursor: pointer;
   transition: all 0.2s ease;
@@ -367,7 +366,7 @@
   border: 1px solid rgba(var(--accent-rgb), 0.2);
   color: var(--accent-blue);
   padding: 0.15rem 0.4rem;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font-size: var(--text-xs);
 }
 
@@ -418,7 +417,7 @@
   border: 1px solid rgba(var(--accent-rgb), 0.2);
   color: var(--accent-blue);
   padding: 0.4rem 0.75rem;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font-size: var(--text-sm);
   cursor: pointer;
   transition: background 0.15s ease, border-color 0.15s ease;
@@ -437,7 +436,7 @@
 
 .context-panel::-webkit-scrollbar-thumb {
   background: rgba(var(--surface-rgb), 0.1);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 
 /* :hover moved to the trailing @media (hover: hover) block. */
@@ -470,7 +469,7 @@
   border: 1px solid rgba(var(--accent-rgb), 0.3);
   color: var(--accent-purple);
   padding: 0.2rem 0.5rem;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font-size: var(--text-2xs);
   line-height: var(--line-height-tight);
 }
@@ -480,7 +479,7 @@
   font-size: var(--text-ui);
   padding: 0.25rem 0.5rem;
   background: rgba(var(--accent-rgb), 0.1);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   border: 1px solid rgba(var(--accent-rgb), 0.2);
 }
 
@@ -495,7 +494,7 @@
   border: 1px solid rgba(var(--surface-rgb), 0.1);
   color: var(--text-secondary);
   padding: 0.3rem 0.6rem;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font-size: var(--text-xs);
   cursor: pointer;
   transition: all 0.2s ease;
@@ -510,7 +509,7 @@
   border: 1px solid rgba(var(--accent-rgb), 0.3);
   color: var(--accent-purple);
   padding: 0.4rem 0.75rem;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   font-size: var(--text-xs);
   margin-bottom: 0.5rem;
   text-transform: uppercase;
@@ -522,7 +521,7 @@
   padding: 0.75rem;
   background: rgba(var(--accent-rgb), 0.08);
   border-left: 3px solid var(--accent-purple);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   color: var(--text-secondary);
   font-size: var(--text-sm);
   line-height: var(--line-height-normal);
@@ -542,7 +541,7 @@
   border: 1px solid rgba(var(--accent-rgb), 0.3);
   color: var(--accent-blue);
   padding: 0.25rem 0.6rem;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font-size: var(--text-2xs);
 }
 
@@ -564,7 +563,7 @@
   color: var(--accent-blue);
   font-size: var(--text-2xs);
   padding: 0.1rem 0.45rem;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   margin-left: 0.4rem;
   vertical-align: middle;
 }
@@ -877,7 +876,7 @@
 .recall-passage mark {
   background: rgba(var(--accent-rgb), 0.25);
   color: inherit;
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   padding: 0 1px;
 }
 

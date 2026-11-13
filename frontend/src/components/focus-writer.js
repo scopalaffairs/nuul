@@ -854,7 +854,7 @@ export class FocusWriter {
         .fw-link-chip{position:fixed;z-index:var(--z-overlay);pointer-events:none;
           background:rgba(17,19,26,0.94);-webkit-backdrop-filter:var(--blur-panel);
           backdrop-filter:var(--blur-panel);border:1px solid rgba(255,255,255,0.14);
-          border-radius:8px;padding:4px 10px;font-size:var(--text-2xs);color:#cbd5e1;
+          border-radius:var(--radius-md);padding:4px 10px;font-size:var(--text-2xs);color:#cbd5e1;
           max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
           box-shadow:var(--shadow-subtle);opacity:0;transition:opacity .12s}
         @media (min-width:1024px){.fw-link-chip{background:rgba(17,19,26,0.7)}}

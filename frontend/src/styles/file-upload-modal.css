@@ -48,7 +48,7 @@
 /* Tablet and up: restore the centred dialog phone made full-screen above. */
 @media (min-width: 640px) {
   .fum-dialog {
-    border-radius: 16px;
+    border-radius: var(--radius-lg);
     width: min(520px, 95vw);
     height: auto;
     max-height: 85vh;
@@ -85,7 +85,7 @@
   color: var(--color-text-muted, var(--text-muted));
   cursor: pointer;
   padding: 0.25rem;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   line-height: 1;
   transition: color 0.15s, background 0.15s;
 }
@@ -96,7 +96,7 @@
 .fum-dropzone {
   margin: 1rem;
   border: 2px dashed rgba(var(--surface-rgb), 0.15);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   padding: 2rem 1.5rem;
   min-height: 160px;
   display: flex;
@@ -138,7 +138,7 @@
   background: rgba(var(--accent-rgb), 0.15);
   border: 1px solid rgba(var(--accent-rgb), 0.3);
   color: var(--accent-blue-light);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   padding: 0.45rem 1rem;
   font-size: var(--text-sm);
   cursor: pointer;
@@ -170,7 +170,7 @@
   gap: 0.6rem;
   background: rgba(var(--surface-rgb), 0.04);
   border: 1px solid rgba(var(--surface-rgb), 0.07);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   padding: 0.5rem 0.75rem;
 }
 
@@ -200,7 +200,7 @@
   color: var(--color-text-muted, var(--text-muted));
   cursor: pointer;
   padding: 0.15rem 0.3rem;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   line-height: 1;
   flex-shrink: 0;
   transition: color 0.15s, background 0.15s;
@@ -243,7 +243,7 @@
 
 .fum-btn {
   border: none;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   padding: 0.5rem 1rem;
   font-size: var(--text-sm);
   cursor: pointer;

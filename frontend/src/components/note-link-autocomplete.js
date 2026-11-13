@@ -49,10 +49,10 @@ export class NoteLinkAutocomplete {
     style.textContent = `
       .nla-dropdown{position:fixed;z-index:var(--z-overlay);display:none;min-width:220px;max-width:340px;
         max-height:240px;overflow-y:auto;background:var(--primary-medium);
-        border:1px solid var(--border-subtle);border-radius:8px;
+        border:1px solid var(--border-subtle);border-radius:var(--radius-md);
         box-shadow:var(--shadow-medium);padding:4px;font-size:var(--text-sm)}
       .nla-dropdown.on{display:block}
-      .nla-item{padding:6px 10px;border-radius:6px;cursor:pointer;color:var(--text-secondary)}
+      .nla-item{padding:6px 10px;border-radius:var(--radius-sm);cursor:pointer;color:var(--text-secondary)}
       /* .active is the keyboard/tap selection state and must stay unguarded;
          only the :hover twin moves behind the pointer query, or a tap on a
          suggestion leaves it highlighted after the dropdown's next open. */

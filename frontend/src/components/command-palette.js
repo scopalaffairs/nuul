@@ -114,10 +114,10 @@ export class CommandPalette {
     .cmdp-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:8px}
     .cmdp-group{font-size:var(--text-2xs);text-transform:uppercase;letter-spacing:var(--tracking-label);
       color:var(--text-muted);padding:10px 12px 5px}
-    .cmdp-item{display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:9px;cursor:pointer;
+    .cmdp-item{display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:var(--radius-md);cursor:pointer;
       min-height:var(--touch-min)}
     .cmdp-item.cmdp-sel{background:var(--accent-blue);color:#fff}
-    .cmdp-ico{width:30px;height:30px;border-radius:7px;background:rgba(var(--surface-rgb),.08);
+    .cmdp-ico{width:30px;height:30px;border-radius:var(--radius-md);background:rgba(var(--surface-rgb),.08);
       display:flex;align-items:center;justify-content:center;font-size:var(--text-ui);flex-shrink:0}
     .cmdp-item.cmdp-sel .cmdp-ico{background:rgba(255,255,255,.2)}
     .cmdp-text{flex:1;min-width:0}
@@ -137,11 +137,11 @@ export class CommandPalette {
     .cmdp-foot{display:none;gap:16px;padding:9px 16px;border-top:1px solid var(--border-subtle);
       font-size:var(--text-2xs);color:var(--text-muted);flex-shrink:0}
     .cmdp-foot kbd{font-family:var(--font-mono);font-size:var(--text-2xs);background:rgba(var(--surface-rgb),.08);
-      border:1px solid var(--border-subtle);border-radius:4px;padding:1px 5px}
+      border:1px solid var(--border-subtle);border-radius:var(--radius-sm);padding:1px 5px}
     @keyframes cmdpFade{from{opacity:0}to{opacity:1}}
     @keyframes cmdpRise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
     @media (min-width:640px){
-      .cmdp{margin-top:11vh;width:min(640px,92vw);height:auto;max-height:none;border-radius:16px;
+      .cmdp{margin-top:11vh;width:min(640px,92vw);height:auto;max-height:none;border-radius:var(--radius-lg);
         padding-top:0;padding-bottom:0}
       .cmdp-list{max-height:54vh}
       .cmdp-item{min-height:auto}

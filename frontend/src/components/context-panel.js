@@ -709,13 +709,13 @@ export class ContextPanel {
       .ctx-thresh-label b{color:var(--accent-blue-light)}
       #ctxThresh{flex:1;accent-color:var(--accent-blue);cursor:pointer}
       .ctx-hidden-note{font-size:var(--text-2xs);color:var(--text-muted);margin-top:6px}
-      .score-bar{display:inline-block;width:46px;height:4px;border-radius:99px;background:var(--surface-glass-hover);
+      .score-bar{display:inline-block;width:46px;height:4px;border-radius:var(--radius-pill);background:var(--surface-glass-hover);
         overflow:hidden;vertical-align:middle;margin-left:6px}
-      .score-bar > i{display:block;height:100%;border-radius:99px}
+      .score-bar > i{display:block;height:100%;border-radius:var(--radius-pill)}
       .ctx-graph-section{margin-top:6px}
       .ctx-mini-graph{display:block;width:100%;height:auto;margin-top:6px;
         background:radial-gradient(circle at 50% 50%,rgba(var(--accent-rgb),.07),transparent 70%);
-        border:1px solid var(--border-subtle);border-radius:12px}
+        border:1px solid var(--border-subtle);border-radius:var(--radius-lg)}
       .ctx-graph-node{cursor:pointer;transition:opacity .15s}
       /* Hover only where a real pointer exists. This node is the mini-graph's
          tap target — it carries the long-press sheet, inside a panel that is a

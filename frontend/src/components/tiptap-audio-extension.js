@@ -37,7 +37,7 @@ export const Audio = Node.create({
   renderHTML({ HTMLAttributes }) {
     return ['audio', mergeAttributes(HTMLAttributes, {
       controls: true,
-      style: 'max-width: 100%; border-radius: 8px; margin: 1rem 0;',
+      style: 'max-width: 100%; border-radius: var(--radius-md); margin: 1rem 0;',
     })];
   },
 

@@ -40,7 +40,7 @@
   border: 1px solid rgba(var(--surface-rgb), 0.1);
   color: var(--text-secondary);
   padding: 0.5rem 0.75rem;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   font-size: var(--text-ui);
   transition: all 0.2s ease;
@@ -91,7 +91,7 @@
   font-size: var(--text-sm);
   color: var(--text-muted);
   padding: 0.25rem 0.75rem;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: rgba(var(--surface-rgb), 0.02);
 }
 
@@ -250,7 +250,7 @@
 .focus-writer-editor img {
   max-width: 100%;
   height: auto;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   margin: 1.5rem 0;
 }
 
@@ -258,7 +258,7 @@
 .focus-writer-editor code {
   background: rgba(var(--surface-rgb), 0.05);
   padding: 0.2rem 0.4rem;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font-family: var(--font-mono);
   font-size: 0.9em;
   color: var(--accent-blue);
@@ -267,7 +267,7 @@
 .focus-writer-editor pre {
   background: rgba(var(--surface-rgb), 0.03);
   padding: 1rem;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   overflow-x: auto;
   margin: 1rem 0;
   border: 1px solid rgba(var(--surface-rgb), 0.1);
@@ -311,7 +311,7 @@
 
 .editor-content::-webkit-scrollbar-thumb {
   background: rgba(var(--surface-rgb), 0.1);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 
 /* :hover moved to the trailing @media (hover: hover) block. */
@@ -332,7 +332,7 @@
   left: 0;
   background: rgba(26, 29, 33, 0.98);
   border: 1px solid rgba(var(--surface-rgb), 0.1);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   padding: 0.5rem;
   min-width: 180px;
   box-shadow: var(--shadow-medium);
@@ -366,7 +366,7 @@
   border: none;
   color: var(--text-secondary);
   padding: 0.6rem 0.75rem;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   font-size: var(--text-ui);
   text-align: left;
@@ -402,7 +402,7 @@
   background: rgba(var(--surface-rgb), 0.1);
   color: var(--text-primary);
   border: 1px solid rgba(var(--surface-rgb), 0.2);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   padding: 0.25rem 0.5rem;
   font-size: var(--text-ui);
   cursor: pointer;
@@ -423,7 +423,7 @@
 .code-block-wrapper pre {
   background: rgba(26, 29, 33, 0.95);
   border: 1px solid rgba(var(--surface-rgb), 0.1);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   padding: 2.5rem 1rem 1rem 1rem;
   overflow-x: auto;
   margin: 0;
@@ -439,7 +439,7 @@
 
 .code-block-wrapper.ProseMirror-selectednode {
   outline: 2px solid var(--accent-blue);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 
 /* Color Picker */
@@ -453,7 +453,7 @@
 .color-btn {
   width: 32px;
   height: 32px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   border: 2px solid rgba(var(--surface-rgb), 0.2);
   cursor: pointer;
   transition: all 0.2s ease;
@@ -474,7 +474,7 @@
   border: none;
   color: var(--text-secondary);
   padding: 0.6rem 0.75rem;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   font-size: var(--text-ui);
   text-align: left;
@@ -493,7 +493,7 @@
   gap: 0.25rem;
   background: rgba(26, 29, 33, 0.98);
   border: 1px solid rgba(var(--surface-rgb), 0.1);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   padding: 0.5rem;
   box-shadow: var(--shadow-medium);
   backdrop-filter: var(--blur-glass);
@@ -504,7 +504,7 @@
   border: 1px solid rgba(var(--surface-rgb), 0.1);
   color: var(--text-secondary);
   padding: 0.4rem 0.6rem;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   font-size: var(--text-sm);
   transition: all 0.2s ease;
@@ -547,7 +547,7 @@
   background: rgba(251, 191, 36, 0.3);
   color: var(--text-primary);
   padding: 0.1rem 0.2rem;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
 }
 
 /* Responsive — mobile-first (min-width). Phone (<640px) rules apply by

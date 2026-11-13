@@ -37,9 +37,9 @@ const topLevel = (v) => {
   return [...parts, cur.trim()];
 };
 
-function offenders(prop, ok) {
+function offenders(prop, ok, label = prop) {
   return SOURCES.flatMap(({ file, text }) =>
-    declarations(text, prop).filter((v) => !ok(v)).map((v) => `${file}: ${prop}: ${v}`),
+    declarations(text, prop).filter((v) => !ok(v)).map((v) => `${file}: ${label}: ${v}`),
   );
 }
 
@@ -52,5 +52,21 @@ describe("shadows", () => {
       bad,
       `A shadow means this layer floats above the page. Floating layers (palette, dialog, sheet, dropdown, popover, toast, hover card) write var(--shadow-medium), or var(--shadow-subtle) for a small popover. Everything else deletes it. A ring is "0 0 0 Npx colour":\n${bad.join("\n")}`,
     ).toEqual([]);
+  });
+});
+
+describe("radii", () => {
+  it("every radius is a step, the header radius, a pill, a circle or zero", () => {
+    const part = /^(var\(--radius-(sm|md|lg|pill)\)|var\(--header-control-radius\)|0|50%|inherit)$/;
+    const bad = offenders("border(?:-(?:top|bottom)-(?:left|right))?-radius", (v) => v.split(/[\s/]+/).every((p) => part.test(p)), "border-radius");
+    expect(
+      bad,
+      `Write var(--radius-sm) for 2-6px, var(--radius-md) for 7-10px, var(--radius-lg) for 12-16px, var(--radius-pill) for a fully rounded end, 50% for a circle:\n${bad.join("\n")}`,
+    ).toEqual([]);
+  });
+
+  it("no JS sets a radius outside CSS text", () => {
+    const bad = MODULES.flatMap((f) => [...strip(read(f)).matchAll(/\bborderRadius\b/g)].map(() => `${f}: borderRadius`));
+    expect(bad, `set it in CSS text with a token:\n${bad.join("\n")}`).toEqual([]);
   });
 });

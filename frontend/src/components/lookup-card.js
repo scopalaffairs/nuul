@@ -44,10 +44,10 @@ function injectLookupStyles() {
   .lkc-term{font-size:var(--text-ui);color:var(--text-primary);flex:1;min-width:0;
     overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .lkc-kind{font-size:var(--text-2xs);text-transform:uppercase;letter-spacing:var(--tracking-label);color:var(--text-muted);
-    border:1px solid var(--border-subtle);padding:1px 7px;border-radius:99px;white-space:nowrap}
+    border:1px solid var(--border-subtle);padding:1px 7px;border-radius:var(--radius-pill);white-space:nowrap}
   .lkc-kind.web{color:#fbbf24;border-color:rgba(251,191,36,.4)}
   .lkc-kind.llm_only{color:#f87171;border-color:rgba(248,113,113,.4)}
-  .lkc-close{width:var(--touch-min);height:var(--touch-min);border-radius:6px;background:transparent;flex-shrink:0;
+  .lkc-close{width:var(--touch-min);height:var(--touch-min);border-radius:var(--radius-sm);background:transparent;flex-shrink:0;
     border:1px solid var(--border-subtle);color:var(--text-muted);font-size:var(--text-xs);cursor:pointer;line-height:1}
   @media (hover:hover){.lkc-close:hover{color:var(--text-primary);background:rgba(var(--surface-rgb),.08)}}
   .lkc-close:active{color:var(--text-primary);background:rgba(var(--surface-rgb),.08)}
@@ -63,12 +63,12 @@ function injectLookupStyles() {
   @keyframes lkcspin{to{transform:rotate(360deg)}}
   .lkc-sources{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
   .lkc-src{font-size:var(--text-2xs);color:var(--accent-blue-light);text-decoration:none;background:rgba(var(--accent-rgb),.12);
-    padding:1px 8px;border-radius:99px;white-space:nowrap}
+    padding:1px 8px;border-radius:var(--radius-pill);white-space:nowrap}
   @media (hover:hover){.lkc-src:hover{background:rgba(var(--accent-rgb),.25)}}
   .lkc-src:active{background:rgba(var(--accent-rgb),.25)}
   .lkc-actions{display:flex;gap:8px;margin-top:10px;padding-top:10px;
     border-top:1px solid var(--border-subtle)}
-  .lkc-btn{flex:1;padding:6px 10px;border-radius:8px;font-size:var(--text-xs);cursor:pointer;
+  .lkc-btn{flex:1;padding:6px 10px;border-radius:var(--radius-md);font-size:var(--text-xs);cursor:pointer;
     background:rgba(var(--surface-rgb),.06);border:1px solid var(--border-subtle);color:var(--text-secondary);
     transition:all .15s;min-height:var(--touch-min)}
   @media (hover:hover){.lkc-btn:hover{background:rgba(var(--surface-rgb),.12)}}

@@ -165,7 +165,7 @@ html, body { overflow-x: hidden; }
 .nav-icon { font-size: var(--text-xl); line-height: 1; }
 .nav-label { font-size: var(--text-2xs); }
 .nav-badge { position: absolute; top: 4px; right: calc(50% - 22px);
-  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px;
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--radius-pill);
   background: var(--accent-blue); color: #fff; font-size: var(--text-2xs);
   display: flex; align-items: center; justify-content: center; }
 .nav-badge[hidden] { display: none; }
@@ -178,12 +178,12 @@ html, body { overflow-x: hidden; }
   max-height: 85dvh; overflow-y: auto; overscroll-behavior: contain;
   padding: 0 calc(0.75rem + var(--safe-r)) calc(0.75rem + var(--safe-b)) calc(0.75rem + var(--safe-l));
   background: var(--primary-medium);
-  border-top-left-radius: 16px; border-top-right-radius: 16px;
+  border-top-left-radius: var(--radius-lg); border-top-right-radius: var(--radius-lg);
   box-shadow: var(--shadow-medium);
   transform: translateY(100%); transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1); }
 .sheet.sheet-on { transform: translateY(0); }
 .sheet-head { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 0 4px; }
-.sheet-grip { width: 36px; height: 4px; border-radius: 99px; background: rgba(var(--surface-rgb), 0.2); }
+.sheet-grip { width: 36px; height: 4px; border-radius: var(--radius-pill); background: rgba(var(--surface-rgb), 0.2); }
 .sheet-title { margin: 0; font-size: var(--text-ui); color: var(--text-primary); }
 .sheet-body { display: flex; flex-direction: column; gap: 4px; padding: 8px 0; }
 .sheet-section { display: flex; flex-direction: column; gap: 4px; }
@@ -193,7 +193,7 @@ html, body { overflow-x: hidden; }
 .sheet-section[data-sheet-section="Danger Zone"] { margin-top: 20px; }
 .sheet-message { order: -1; margin: 0 0 8px; color: var(--text-secondary); font-size: var(--text-ui); text-align: center; }
 .sheet-item { display: flex; align-items: center; gap: 12px;
-  min-height: var(--touch-min); padding: 0 12px; border-radius: 10px;
+  min-height: var(--touch-min); padding: 0 12px; border-radius: var(--radius-md);
   background: rgba(var(--surface-rgb), 0.04); border: 0;
   color: var(--text-primary); font-size: var(--text-input-min); text-align: left;
   cursor: pointer; touch-action: manipulation; }
@@ -223,7 +223,7 @@ body.sheet-open { overflow: hidden; }
   #toggleRail { display: inline-flex; }
   .cmd-pill kbd { display: inline-block; font-family: var(--font-mono); font-size: var(--text-2xs);
     background: rgba(var(--surface-rgb), 0.08); border: 1px solid rgba(var(--surface-rgb), 0.12);
-    border-radius: 5px; padding: 1px 6px; color: var(--text-secondary); }
+    border-radius: var(--radius-sm); padding: 1px 6px; color: var(--text-secondary); }
 
   .editor-area { flex-direction: row; position: relative; }
   #context-panel-container { display: block; position: absolute; right: 0; top: 0; bottom: 0;
@@ -247,7 +247,7 @@ body.sheet-open { overflow: hidden; }
   .app-header-right { display: flex; align-items: center; gap: 12px; }
   .app-header-right .save-status { display: flex; align-items: center; gap: 7px;
     font-size: var(--text-sm); color: var(--text-muted); white-space: nowrap; }
-  .save-status .save-dot { width: 7px; height: 7px; border-radius: 99px;
+  .save-status .save-dot { width: 7px; height: 7px; border-radius: var(--radius-pill);
     background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.18); }
   .save-status.saving .save-dot { background: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.18); }
   .save-status.dirty .save-dot { background: var(--text-muted); box-shadow: none; }

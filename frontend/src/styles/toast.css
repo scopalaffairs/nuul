@@ -41,7 +41,7 @@
   padding: 0.875rem 1.25rem;
   background: rgba(var(--panel-rgb), 0.98);
   border: 1px solid rgba(var(--surface-rgb), 0.1);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   box-shadow: var(--shadow-medium);
   backdrop-filter: var(--blur-glass);
   min-width: auto;
@@ -151,7 +151,7 @@
 .toast-prompt {
   background: rgba(var(--panel-rgb), 0.98);
   border: 1px solid rgba(var(--surface-rgb), 0.1);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-medium);
   min-width: auto;
   max-width: calc(100vw - 2rem);
@@ -201,7 +201,7 @@
   border: 1px solid rgba(var(--surface-rgb), 0.1);
   color: var(--text-primary);
   padding: 0.75rem 1rem;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   font-size: var(--text-base);
   outline: none;
   transition: all 0.2s ease;
@@ -228,7 +228,7 @@
 
 .toast-prompt-btn {
   padding: 0.625rem 1.25rem;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   font-size: var(--text-ui);
   cursor: pointer;
   transition: all 0.2s ease;
@@ -283,7 +283,7 @@
 .toast-action-btn {
   min-height: var(--touch-min);
   padding: 0.4rem 0.8rem;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   font-size: var(--text-sm);
   cursor: pointer;
   border: 1px solid rgba(var(--surface-rgb), 0.12);

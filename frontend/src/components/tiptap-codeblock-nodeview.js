@@ -17,7 +17,7 @@ function injectRunnerStyles() {
   const st = document.createElement('style');
   st.textContent = `
     .code-block-toolbar{display:flex;align-items:center;gap:8px}
-    .code-run-btn{display:none;align-items:center;gap:5px;padding:2px 10px;border-radius:6px;
+    .code-run-btn{display:none;align-items:center;gap:5px;padding:2px 10px;border-radius:var(--radius-sm);
       background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.35);color:#4ade80;
       font-size:var(--text-2xs);cursor:pointer;transition:all .15s;line-height:var(--line-height-relaxed)}
     .code-run-btn.on{display:inline-flex}
@@ -25,7 +25,7 @@ function injectRunnerStyles() {
     .code-run-btn:active{background:rgba(34,197,94,.3)}
     .code-run-btn:disabled{opacity:.5;cursor:default}
     .code-run-output{display:none;margin-top:2px;border:1px solid rgba(255,255,255,.10);
-      border-radius:8px;background:rgba(17,19,26,.55);overflow:hidden}
+      border-radius:var(--radius-md);background:rgba(17,19,26,.55);overflow:hidden}
     .code-run-output.on{display:block}
     .code-run-status{display:flex;align-items:center;gap:8px;padding:5px 10px;font-size:var(--text-2xs);
       color:#8b95a5;border-bottom:1px solid rgba(255,255,255,.08)}
@@ -37,7 +37,7 @@ function injectRunnerStyles() {
       font-family:var(--font-mono)}
     .code-run-body .res{color:#94a3b8}
     .code-run-actions{display:flex;gap:8px;padding:6px 10px;border-top:1px solid rgba(255,255,255,.08)}
-    .code-run-actions button{padding:2px 9px;border-radius:6px;font-size:var(--text-2xs);cursor:pointer;
+    .code-run-actions button{padding:2px 9px;border-radius:var(--radius-sm);font-size:var(--text-2xs);cursor:pointer;
       background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#cbd5e1}
     /* Hover only where a real pointer exists — these are run/insert buttons a
        phone user taps, and an unguarded :hover sticks after the tap. */
