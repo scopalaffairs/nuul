@@ -690,10 +690,10 @@ export class ContextPanel {
     if (frac == null || isNaN(frac)) return "";
     const pct = Math.round(frac * 100);
     const color =
-      pct >= 70 ? "#22c55e"
+      pct >= 70 ? "var(--success-color)"
       : pct >= 40 ? "var(--accent-blue-light)"
-      : pct >= 20 ? "#f59e0b"
-      : "#ef4444";
+      : pct >= 20 ? "var(--warning-color)"
+      : "var(--error-color)";
     return `<div class="item-score" style="color:${color}">${pct}%
       <span class="score-bar"><i style="width:${Math.max(pct, 4)}%;background:${color}"></i></span></div>`;
   }
@@ -792,7 +792,7 @@ export class ContextPanel {
     return `
       <div class="context-section deep-connections-section">
         ${this._sectionHead(
-          `<span style="margin-right:0.4rem;color:var(--accent-purple)">${icon("brain")}</span>
+          `<span style="margin-right:0.4rem;color:var(--accent-blue)">${icon("brain")}</span>
           Tiefe Verbindungen
           <span class="deep-count-badge">${deepConnections.length}</span>`,
           "deep"
@@ -1145,7 +1145,7 @@ export class ContextPanel {
     if (neighbors.length === 0) return "";
 
     const cx = 160, cy = 140, R = 92;
-    const color = (w) => (w >= 0.7 ? "#22c55e" : w >= 0.4 ? "var(--accent-blue-light)" : "var(--accent-blue)");
+    const color = (w) => (w >= 0.7 ? "var(--success-color)" : w >= 0.4 ? "var(--accent-blue-light)" : "var(--accent-blue)");
     let lines = "";
     let dots = "";
     let labels = "";

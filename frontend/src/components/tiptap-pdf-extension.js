@@ -83,7 +83,7 @@ export const PDF = Node.create({
 
       const button = document.createElement('div');
       button.className = 'pdf-open-button';
-      button.style.cssText = 'padding: 0.5rem 1rem; background: var(--accent-blue); color: white; border-radius: var(--radius-sm); white-space: nowrap;';
+      button.style.cssText = 'padding: 0.5rem 1rem; background: var(--accent-blue); color: var(--on-accent); border-radius: var(--radius-sm); white-space: nowrap;';
       button.textContent = 'Öffnen';
 
       info.appendChild(filenameDiv);

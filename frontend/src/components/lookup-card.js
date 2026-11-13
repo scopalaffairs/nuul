@@ -45,8 +45,8 @@ function injectLookupStyles() {
     overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .lkc-kind{font-size:var(--text-2xs);text-transform:uppercase;letter-spacing:var(--tracking-label);color:var(--text-muted);
     border:1px solid var(--border-subtle);padding:1px 7px;border-radius:var(--radius-pill);white-space:nowrap}
-  .lkc-kind.web{color:#fbbf24}
-  .lkc-kind.llm_only{color:#f87171}
+  .lkc-kind.web{color:var(--warning-color)}
+  .lkc-kind.llm_only{color:var(--error-color)}
   .lkc-close{width:var(--touch-min);height:var(--touch-min);border-radius:var(--radius-sm);background:transparent;flex-shrink:0;
     border:1px solid var(--border-subtle);color:var(--text-muted);font-size:var(--text-xs);cursor:pointer;line-height:1}
   @media (hover:hover){.lkc-close:hover{color:var(--text-primary);background:rgba(var(--surface-rgb),.08)}}
@@ -77,7 +77,7 @@ function injectLookupStyles() {
   @media (hover:hover){.lkc-btn.primary:hover{background:rgba(var(--accent-rgb),.35)}}
   .lkc-btn.primary:active{background:rgba(var(--accent-rgb),.35)}
   .lkc-btn:disabled{opacity:.5;cursor:default}
-  .lkc-saved{font-size:var(--text-2xs);color:#22c55e;margin-top:8px}
+  .lkc-saved{font-size:var(--text-2xs);color:var(--success-color);margin-top:8px}
   @media (min-width:640px){
     .lkc-btn{min-height:auto}
     .lkc-close{width:24px;height:24px}
@@ -153,7 +153,7 @@ export class LookupCard {
       this._position(anchorRect); // re-clamp with real height
     } catch (err) {
       this.el.querySelector(".lkc-loading").outerHTML =
-        `<p class="lkc-body" style="color:#f87171">Nachschlagen fehlgeschlagen: ${this._esc(err.message)}</p>`;
+        `<p class="lkc-body" style="color:var(--error-color)">Nachschlagen fehlgeschlagen: ${this._esc(err.message)}</p>`;
     }
   }
 
@@ -178,7 +178,7 @@ export class LookupCard {
       const loading = body.querySelector(".lkc-loading");
       if (loading) {
         loading.outerHTML =
-          `<p class="lkc-body" style="color:#f87171">Nachschlagen fehlgeschlagen: ${this._esc(err.message)}</p>`;
+          `<p class="lkc-body" style="color:var(--error-color)">Nachschlagen fehlgeschlagen: ${this._esc(err.message)}</p>`;
       }
     }
   }

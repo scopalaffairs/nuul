@@ -57,7 +57,7 @@ for (const [g, files] of Object.entries(groups)) {
   let all = [];
   for (const f of files) {
     const txt = read(f);
-    const hits = [...txt.matchAll(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b(?![0-9a-zA-Z])|rgba?\(\s*\d[^)]*\)|hsla?\(\s*\d[^)]*\)/g)].map((m) => m[0].toLowerCase().replace(/\s+/g, ""))
+    const hits = [...txt.matchAll(/(?<![&\w])#[0-9a-fA-F]{6}\b|(?<![&\w])#[0-9a-fA-F]{3}\b(?![0-9a-zA-Z])|rgba?\(\s*\d[^)]*\)|hsla?\(\s*\d[^)]*\)/g)].map((m) => m[0].toLowerCase().replace(/\s+/g, ""))
       .filter((v) => !/^#\d{3}$/.test(v) || /color|background|fill|stroke|border/.test(txt));
     if (hits.length) per.push([path.basename(f), hits.length]);
     all = all.concat(hits);

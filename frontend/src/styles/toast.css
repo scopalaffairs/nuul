@@ -78,7 +78,7 @@
 }
 
 .toast-success .icon {
-  color: #10b981;
+  color: var(--success-color);
 }
 
 .toast-error {
@@ -86,7 +86,7 @@
 }
 
 .toast-error .icon {
-  color: #ef4444;
+  color: var(--error-color);
 }
 
 .toast-warning {
@@ -94,7 +94,7 @@
 }
 
 .toast-warning .icon {
-  color: #f59e0b;
+  color: var(--warning-color);
 }
 
 .toast-info {
@@ -127,7 +127,7 @@
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(0, 0, 0, 0.6);
+  background: var(--scrim);
   backdrop-filter: var(--blur-scrim);
   z-index: var(--z-prompt);
   display: flex;
@@ -244,7 +244,7 @@
 
 .toast-prompt-confirm {
   background: var(--accent-blue);
-  color: white;
+  color: var(--on-accent);
   border-color: transparent;
 }
 
@@ -296,7 +296,7 @@
 
 .toast-action-btn.primary {
   background: var(--accent-blue);
-  color: #fff;
+  color: var(--on-accent);
   border-color: transparent;
 }
 
@@ -352,7 +352,7 @@
 
   .toast-action-btn:hover {
     background: rgba(var(--surface-rgb), 0.12);
-    color: #fff;
+    color: var(--text-primary);
   }
 
   .toast-action-btn.primary:hover {
@@ -381,7 +381,7 @@
 
 .toast-action-btn:active {
   background: rgba(var(--surface-rgb), 0.16);
-  color: #fff;
+  color: var(--text-primary);
 }
 
 .toast-action-btn.primary:active {

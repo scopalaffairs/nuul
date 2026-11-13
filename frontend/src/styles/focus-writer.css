@@ -61,11 +61,11 @@
 .toolbar-btn.primary {
   background: var(--accent-blue);
   border-color: transparent;
-  color: white;
+  color: var(--on-accent);
 }
 
 .toolbar-btn.danger {
-  color: #f87171;
+  color: var(--error-color);
 }
 
 .toolbar-btn:disabled {
@@ -102,7 +102,7 @@
 }
 
 .save-indicator.unsaved .status-dot {
-  background: #f59e0b;
+  background: var(--warning-color);
   animation: pulse 2s ease-in-out infinite;
 }
 
@@ -112,11 +112,11 @@
 }
 
 .save-indicator.saved .status-dot {
-  background: #10b981;
+  background: var(--success-color);
 }
 
 .save-indicator.error .status-dot {
-  background: #ef4444;
+  background: var(--error-color);
   animation: pulse 0.5s ease-in-out 3;
 }
 
@@ -329,7 +329,7 @@
   position: absolute;
   top: calc(100% + 0.5rem);
   left: 0;
-  background: rgba(26, 29, 33, 0.98);
+  background: rgba(var(--panel-rgb), 0.98);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   padding: 0.5rem;
@@ -420,7 +420,7 @@
 }
 
 .code-block-wrapper pre {
-  background: rgba(26, 29, 33, 0.95);
+  background: var(--code-bg);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   padding: 2.5rem 1rem 1rem 1rem;
@@ -490,7 +490,7 @@
   display: flex;
   align-items: center;
   gap: 0.25rem;
-  background: rgba(26, 29, 33, 0.98);
+  background: rgba(var(--panel-rgb), 0.98);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   padding: 0.5rem;
@@ -543,7 +543,7 @@
 
 /* Highlight */
 .focus-writer-editor mark {
-  background: rgba(251, 191, 36, 0.3);
+  background: color-mix(in srgb, var(--warning-color) 30%, transparent);
   color: var(--text-primary);
   padding: 0.1rem 0.2rem;
   border-radius: var(--radius-sm);
@@ -758,9 +758,9 @@
   }
 
   .toolbar-btn.danger:hover {
-    background: rgba(239, 68, 68, 0.16);
+    background: color-mix(in srgb, var(--error-color) 16%, transparent);
     border-color: color-mix(in srgb, var(--error-color) 40%, transparent);
-    color: #f87171;
+    color: var(--error-color);
   }
 
   .bubble-btn:hover {
@@ -772,7 +772,7 @@
      "moved to the trailing @media (hover: hover) block" marker behind. */
   .focus-writer-editor a:hover {
     text-decoration-color: rgba(var(--accent-rgb), 0.8);
-    color: var(--accent-cyan);
+    color: var(--accent-blue);
   }
 
   .editor-content::-webkit-scrollbar-thumb:hover {
@@ -811,8 +811,8 @@
 }
 
 .toolbar-btn.danger:active {
-  background: rgba(239, 68, 68, 0.22);
-  color: #f87171;
+  background: color-mix(in srgb, var(--error-color) 22%, transparent);
+  color: var(--error-color);
 }
 
 .bubble-btn:active {
@@ -821,7 +821,7 @@
 
 .focus-writer-editor a:active {
   text-decoration-color: rgba(var(--accent-rgb), 0.8);
-  color: var(--accent-cyan);
+  color: var(--accent-blue);
 }
 
 .dropdown-menu button:active {

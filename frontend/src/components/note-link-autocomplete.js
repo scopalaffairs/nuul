@@ -56,8 +56,8 @@ export class NoteLinkAutocomplete {
       /* .active is the keyboard/tap selection state and must stay unguarded;
          only the :hover twin moves behind the pointer query, or a tap on a
          suggestion leaves it highlighted after the dropdown's next open. */
-      .nla-item.active{background:var(--accent-blue);color:#fff}
-      @media (hover:hover){.nla-item:hover{background:var(--accent-blue);color:#fff}}
+      .nla-item.active{background:var(--accent-blue);color:var(--on-accent)}
+      @media (hover:hover){.nla-item:hover{background:var(--accent-blue);color:var(--on-accent)}}
       .nla-empty{padding:6px 10px;color:var(--text-muted)}
     `;
     document.head.appendChild(style);

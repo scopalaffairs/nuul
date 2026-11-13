@@ -47,7 +47,7 @@ export function formatCardDate(iso) {
   return d.toLocaleDateString("de-DE", { day: "numeric", month: "short", year: "numeric" });
 }
 
-const weightColor = (w) => (w >= 0.7 ? "#22c55e" : w >= 0.4 ? "var(--accent-blue-light)" : "var(--accent-blue)");
+const weightColor = (w) => (w >= 0.7 ? "var(--success-color)" : w >= 0.4 ? "var(--accent-blue-light)" : "var(--accent-blue)");
 
 let stylesInjected = false;
 /** Shared glass-card base styles (.nhc-card) — also used by LookupCard. */

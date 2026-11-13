@@ -47,7 +47,7 @@
    ============================================ */
 
 .hljs {
-  background: rgba(0, 0, 0, 0.3) !important;
+  background: transparent !important;
   border-radius: var(--radius-md);
   padding: 0.75rem;
   overflow-x: auto;
@@ -86,7 +86,7 @@ pre[data-language]::before {
 
 pre {
   position: relative;
-  background: rgba(0, 0, 0, 0.3);
+  background: var(--surface-glass-hover);
   border-radius: var(--radius-md);
   margin: 1rem 0;
   overflow: visible;
@@ -100,7 +100,7 @@ code:not(.hljs) {
   padding: 0.15rem 0.4rem;
   font-family: var(--font-mono);
   font-size: 0.9em;
-  color: var(--accent-cyan);
+  color: var(--accent-blue);
 }
 
 /* ============================================

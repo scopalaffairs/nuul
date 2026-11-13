@@ -28,7 +28,7 @@
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(0, 0, 0, 0.7);
+  background: var(--scrim);
   backdrop-filter: var(--blur-scrim);
 }
 
@@ -275,7 +275,7 @@
 .tool-btn.active {
   background: var(--accent-blue);
   border-color: var(--accent-blue);
-  color: white;
+  color: var(--on-accent);
 }
 
 /* Mobile-first: the native colour swatch is itself the tap target (no
@@ -416,7 +416,7 @@
 
 .modal-btn.primary {
   background: var(--accent-blue);
-  color: white;
+  color: var(--on-accent);
 }
 
 /* :hover moved to the trailing @media (hover: hover) block. */

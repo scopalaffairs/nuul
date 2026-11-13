@@ -165,13 +165,13 @@ html, body { overflow-x: hidden; }
 .nav-label { font-size: var(--text-2xs); }
 .nav-badge { position: absolute; top: 4px; right: calc(50% - 22px);
   min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--radius-pill);
-  background: var(--accent-blue); color: #fff; font-size: var(--text-2xs);
+  background: var(--accent-blue); color: var(--on-accent); font-size: var(--text-2xs);
   display: flex; align-items: center; justify-content: center; }
 .nav-badge[hidden] { display: none; }
 
 /* ---------- Sheets ---------- */
 .sheet-backdrop { position: fixed; inset: 0; z-index: var(--z-sheet);
-  background: rgba(0, 0, 0, 0.45); }
+  background: var(--scrim); }
 .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: calc(var(--z-sheet) + 1);
   display: flex; flex-direction: column;
   max-height: 85dvh; overflow-y: auto; overscroll-behavior: contain;
@@ -196,7 +196,7 @@ html, body { overflow-x: hidden; }
   background: rgba(var(--surface-rgb), 0.04); border: 0;
   color: var(--text-primary); font-size: var(--text-input-min); text-align: left;
   cursor: pointer; touch-action: manipulation; }
-.sheet-item.danger { color: #f87171; }
+.sheet-item.danger { color: var(--error-color); }
 .sheet-item.danger .sheet-item-icon { color: var(--text-primary); }
 .sheet-item:disabled { opacity: 0.35; cursor: not-allowed; }
 .sheet-item-icon { width: 22px; display: inline-flex; align-items: center; justify-content: center; text-align: center; }
@@ -218,7 +218,7 @@ body.sheet-open { overflow: hidden; }
   .view-seg button { min-height: var(--header-control-height); padding: 0 12px; border-radius: var(--header-control-radius);
     font-size: var(--text-ui); color: var(--text-muted);
     background: transparent; border: none; cursor: pointer; }
-  .view-seg button.seg-on { background: var(--accent-blue); color: #fff; }
+  .view-seg button.seg-on { background: var(--accent-blue); color: var(--on-accent); }
   #toggleRail { display: inline-flex; }
   .cmd-pill kbd { display: inline-block; font-family: var(--font-mono); font-size: var(--text-2xs);
     background: rgba(var(--surface-rgb), 0.08); border: 1px solid var(--border-subtle);
@@ -247,8 +247,8 @@ body.sheet-open { overflow: hidden; }
   .app-header-right .save-status { display: flex; align-items: center; gap: 7px;
     font-size: var(--text-sm); color: var(--text-muted); white-space: nowrap; }
   .save-status .save-dot { width: 7px; height: 7px; border-radius: var(--radius-pill);
-    background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.18); }
-  .save-status.saving .save-dot { background: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.18); }
+    background: var(--success-color); box-shadow: 0 0 0 3px color-mix(in srgb, var(--success-color) 18%, transparent); }
+  .save-status.saving .save-dot { background: var(--warning-color); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warning-color) 18%, transparent); }
   .save-status.dirty .save-dot { background: var(--text-muted); box-shadow: none; }
 
   #context-panel-container { position: static; flex: 0 0 380px; width: 380px; transform: none;

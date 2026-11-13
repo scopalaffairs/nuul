@@ -98,7 +98,7 @@ export class CommandPalette {
     if (stylesInjected) return;
     stylesInjected = true;
     const css = `
-    .cmdp-scrim{position:fixed;inset:0;background:rgba(0,0,0,.5);backdrop-filter:var(--blur-scrim-sm);
+    .cmdp-scrim{position:fixed;inset:0;background:var(--scrim);backdrop-filter:var(--blur-scrim-sm);
       z-index:var(--z-overlay);display:none;align-items:flex-start;justify-content:center}
     .cmdp-scrim.cmdp-on{display:flex;animation:cmdpFade .15s ease}
     .cmdp{margin-top:0;width:100%;height:100dvh;max-height:100dvh;background:rgba(var(--panel-rgb),.98);
@@ -116,18 +116,18 @@ export class CommandPalette {
       color:var(--text-muted);padding:10px 12px 5px}
     .cmdp-item{display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:var(--radius-md);cursor:pointer;
       min-height:var(--touch-min)}
-    .cmdp-item.cmdp-sel{background:var(--accent-blue);color:#fff}
+    .cmdp-item.cmdp-sel{background:var(--accent-blue);color:var(--on-accent)}
     .cmdp-ico{width:30px;height:30px;border-radius:var(--radius-md);background:rgba(var(--surface-rgb),.08);
       display:flex;align-items:center;justify-content:center;font-size:var(--text-ui);flex-shrink:0}
-    .cmdp-item.cmdp-sel .cmdp-ico{background:rgba(255,255,255,.2)}
+    .cmdp-item.cmdp-sel .cmdp-ico{background:color-mix(in srgb, var(--on-accent) 20%, transparent)}
     .cmdp-text{flex:1;min-width:0}
     .cmdp-subtitle{display:block;font-size:var(--text-sm);color:var(--text-muted);overflow-wrap:anywhere}
-    .cmdp-item.cmdp-sel .cmdp-subtitle{color:rgba(255,255,255,.85)}
+    .cmdp-item.cmdp-sel .cmdp-subtitle{color:color-mix(in srgb, var(--on-accent) 85%, transparent)}
     .cmdp-title{display:block;font-size:var(--text-ui);color:var(--text-primary);flex:1;
       white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .cmdp-item.cmdp-sel .cmdp-title{color:#fff}
+    .cmdp-item.cmdp-sel .cmdp-title{color:var(--on-accent)}
     .cmdp-hint{font-size:var(--text-2xs);color:var(--text-muted);margin-left:auto;flex-shrink:0}
-    .cmdp-item.cmdp-sel .cmdp-hint{color:rgba(255,255,255,.85)}
+    .cmdp-item.cmdp-sel .cmdp-hint{color:color-mix(in srgb, var(--on-accent) 85%, transparent)}
     .cmdp-empty{padding:24px 12px;text-align:center;color:var(--text-muted);font-size:var(--text-sm)}
     .cmdp-spin{display:inline-block;width:14px;height:14px;vertical-align:-2px;
       border:2px solid var(--border-subtle);border-top-color:var(--accent-blue);border-radius:50%;

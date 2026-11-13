@@ -372,7 +372,7 @@
 
 .item-score {
   font-size: var(--text-sm);
-  color: var(--accent-cyan);
+  color: var(--accent-blue);
 }
 
 /* Image Items */
@@ -402,7 +402,7 @@
 
 .connection-strength {
   font-size: var(--text-sm);
-  color: var(--accent-purple);
+  color: var(--accent-blue);
 }
 
 /* Tags Section */
@@ -466,7 +466,7 @@
 .reason-badge {
   background: rgba(var(--accent-rgb), 0.15);
   border: 1px solid var(--border-subtle);
-  color: var(--accent-purple);
+  color: var(--accent-blue);
   padding: 0.2rem 0.5rem;
   border-radius: var(--radius-sm);
   font-size: var(--text-2xs);
@@ -474,7 +474,7 @@
 }
 
 .kb-score {
-  color: var(--accent-purple);
+  color: var(--accent-blue);
   font-size: var(--text-ui);
   padding: 0.25rem 0.5rem;
   background: rgba(var(--accent-rgb), 0.1);
@@ -506,7 +506,7 @@
   display: inline-block;
   background: rgba(var(--accent-rgb), 0.12);
   border: 1px solid var(--border-subtle);
-  color: var(--accent-purple);
+  color: var(--accent-blue);
   padding: 0.4rem 0.75rem;
   border-radius: var(--radius-sm);
   font-size: var(--text-xs);
@@ -519,7 +519,7 @@
   margin: 0.75rem 0;
   padding: 0.75rem;
   background: rgba(var(--accent-rgb), 0.08);
-  border-left: 3px solid var(--accent-purple);
+  border-left: 3px solid var(--accent-blue);
   border-radius: var(--radius-sm);
   color: var(--text-secondary);
   font-size: var(--text-sm);

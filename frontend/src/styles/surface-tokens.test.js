@@ -81,3 +81,59 @@ describe("lines", () => {
     ).toEqual([]);
   });
 });
+
+/**
+ * Colours that encode data or that the user picks, not chrome. Each module keeps
+ * them in one named table. Everything else uses a token.
+ */
+const COLOUR_DATA = {
+  "src/components/cluster-colors.js": "cluster colours of the graph",
+  "src/components/graph-semantics.js": "edge-type palette of the graph",
+  "src/components/focus-writer.js": "TEXT_COLORS, the text colour the user picks",
+  "src/components/drawing-modal.js": "PAPER, the exported drawing's ground and ink",
+  "src/components/tiptap-codeblock-nodeview.js": "TERM, the output panel colours, dark in both themes like the code block",
+};
+
+describe("colours", () => {
+  const LITERAL = /(?<![&\w])#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?)\(\s*\d/gi;
+  const hits = (files) =>
+    files.flatMap((f) => {
+      const text = strip(read(f));
+      return [...text.matchAll(LITERAL)].map((m) => `${f}: ${m[0]}`);
+    });
+
+  it("no literal colour in a linked sheet", () => {
+    const bad = hits(SHEETS);
+    expect(
+      bad,
+      `Status colours are var(--success-color|error-color|warning-color), a tint is color-mix(in srgb, var(--error-color) 16%, transparent). Text on an accent fill is var(--on-accent), a dimming backdrop var(--scrim), a surface rgba(var(--panel-rgb), a). Never a hex or rgb():\n${bad.join("\n")}`,
+    ).toEqual([]);
+  });
+
+  it("no literal colour in live JS outside the data tables", () => {
+    const bad = hits(MODULES.filter((f) => !(f in COLOUR_DATA)));
+    expect(bad, `Use the same tokens in CSS text. A colour that is data belongs in a named table in a module listed in COLOUR_DATA:\n${bad.join("\n")}`).toEqual([]);
+  });
+
+  it("the data allowlist names live modules only", () => {
+    expect(Object.keys(COLOUR_DATA).filter((f) => !MODULES.includes(f))).toEqual([]);
+  });
+
+  it("no invented --color-* names and no purple or cyan aliases", () => {
+    const bad = SOURCES.flatMap(({ file, text }) =>
+      [...text.matchAll(/var\(--(color-[a-z-]+|accent-purple|accent-cyan)/g)].map((m) => `${file}: var(--${m[1]}`),
+    );
+    expect(bad, `--color-* is defined nowhere, write the plain token. Use --accent-blue for purple and cyan:\n${bad.join("\n")}`).toEqual([]);
+  });
+});
+
+describe("tokens", () => {
+  it("every token in tokens.css is read somewhere", () => {
+    const tokens = read("src/styles/tokens.css");
+    const haystack = [tokens, ...SOURCES.map((s) => s.text)].join("\n");
+    const dead = [...new Set([...strip(tokens).matchAll(/^\s*(--[a-z0-9-]+)\s*:/gm)].map((m) => m[1]))].filter(
+      (name) => !new RegExp(`${name}(?![a-z0-9-])(?!\\s*:)`).test(haystack),
+    );
+    expect(dead, `Delete these tokens, nothing reads them:\n${dead.join("\n")}`).toEqual([]);
+  });
+});
