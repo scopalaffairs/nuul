@@ -243,7 +243,7 @@ export class TimelineView {
     .tl-hint{text-align:center;font-size:var(--text-2xs);color:var(--text-muted);padding:2px 18px 8px;flex-shrink:0}
     .tl-list{flex:1;overflow-y:auto;padding:4px 18px 32px}
     .tl-list-inner{max-width:920px;margin:0 auto}
-    .tl-day{position:sticky;top:0;z-index:2;font-size:var(--text-2xs);text-transform:uppercase;
+    .tl-day{position:sticky;top:0;z-index:2;font-size:var(--text-xs);text-transform:uppercase;
       letter-spacing:var(--tracking-label);color:var(--accent-blue-light);padding:12px 8px 6px;background:rgba(var(--panel-rgb),.92);backdrop-filter:var(--blur-panel)}
     .tl-item{display:flex;gap:12px;padding:9px 10px;border-radius:var(--radius-md);cursor:pointer;align-items:baseline;
       min-height:var(--touch-min);touch-action:manipulation}
@@ -260,7 +260,7 @@ export class TimelineView {
     .tl-virtualized .tl-item{height:${ROW_HEIGHT}px;overflow:hidden}
     .tl-time{color:var(--text-muted);font-size:var(--text-xs);font-variant-numeric:tabular-nums;flex-shrink:0;width:40px}
     .tl-item-main{min-width:0;flex:1}
-    .tl-item-title{font-size:var(--text-sm);color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .tl-item-title{font-size:var(--text-ui);color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .tl-item-sub{font-size:var(--text-xs);color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
     .tl-item-meta{display:flex;gap:5px;margin-top:4px;flex-wrap:wrap}
     .tl-chip{font-size:var(--text-2xs);color:var(--text-secondary);background:rgba(var(--surface-rgb),.07);border:1px solid var(--border-subtle);

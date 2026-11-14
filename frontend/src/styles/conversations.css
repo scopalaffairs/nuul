@@ -53,7 +53,7 @@
   touch-action: manipulation;
 }
 .cv-row:active { background: rgba(var(--surface-rgb), 0.06); }
-.cv-row-title { font-size: var(--text-base); color: var(--text-primary); overflow-wrap: anywhere; }
+.cv-row-title { font-size: var(--text-ui); color: var(--text-primary); overflow-wrap: anywhere; }
 .cv-row-meta { font-size: var(--text-xs); color: var(--text-muted); }
 
 /* Sticky: a jump lands mid-conversation, and the back arrow and title must stay reachable there.
