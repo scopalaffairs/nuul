@@ -421,18 +421,46 @@ workspace of its own: it is prepended as `<aside class="work-binder">`
 *inside* `#ws-editor`, beside the editor, not a `#workspace-host` entry and
 not a second right panel. It renders the current Work's outline as a
 semantic tree (`role="tree"`/`role="treeitem"`/`aria-level`/`aria-expanded`)
-with monochrome icons from `assets/icons.js`. One pointer drop and every
-keyboard move/indent/outdent action funnel through the same pure tree
-operation, then one `store.mutate` call — never a direct fetch, so removing
-a node from the Binder updates only the Work store and **never** calls
-`/api/messages/*`. Selecting a Binder node routes through `loadNote` to open
-it in the editor and switches the right rail to Work Inspector. The Binder's
-three explicit actions create a new Note for this Work, insert the Note already
-open in the editor, or create a container section. A newly created Note is
-attached exactly once after its first successful save; leaving it before that
-save cancels the pending attachment. Opening a replacement Work is transactional
-from the UI's perspective: if loading the replacement fails, the current Work
-and its Binder remain open.
+with monochrome icons from `assets/icons.js`. It is an outline for reviewing
+and sorting a long Work, so a row is **one line**: 32px from 1024px,
+`--touch-min` below, no resting background or card, the accent tint on the
+selected row only. A node with children, or without a note, is a section
+header (muted, uppercase, caret, count of everything below it) and collapses;
+the collapsed set is a `Set` of node ids on the instance, not persisted, and
+`aria-expanded` follows it. **Actions exist only on the selected row**, as icon
+buttons: "In Abschnitt verschieben" (a sheet listing Oberste Ebene and every
+container except the node's parent and own branch), "Auf Canvas zeigen" (a node
+with a live Note only) and "Aus Werk entfernen". There are no move, indent or
+outdent buttons.
+
+Every structural move, whether a pointer drop, a key or the section sheet,
+goes through the one pure `moveWorkNode(draft, nodeId, operation,
+targetNodeId)` (`up`, `down`, `indent`, `outdent`, `before`, `into`) and
+exactly one `store.mutate` call, never a direct fetch, so removing a node from
+the Binder updates only the Work store and **never** calls `/api/messages/*`.
+The row is the focus target with a roving tabindex, and the keys are the
+WAI-ARIA tree keys: Up/Down/Home/End move the selection through visible rows,
+Right opens a container or enters it, Left closes it or climbs to the parent,
+Enter opens the Note as a click does, Delete and Backspace remove (the trash
+button's path, no confirmation), Alt+Up/Down move among siblings,
+Alt+Left/Right and Tab/Shift+Tab outdent and indent (Tab acts only where there
+is something to move, so it never traps the keyboard). Arrowing selects without
+opening a Note. The shell of the Binder is built once and only rows whose markup
+changed are re-parsed, so focus and scroll survive the store's re-render. At
+1024px and up a one-line footer lists the keys.
+
+`commonTitleSuffix` is display only: a trailing ` - X`, ` – X`, ` — X` or
+` | X` that ends more than half of three or more siblings is hidden in their
+rows (browser-saved Notes all end in the site name). The full title stays in the
+row's `title`/`aria-label` and in the stored `titleOverride`. Selecting a Binder
+node routes through `loadNote` to open it in the editor and switches the right
+rail to Work Inspector. The Binder's three explicit actions create a new Note
+for this Work, insert the Note already open in the editor, or create a
+container section. A newly created Note is attached exactly once after its
+first successful save; leaving it before that save cancels the pending
+attachment. Opening a replacement Work is transactional from the UI's
+perspective: if loading the replacement fails, the current Work and its Binder
+remain open.
 
 **Work Inspector** (`work-inspector.js`) is the right rail's second
 instrument, mounted beside — not replacing — `context-panel.js` inside the
