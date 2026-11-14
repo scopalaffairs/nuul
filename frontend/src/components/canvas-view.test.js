@@ -52,6 +52,37 @@ describe("CanvasView chrome", () => {
   });
 });
 
+describe("CanvasView card actions", () => {
+  const injectedCss = () => [...document.querySelectorAll("style")].map((s) => s.textContent).join("\n");
+
+  it("shows Zum Werk hinzufügen on hover, focus within and the current card only, without leaving the tab order", () => {
+    const view = mountedView();
+    const rule = (sel) => injectedCss().match(new RegExp(`${sel.replace(/[.:]/g, "\\$&")}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+    const css = injectedCss();
+    const outsideHover = css.replace(/@media \(hover:hover\)\{[\s\S]*$/, "");
+    const hoverBlock = css.slice(outsideHover.length);
+
+    // Hidden by opacity: display:none or visibility:hidden would take the button out of keyboard reach.
+    const base = rule(".cv-card-add-work");
+    expect(base).toMatch(/opacity:0/);
+    expect(base).toMatch(/pointer-events:none/);
+    expect(base).not.toMatch(/display:\s*none|visibility:\s*hidden/);
+    // 44px floor below 1024px stays on the button itself.
+    expect(base).toMatch(/min-height:44px/);
+
+    expect(outsideHover).toMatch(/\.cv-card:focus-within \.cv-card-add-work,\s*\.cv-card\.is-current \.cv-card-add-work\{opacity:1;pointer-events:auto\}/);
+    expect(outsideHover, "hover belongs inside @media (hover:hover)").not.toMatch(/\.cv-card:hover \.cv-card-add-work/);
+    expect(hoverBlock).toMatch(/\.cv-card:hover \.cv-card-add-work\{opacity:1;pointer-events:auto\}/);
+
+    view.state.cards.set("n1", { x: 0, y: 0, title: "T", snippet: "" });
+    view._renderCard("n1");
+    const button = view.root.querySelector(".cv-card-add-work");
+    expect(button.tagName).toBe("BUTTON");
+    expect(button.hidden).toBe(false);
+    expect(button.tabIndex).toBe(0);
+  });
+});
+
 const worldTransform = (view) => view.worldEl.style.transform;
 
 describe("CanvasView plane and camera", () => {

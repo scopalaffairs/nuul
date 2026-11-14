@@ -465,7 +465,12 @@ tested seam with no UI action that currently sets it. Binder's "Auf Canvas
 zeigen" switches to the Canvas workspace and calls its public
 `showNote(noteId)`; a Canvas card's "Zum Werk hinzufügen" calls the
 `onAddNoteToWork(noteId, title)` callback the shell injects, which delegates to
-the Binder's `addNote` (and warns when no Work is open) — this adds that Note as a node inside the open Work,
+the Binder's `addNote` (and warns when no Work is open). The button is visible
+only on a hovered card, a card with focus inside, or the selected card
+(`.is-current`, the note open in the editor or the one "Auf Canvas zeigen"
+focused). It is hidden by opacity, not `display: none`, so it stays in the tab
+order and the card keeps its height (the edges are drawn to it). On a device
+without hover only the selected card, or a focused one, shows it. It adds that Note as a node inside the open Work,
 the only mutation a Canvas gesture is allowed to make, and it never touches
 the board's own `workId`. Grep `frontend/src` for `workId` to confirm: every
 writer of that field is a `normalizeWorkId(...)` round-trip of a value

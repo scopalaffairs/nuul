@@ -215,9 +215,15 @@ export class CanvasView {
       white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:36px}
     .cv-card-snippet{font-size:var(--text-xs);color:var(--text-muted);margin-top:4px;
       display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+    /* Hidden by opacity, never display:none: it stays in the tab order, and focus-within
+       shows it. It keeps its box so a card's height, which the edges are drawn to, does
+       not change when the pointer arrives. */
     .cv-card-add-work{margin-top:10px;min-height:44px;padding:0 10px;border-radius:var(--radius-md);
       border:1px solid var(--border-subtle);background:transparent;color:var(--text-secondary);
-      font-size:var(--text-xs);cursor:pointer}
+      font-size:var(--text-xs);cursor:pointer;opacity:0;pointer-events:none;
+      transition:opacity var(--transition-fast,.15s) ease}
+    .cv-card:focus-within .cv-card-add-work,
+    .cv-card.is-current .cv-card-add-work{opacity:1;pointer-events:auto}
     .cv-card-remove{position:absolute;top:0;right:0;min-width:var(--touch-min);min-height:var(--touch-min);
       border:0;background:transparent;color:var(--text-muted);font-size:var(--text-xs);cursor:pointer;
       border-radius:0 var(--radius-md) 0 var(--radius-sm)}
@@ -287,6 +293,7 @@ export class CanvasView {
       .cv-card:hover .cv-conn-handle,
       .cv-card:focus-within .cv-conn-handle,
       .cv-card.is-connecting .cv-conn-handle{opacity:1}
+      .cv-card:hover .cv-card-add-work{opacity:1;pointer-events:auto}
     }`;
     const el = document.createElement("style");
     el.textContent = css;
