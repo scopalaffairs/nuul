@@ -220,10 +220,8 @@ export class CanvasView {
        not change when the pointer arrives. */
     .cv-card-add-work{margin-top:10px;min-height:44px;padding:0 10px;border-radius:var(--radius-md);
       border:1px solid var(--border-subtle);background:transparent;color:var(--text-secondary);
-      font-size:var(--text-xs);cursor:pointer;opacity:0;pointer-events:none;
+      font-size:var(--text-xs);cursor:pointer;
       transition:opacity var(--transition-fast,.15s) ease}
-    .cv-card:focus-within .cv-card-add-work,
-    .cv-card.is-current .cv-card-add-work{opacity:1;pointer-events:auto}
     .cv-card-remove{position:absolute;top:0;right:0;min-width:var(--touch-min);min-height:var(--touch-min);
       border:0;background:transparent;color:var(--text-muted);font-size:var(--text-xs);cursor:pointer;
       border-radius:0 var(--radius-md) 0 var(--radius-sm)}
@@ -293,7 +291,10 @@ export class CanvasView {
       .cv-card:hover .cv-conn-handle,
       .cv-card:focus-within .cv-conn-handle,
       .cv-card.is-connecting .cv-conn-handle{opacity:1}
-      .cv-card:hover .cv-card-add-work{opacity:1;pointer-events:auto}
+      .cv-card-add-work{opacity:0;pointer-events:none}
+      .cv-card:hover .cv-card-add-work,
+      .cv-card:focus-within .cv-card-add-work,
+      .cv-card.is-current .cv-card-add-work{opacity:1;pointer-events:auto}
     }`;
     const el = document.createElement("style");
     el.textContent = css;
@@ -308,7 +309,7 @@ export class CanvasView {
         <div class="workspace-bar-title">${icon(workspaceById("canvas").icon)} <span class="cv-board-name">Canvas</span></div>
         <div class="cv-actions">
           <button class="toolbar-btn" data-act="new" aria-label="Neues Board" title="Neues Board">${icon("plus")}<span class="toolbar-btn-label">Neu</span></button>
-          <button class="toolbar-btn" data-act="boards" aria-label="Board öffnen" title="Gespeicherte Boards">${icon("folder-open")}<span class="toolbar-btn-label">Öffnen</span></button>
+          <button class="toolbar-btn" data-act="boards" aria-label="Board öffnen" title="Board öffnen">${icon("folder-open")}<span class="toolbar-btn-label">Öffnen</span></button>
           <button class="toolbar-btn" data-act="save" aria-label="Board speichern" title="Board speichern">${icon("floppy-disk")}<span class="toolbar-btn-label">Speichern</span></button>
           <button class="toolbar-btn" data-act="add" aria-label="Notiz hinzufügen" title="Notiz hinzufügen">${icon("file-circle-plus")}<span class="toolbar-btn-label">Notiz</span></button>
         </div>

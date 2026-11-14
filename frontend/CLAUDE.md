@@ -446,10 +446,12 @@ The row is the focus target with a roving tabindex, and the keys are the
 WAI-ARIA tree keys: Up/Down/Home/End move the selection through visible rows,
 Right opens a container or enters it, Left closes it or climbs to the parent,
 Enter opens the Note as a click does, Delete and Backspace remove (the trash
-button's path, no confirmation), Alt+Up/Down move among siblings,
-Alt+Left/Right and Tab/Shift+Tab outdent and indent (Tab acts only where there
-is something to move, so it never traps the keyboard). Arrowing selects without
-opening a Note. The shell of the Binder is built once and only rows whose markup
+button's path; a section with entries asks first), Alt+Up/Down move among
+siblings, Alt+Left/Right outdent and indent, M opens the section sheet. Tab is
+left to the browser: a key people use to move around must not save a structural
+change. While one move or removal is being saved, further ones are ignored,
+because the store shows a change only once the server answers. Arrowing selects
+without opening a Note. The shell of the Binder is built once and only rows whose markup
 changed are re-parsed, so focus and scroll survive the store's re-render. At
 1024px and up a one-line footer lists the keys.
 
@@ -498,7 +500,8 @@ only on a hovered card, a card with focus inside, or the selected card
 (`.is-current`, the note open in the editor or the one "Auf Canvas zeigen"
 focused). It is hidden by opacity, not `display: none`, so it stays in the tab
 order and the card keeps its height (the edges are drawn to it). On a device
-without hover only the selected card, or a focused one, shows it. It adds that Note as a node inside the open Work,
+without hover it is always visible: a tap on a card opens the note and leaves
+Canvas, so a button that needed a selected card first would cost a round trip. It adds that Note as a node inside the open Work,
 the only mutation a Canvas gesture is allowed to make, and it never touches
 the board's own `workId`. Grep `frontend/src` for `workId` to confirm: every
 writer of that field is a `normalizeWorkId(...)` round-trip of a value

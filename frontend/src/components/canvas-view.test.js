@@ -64,15 +64,14 @@ describe("CanvasView card actions", () => {
 
     // Hidden by opacity: display:none or visibility:hidden would take the button out of keyboard reach.
     const base = rule(".cv-card-add-work");
-    expect(base).toMatch(/opacity:0/);
-    expect(base).toMatch(/pointer-events:none/);
-    expect(base).not.toMatch(/display:\s*none|visibility:\s*hidden/);
+    expect(base, "without hover the button stays visible").not.toMatch(/opacity:0|pointer-events:none/);
+    expect(css).not.toMatch(/\.cv-card-add-work\{[^}]*(display:\s*none|visibility:\s*hidden)/);
     // 44px floor below 1024px stays on the button itself.
     expect(base).toMatch(/min-height:44px/);
 
-    expect(outsideHover).toMatch(/\.cv-card:focus-within \.cv-card-add-work,\s*\.cv-card\.is-current \.cv-card-add-work\{opacity:1;pointer-events:auto\}/);
     expect(outsideHover, "hover belongs inside @media (hover:hover)").not.toMatch(/\.cv-card:hover \.cv-card-add-work/);
-    expect(hoverBlock).toMatch(/\.cv-card:hover \.cv-card-add-work\{opacity:1;pointer-events:auto\}/);
+    expect(hoverBlock).toMatch(/\.cv-card-add-work\{opacity:0;pointer-events:none\}/);
+    expect(hoverBlock).toMatch(/\.cv-card:hover \.cv-card-add-work,\s*\.cv-card:focus-within \.cv-card-add-work,\s*\.cv-card\.is-current \.cv-card-add-work\{opacity:1;pointer-events:auto\}/);
 
     view.state.cards.set("n1", { x: 0, y: 0, title: "T", snippet: "" });
     view._renderCard("n1");

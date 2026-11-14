@@ -767,7 +767,7 @@ describe("WorkBinder keyboard", () => {
     expect(store.mutate).toHaveBeenCalledTimes(147);
     expect(focused()).toBe("n150");
 
-    const tab = press("Tab");
+    const tab = press("ArrowRight", { altKey: true });
     await settle();
 
     expect(tab.defaultPrevented).toBe(true);
@@ -873,28 +873,34 @@ describe("WorkBinder keyboard", () => {
     expect(focused()).toBe("last");
   });
 
-  it("indents with Tab and outdents with Shift+Tab, and lets Tab leave the tree where there is nothing to move", async () => {
+  it("leaves Tab to the browser, so tabbing through never changes the Work", async () => {
     const store = fakeStore(tree());
     const { binder } = mountBinder({ store });
     binder.selectNode("last");
 
-    const indent = press("Tab");
+    const forward = press("Tab");
+    const back = press("Tab", { shiftKey: true });
     await settle();
-    expect(indent.defaultPrevented).toBe(true);
-    expect(store.work.nodes.find((entry) => entry.nodeId === "last").parentNodeId).toBe("part");
-    const outdent = press("Tab", { shiftKey: true });
-    await settle();
-    expect(outdent.defaultPrevented).toBe(true);
-    expect(store.work.nodes.find((entry) => entry.nodeId === "last").parentNodeId).toBeNull();
-    expect(store.mutate).toHaveBeenCalledTimes(2);
 
-    binder.selectNode("intro");
-    const first = press("Tab");
-    const root = press("Tab", { shiftKey: true });
+    expect(forward.defaultPrevented).toBe(false);
+    expect(back.defaultPrevented).toBe(false);
+    expect(store.mutate).not.toHaveBeenCalled();
+  });
+
+  it("ignores a second move until the first is saved", async () => {
+    const store = fakeStore(tree());
+    let release;
+    const original = store.mutate.getMockImplementation();
+    store.mutate.mockImplementationOnce(async (mutator) => { await new Promise((resolve) => { release = resolve; }); return original(mutator); });
+    const { binder } = mountBinder({ store });
+    binder.selectNode("last");
+
+    press("ArrowUp", { altKey: true });
+    press("ArrowUp", { altKey: true });
+    release();
     await settle();
-    expect(first.defaultPrevented).toBe(false);
-    expect(root.defaultPrevented).toBe(false);
-    expect(store.mutate).toHaveBeenCalledTimes(2);
+
+    expect(store.mutate).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the moved node visible when it lands inside a collapsed container", async () => {
@@ -903,7 +909,7 @@ describe("WorkBinder keyboard", () => {
     rowOf("part").querySelector('[data-action="toggle-node"]').click();
     binder.selectNode("last");
 
-    press("Tab");
+    press("ArrowRight", { altKey: true });
     await settle();
 
     expect(rowOf("part").getAttribute("aria-expanded")).toBe("true");

@@ -412,21 +412,13 @@ export class WorkBinder {
     }
   }
 
-  // WAI-ARIA tree keys on the focused row, plus Tab and Alt+arrows for moving it.
+  // WAI-ARIA tree keys on the focused row, plus Alt+arrows for moving it.
   _handleKeydown(event) {
     const nodeId = event.target.dataset?.nodeId;
     if (!nodeId || event.ctrlKey || event.metaKey) return;
     if (event.altKey) {
       const operation = { ArrowUp: "up", ArrowDown: "down", ArrowRight: "indent", ArrowLeft: "outdent" }[event.key];
       if (!operation) return;
-      event.preventDefault();
-      this._commitMove(nodeId, operation);
-      return;
-    }
-    if (event.key === "Tab") {
-      const operation = event.shiftKey ? "outdent" : "indent";
-      // With nothing to indent or outdent, Tab leaves the tree rather than trapping the keyboard in it.
-      if (!this._canMove(nodeId, operation)) return;
       event.preventDefault();
       this._commitMove(nodeId, operation);
       return;
@@ -456,7 +448,6 @@ export class WorkBinder {
         else goTo(rows.find(({ node }) => node.nodeId === current.node.parentNodeId));
         break;
       case "Enter": this.selectNode(nodeId); break;
-      // Tab indents here, so the row's action buttons are out of keyboard reach without a key of their own.
       case "m":
       case "M": this._moveToSection(nodeId); break;
       case "Delete":
@@ -479,16 +470,20 @@ export class WorkBinder {
       || ordered.slice(0, index).reverse().find((id) => !removed.has(id))
       || null;
     // One keypress on a section would otherwise drop its whole branch from the Work.
+    if (this._saving) return;
     if (removed.size > 1 && !(await confirmAction({
       title: "Abschnitt entfernen?",
       message: `Der Abschnitt und seine ${removed.size - 1} Einträge verschwinden aus dem Werk. Die Notizen selbst bleiben erhalten.`,
       confirmLabel: "Entfernen",
     }))) return;
+    this._saving = true;
     try {
       await this.store.removeNode(nodeId);
     } catch (error) {
       toast.error(`Werk konnte nicht geändert werden: ${error?.message || "Unbekannter Fehler"}`);
       return;
+    } finally {
+      this._saving = false;
     }
     this._selectedNodeId = nextFocus;
     this._render();
@@ -506,7 +501,7 @@ export class WorkBinder {
     const choice = await openSheet({
       title: "In Abschnitt verschieben",
       items: [
-        { id: TOP_LEVEL, iconName: "list-ul", label: "Oberste Ebene" },
+        ...(moving.parentNodeId == null ? [] : [{ id: TOP_LEVEL, iconName: "list-ul", label: "Oberste Ebene" }]),
         ...sections.map(({ node, title }) => ({ id: node.nodeId, iconName: "folder-open", label: title })),
       ],
     });
@@ -518,7 +513,9 @@ export class WorkBinder {
   }
 
   async _commitMove(nodeId, operation, targetNodeId = null) {
-    if (!this._canMove(nodeId, operation, targetNodeId)) return false;
+    // The store shows a change only once the server answers, so a key pressed meanwhile would be judged against the old tree.
+    if (this._saving || !this._canMove(nodeId, operation, targetNodeId)) return false;
+    this._saving = true;
     // Selection and reveal are set before the store notifies, so its one render shows the result.
     this._selectedNodeId = nodeId;
     try {
@@ -529,6 +526,8 @@ export class WorkBinder {
     } catch (error) {
       toast.error(`Werk konnte nicht geändert werden: ${error?.message || "Unbekannter Fehler"}`);
       return false;
+    } finally {
+      this._saving = false;
     }
     this._focusNode(nodeId);
     return true;
@@ -619,7 +618,7 @@ export class WorkBinder {
           </div>` : "";
     return `
       <li class="work-binder-item${container ? " is-container" : ""}${node.noteMissing ? " is-missing" : ""}"
-          role="treeitem" aria-level="${level}" aria-selected="${selected}" aria-label="${name}${container && count ? ` ${count}` : ""}" title="${name}"
+          role="treeitem" aria-level="${level}" aria-selected="${selected}" aria-label="${name}${node.noteMissing ? " Fehlt" : ""}${container && count ? ` ${count}` : ""}" title="${name}"
           ${hasChildren ? `aria-expanded="${expanded}"` : ""} data-node-id="${escapeHtml(node.nodeId)}"
           tabindex="${tabbable ? "0" : "-1"}" draggable="true" style="--binder-level:${level}">
         <div class="work-binder-row">
