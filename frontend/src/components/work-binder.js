@@ -112,6 +112,28 @@ export function moveWorkNode(draft, nodeId, operation, targetNodeId = null) {
   return false;
 }
 
+// The last " - X", " – X", " — X" or " | X" of a title.
+const SITE_SUFFIX = /\s[-–—|]\s+(?=\S)(?!.*\s[-–—|]\s)/;
+
+/**
+ * The site-name segment (separator included, e.g. " - Google Maps") that ends more than half of
+ * the sibling titles, or "" when fewer than three titles are given or none repeats that often.
+ * Display only: the stored title is never shortened. A title that nothing would be left of does
+ * not count toward the suffix.
+ */
+export function commonTitleSuffix(titles) {
+  if (titles.length < 3) return "";
+  const counts = new Map();
+  for (const title of titles) {
+    const hit = SITE_SUFFIX.exec(title);
+    if (!hit || !title.slice(0, hit.index).trim()) continue;
+    const suffix = title.slice(hit.index);
+    counts.set(suffix, (counts.get(suffix) || 0) + 1);
+  }
+  for (const [suffix, count] of counts) if (count * 2 > titles.length) return suffix;
+  return "";
+}
+
 function orderedTree(nodes) {
   const ordered = [];
   const visit = (parentNodeId, level) => {

@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 
 import { AppShell } from "./app-shell.js";
 import { closeAllSheets } from "./sheet.js";
-import { moveWorkNode, WorkBinder } from "./work-binder.js";
+import { commonTitleSuffix, moveWorkNode, WorkBinder } from "./work-binder.js";
 import viewport from "../services/viewport.js";
 
 const { toastError, toastSuccess } = vi.hoisted(() => ({ toastError: vi.fn(), toastSuccess: vi.fn() }));
@@ -537,6 +537,40 @@ describe("moveWorkNode into", () => {
 
     expect(moveWorkNode(draft, "b-child", "into", "b")).toBe(false);
     expect(moveWorkNode(draft, "c", "into", null)).toBe(false);
+  });
+});
+
+describe("commonTitleSuffix", () => {
+  it("returns the segment that ends a majority of the sibling titles", () => {
+    expect(commonTitleSuffix(["Bahnhof - Google Maps", "Markt - Google Maps", "Brücke - Google Maps", "Notiz"]))
+      .toBe(" - Google Maps");
+  });
+
+  it("returns nothing for a minority, and exactly half is not a majority", () => {
+    expect(commonTitleSuffix(["A - Maps", "B - Maps", "C", "D", "E"])).toBe("");
+    expect(commonTitleSuffix(["A - Maps", "B - Maps", "C", "D"])).toBe("");
+  });
+
+  it("returns nothing for fewer than three siblings", () => {
+    expect(commonTitleSuffix(["A - Maps", "B - Maps"])).toBe("");
+    expect(commonTitleSuffix([])).toBe("");
+  });
+
+  it.each([[" - "], [" – "], [" — "], [" | "]])("recognises the separator %j", (separator) => {
+    expect(commonTitleSuffix([`A${separator}Site`, `B${separator}Site`, `C${separator}Site`])).toBe(`${separator}Site`);
+  });
+
+  it("takes the last segment of a title that has several", () => {
+    expect(commonTitleSuffix(["A - B - Maps", "C - Maps", "D | Maps"])).toBe(" - Maps");
+  });
+
+  it("does not treat a hyphen without surrounding spaces as a separator", () => {
+    expect(commonTitleSuffix(["Szelestey-László-Straße", "Vasút-Straße", "Petőfi-Sándor-Straße"])).toBe("");
+  });
+
+  it("does not count a title that would be left empty", () => {
+    expect(commonTitleSuffix([" - Maps", " - Maps", "A - Maps", "B"])).toBe("");
+    expect(commonTitleSuffix([" - Maps", "A - Maps", "B - Maps", "C - Maps"])).toBe(" - Maps");
   });
 });
 
