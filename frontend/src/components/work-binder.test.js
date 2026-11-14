@@ -299,8 +299,9 @@ describe("WorkBinder", () => {
       node(),
       node({ nodeId: "node-2", noteId: "note-2", position: 1, titleOverride: "Schluss" }),
     ]));
-    mountBinder({ store });
+    const { binder } = mountBinder({ store });
 
+    binder.selectNode("node-1");
     document.querySelector('[data-node-id="node-1"] [data-action="remove-node"]').click();
     await vi.waitFor(() => expect(store.removeNode).toHaveBeenCalledWith("node-1"));
 
@@ -314,8 +315,9 @@ describe("WorkBinder", () => {
       node({ nodeId: "child", parentNodeId: "section", position: 0 }),
       node({ nodeId: "after", noteId: "note-2", position: 1, titleOverride: "Schluss" }),
     ]));
-    mountBinder({ store });
+    const { binder } = mountBinder({ store });
 
+    binder.selectNode("section");
     document.querySelector('[data-node-id="section"] [data-action="remove-node"]').click();
 
     await vi.waitFor(() => {
@@ -324,26 +326,19 @@ describe("WorkBinder", () => {
     });
   });
 
-  it("offers keyboard movement beside drag movement and uses one mutation", async () => {
+  it("moves by drag and by keyboard, with no move buttons on any row", () => {
     const store = fakeStore(workWithNodes([
       node({ nodeId: "node-1", position: 0 }),
       node({ nodeId: "node-2", noteId: "note-2", position: 1, titleOverride: "Schluss" }),
     ]));
-    mountBinder({ store });
+    const { binder } = mountBinder({ store });
+    binder.selectNode("node-2");
 
     const second = document.querySelector('[data-node-id="node-2"]');
-    expect(second.querySelector('[data-action="move-up"]')).toBeTruthy();
-    expect(second.querySelector('[data-action="indent"]')).toBeTruthy();
-    expect(second.querySelector('[data-action="outdent"]')).toBeTruthy();
     expect(second.getAttribute("draggable")).toBe("true");
-
-    second.querySelector('[data-action="move-up"]').click();
-    await vi.waitFor(() => {
-      expect(store.mutate).toHaveBeenCalledTimes(1);
-      expect(document.activeElement.closest('[data-node-id]')?.dataset.nodeId).toBe("node-2");
-    });
-
-    expect(store.work.nodes.find((entry) => entry.nodeId === "node-2").position).toBe(0);
+    for (const action of ["move-up", "move-down", "indent", "outdent"]) {
+      expect(document.querySelector(`[data-action="${action}"]`)).toBeNull();
+    }
   });
 
   it("supports Alt+Arrow keyboard reordering through the same mutation path", async () => {
@@ -353,8 +348,7 @@ describe("WorkBinder", () => {
     ]));
     mountBinder({ store });
 
-    const secondLabel = document.querySelector('[data-node-id="node-2"] [data-action="select-node"]');
-    secondLabel.dispatchEvent(new KeyboardEvent("keydown", {
+    document.querySelector('[data-node-id="node-2"]').dispatchEvent(new KeyboardEvent("keydown", {
       key: "ArrowUp", altKey: true, bubbles: true, cancelable: true,
     }));
     await vi.waitFor(() => {
@@ -459,6 +453,208 @@ describe("WorkBinder", () => {
     store.work.title = "Neu geladen";
     store.emit();
     expect(document.querySelector(".work-binder-title").textContent).toBe("Neu geladen");
+  });
+});
+
+function press(key, init = {}) {
+  const target = document.activeElement;
+  const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
+  target.dispatchEvent(event);
+  return event;
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+const rowIds = () => [...document.querySelectorAll("[data-node-id]")].map((row) => row.dataset.nodeId);
+const rowOf = (nodeId) => document.querySelector(`[data-node-id="${nodeId}"]`);
+
+describe("WorkBinder outline", () => {
+  const sectionTree = () => workWithNodes([
+    node({ nodeId: "intro", position: 0, titleOverride: "Einstieg" }),
+    node({ nodeId: "part", noteId: null, position: 1, titleOverride: "Teil" }),
+    node({ nodeId: "part-1", parentNodeId: "part", position: 0, titleOverride: "Erstes" }),
+    node({ nodeId: "part-2", parentNodeId: "part", position: 1, titleOverride: "Zweites" }),
+    node({ nodeId: "last", position: 2, titleOverride: "Schluss" }),
+  ]);
+
+  it("renders 201 nodes with no action group and no move buttons until one row is selected", () => {
+    const nodes = Array.from({ length: 201 }, (_, index) => node({
+      nodeId: `n${index}`, noteId: `note-${index}`, position: index, titleOverride: `Eintrag ${index}`,
+    }));
+    const { binder } = mountBinder({ store: fakeStore(workWithNodes(nodes)) });
+
+    expect(document.querySelectorAll('[role="treeitem"]')).toHaveLength(201);
+    expect(document.querySelectorAll(".work-binder-actions")).toHaveLength(0);
+    expect(document.querySelector(".work-binder").textContent).not.toMatch(/Hoch|Runter|Einrücken|Ausrücken/);
+
+    binder.selectNode("n42");
+
+    const groups = document.querySelectorAll(".work-binder-actions");
+    expect(groups).toHaveLength(1);
+    expect(rowOf("n42").contains(groups[0])).toBe(true);
+    expect(document.querySelector(".work-binder").textContent).not.toMatch(/Hoch|Runter|Einrücken|Ausrücken/);
+  });
+
+  it("gives the selected row labelled icon buttons, and none for a canvas it cannot show", () => {
+    const store = fakeStore(workWithNodes([
+      node({ nodeId: "live", position: 0 }),
+      node({ nodeId: "gone", noteId: "note-2", noteMissing: true, position: 1, titleOverride: null }),
+    ]));
+    const { binder } = mountBinder({ store });
+
+    binder.selectNode("live");
+    const labels = [...rowOf("live").querySelectorAll(".work-binder-actions button")]
+      .map((button) => [button.getAttribute("aria-label"), button.title]);
+    expect(labels).toEqual([["Auf Canvas zeigen", "Auf Canvas zeigen"], ["Aus Werk entfernen", "Aus Werk entfernen"]]);
+    expect(rowOf("live").querySelector(".work-binder-actions svg")).toBeTruthy();
+
+    binder.selectNode("gone");
+    expect([...rowOf("gone").querySelectorAll(".work-binder-actions button")].map((button) => button.dataset.action))
+      .toEqual(["remove-node"]);
+    expect(rowOf("live").querySelector(".work-binder-actions")).toBeNull();
+  });
+
+  it("marks a missing note and keeps it out of the canvas", () => {
+    const store = fakeStore(workWithNodes([node({ nodeId: "gone", noteMissing: true, titleOverride: null })]));
+    mountBinder({ store });
+
+    const row = rowOf("gone");
+    expect(row.classList).toContain("is-missing");
+    expect(row.querySelector(".work-binder-missing").textContent).toBe("Fehlt");
+    expect(row.getAttribute("title")).toBe("Fehlende Notiz");
+  });
+
+  it("shows containers as section rows with a caret and the count of everything below them", () => {
+    const store = fakeStore(workWithNodes([
+      node({ nodeId: "part", noteId: null, position: 0, titleOverride: "Teil" }),
+      node({ nodeId: "chapter", noteId: null, parentNodeId: "part", position: 0, titleOverride: "Kapitel" }),
+      node({ nodeId: "scene", parentNodeId: "chapter", position: 0, titleOverride: "Szene" }),
+      node({ nodeId: "empty", noteId: null, position: 1, titleOverride: "Leer" }),
+      node({ nodeId: "plain", position: 2, titleOverride: "Notiz" }),
+    ]));
+    mountBinder({ store });
+
+    expect(rowOf("part").classList).toContain("is-container");
+    expect(rowOf("part").querySelector(".work-binder-caret")).toBeTruthy();
+    expect(rowOf("part").querySelector(".work-binder-count").textContent).toBe("2");
+    expect(rowOf("chapter").querySelector(".work-binder-count").textContent).toBe("1");
+    expect(rowOf("empty").classList).toContain("is-container");
+    expect(rowOf("empty").querySelector(".work-binder-caret")).toBeNull();
+    expect(rowOf("empty").hasAttribute("aria-expanded")).toBe(false);
+    expect(rowOf("plain").classList).not.toContain("is-container");
+    expect(rowOf("plain").querySelector(".icon-file-lines")).toBeTruthy();
+  });
+
+  it("collapses and expands a container, hiding and showing its rows and reflecting it in aria-expanded", () => {
+    mountBinder({ store: fakeStore(sectionTree()) });
+
+    expect(rowOf("part").getAttribute("aria-expanded")).toBe("true");
+    rowOf("part").querySelector('[data-action="toggle-node"]').click();
+
+    expect(rowIds()).toEqual(["intro", "part", "last"]);
+    expect(rowOf("part").getAttribute("aria-expanded")).toBe("false");
+    expect(rowOf("part").querySelector(".work-binder-count").textContent).toBe("2");
+
+    rowOf("part").querySelector('[data-action="toggle-node"]').click();
+
+    expect(rowIds()).toEqual(["intro", "part", "part-1", "part-2", "last"]);
+    expect(rowOf("part").getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("keeps the collapsed state on the instance, across store changes, and not past a destroy", () => {
+    const store = fakeStore(sectionTree());
+    const { binder } = mountBinder({ store });
+    rowOf("part").querySelector('[data-action="toggle-node"]').click();
+
+    store.work.title = "Umbenannt";
+    store.emit();
+    expect(rowIds()).toEqual(["intro", "part", "last"]);
+
+    binder.destroy();
+    binder.mount(document.getElementById("ws-editor"));
+    expect(rowIds()).toEqual(["intro", "part", "part-1", "part-2", "last"]);
+  });
+
+  it("moves a selection that a collapse hides up to the container, and reveals a node that is selected below one", () => {
+    const { binder } = mountBinder({ store: fakeStore(sectionTree()) });
+    binder.selectNode("part-2");
+
+    rowOf("part").querySelector('[data-action="toggle-node"]').click();
+    expect(rowOf("part").getAttribute("aria-selected")).toBe("true");
+
+    binder.selectNode("part-2");
+    expect(rowIds()).toContain("part-2");
+    expect(rowOf("part").getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("keeps exactly one row in the tab order, the selected one, else the first", () => {
+    const { binder } = mountBinder({ store: fakeStore(sectionTree()) });
+    const tabbable = () => [...document.querySelectorAll('[role="treeitem"][tabindex="0"]')].map((row) => row.dataset.nodeId);
+
+    expect(tabbable()).toEqual(["intro"]);
+    binder.selectNode("last");
+    expect(tabbable()).toEqual(["last"]);
+  });
+
+  it("hides the site name that most siblings share, keeping the full title in title and name", () => {
+    const store = fakeStore(workWithNodes([
+      node({ nodeId: "a", position: 0, titleOverride: "1 Vasút-Straße - Google Maps" }),
+      node({ nodeId: "b", position: 1, titleOverride: "Bahnhof - Google Maps" }),
+      node({ nodeId: "c", position: 2, titleOverride: "Brücke - Google Maps" }),
+      node({ nodeId: "d", position: 3, titleOverride: "Notizen zum Ort" }),
+    ]));
+    mountBinder({ store });
+
+    expect(rowOf("a").querySelector(".work-binder-node-title").textContent).toBe("1 Vasút-Straße");
+    expect(rowOf("a").getAttribute("title")).toBe("1 Vasút-Straße - Google Maps");
+    expect(rowOf("a").getAttribute("aria-label")).toBe("1 Vasút-Straße - Google Maps");
+    expect(rowOf("d").querySelector(".work-binder-node-title").textContent).toBe("Notizen zum Ort");
+    expect(store.work.nodes.find((entry) => entry.nodeId === "a").titleOverride).toBe("1 Vasút-Straße - Google Maps");
+    expect(store.mutate).not.toHaveBeenCalled();
+  });
+
+  it("works out the shared site name per set of siblings", () => {
+    const store = fakeStore(workWithNodes([
+      node({ nodeId: "part", noteId: null, position: 0, titleOverride: "Orte" }),
+      node({ nodeId: "p1", parentNodeId: "part", position: 0, titleOverride: "A - Maps" }),
+      node({ nodeId: "p2", parentNodeId: "part", position: 1, titleOverride: "B - Maps" }),
+      node({ nodeId: "p3", parentNodeId: "part", position: 2, titleOverride: "C - Maps" }),
+      node({ nodeId: "q1", position: 1, titleOverride: "D - Maps" }),
+      node({ nodeId: "q2", position: 2, titleOverride: "E - Maps" }),
+      node({ nodeId: "q3", position: 3, titleOverride: "F" }),
+    ]));
+    mountBinder({ store });
+
+    expect(rowOf("p1").querySelector(".work-binder-node-title").textContent).toBe("A");
+    expect(rowOf("q1").querySelector(".work-binder-node-title").textContent).toBe("D - Maps");
+  });
+
+  it("sets one line per row at --touch-min below 1024px and 32px from there, with the key hint only on desktop", () => {
+    const css = readFileSync(resolve(process.cwd(), "src/styles/work-binder.css"), "utf8");
+    const desktopBody = (() => {
+      const open = css.indexOf("{", css.indexOf("@media (min-width: 1024px)"));
+      let depth = 0;
+      for (let index = open; index < css.length; index += 1) {
+        if (css[index] === "{") depth += 1;
+        if (css[index] === "}") depth -= 1;
+        if (depth === 0) return css.slice(open + 1, index);
+      }
+      return "";
+    })();
+    const style = document.createElement("style");
+    style.dataset.workBinderLayoutTest = "";
+    document.head.appendChild(style);
+    mountBinder({ store: fakeStore(sectionTree()) });
+    const row = document.querySelector(".work-binder-row");
+    const hint = document.querySelector(".work-binder-hint");
+
+    style.textContent = css;
+    expect(getComputedStyle(row).minHeight).toBe("var(--touch-min)");
+    expect(getComputedStyle(hint).display).toBe("none");
+    style.textContent = `${css}\n${desktopBody}`;
+    expect(getComputedStyle(row).minHeight).toBe("32px");
+    expect(getComputedStyle(hint).display).toBe("block");
+    expect(hint.textContent).toBe("↑↓ wählen · ⌥↑↓ verschieben · ⇥ einrücken · ⌫ entfernen");
+    expect(getComputedStyle(document.querySelector(".work-binder-item")).backgroundColor).toMatch(/^(rgba\(0, 0, 0, 0\)|transparent)$/);
   });
 });
 
