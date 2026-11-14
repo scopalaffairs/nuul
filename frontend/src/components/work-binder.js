@@ -200,6 +200,27 @@ function buildOutline(nodes, collapsed) {
   return all;
 }
 
+const SHELL_MARKUP = `
+  <div class="work-binder-header">
+    <div>
+      <span class="work-binder-kicker">Werk</span>
+      <h2 class="work-binder-title"></h2>
+    </div>
+    <button class="work-binder-close" data-action="close-binder" type="button" aria-label="Binder schließen" title="Binder schließen">
+      ${icon("xmark")}
+    </button>
+  </div>
+  <div class="work-binder-create-actions" role="group" aria-label="Werk erweitern">
+    <button data-action="create-work-note" type="button">${icon("file-circle-plus")}<span>Neue Notiz im Werk</span></button>
+    <button data-action="insert-current-note" type="button">${icon("file-lines")}<span>Aktuelle Notiz</span></button>
+    <button data-action="add-container" type="button">${icon("folder-open")}<span>Abschnitt</span></button>
+  </div>
+  <div class="work-binder-body">
+    <ul class="work-binder-tree" role="tree" aria-label="Werkstruktur"></ul>
+    <p class="work-binder-empty">Dieses Werk hat noch keine Einträge.</p>
+  </div>
+  <p class="work-binder-hint">↑↓ wählen · ⌥↑↓ verschieben · ⇥ einrücken · ⌫ entfernen</p>`;
+
 export class WorkBinder {
   constructor({
     store,
@@ -224,6 +245,7 @@ export class WorkBinder {
     this._draggedNodeId = null;
     this._collapsed = new Set();
     this._rows = [];
+    this._rowHtml = new Map();
     this._host = null;
     this._onClick = (event) => this._handleClick(event);
     this._onKeydown = (event) => this._handleKeydown(event);
@@ -240,6 +262,7 @@ export class WorkBinder {
     this.root = document.createElement("aside");
     this.root.className = "work-binder";
     this.root.setAttribute("aria-label", "Werk-Binder");
+    this.root.innerHTML = SHELL_MARKUP;
     host.prepend(this.root);
     host.classList.add("has-work-binder");
     this._host = host;
@@ -260,6 +283,7 @@ export class WorkBinder {
     this._selectedNodeId = null;
     this._draggedNodeId = null;
     this._collapsed.clear();
+    this._rowHtml = new Map();
   }
 
   show() {
@@ -382,19 +406,58 @@ export class WorkBinder {
     }
   }
 
+  // WAI-ARIA tree keys on the focused row, plus Tab and Alt+arrows for moving it.
   _handleKeydown(event) {
-    if (!event.altKey) return;
-    const item = event.target.closest("[data-node-id]");
-    if (!item) return;
-    const operation = {
-      ArrowUp: "up",
-      ArrowDown: "down",
-      ArrowRight: "indent",
-      ArrowLeft: "outdent",
-    }[event.key];
-    if (!operation) return;
+    const nodeId = event.target.dataset?.nodeId;
+    if (!nodeId || event.ctrlKey || event.metaKey) return;
+    if (event.altKey) {
+      const operation = { ArrowUp: "up", ArrowDown: "down", ArrowRight: "indent", ArrowLeft: "outdent" }[event.key];
+      if (!operation) return;
+      event.preventDefault();
+      this._commitMove(nodeId, operation);
+      return;
+    }
+    if (event.key === "Tab") {
+      const operation = event.shiftKey ? "outdent" : "indent";
+      // With nothing to indent or outdent, Tab leaves the tree rather than trapping the keyboard in it.
+      if (!this._canMove(nodeId, operation)) return;
+      event.preventDefault();
+      this._commitMove(nodeId, operation);
+      return;
+    }
+    if (event.shiftKey) return;
+    const rows = this._rows;
+    const index = rows.findIndex(({ node }) => node.nodeId === nodeId);
+    const current = rows[index];
+    if (!current) return;
+    const goTo = (row) => {
+      if (!row) return;
+      this._selectedNodeId = row.node.nodeId;
+      this._render();
+      this._focusNode(row.node.nodeId);
+    };
+    switch (event.key) {
+      case "ArrowDown": goTo(rows[index + 1]); break;
+      case "ArrowUp": goTo(rows[index - 1]); break;
+      case "Home": goTo(rows[0]); break;
+      case "End": goTo(rows[rows.length - 1]); break;
+      case "ArrowRight":
+        if (current.hasChildren && !current.expanded) this._setExpanded(nodeId, true);
+        else if (current.hasChildren) goTo(rows[index + 1]);
+        break;
+      case "ArrowLeft":
+        if (current.hasChildren && current.expanded) this._setExpanded(nodeId, false);
+        else goTo(rows.find(({ node }) => node.nodeId === current.node.parentNodeId));
+        break;
+      case "Enter": this.selectNode(nodeId); break;
+      case "Delete":
+      case "Backspace":
+        // Held down, the key would remove the next row as soon as focus lands on it.
+        if (!event.repeat) this._removeNode(nodeId);
+        break;
+      default: return;
+    }
     event.preventDefault();
-    this._commitMove(item.dataset.nodeId, operation);
   }
 
   async _removeNode(nodeId) {
@@ -419,19 +482,18 @@ export class WorkBinder {
 
   async _commitMove(nodeId, operation, targetNodeId = null) {
     if (!this._canMove(nodeId, operation, targetNodeId)) return false;
+    // Selection and reveal are set before the store notifies, so its one render shows the result.
+    this._selectedNodeId = nodeId;
     await this.store.mutate((draft) => {
       moveWorkNode(draft, nodeId, operation, targetNodeId);
+      this._reveal(nodeId, draft.nodes);
     });
-    this._selectedNodeId = nodeId;
-    this._reveal(nodeId);
-    this._render();
     this._focusNode(nodeId);
     return true;
   }
 
   /** Opens every container above the node, so a selected or moved node is never hidden. */
-  _reveal(nodeId) {
-    const nodes = this.store.work?.nodes || [];
+  _reveal(nodeId, nodes = this.store.work?.nodes || []) {
     let node = nodes.find((entry) => entry.nodeId === nodeId);
     for (let hops = 0; node?.parentNodeId != null && hops < nodes.length; hops += 1) {
       this._collapsed.delete(node.parentNodeId);
@@ -470,35 +532,33 @@ export class WorkBinder {
     const isShown = (nodeId) => rows.some(({ node }) => node.nodeId === nodeId);
     // The one row in the tab order: the selected row, else the first.
     const tabbableId = isShown(selectedId) ? selectedId : rows[0]?.node.nodeId;
-    // The list is rebuilt wholesale, so what the user was doing in it is put back afterwards.
-    const scrollTop = this.root.querySelector(".work-binder-body")?.scrollTop ?? 0;
     const focusedId = this.root.contains(document.activeElement)
       ? document.activeElement.closest("[data-node-id]")?.dataset.nodeId
       : null;
-    this.root.innerHTML = `
-      <div class="work-binder-header">
-        <div>
-          <span class="work-binder-kicker">Werk</span>
-          <h2 class="work-binder-title">${escapeHtml(work?.title || "Kein Werk geöffnet")}</h2>
-        </div>
-        <button class="work-binder-close" data-action="close-binder" type="button" aria-label="Binder schließen" title="Binder schließen">
-          ${icon("xmark")}
-        </button>
-      </div>
-      <div class="work-binder-create-actions" role="group" aria-label="Werk erweitern">
-        <button data-action="create-work-note" type="button">${icon("file-circle-plus")}<span>Neue Notiz im Werk</span></button>
-        <button data-action="insert-current-note" type="button">${icon("file-lines")}<span>Aktuelle Notiz</span></button>
-        <button data-action="add-container" type="button">${icon("folder-open")}<span>Abschnitt</span></button>
-      </div>
-      <div class="work-binder-body">
-        ${rows.length ? `
-          <ul class="work-binder-tree" role="tree" aria-label="Werkstruktur">
-            ${rows.map((row) => this._rowMarkup(row, row.node.nodeId === tabbableId, row.node.nodeId === selectedId)).join("")}
-          </ul>` : '<p class="work-binder-empty">Dieses Werk hat noch keine Einträge.</p>'}
-      </div>
-      <p class="work-binder-hint">↑↓ wählen · ⌥↑↓ verschieben · ⇥ einrücken · ⌫ entfernen</p>`;
-    this.root.querySelector(".work-binder-body").scrollTop = scrollTop;
-    if (focusedId) this._focusNode(isShown(focusedId) ? focusedId : selectedId, false);
+    this.root.querySelector(".work-binder-title").textContent = work?.title || "Kein Werk geöffnet";
+    this.root.querySelector(".work-binder-tree").hidden = !rows.length;
+    this.root.querySelector(".work-binder-empty").hidden = rows.length > 0;
+    this._syncRows(rows, selectedId, tabbableId);
+    // Moving a row in the list drops its focus; put it back, on the nearest row left.
+    const refocusId = isShown(focusedId) ? focusedId : selectedId;
+    if (focusedId && document.activeElement?.dataset?.nodeId !== refocusId) this._focusNode(refocusId, false);
+  }
+
+  /** Re-parses only the rows whose markup changed; the rest keep their elements, scroll and focus. */
+  _syncRows(rows, selectedId, tabbableId) {
+    const list = this.root.querySelector(".work-binder-tree");
+    const markup = new Map(rows.map((row) => [
+      row.node.nodeId,
+      this._rowMarkup(row, row.node.nodeId === tabbableId, row.node.nodeId === selectedId),
+    ]));
+    const kept = new Map([...list.children]
+      .filter((item) => this._rowHtml.get(item.dataset.nodeId) === markup.get(item.dataset.nodeId))
+      .map((item) => [item.dataset.nodeId, item]));
+    const template = document.createElement("template");
+    template.innerHTML = [...markup].filter(([nodeId]) => !kept.has(nodeId)).map(([, html]) => html).join("");
+    const fresh = new Map([...template.content.children].map((item) => [item.dataset.nodeId, item]));
+    list.replaceChildren(...[...markup.keys()].map((nodeId) => kept.get(nodeId) ?? fresh.get(nodeId)));
+    this._rowHtml = markup;
   }
 
   _rowMarkup({ node, level, title, label, hasChildren, container, expanded, count }, tabbable, selected) {
