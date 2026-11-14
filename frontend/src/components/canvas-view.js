@@ -206,7 +206,7 @@ export class CanvasView {
     /* The world and every card move by transform only — never top/left — so
        pans, zooms and drags stay on the compositor. */
     .cv-world{position:absolute;transform-origin:0 0;will-change:transform}
-    .cv-card{position:absolute;width:${CARD_W}px;padding:12px 14px;border-radius:var(--radius-lg);
+    .cv-card{position:absolute;width:${CARD_W}px;padding:12px 14px;border-radius:var(--radius-md);
       background:rgba(var(--panel-rgb),.92);border:1px solid var(--border-subtle);
       cursor:grab;user-select:none;touch-action:none}
     .cv-card:active{cursor:grabbing}
@@ -220,7 +220,7 @@ export class CanvasView {
       font-size:var(--text-xs);cursor:pointer}
     .cv-card-remove{position:absolute;top:0;right:0;min-width:var(--touch-min);min-height:var(--touch-min);
       border:0;background:transparent;color:var(--text-muted);font-size:var(--text-xs);cursor:pointer;
-      border-radius:0 var(--radius-lg) 0 var(--radius-md)}
+      border-radius:0 var(--radius-md) 0 var(--radius-sm)}
     .cv-hint{color:var(--text-muted);font-size:var(--text-ui);text-align:center;padding:24px;
       position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
     .cv-picker{display:flex;flex-direction:column;gap:10px}
