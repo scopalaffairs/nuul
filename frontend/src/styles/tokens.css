@@ -33,7 +33,6 @@
   --text-secondary: #4a4844;
   --text-muted: #6b6963;
   --surface-rgb: 0, 0, 0;
-  --surface-glass: rgba(var(--surface-rgb), 0.03);
   --surface-glass-hover: rgba(var(--surface-rgb), 0.06);
   --border-subtle: rgba(var(--surface-rgb), 0.08);
 
@@ -126,7 +125,6 @@
     --text-secondary: #d4d4d8;
     --text-muted: #a1a1aa;
     --surface-rgb: 255, 255, 255;
-    --surface-glass: rgba(var(--surface-rgb), 0.05);
     --surface-glass-hover: rgba(var(--surface-rgb), 0.1);
     --border-subtle: rgba(var(--surface-rgb), 0.1);
     /* Alpha only — geometry comes from the viewport rule at the end of this
@@ -150,7 +148,6 @@
   --text-secondary: #d4d4d8;
   --text-muted: #a1a1aa;
   --surface-rgb: 255, 255, 255;
-  --surface-glass: rgba(var(--surface-rgb), 0.05);
   --surface-glass-hover: rgba(var(--surface-rgb), 0.1);
   --border-subtle: rgba(var(--surface-rgb), 0.1);
   /* Alpha only — see the note in the prefers-color-scheme block above. */

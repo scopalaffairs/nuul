@@ -1,5 +1,6 @@
 import { icon } from "../assets/icons.js";
 import toast from "../utils/toast.js";
+import { openSheet } from "./sheet.js";
 
 function byPosition(left, right) {
   return left.position - right.position || String(left.nodeId).localeCompare(String(right.nodeId));
@@ -35,8 +36,9 @@ function descendantsOf(nodes, nodeId) {
 }
 
 /**
- * Mutates one Work draft using the operation shared by pointer and keyboard UI.
- * Returns false when the requested move is not valid for the current tree.
+ * Mutates one Work draft using the operation shared by pointer, keyboard and the section picker:
+ * "up" | "down" | "indent" | "outdent", "before" (target sibling) and "into" (last child of the
+ * target, or a root when it is null). Returns false when the move is not valid for the current tree.
  */
 export function moveWorkNode(draft, nodeId, operation, targetNodeId = null) {
   const nodes = draft?.nodes;
@@ -80,11 +82,16 @@ export function moveWorkNode(draft, nodeId, operation, targetNodeId = null) {
     return true;
   }
 
-  if (operation === "end") {
-    const roots = siblings(nodes, null);
-    if (moving.parentNodeId == null && roots[roots.length - 1] === moving) return false;
-    moving.parentNodeId = null;
-    moving.position = roots.length;
+  if (operation === "into") {
+    const parentNodeId = targetNodeId ?? null;
+    if (parentNodeId !== null
+      && (!nodes.some((node) => node.nodeId === parentNodeId)
+        || parentNodeId === moving.nodeId
+        || descendantsOf(nodes, moving.nodeId).has(parentNodeId))) return false;
+    const peers = siblings(nodes, parentNodeId);
+    if ((moving.parentNodeId ?? null) === parentNodeId && peers[peers.length - 1] === moving) return false;
+    moving.parentNodeId = parentNodeId;
+    moving.position = peers.length;
     normalizePositions(nodes);
     return true;
   }
@@ -106,16 +113,26 @@ export function moveWorkNode(draft, nodeId, operation, targetNodeId = null) {
   return false;
 }
 
-function orderedTree(nodes) {
-  const ordered = [];
-  const visit = (parentNodeId, level) => {
-    for (const node of siblings(nodes, parentNodeId)) {
-      ordered.push({ node, level });
-      visit(node.nodeId, level + 1);
-    }
-  };
-  visit(null, 1);
-  return ordered;
+// The last " - X", " – X", " — X" or " | X" of a title.
+const SITE_SUFFIX = /\s[-–—|]\s+(?=\S)(?!.*\s[-–—|]\s)/;
+
+/**
+ * The site-name segment (separator included, e.g. " - Google Maps") that ends more than half of
+ * the sibling titles, or "" when fewer than three titles are given or none repeats that often.
+ * Display only: the stored title is never shortened. A title that nothing would be left of does
+ * not count toward the suffix.
+ */
+export function commonTitleSuffix(titles) {
+  if (titles.length < 3) return "";
+  const counts = new Map();
+  for (const title of titles) {
+    const hit = SITE_SUFFIX.exec(title);
+    if (!hit || !title.slice(0, hit.index).trim()) continue;
+    const suffix = title.slice(hit.index);
+    counts.set(suffix, (counts.get(suffix) || 0) + 1);
+  }
+  for (const [suffix, count] of counts) if (count * 2 > titles.length) return suffix;
+  return "";
 }
 
 function escapeHtml(value) {
@@ -142,6 +159,71 @@ function nodeTitle(node) {
   return kindLabels[node.kind] || "Abschnitt";
 }
 
+/**
+ * Every node in outline order, with what its row shows. `shown` is false below a collapsed
+ * container, so the visible rows are the shown ones; `count` is every descendant, shown or not.
+ */
+function buildOutline(nodes, collapsed) {
+  const children = new Map();
+  for (const node of [...nodes].sort(byPosition)) {
+    const key = node.parentNodeId ?? null;
+    if (!children.has(key)) children.set(key, []);
+    children.get(key).push(node);
+  }
+  const all = [];
+  const visit = (parentNodeId, level, shown) => {
+    const peers = children.get(parentNodeId) || [];
+    const titles = peers.map(nodeTitle);
+    const suffix = commonTitleSuffix(titles);
+    let total = 0;
+    peers.forEach((node, index) => {
+      const title = titles[index];
+      const stem = suffix && title.endsWith(suffix) ? title.slice(0, -suffix.length).trimEnd() : "";
+      const hasChildren = children.has(node.nodeId);
+      const row = {
+        node,
+        level,
+        title,
+        label: stem || title,
+        hasChildren,
+        container: hasChildren || !node.noteId,
+        expanded: !collapsed.has(node.nodeId),
+        shown,
+        count: 0,
+      };
+      all.push(row);
+      row.count = visit(node.nodeId, level + 1, shown && row.expanded);
+      total += 1 + row.count;
+    });
+    return total;
+  };
+  visit(null, 1, true);
+  return all;
+}
+
+const TOP_LEVEL = "top-level";
+
+const SHELL_MARKUP = `
+  <div class="work-binder-header">
+    <div>
+      <span class="work-binder-kicker">Werk</span>
+      <h2 class="work-binder-title"></h2>
+    </div>
+    <button class="work-binder-close" data-action="close-binder" type="button" aria-label="Binder schließen" title="Binder schließen">
+      ${icon("xmark")}
+    </button>
+  </div>
+  <div class="work-binder-create-actions" role="group" aria-label="Werk erweitern">
+    <button data-action="create-work-note" type="button">${icon("file-circle-plus")}<span>Neue Notiz im Werk</span></button>
+    <button data-action="insert-current-note" type="button">${icon("file-lines")}<span>Aktuelle Notiz</span></button>
+    <button data-action="add-container" type="button">${icon("folder-open")}<span>Abschnitt</span></button>
+  </div>
+  <div class="work-binder-body">
+    <ul class="work-binder-tree" role="tree" aria-label="Werkstruktur"></ul>
+    <p class="work-binder-empty">Dieses Werk hat noch keine Einträge.</p>
+  </div>
+  <p class="work-binder-hint">↑↓ wählen · ⌥↑↓ verschieben · ⇥ einrücken · ⌫ entfernen</p>`;
+
 export class WorkBinder {
   constructor({
     store,
@@ -164,6 +246,9 @@ export class WorkBinder {
     this._selectedNodeId = null;
     this._unsubscribe = null;
     this._draggedNodeId = null;
+    this._collapsed = new Set();
+    this._rows = [];
+    this._rowHtml = new Map();
     this._host = null;
     this._onClick = (event) => this._handleClick(event);
     this._onKeydown = (event) => this._handleKeydown(event);
@@ -180,6 +265,7 @@ export class WorkBinder {
     this.root = document.createElement("aside");
     this.root.className = "work-binder";
     this.root.setAttribute("aria-label", "Werk-Binder");
+    this.root.innerHTML = SHELL_MARKUP;
     host.prepend(this.root);
     host.classList.add("has-work-binder");
     this._host = host;
@@ -199,6 +285,8 @@ export class WorkBinder {
     this._host = null;
     this._selectedNodeId = null;
     this._draggedNodeId = null;
+    this._collapsed.clear();
+    this._rowHtml = new Map();
   }
 
   show() {
@@ -231,6 +319,7 @@ export class WorkBinder {
     const node = this.store.work?.nodes?.find((entry) => entry.nodeId === nodeId);
     if (!node) return false;
     this._selectedNodeId = nodeId;
+    this._reveal(nodeId);
     this._render();
     this._focusNode(nodeId);
     this.onSelectNode(nodeId, node);
@@ -279,7 +368,7 @@ export class WorkBinder {
     if (!movingId || !(target || this._isEndZone(event))) return;
     event.preventDefault();
     if (target) this._commitMove(movingId, "before", target.dataset.nodeId);
-    else this._commitMove(movingId, "end");
+    else this._commitMove(movingId, "into", null);
   }
 
   async _handleClick(event) {
@@ -310,40 +399,75 @@ export class WorkBinder {
     const nodeId = item.dataset.nodeId;
     if (action === "select-node") {
       this.selectNode(nodeId);
+    } else if (action === "toggle-node") {
+      this._setExpanded(nodeId, this._collapsed.has(nodeId));
+    } else if (action === "move-node") {
+      await this._moveToSection(nodeId);
     } else if (action === "show-on-canvas") {
       const note = this.store.work?.nodes?.find((node) => node.nodeId === nodeId);
       if (note?.noteId && !note.noteMissing) this.onShowOnCanvas(note.noteId);
     } else if (action === "remove-node") {
       await this._removeNode(nodeId);
-    } else {
-      const operation = {
-        "move-up": "up",
-        "move-down": "down",
-        indent: "indent",
-        outdent: "outdent",
-      }[action];
-      if (operation) await this._commitMove(nodeId, operation);
     }
   }
 
+  // WAI-ARIA tree keys on the focused row, plus Tab and Alt+arrows for moving it.
   _handleKeydown(event) {
-    if (!event.altKey) return;
-    const item = event.target.closest("[data-node-id]");
-    if (!item) return;
-    const operation = {
-      ArrowUp: "up",
-      ArrowDown: "down",
-      ArrowRight: "indent",
-      ArrowLeft: "outdent",
-    }[event.key];
-    if (!operation) return;
+    const nodeId = event.target.dataset?.nodeId;
+    if (!nodeId || event.ctrlKey || event.metaKey) return;
+    if (event.altKey) {
+      const operation = { ArrowUp: "up", ArrowDown: "down", ArrowRight: "indent", ArrowLeft: "outdent" }[event.key];
+      if (!operation) return;
+      event.preventDefault();
+      this._commitMove(nodeId, operation);
+      return;
+    }
+    if (event.key === "Tab") {
+      const operation = event.shiftKey ? "outdent" : "indent";
+      // With nothing to indent or outdent, Tab leaves the tree rather than trapping the keyboard in it.
+      if (!this._canMove(nodeId, operation)) return;
+      event.preventDefault();
+      this._commitMove(nodeId, operation);
+      return;
+    }
+    if (event.shiftKey) return;
+    const rows = this._rows;
+    const index = rows.findIndex(({ node }) => node.nodeId === nodeId);
+    const current = rows[index];
+    if (!current) return;
+    const goTo = (row) => {
+      if (!row) return;
+      this._selectedNodeId = row.node.nodeId;
+      this._render();
+      this._focusNode(row.node.nodeId);
+    };
+    switch (event.key) {
+      case "ArrowDown": goTo(rows[index + 1]); break;
+      case "ArrowUp": goTo(rows[index - 1]); break;
+      case "Home": goTo(rows[0]); break;
+      case "End": goTo(rows[rows.length - 1]); break;
+      case "ArrowRight":
+        if (current.hasChildren && !current.expanded) this._setExpanded(nodeId, true);
+        else if (current.hasChildren) goTo(rows[index + 1]);
+        break;
+      case "ArrowLeft":
+        if (current.hasChildren && current.expanded) this._setExpanded(nodeId, false);
+        else goTo(rows.find(({ node }) => node.nodeId === current.node.parentNodeId));
+        break;
+      case "Enter": this.selectNode(nodeId); break;
+      case "Delete":
+      case "Backspace":
+        // Held down, the key would remove the next row as soon as focus lands on it.
+        if (!event.repeat) this._removeNode(nodeId);
+        break;
+      default: return;
+    }
     event.preventDefault();
-    this._commitMove(item.dataset.nodeId, operation);
   }
 
   async _removeNode(nodeId) {
     const nodes = this.store.work?.nodes || [];
-    const ordered = orderedTree(nodes).map(({ node }) => node.nodeId);
+    const ordered = this._rows.map(({ node }) => node.nodeId);
     const index = ordered.indexOf(nodeId);
     const removed = descendantsOf(nodes, nodeId);
     removed.add(nodeId);
@@ -351,90 +475,140 @@ export class WorkBinder {
       || ordered.slice(0, index).reverse().find((id) => !removed.has(id))
       || null;
     await this.store.removeNode(nodeId);
-    if (this._selectedNodeId === nodeId) this._selectedNodeId = nextFocus;
+    this._selectedNodeId = nextFocus;
     this._render();
     if (nextFocus) this._focusNode(nextFocus);
     else this.root?.querySelector('[data-action="close-binder"]')?.focus();
   }
 
+  async _moveToSection(nodeId) {
+    const nodes = this.store.work?.nodes || [];
+    const moving = nodes.find((node) => node.nodeId === nodeId);
+    if (!moving) return;
+    const excluded = descendantsOf(nodes, nodeId).add(nodeId);
+    const sections = buildOutline(nodes, this._collapsed)
+      .filter(({ node, container }) => container && !excluded.has(node.nodeId) && node.nodeId !== moving.parentNodeId);
+    const choice = await openSheet({
+      title: "In Abschnitt verschieben",
+      items: [
+        { id: TOP_LEVEL, iconName: "list-ul", label: "Oberste Ebene" },
+        ...sections.map(({ node, title }) => ({ id: node.nodeId, iconName: "folder-open", label: title })),
+      ],
+    });
+    if (choice) await this._commitMove(nodeId, "into", choice === TOP_LEVEL ? null : choice);
+  }
+
+  _canMove(nodeId, operation, targetNodeId = null) {
+    return moveWorkNode(structuredClone(this.store.work), nodeId, operation, targetNodeId);
+  }
+
   async _commitMove(nodeId, operation, targetNodeId = null) {
-    const preview = structuredClone(this.store.work);
-    if (!moveWorkNode(preview, nodeId, operation, targetNodeId)) return false;
+    if (!this._canMove(nodeId, operation, targetNodeId)) return false;
+    // Selection and reveal are set before the store notifies, so its one render shows the result.
+    this._selectedNodeId = nodeId;
     await this.store.mutate((draft) => {
       moveWorkNode(draft, nodeId, operation, targetNodeId);
+      this._reveal(nodeId, draft.nodes);
     });
-    this._selectedNodeId = nodeId;
-    this._render();
     this._focusNode(nodeId);
     return true;
   }
 
-  _focusNode(nodeId) {
+  /** Opens every container above the node, so a selected or moved node is never hidden. */
+  _reveal(nodeId, nodes = this.store.work?.nodes || []) {
+    let node = nodes.find((entry) => entry.nodeId === nodeId);
+    for (let hops = 0; node?.parentNodeId != null && hops < nodes.length; hops += 1) {
+      this._collapsed.delete(node.parentNodeId);
+      node = nodes.find((entry) => entry.nodeId === node.parentNodeId);
+    }
+  }
+
+  _setExpanded(nodeId, expanded) {
+    if (expanded) {
+      this._collapsed.delete(nodeId);
+    } else {
+      this._collapsed.add(nodeId);
+      // A selection hidden by the collapse moves up to the container that hid it.
+      if (descendantsOf(this.store.work?.nodes || [], nodeId).has(this._selectedNodeId)) this._selectedNodeId = nodeId;
+    }
+    this._render();
+  }
+
+  _focusNode(nodeId, scroll = true) {
     const item = [...(this.root?.querySelectorAll("[data-node-id]") || [])]
       .find((entry) => entry.dataset.nodeId === nodeId);
-    item?.querySelector('[data-action="select-node"]')?.focus();
+    item?.focus({ preventScroll: true });
+    if (scroll) item?.scrollIntoView?.({ block: "nearest" });
   }
 
   _render() {
     if (!this.root) return;
     const work = this.store.work;
-    const flat = orderedTree(work?.nodes || []);
-    if (this._selectedNodeId && !flat.some(({ node }) => node.nodeId === this._selectedNodeId)) {
+    const all = buildOutline(work?.nodes || [], this._collapsed);
+    const rows = all.filter((row) => row.shown);
+    this._rows = rows;
+    if (this._selectedNodeId && !all.some(({ node }) => node.nodeId === this._selectedNodeId)) {
       this._selectedNodeId = null;
     }
     const selectedId = this._selectedNodeId;
-    const childParents = new Set((work?.nodes || []).map((node) => node.parentNodeId).filter(Boolean));
-    this.root.innerHTML = `
-      <div class="work-binder-header">
-        <div>
-          <span class="work-binder-kicker">Werk</span>
-          <h2 class="work-binder-title">${escapeHtml(work?.title || "Kein Werk geöffnet")}</h2>
-        </div>
-        <button class="work-binder-close" data-action="close-binder" type="button" aria-label="Binder schließen" title="Binder schließen">
-          ${icon("xmark")}
-        </button>
-      </div>
-      <div class="work-binder-create-actions" role="group" aria-label="Werk erweitern">
-        <button data-action="create-work-note" type="button">${icon("file-circle-plus")}<span>Neue Notiz im Werk</span></button>
-        <button data-action="insert-current-note" type="button">${icon("file-lines")}<span>Aktuelle Notiz</span></button>
-        <button data-action="add-container" type="button">${icon("folder-open")}<span>Abschnitt</span></button>
-      </div>
-      <div class="work-binder-body">
-        ${flat.length ? `
-          <ul class="work-binder-tree" role="tree" aria-label="Werkstruktur">
-            ${flat.map(({ node, level }) => this._nodeMarkup(node, level, childParents, selectedId)).join("")}
-          </ul>` : '<p class="work-binder-empty">Dieses Werk hat noch keine Einträge.</p>'}
-      </div>`;
+    const isShown = (nodeId) => rows.some(({ node }) => node.nodeId === nodeId);
+    // The one row in the tab order: the selected row, else the first.
+    const tabbableId = isShown(selectedId) ? selectedId : rows[0]?.node.nodeId;
+    const focusedId = this.root.contains(document.activeElement)
+      ? document.activeElement.closest("[data-node-id]")?.dataset.nodeId
+      : null;
+    this.root.querySelector(".work-binder-title").textContent = work?.title || "Kein Werk geöffnet";
+    this.root.querySelector(".work-binder-tree").hidden = !rows.length;
+    this.root.querySelector(".work-binder-empty").hidden = rows.length > 0;
+    this._syncRows(rows, selectedId, tabbableId);
+    // Moving a row in the list drops its focus; put it back, on the nearest row left.
+    const refocusId = isShown(focusedId) ? focusedId : selectedId;
+    if (focusedId && document.activeElement?.dataset?.nodeId !== refocusId) this._focusNode(refocusId, false);
   }
 
-  _nodeMarkup(node, level, childParents, selectedId) {
-    const hasChildren = childParents.has(node.nodeId);
-    const selected = selectedId === node.nodeId;
-    const canMoveUp = siblings(this.store.work.nodes, node.parentNodeId)[0]?.nodeId !== node.nodeId;
-    const peers = siblings(this.store.work.nodes, node.parentNodeId);
-    const canMoveDown = peers[peers.length - 1]?.nodeId !== node.nodeId;
-    const canIndent = canMoveUp;
-    const canOutdent = node.parentNodeId != null;
-    const title = escapeHtml(nodeTitle(node));
-    return `
-      <li class="work-binder-item${node.noteMissing ? " is-missing" : ""}"
-          role="treeitem" aria-level="${level}" aria-selected="${selected}"
-          ${hasChildren ? 'aria-expanded="true"' : ""} data-node-id="${escapeHtml(node.nodeId)}"
-          draggable="true" style="--binder-level:${level}">
-        <div class="work-binder-row">
-          <button class="work-binder-node" data-action="select-node" type="button" tabindex="${selected || (!selectedId && level === 1) ? "0" : "-1"}">
-            <span class="work-binder-node-icon">${icon(node.noteId ? "file-lines" : "folder-open")}</span>
-            <span class="work-binder-node-title">${title}</span>
-            ${node.noteMissing ? '<span class="work-binder-missing">Fehlt</span>' : ""}
-          </button>
-          <div class="work-binder-actions" role="group" aria-label="Eintrag verschieben und verwalten">
-            <button data-action="move-up" type="button" ${canMoveUp ? "" : "disabled"}>Hoch</button>
-            <button data-action="move-down" type="button" ${canMoveDown ? "" : "disabled"}>Runter</button>
-            <button data-action="indent" type="button" ${canIndent ? "" : "disabled"}>Einrücken</button>
-            <button data-action="outdent" type="button" ${canOutdent ? "" : "disabled"}>Ausrücken</button>
-            ${node.noteId && !node.noteMissing ? '<button data-action="show-on-canvas" type="button">Canvas</button>' : ""}
+  /** Re-parses only the rows whose markup changed; the rest keep their elements, scroll and focus. */
+  _syncRows(rows, selectedId, tabbableId) {
+    const list = this.root.querySelector(".work-binder-tree");
+    const markup = new Map(rows.map((row) => [
+      row.node.nodeId,
+      this._rowMarkup(row, row.node.nodeId === tabbableId, row.node.nodeId === selectedId),
+    ]));
+    const kept = new Map([...list.children]
+      .filter((item) => this._rowHtml.get(item.dataset.nodeId) === markup.get(item.dataset.nodeId))
+      .map((item) => [item.dataset.nodeId, item]));
+    const template = document.createElement("template");
+    template.innerHTML = [...markup].filter(([nodeId]) => !kept.has(nodeId)).map(([, html]) => html).join("");
+    const fresh = new Map([...template.content.children].map((item) => [item.dataset.nodeId, item]));
+    list.replaceChildren(...[...markup.keys()].map((nodeId) => kept.get(nodeId) ?? fresh.get(nodeId)));
+    this._rowHtml = markup;
+  }
+
+  _rowMarkup({ node, level, title, label, hasChildren, container, expanded, count }, tabbable, selected) {
+    const name = escapeHtml(title);
+    const lead = hasChildren
+      ? `<span class="work-binder-lead work-binder-caret" data-action="toggle-node">${icon("caret-down")}</span>`
+      : `<span class="work-binder-lead">${container ? "" : icon("file-lines")}</span>`;
+    const canvas = node.noteId && !node.noteMissing
+      ? `<button data-action="show-on-canvas" type="button" aria-label="Auf Canvas zeigen" title="Auf Canvas zeigen">${icon("table")}</button>`
+      : "";
+    const actions = selected ? `
+          <div class="work-binder-actions" role="group" aria-label="Eintrag verwalten">
+            <button data-action="move-node" type="button" aria-label="In Abschnitt verschieben" title="In Abschnitt verschieben">${icon("folder-open")}</button>
+            ${canvas}
             <button class="work-binder-remove" data-action="remove-node" type="button" aria-label="Aus Werk entfernen" title="Aus Werk entfernen">${icon("trash")}</button>
-          </div>
+          </div>` : "";
+    return `
+      <li class="work-binder-item${container ? " is-container" : ""}${node.noteMissing ? " is-missing" : ""}"
+          role="treeitem" aria-level="${level}" aria-selected="${selected}" aria-label="${name}" title="${name}"
+          ${hasChildren ? `aria-expanded="${expanded}"` : ""} data-node-id="${escapeHtml(node.nodeId)}"
+          tabindex="${tabbable ? "0" : "-1"}" draggable="true" style="--binder-level:${level}">
+        <div class="work-binder-row">
+          <div class="work-binder-node" data-action="select-node">
+            ${lead}
+            <span class="work-binder-node-title">${escapeHtml(label)}</span>
+            ${node.noteMissing ? '<span class="work-binder-missing">Fehlt</span>' : ""}
+            ${container && count ? `<span class="work-binder-count">${count}</span>` : ""}
+          </div>${actions}
         </div>
       </li>`;
   }
