@@ -672,6 +672,7 @@ describe("WorkBinder outline", () => {
     style.textContent = `${css}\n${desktopBody}`;
     expect(getComputedStyle(row).minHeight).toBe("32px");
     expect(getComputedStyle(hint).display).toBe("block");
+    expect(getComputedStyle(hint).whiteSpace).toBe("nowrap");
     expect(hint.textContent).toBe("↑↓ wählen · ⌥↑↓ verschieben · ⇥ einrücken · ⌫ entfernen");
     expect(getComputedStyle(document.querySelector(".work-binder-item")).backgroundColor).toMatch(/^(rgba\(0, 0, 0, 0\)|transparent)$/);
   });
