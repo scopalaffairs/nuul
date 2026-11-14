@@ -493,6 +493,53 @@ describe("moveWorkNode", () => {
   });
 });
 
+describe("moveWorkNode into", () => {
+  const tree = () => workWithNodes([
+    node({ nodeId: "a", noteId: null, position: 0 }),
+    node({ nodeId: "a-child", parentNodeId: "a", position: 0 }),
+    node({ nodeId: "b", noteId: null, position: 1 }),
+    node({ nodeId: "b-child", parentNodeId: "b", position: 0 }),
+    node({ nodeId: "c", position: 2 }),
+  ]);
+  const find = (draft, nodeId) => draft.nodes.find((entry) => entry.nodeId === nodeId);
+
+  it("makes the node the last child of the target", () => {
+    const draft = tree();
+
+    expect(moveWorkNode(draft, "c", "into", "b")).toBe(true);
+
+    expect(find(draft, "c")).toMatchObject({ parentNodeId: "b", position: 1 });
+    expect(find(draft, "b-child")).toMatchObject({ parentNodeId: "b", position: 0 });
+  });
+
+  it("makes the node the last root when the target is null, closing the gap it leaves", () => {
+    const draft = tree();
+
+    expect(moveWorkNode(draft, "a-child", "into", null)).toBe(true);
+    expect(find(draft, "a-child")).toMatchObject({ parentNodeId: null, position: 3 });
+
+    expect(moveWorkNode(draft, "a", "into", null)).toBe(true);
+    expect(["b", "c", "a-child", "a"].map((id) => find(draft, id).position)).toEqual([0, 1, 2, 3]);
+  });
+
+  it("refuses to move a node into itself, into its own descendant or into a missing node", () => {
+    const draft = tree();
+    const before = structuredClone(draft);
+
+    expect(moveWorkNode(draft, "a", "into", "a")).toBe(false);
+    expect(moveWorkNode(draft, "a", "into", "a-child")).toBe(false);
+    expect(moveWorkNode(draft, "a", "into", "nowhere")).toBe(false);
+    expect(draft).toEqual(before);
+  });
+
+  it("reports a node that already is the last child of the target as no move", () => {
+    const draft = tree();
+
+    expect(moveWorkNode(draft, "b-child", "into", "b")).toBe(false);
+    expect(moveWorkNode(draft, "c", "into", null)).toBe(false);
+  });
+});
+
 describe("Work command", () => {
   it("is an explicit local-icon shell command", async () => {
     const onCommand = vi.fn();

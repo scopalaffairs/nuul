@@ -35,8 +35,9 @@ function descendantsOf(nodes, nodeId) {
 }
 
 /**
- * Mutates one Work draft using the operation shared by pointer and keyboard UI.
- * Returns false when the requested move is not valid for the current tree.
+ * Mutates one Work draft using the operation shared by pointer, keyboard and the section picker:
+ * "up" | "down" | "indent" | "outdent", "before" (target sibling) and "into" (last child of the
+ * target, or a root when it is null). Returns false when the move is not valid for the current tree.
  */
 export function moveWorkNode(draft, nodeId, operation, targetNodeId = null) {
   const nodes = draft?.nodes;
@@ -80,11 +81,16 @@ export function moveWorkNode(draft, nodeId, operation, targetNodeId = null) {
     return true;
   }
 
-  if (operation === "end") {
-    const roots = siblings(nodes, null);
-    if (moving.parentNodeId == null && roots[roots.length - 1] === moving) return false;
-    moving.parentNodeId = null;
-    moving.position = roots.length;
+  if (operation === "into") {
+    const parentNodeId = targetNodeId ?? null;
+    if (parentNodeId !== null
+      && (!nodes.some((node) => node.nodeId === parentNodeId)
+        || parentNodeId === moving.nodeId
+        || descendantsOf(nodes, moving.nodeId).has(parentNodeId))) return false;
+    const peers = siblings(nodes, parentNodeId);
+    if ((moving.parentNodeId ?? null) === parentNodeId && peers[peers.length - 1] === moving) return false;
+    moving.parentNodeId = parentNodeId;
+    moving.position = peers.length;
     normalizePositions(nodes);
     return true;
   }
@@ -279,7 +285,7 @@ export class WorkBinder {
     if (!movingId || !(target || this._isEndZone(event))) return;
     event.preventDefault();
     if (target) this._commitMove(movingId, "before", target.dataset.nodeId);
-    else this._commitMove(movingId, "end");
+    else this._commitMove(movingId, "into", null);
   }
 
   async _handleClick(event) {
