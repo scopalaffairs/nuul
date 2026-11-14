@@ -33,10 +33,22 @@ function mountedView() {
 describe("CanvasView chrome", () => {
   it("uses monochrome local SVG icons for board actions", () => {
     const view = mountedView();
+    expect(view.root.querySelector('[data-act="new"] .icon-plus')).toBeTruthy();
     expect(view.root.querySelector('[data-act="boards"] .icon-folder-open')).toBeTruthy();
     expect(view.root.querySelector('[data-act="save"] .icon-floppy-disk')).toBeTruthy();
-    expect(view.root.querySelector('[data-act="add"] .icon-plus')).toBeTruthy();
+    expect(view.root.querySelector('[data-act="add"] .icon-file-circle-plus')).toBeTruthy();
     expect(view.root.querySelector(".cv-actions").textContent).not.toMatch(/[🗂💾]/u);
+  });
+
+  it("gives all four bar buttons the same form: icon, label, aria-label", () => {
+    const view = mountedView();
+    const buttons = [...view.root.querySelectorAll(".cv-actions .toolbar-btn")];
+    expect(buttons.map((b) => b.querySelector(".toolbar-btn-label")?.textContent)).toEqual(["Neu", "Öffnen", "Speichern", "Notiz"]);
+    for (const b of buttons) {
+      expect(b.querySelector("svg.icon"), `${b.dataset.act} icon`).toBeTruthy();
+      // The label is hidden below 640px, so the name has to live on the button, and it has to contain the visible label.
+      expect(b.getAttribute("aria-label").toLowerCase(), `${b.dataset.act} aria-label`).toContain(b.querySelector(".toolbar-btn-label").textContent.toLowerCase());
+    }
   });
 });
 

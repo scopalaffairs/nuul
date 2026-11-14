@@ -300,10 +300,10 @@ export class CanvasView {
       <div class="workspace-bar">
         <div class="workspace-bar-title">${icon(workspaceById("canvas").icon)} <span class="cv-board-name">Canvas</span></div>
         <div class="cv-actions">
-          <button class="toolbar-btn" data-act="new" aria-label="Neues Board" title="Neues Board">Neu</button>
-          <button class="toolbar-btn" data-act="boards" aria-label="Gespeicherte Boards" title="Gespeicherte Boards">${icon("folder-open")}</button>
-          <button class="toolbar-btn" data-act="save" aria-label="Board speichern" title="Board speichern">${icon("floppy-disk")}</button>
-          <button class="toolbar-btn" data-act="add" aria-label="Notiz hinzufügen">${icon("plus")} Notiz</button>
+          <button class="toolbar-btn" data-act="new" aria-label="Neues Board" title="Neues Board">${icon("plus")}<span class="toolbar-btn-label">Neu</span></button>
+          <button class="toolbar-btn" data-act="boards" aria-label="Board öffnen" title="Gespeicherte Boards">${icon("folder-open")}<span class="toolbar-btn-label">Öffnen</span></button>
+          <button class="toolbar-btn" data-act="save" aria-label="Board speichern" title="Board speichern">${icon("floppy-disk")}<span class="toolbar-btn-label">Speichern</span></button>
+          <button class="toolbar-btn" data-act="add" aria-label="Notiz hinzufügen" title="Notiz hinzufügen">${icon("file-circle-plus")}<span class="toolbar-btn-label">Notiz</span></button>
         </div>
       </div>
       <div class="cv-viewport">

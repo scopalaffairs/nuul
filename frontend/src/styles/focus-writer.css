@@ -70,6 +70,14 @@
   box-shadow: none;
 }
 
+/* A text label beside an icon. Below 640px the button is icon-only and its
+   aria-label names it. line-height 1 keeps the label's line box under the
+   icon's height, otherwise a labelled button outgrows the icon-only ones beside it. */
+.toolbar-btn-label {
+  display: none;
+  line-height: 1;
+}
+
 .toolbar-divider {
   width: 1px;
   height: 20px;
@@ -692,6 +700,10 @@
     min-height: 0;
     padding: 0.5rem 0.75rem;
     font-size: var(--text-ui);
+  }
+
+  .toolbar-btn-label {
+    display: inline;
   }
 
   .toolbar-divider {
