@@ -25,6 +25,8 @@ import { NodeHoverCard, deriveTitle, shortLabel } from "./node-hover-card.js";
 import viewport from "../services/viewport.js";
 import { openSheet } from "./sheet.js";
 import { capEgoGraph } from "../utils/graph-node-cap.js";
+import { icon } from "../assets/icons.js";
+import { workspaceById } from "../workspaces/registry.js";
 
 /** Ego graph is unbounded server-side (no depth/limit query param exists —
  *  see the fetch in _loadEgo). On a phone a dense neighbourhood is both
@@ -149,7 +151,7 @@ export class GraphView {
     this.overlay.className = "gv-overlay workspace";
     this.overlay.innerHTML = `
       <div class="workspace-bar">
-        <div class="workspace-bar-title">⟢ Knowledge Graph <span class="workspace-bar-sub" id="gvSub"></span></div>
+        <div class="workspace-bar-title">${icon(workspaceById("graph").icon)} Knowledge Graph <span class="workspace-bar-sub" id="gvSub"></span></div>
       </div>
       <div class="gv-canvas" id="gvCanvas">
         <div class="gv-hint" id="gvHint">Öffne oder speichere eine Notiz (und baue KB-Edges), um den Graphen zu sehen.</div>

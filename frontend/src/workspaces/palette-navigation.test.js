@@ -24,6 +24,12 @@ describe("palette navigation", () => {
     ).toMatch(/WORKSPACES\.map\(/);
   });
 
+  it("passes registry icons as sprite names", () => {
+    // The palette prints `icon` as text and renders `iconName` as a sprite.
+    expect(src).toMatch(/iconName: w\.icon/);
+    expect(src).toMatch(/iconName: p\.icon/);
+  });
+
   it("generates a command per panel", () => {
     expect(src).toMatch(/PANELS\.map\(/);
   });

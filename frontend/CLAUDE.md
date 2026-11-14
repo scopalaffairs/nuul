@@ -238,7 +238,11 @@ plain buttons. A workspace renders it and adds no geometry of its own
 (`workspace-bar.test.js`).
 
 Both lists live in **`src/workspaces/registry.js`** as pure data:
-`{ id, label, icon, load? }`. Descriptors carry identity only. The moment one
+`{ id, label, icon, load? }`, where `icon` is the name of a sprite icon in
+`assets/icons.js`, not a glyph. The header tabs, the bottom nav, the palette and
+the bar title of Graph, Timeline and Canvas all render it with `icon()`;
+`registry.test.js` fails on a name the sprite does not have. Descriptors carry
+identity only. The moment one
 grows a behaviour field the shell has to learn what that field means, and the
 coupling the registry exists to remove is back. `registry.test.js` fails on it.
 

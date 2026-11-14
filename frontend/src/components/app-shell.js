@@ -65,7 +65,7 @@ export class AppShell {
       </button>
       <div class="view-seg" id="viewSeg" role="tablist">
         ${WORKSPACES.map(
-          (w) => `<button role="tab" data-view="${w.id}" aria-label="${w.label}">${w.icon} ${w.label}</button>`
+          (w) => `<button role="tab" data-view="${w.id}" aria-label="${w.label}">${icon(w.icon)} ${w.label}</button>`
         ).join("")}
       </div>
       <div class="app-header-right">
@@ -80,7 +80,7 @@ export class AppShell {
     this.nav.setAttribute("aria-label", "Hauptnavigation");
     const item = (e, attr) => `
       <button class="nav-item" ${attr}="${e.id}"${e.id === this._view ? ' aria-current="page"' : ""}>
-        <span class="nav-icon" aria-hidden="true">${e.icon}</span>
+        <span class="nav-icon" aria-hidden="true">${icon(e.icon)}</span>
         <span class="nav-label">${e.label}</span>
         ${attr === "data-panel" ? '<span class="nav-badge" hidden>0</span>' : ""}
       </button>`;

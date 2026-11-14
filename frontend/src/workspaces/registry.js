@@ -8,8 +8,8 @@
  * Inspector, Metadata. You cannot be in it; you use it while you are
  * somewhere. When unsure which you are building, ask: can a user *be* there?
  *
- * These descriptors carry identity only — id, label, icon, and how to load the
- * module. They must never grow behaviour fields. The moment a descriptor says
+ * These descriptors carry identity only — id, label, icon (a name in the icon
+ * sprite, `icon()` renders it), and how to load the module. They must never grow behaviour fields. The moment a descriptor says
  * *what a workspace does*, the shell has to learn what that field means, and
  * the coupling this module exists to remove is back. Behaviour belongs in the
  * workspace class, which implements exactly three methods:
@@ -32,29 +32,29 @@
  */
 
 export const WORKSPACES = [
-  { id: "editor", label: "Schreiben", icon: "✎" },
+  { id: "editor", label: "Schreiben", icon: "pen" },
   {
     id: "graph",
     label: "Graph",
-    icon: "⟢",
+    icon: "diagram-project",
     load: () => import("../components/graph-view.js").then((m) => m.GraphView),
   },
   {
     id: "timeline",
     label: "Timeline",
-    icon: "▤",
+    icon: "list-ul",
     load: () => import("../components/timeline-view.js").then((m) => m.TimelineView),
   },
   {
     id: "canvas",
     label: "Canvas",
-    icon: "⬚",
+    icon: "vector-square",
     load: () => import("../components/canvas-view.js").then((m) => m.CanvasView),
   },
   {
     id: "conversations",
     label: "Gespräche",
-    icon: "💬",
+    icon: "message",
     load: () => import("../components/conversations-view.js").then((m) => m.ConversationsView),
   },
 ];
@@ -74,7 +74,7 @@ export const WORKSPACES = [
  * once. Do that deliberately; do not just push an object onto this array.
  * `registry.test.js` fails if you do.
  */
-export const PANELS = [{ id: "context", label: "Sidebar", icon: "☰" }];
+export const PANELS = [{ id: "context", label: "Sidebar", icon: "bars" }];
 
 export function workspaceById(id) {
   return WORKSPACES.find((w) => w.id === id);

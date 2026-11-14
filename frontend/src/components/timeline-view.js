@@ -18,6 +18,8 @@
  */
 import * as d3 from "d3";
 import { VirtualList } from "../utils/virtual-list.js";
+import { icon } from "../assets/icons.js";
+import { workspaceById } from "../workspaces/registry.js";
 
 let stylesInjected = false;
 
@@ -299,7 +301,7 @@ export class TimelineView {
     this.overlay.className = "tl-overlay workspace";
     this.overlay.innerHTML = `
       <div class="workspace-bar">
-        <div class="workspace-bar-title">▤ Timeline <span class="workspace-bar-sub" id="tlCount"></span></div>
+        <div class="workspace-bar-title">${icon(workspaceById("timeline").icon)} Timeline <span class="workspace-bar-sub" id="tlCount"></span></div>
       </div>
       <div class="tl-toolbar">
         <div class="tl-presets" id="tlPresets">

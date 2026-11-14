@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { AppShell } from "./app-shell.js";
+import { WORKSPACES } from "../workspaces/registry.js";
 import { closeAllSheets } from "./sheet.js";
 
 beforeEach(() => {
@@ -26,12 +27,20 @@ describe("AppShell", () => {
       .toEqual(["context"]);
   });
 
+  it("renders every workspace's registry icon as a sprite in the tabs and the bottom nav", () => {
+    new AppShell({ onViewChange: () => {} });
+    for (const w of WORKSPACES) {
+      expect(document.querySelector(`#viewSeg [data-view="${w.id}"] .icon-${w.icon}`), `${w.id} tab`).toBeTruthy();
+      expect(document.querySelector(`#bottomNav [data-view="${w.id}"] .icon-${w.icon}`), `${w.id} nav item`).toBeTruthy();
+    }
+  });
+
   it("names the context instrument Sidebar and renders it as a hamburger", () => {
     new AppShell({ onViewChange: () => {} });
     const phoneButton = document.querySelector('#bottomNav [data-panel="context"]');
     const desktopButton = document.getElementById("toggleRail");
     expect(phoneButton.querySelector(".nav-label").textContent).toBe("Sidebar");
-    expect(phoneButton.querySelector(".nav-icon").textContent.trim()).toBe("☰");
+    expect(phoneButton.querySelector(".nav-icon .icon-bars")).toBeTruthy();
     expect(desktopButton.textContent).toContain("Sidebar");
     expect(desktopButton.getAttribute("aria-label")).toContain("Sidebar");
   });

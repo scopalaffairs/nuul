@@ -24,6 +24,7 @@ import { openSheet } from "./sheet.js";
 import { loadLayout, saveLayout } from "./canvas-store.js";
 import { deleteCanvas, listCanvases, loadCanvas, normalizeWorkId, saveCanvas } from "./canvas-conversation.js";
 import { icon } from "../assets/icons.js";
+import { workspaceById } from "../workspaces/registry.js";
 import {
   DEFAULT_RELATION,
   MAX_LABEL_LEN,
@@ -297,7 +298,7 @@ export class CanvasView {
     this.root.className = "cv-root workspace";
     this.root.innerHTML = `
       <div class="workspace-bar">
-        <div class="workspace-bar-title"><span aria-hidden="true">⬚</span> <span class="cv-board-name">Canvas</span></div>
+        <div class="workspace-bar-title">${icon(workspaceById("canvas").icon)} <span class="cv-board-name">Canvas</span></div>
         <div class="cv-actions">
           <button class="toolbar-btn" data-act="new" aria-label="Neues Board" title="Neues Board">Neu</button>
           <button class="toolbar-btn" data-act="boards" aria-label="Gespeicherte Boards" title="Gespeicherte Boards">${icon("folder-open")}</button>
