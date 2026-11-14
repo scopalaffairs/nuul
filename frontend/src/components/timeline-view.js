@@ -283,7 +283,20 @@ export class TimelineView {
       .tl-item:hover{background:rgba(var(--surface-rgb),.06)}
       .tl-more:hover{background:rgba(var(--accent-rgb),.22);border-color:rgba(var(--accent-rgb),.45);color:var(--text-primary)}
     }
+    /* Phone: the presets stay, the rest of the filters open on demand, so the
+       list keeps most of the screen. The hint describes mouse gestures. */
+    .tl-filter-toggle{margin-left:auto}
+    .tl-filter-toggle[aria-expanded=true]{background:rgba(var(--accent-rgb),.22);color:var(--text-primary)}
+    .tl-toolbar:not(.tl-filters-open)>:not(.tl-presets):not(.tl-filter-toggle){display:none}
+    .tl-toolbar input[type=date],.tl-toolbar select{min-height:var(--touch-min);font-size:var(--text-base)}
+    .tl-hint{display:none}
     @media (min-width:640px){
+      .tl-filter-toggle{display:none}
+      .tl-toolbar:not(.tl-filters-open)>:not(.tl-presets):not(.tl-filter-toggle){display:revert}
+      .tl-toolbar:not(.tl-filters-open)>label:not(.tl-presets):not(.tl-filter-toggle),
+      .tl-toolbar:not(.tl-filters-open)>.tl-seg:not(.tl-presets):not(.tl-filter-toggle){display:flex}
+      .tl-toolbar input[type=date],.tl-toolbar select{min-height:0;font-size:var(--text-sm)}
+      .tl-hint{display:block}
       .tl-toolbar input[type=search]{flex:0 1 auto;min-width:190px}
       .tl-chart svg{height:190px}
     }
@@ -311,6 +324,7 @@ export class TimelineView {
           <button data-days="365">1 J</button>
           <button data-days="all">Alles</button>
         </div>
+        <button class="tl-reset tl-filter-toggle" id="tlFilterToggle" aria-expanded="false">Filter</button>
         <label>Von <input type="date" id="tlStart"></label>
         <label>Bis <input type="date" id="tlEnd"></label>
         <div class="tl-seg" id="tlField" title="Nach Erstell- oder Bearbeitungsdatum browsen">
@@ -333,6 +347,10 @@ export class TimelineView {
     this.host.appendChild(this.overlay);
 
     const $ = (id) => this.overlay.querySelector("#" + id);
+    $("tlFilterToggle").addEventListener("click", (e) => {
+      const open = this.overlay.querySelector(".tl-toolbar").classList.toggle("tl-filters-open");
+      e.currentTarget.setAttribute("aria-expanded", String(open));
+    });
     this.chartEl = $("tlChart");
     this.svgEl = $("tlSvg");
     this.granEl = $("tlGran");

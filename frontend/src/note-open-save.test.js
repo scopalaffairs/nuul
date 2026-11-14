@@ -334,7 +334,7 @@ describe("opening a note cannot retarget a pending autosave", () => {
     };
     app.contextPanel = {
       loadContext: vi.fn(async () => {}),
-      itemCount: () => 0,
+      shownCount: () => 0,
     };
     app.shell = { setContextBadge: vi.fn() };
     app._signal = vi.fn();
@@ -426,7 +426,7 @@ describe("revision-aware saves", () => {
     app._history = { setCurrent: vi.fn() };
     app._syncNavigationState = vi.fn();
     app._syncManualLinks = vi.fn();
-    app.contextPanel = { loadContext: vi.fn(), itemCount: () => 0 };
+    app.contextPanel = { loadContext: vi.fn(), shownCount: () => 0 };
     app.shell = { setContextBadge: vi.fn() };
     global.fetch = vi.fn(async () => ({
       ok: true,
@@ -459,7 +459,7 @@ describe("revision-aware saves", () => {
     app.editor = { setNoteDates: vi.fn() };
     app._history = { setCurrent: vi.fn() };
     app._syncManualLinks = vi.fn();
-    app.contextPanel = { loadContext: vi.fn(), itemCount: () => 0 };
+    app.contextPanel = { loadContext: vi.fn(), shownCount: () => 0 };
     app.shell = { setContextBadge: vi.fn() };
     global.fetch = vi.fn(async (_url, request) => ({
       ok: true,
@@ -591,7 +591,7 @@ describe("saving does not wait for the Kontext panel", () => {
     app._history = { setCurrent: vi.fn() };
     app._syncNavigationState = vi.fn();
     app._syncManualLinks = vi.fn();
-    app.contextPanel = { loadContext: vi.fn(), itemCount: () => 0 };
+    app.contextPanel = { loadContext: vi.fn(), shownCount: () => 0 };
     app.shell = { setContextBadge: vi.fn() };
     global.fetch = vi.fn(async () => ({
       ok: true,
@@ -729,7 +729,7 @@ describe("history sources follow note loading", () => {
       setBrowserSource: async (meta) => preview.setSource(meta),
       setNoteDates() {},
     };
-    app.contextPanel = { loadContext: async () => {}, itemCount: () => 0 };
+    app.contextPanel = { loadContext: async () => {}, shownCount: () => 0 };
     app.shell = { setContextBadge() {} };
     app._signal = () => {};
     app.updateEditIndicator = () => {};
@@ -761,7 +761,7 @@ describe("optional browser preview lifecycle", () => {
     const app = Object.create(FocusWriterApp.prototype);
     app.currentEditingNoteId = "previous-note";
     app.editor = { setContent: async () => {}, setBrowserSource, setNoteDates() {} };
-    app.contextPanel = { loadContext: async () => {}, itemCount: () => 0 };
+    app.contextPanel = { loadContext: async () => {}, shownCount: () => 0 };
     app.shell = { setContextBadge() {} };
     app._signal = () => {};
     app.updateEditIndicator = () => {};

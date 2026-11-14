@@ -658,10 +658,22 @@
   border-top: 1px solid var(--border-subtle);
   transform: none;
 }
+/* The keyboard covers the home-indicator area, so the inset is not owed twice. */
+.kb-open .bubble-menu.format-bar {
+  bottom: var(--kb-height);
+}
+/* All eight actions share the width: at 390px the 44px buttons plus gaps and
+   dividers ran to 413px and pushed the last one (Erinnern) off the screen. */
+.bubble-menu.format-bar {
+  gap: 0;
+}
+.bubble-menu.format-bar .bubble-divider {
+  display: none;
+}
 .bubble-menu.format-bar .bubble-btn {
+  flex: 1 0 var(--touch-min);
   min-width: var(--touch-min);
   min-height: var(--touch-min);
-  flex-shrink: 0;
   touch-action: manipulation;
 }
 /* Only while the editor has focus — otherwise it covers the bottom nav. */

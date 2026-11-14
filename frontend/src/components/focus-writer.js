@@ -346,7 +346,9 @@ export class FocusWriter {
       // be built. See _buildExtensions() and `this.ready`.
       extensions: await this._buildExtensions(),
       content: "",
-      autofocus: "end",
+      // Phone: focus without a tap raises no keyboard on iOS but still swaps
+      // the bottom nav for the format bar, leaving no way to navigate.
+      autofocus: viewport.isPhone() ? false : "end",
       editorProps: {
         attributes: {
           class: "focus-writer-editor",
