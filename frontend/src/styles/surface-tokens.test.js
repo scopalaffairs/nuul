@@ -82,6 +82,25 @@ describe("lines", () => {
   });
 });
 
+describe("canvas card", () => {
+  // The visible slate line on a card belonged to .is-current (the note open in the editor, or the
+  // one "Auf Canvas zeigen" focused), which reads as a resting border when most boards show it.
+  const css = strip(read("src/components/canvas-view.js"));
+  const rules = [...css.matchAll(/(\.cv-card[^{},]*)\{((?:\$\{[^}]*\}|[^{}])*)\}/g)].map(([, sel, body]) => ({ sel: sel.trim(), body }));
+
+  it("rests on the subtle line and the middle radius", () => {
+    const base = rules.find((r) => r.sel === ".cv-card");
+    expect(base.body).toMatch(/border:1px solid var\(--border-subtle\)/);
+    expect(base.body).toMatch(/border-radius:var\(--radius-md\)/);
+  });
+
+  it("sets an accent line only on a state class", () => {
+    const accent = /border(?:-color)?:[^;]*var\(--accent-/;
+    const bad = rules.filter((r) => accent.test(r.body) && !/\.cv-card\.is-/.test(r.sel)).map((r) => r.sel);
+    expect(bad, `an accent line marks a state (.is-current, .is-drop-target, .is-ghost), not the card at rest:\n${bad.join("\n")}`).toEqual([]);
+  });
+});
+
 /**
  * Colours that encode data or that the user picks, not chrome. Each module keeps
  * them in one named table. Everything else uses a token.

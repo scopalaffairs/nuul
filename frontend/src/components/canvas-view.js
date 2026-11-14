@@ -24,6 +24,7 @@ import { openSheet } from "./sheet.js";
 import { loadLayout, saveLayout } from "./canvas-store.js";
 import { deleteCanvas, listCanvases, loadCanvas, normalizeWorkId, saveCanvas } from "./canvas-conversation.js";
 import { icon } from "../assets/icons.js";
+import { workspaceById } from "../workspaces/registry.js";
 import {
   DEFAULT_RELATION,
   MAX_LABEL_LEN,
@@ -205,7 +206,7 @@ export class CanvasView {
     /* The world and every card move by transform only — never top/left — so
        pans, zooms and drags stay on the compositor. */
     .cv-world{position:absolute;transform-origin:0 0;will-change:transform}
-    .cv-card{position:absolute;width:${CARD_W}px;padding:12px 14px;border-radius:var(--radius-lg);
+    .cv-card{position:absolute;width:${CARD_W}px;padding:12px 14px;border-radius:var(--radius-md);
       background:rgba(var(--panel-rgb),.92);border:1px solid var(--border-subtle);
       cursor:grab;user-select:none;touch-action:none}
     .cv-card:active{cursor:grabbing}
@@ -214,12 +215,16 @@ export class CanvasView {
       white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:36px}
     .cv-card-snippet{font-size:var(--text-xs);color:var(--text-muted);margin-top:4px;
       display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+    /* Hidden by opacity, never display:none: it stays in the tab order, and focus-within
+       shows it. It keeps its box so a card's height, which the edges are drawn to, does
+       not change when the pointer arrives. */
     .cv-card-add-work{margin-top:10px;min-height:44px;padding:0 10px;border-radius:var(--radius-md);
       border:1px solid var(--border-subtle);background:transparent;color:var(--text-secondary);
-      font-size:var(--text-xs);cursor:pointer}
+      font-size:var(--text-xs);cursor:pointer;
+      transition:opacity var(--transition-fast,.15s) ease}
     .cv-card-remove{position:absolute;top:0;right:0;min-width:var(--touch-min);min-height:var(--touch-min);
       border:0;background:transparent;color:var(--text-muted);font-size:var(--text-xs);cursor:pointer;
-      border-radius:0 var(--radius-lg) 0 var(--radius-md)}
+      border-radius:0 var(--radius-md) 0 var(--radius-sm)}
     .cv-hint{color:var(--text-muted);font-size:var(--text-ui);text-align:center;padding:24px;
       position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
     .cv-picker{display:flex;flex-direction:column;gap:10px}
@@ -286,6 +291,10 @@ export class CanvasView {
       .cv-card:hover .cv-conn-handle,
       .cv-card:focus-within .cv-conn-handle,
       .cv-card.is-connecting .cv-conn-handle{opacity:1}
+      .cv-card-add-work{opacity:0;pointer-events:none}
+      .cv-card:hover .cv-card-add-work,
+      .cv-card:focus-within .cv-card-add-work,
+      .cv-card.is-current .cv-card-add-work{opacity:1;pointer-events:auto}
     }`;
     const el = document.createElement("style");
     el.textContent = css;
@@ -297,12 +306,12 @@ export class CanvasView {
     this.root.className = "cv-root workspace";
     this.root.innerHTML = `
       <div class="workspace-bar">
-        <div class="workspace-bar-title"><span aria-hidden="true">⬚</span> <span class="cv-board-name">Canvas</span></div>
+        <div class="workspace-bar-title">${icon(workspaceById("canvas").icon)} <span class="cv-board-name">Canvas</span></div>
         <div class="cv-actions">
-          <button class="toolbar-btn" data-act="new" aria-label="Neues Board" title="Neues Board">Neu</button>
-          <button class="toolbar-btn" data-act="boards" aria-label="Gespeicherte Boards" title="Gespeicherte Boards">${icon("folder-open")}</button>
-          <button class="toolbar-btn" data-act="save" aria-label="Board speichern" title="Board speichern">${icon("floppy-disk")}</button>
-          <button class="toolbar-btn" data-act="add" aria-label="Notiz hinzufügen">${icon("plus")} Notiz</button>
+          <button class="toolbar-btn" data-act="new" aria-label="Neues Board" title="Neues Board">${icon("plus")}<span class="toolbar-btn-label">Neu</span></button>
+          <button class="toolbar-btn" data-act="boards" aria-label="Board öffnen" title="Board öffnen">${icon("folder-open")}<span class="toolbar-btn-label">Öffnen</span></button>
+          <button class="toolbar-btn" data-act="save" aria-label="Board speichern" title="Board speichern">${icon("floppy-disk")}<span class="toolbar-btn-label">Speichern</span></button>
+          <button class="toolbar-btn" data-act="add" aria-label="Notiz hinzufügen" title="Notiz hinzufügen">${icon("file-circle-plus")}<span class="toolbar-btn-label">Notiz</span></button>
         </div>
       </div>
       <div class="cv-viewport">

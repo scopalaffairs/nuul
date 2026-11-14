@@ -526,7 +526,6 @@ class FocusWriterApp {
 
   updateEditIndicator() {
     this.shell?.setNoteState({ canDelete: !!this.currentEditingNoteId });
-    this.shell?.setTitle(this.currentEditingNoteId ? 'Notiz' : '');
   }
 
   _syncNavigationState() {
@@ -1180,10 +1179,10 @@ class FocusWriterApp {
   _buildCommands() {
     return [
       ...WORKSPACES.map((w) => ({
-        group: 'Navigation', icon: w.icon, title: w.label, run: () => this._setView(w.id),
+        group: 'Navigation', iconName: w.icon, title: w.label, run: () => this._setView(w.id),
       })),
       ...PANELS.map((p) => ({
-        group: 'Navigation', icon: p.icon, title: `${p.label} ein/aus`, run: () => this._togglePanel(p.id),
+        group: 'Navigation', iconName: p.icon, title: `${p.label} ein/aus`, run: () => this._togglePanel(p.id),
       })),
       { group: 'Navigation', icon: '⌕', title: 'Suche fokussieren', run: () => this.focusSearch() },
       { group: 'Navigation', icon: '←', title: 'Zurück', run: () => this._goBack() },

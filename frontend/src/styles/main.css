@@ -247,7 +247,6 @@ body::before {
 @media (prefers-contrast: high) {
   :root {
     --border-subtle: rgba(var(--surface-rgb), 0.3);
-    --surface-glass: rgba(var(--surface-rgb), 0.1);
     --surface-glass-hover: rgba(var(--surface-rgb), 0.2);
   }
 

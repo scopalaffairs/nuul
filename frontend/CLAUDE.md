@@ -168,7 +168,7 @@ this file. The token groups are:
 | Keyboard | `--kb-height` | Published by `services/viewport.js` from the VisualViewport API. |
 | Header controls | `--header-control-height`, `--header-control-radius`, `--header-gap` | The one geometry every header control reads — `.cmd-pill`, `.view-seg` and its tabs, `.header-btn`. 44px on phone/tablet, 40px from 1024px up. `header-tokens.test.js` fails on a hard-coded height in the header. A control is outlined or filled, not both: toolbar and header buttons are plain at rest (transparent, no visible border) and show `--surface-glass-hover` on hover. |
 | Layering | `--z-nav`, `--z-rail`, `--z-sheet`, `--z-overlay`, `--z-prompt`, `--z-toast` | Guarded by `z-order-guard.test.js`; raw z-index values are a test failure. |
-| Type | `--font-ui`, `--font-display`, `--font-reading`, `--font-mono`, `--text-2xs`…`--text-3xl`, `--line-height-*`, `--tracking-label`, `--tracking-ui` | The UI is Neue Haas Grotesk Display Pro 55 Roman, one licensed cut served from `public/fonts/` and declared in `tokens.css`, with Arial as fallback; reading text and headings are Georgia. Only weights 400 and 700 exist (the UI face has no bold, the browser synthesises it): chrome is 400, headings are 400 (`main.css` resets them), 700 is content emphasis only. Chrome inherits `--font-ui` from `body`; `--font-display` is for content headings, the conversation title and the wordmark; `--font-reading` is only the editor body and `.conv-turn-body`. `body` carries `--tracking-ui` because the display cut is tight at UI sizes; the reading and display rules reset it to `normal`. `type-tokens.test.js` fails on a literal font family, a weight other than 400/700, a literal size, line height or tracking. `--text-2xs` (11px) is the floor for any text; `em`/`%` sizes follow their parent. |
+| Type | `--font-ui`, `--font-display`, `--font-reading`, `--font-mono`, `--text-2xs`…`--text-3xl`, `--line-height-*`, `--tracking-label`, `--tracking-ui` | The UI is Neue Haas Grotesk Display Pro 55 Roman, one licensed cut served from `public/fonts/` and declared in `tokens.css`, with Arial as fallback; reading text and headings are Georgia. Only weights 400 and 700 exist (the UI face has no bold, the browser synthesises it): chrome is 400, headings are 400 (`main.css` resets them), 700 is content emphasis only. Chrome inherits `--font-ui` from `body`; `--font-display` is for content headings, the conversation title and the wordmark; `--font-reading` is only the editor body and `.conv-turn-body`. `body` carries `--tracking-ui` because the display cut is tight at UI sizes; the reading and display rules reset it to `normal`. `type-tokens.test.js` fails on a literal font family, a weight other than 400/700, a literal size, line height or tracking. `--text-2xs` (11px) is the floor for any text; `em`/`%` sizes follow their parent. One role, one size across every panel: row title `--text-ui`, row meta and form label `--text-xs`, section label `--text-xs` uppercase with `--tracking-label`, panel title `--text-lg` with `--line-height-tight`, text action inside a panel body `--text-ui`; a small button inside a row stays `--text-xs`. `type-roles.test.js` names the selectors of each role. |
 | Spacing / radius / motion | `--space-*`, `--radius-sm`, `--radius-md`, `--radius-lg`, `--radius-pill`, `--transition-*` | Three radius steps (4, 8, 12px) and a pill. A radius is a step, `--header-control-radius`, `0` or `50%`, never a pixel value. |
 
 ### Shadows
@@ -238,7 +238,11 @@ plain buttons. A workspace renders it and adds no geometry of its own
 (`workspace-bar.test.js`).
 
 Both lists live in **`src/workspaces/registry.js`** as pure data:
-`{ id, label, icon, load? }`. Descriptors carry identity only. The moment one
+`{ id, label, icon, load? }`, where `icon` is the name of a sprite icon in
+`assets/icons.js`, not a glyph. The header tabs, the bottom nav, the palette and
+the bar title of Graph, Timeline and Canvas all render it with `icon()`;
+`registry.test.js` fails on a name the sprite does not have. Descriptors carry
+identity only. The moment one
 grows a behaviour field the shell has to learn what that field means, and the
 coupling the registry exists to remove is back. `registry.test.js` fails on it.
 
@@ -421,18 +425,48 @@ workspace of its own: it is prepended as `<aside class="work-binder">`
 *inside* `#ws-editor`, beside the editor, not a `#workspace-host` entry and
 not a second right panel. It renders the current Work's outline as a
 semantic tree (`role="tree"`/`role="treeitem"`/`aria-level`/`aria-expanded`)
-with monochrome icons from `assets/icons.js`. One pointer drop and every
-keyboard move/indent/outdent action funnel through the same pure tree
-operation, then one `store.mutate` call — never a direct fetch, so removing
-a node from the Binder updates only the Work store and **never** calls
-`/api/messages/*`. Selecting a Binder node routes through `loadNote` to open
-it in the editor and switches the right rail to Work Inspector. The Binder's
-three explicit actions create a new Note for this Work, insert the Note already
-open in the editor, or create a container section. A newly created Note is
-attached exactly once after its first successful save; leaving it before that
-save cancels the pending attachment. Opening a replacement Work is transactional
-from the UI's perspective: if loading the replacement fails, the current Work
-and its Binder remain open.
+with monochrome icons from `assets/icons.js`. It is an outline for reviewing
+and sorting a long Work, so a row is **one line**: 32px from 1024px,
+`--touch-min` below, no resting background or card, the accent tint on the
+selected row only. A node with children, or without a note, is a section
+header (muted, uppercase, caret, count of everything below it) and collapses;
+the collapsed set is a `Set` of node ids on the instance, not persisted, and
+`aria-expanded` follows it. **Actions exist only on the selected row**, as icon
+buttons: "In Abschnitt verschieben" (a sheet listing Oberste Ebene and every
+container except the node's parent and own branch), "Auf Canvas zeigen" (a node
+with a live Note only) and "Aus Werk entfernen". There are no move, indent or
+outdent buttons.
+
+Every structural move, whether a pointer drop, a key or the section sheet,
+goes through the one pure `moveWorkNode(draft, nodeId, operation,
+targetNodeId)` (`up`, `down`, `indent`, `outdent`, `before`, `into`) and
+exactly one `store.mutate` call, never a direct fetch, so removing a node from
+the Binder updates only the Work store and **never** calls `/api/messages/*`.
+The row is the focus target with a roving tabindex, and the keys are the
+WAI-ARIA tree keys: Up/Down/Home/End move the selection through visible rows,
+Right opens a container or enters it, Left closes it or climbs to the parent,
+Enter opens the Note as a click does, Delete and Backspace remove (the trash
+button's path; a section with entries asks first), Alt+Up/Down move among
+siblings, Alt+Left/Right outdent and indent, M opens the section sheet. Tab is
+left to the browser: a key people use to move around must not save a structural
+change. While one move or removal is being saved, further ones are ignored,
+because the store shows a change only once the server answers. Arrowing selects
+without opening a Note. The shell of the Binder is built once and only rows whose markup
+changed are re-parsed, so focus and scroll survive the store's re-render. At
+1024px and up a one-line footer lists the keys.
+
+`commonTitleSuffix` is display only: a trailing ` - X`, ` – X`, ` — X` or
+` | X` that ends more than half of three or more siblings is hidden in their
+rows (browser-saved Notes all end in the site name). The full title stays in the
+row's `title`/`aria-label` and in the stored `titleOverride`. Selecting a Binder
+node routes through `loadNote` to open it in the editor and switches the right
+rail to Work Inspector. The Binder's three explicit actions create a new Note
+for this Work, insert the Note already open in the editor, or create a
+container section. A newly created Note is attached exactly once after its
+first successful save; leaving it before that save cancels the pending
+attachment. Opening a replacement Work is transactional from the UI's
+perspective: if loading the replacement fails, the current Work and its Binder
+remain open.
 
 **Work Inspector** (`work-inspector.js`) is the right rail's second
 instrument, mounted beside — not replacing — `context-panel.js` inside the
@@ -461,7 +495,13 @@ tested seam with no UI action that currently sets it. Binder's "Auf Canvas
 zeigen" switches to the Canvas workspace and calls its public
 `showNote(noteId)`; a Canvas card's "Zum Werk hinzufügen" calls the
 `onAddNoteToWork(noteId, title)` callback the shell injects, which delegates to
-the Binder's `addNote` (and warns when no Work is open) — this adds that Note as a node inside the open Work,
+the Binder's `addNote` (and warns when no Work is open). The button is visible
+only on a hovered card, a card with focus inside, or the selected card
+(`.is-current`, the note open in the editor or the one "Auf Canvas zeigen"
+focused). It is hidden by opacity, not `display: none`, so it stays in the tab
+order and the card keeps its height (the edges are drawn to it). On a device
+without hover it is always visible: a tap on a card opens the note and leaves
+Canvas, so a button that needed a selected card first would cost a round trip. It adds that Note as a node inside the open Work,
 the only mutation a Canvas gesture is allowed to make, and it never touches
 the board's own `workId`. Grep `frontend/src` for `workId` to confirm: every
 writer of that field is a `normalizeWorkId(...)` round-trip of a value
@@ -563,7 +603,7 @@ Installable, with a precached shell. Configured in `vite.config.js` via
 The initial JS payload is capped at **700 KB uncompressed** (spec §12),
 measured as the entry chunk **plus its transitive static imports** — not the
 entry chunk alone, which `manualChunks` can satisfy by moving bytes into
-siblings that are still modulepreloaded. Current: 695.70 KiB.
+siblings that are still modulepreloaded. Current: 697.36 KiB.
 
 `bundle-budget.test.js` enforces it, cross-checks the walk against
 `index.html`'s modulepreloads, and asserts the boot path is exactly
@@ -600,8 +640,9 @@ regressed:
 | `bundle-budget.test.js` | The real boot payload. Its predecessor read 434.91 KiB and passed while a cold load pulled 1,046.80 KiB. |
 | `external-origins.test.js` | No external origin in the built output. Three render-blocking CDN references lived here for months. |
 | `type-tokens.test.js` | Every font family, weight, size, line height and letter spacing in a linked sheet or live JS comes from `tokens.css`. Before it: ten font stacks, 36 literal sizes, 50 weights. |
-| `surface-tokens.test.js` | Every shadow, radius, line and colour in a linked sheet or live JS comes from `tokens.css`, and a shadow means the layer floats. Before it: 35 shadow declarations of 14 values, 121 literal radii, the same status colours written thirty times. |
-| `workspace-bar.test.js` | That Graph, Timeline, Canvas and the Writer render the one `.workspace-bar` from `main.css`, and that no workspace declares its own height, padding or bottom line on a head or toolbar. |
+| `type-roles.test.js` | That one role has one value in every panel: the same row title, row meta, section label, panel title and panel action selectors in Kontext, Inspector, Gespräche, Timeline and Canvas set the same token. Before it: a row title was 13px, 15px or 16px depending on the panel, and a text action in Kontext was as large as the panel title above it. |
+| `surface-tokens.test.js` | Every shadow, radius, line and colour in a linked sheet or live JS comes from `tokens.css`, and a shadow means the layer floats. Before it: 35 shadow declarations of 14 values, 121 literal radii, the same status colours written thirty times. It also pins the Canvas card to the middle radius and the subtle resting line, with an accent line only on a state class. |
+| `workspace-bar.test.js` | That Graph, Timeline, Canvas and the Writer render the one `.workspace-bar` from `main.css`, and that no workspace declares its own height, padding or bottom line on a head or toolbar. A bar button's text label is hidden below 640px and adds no height, so a labelled button is as tall as the icon-only ones. |
 | `touch-contract.test.js` | 44px targets and hover parity, across stylesheets *and* JS-injected CSS. |
 | `viewport-contract.test.js` | Mobile-first only, on the two sanctioned breakpoints, in every `<link>`ed sheet. |
 | `phone-compositing.test.js` | No literal `blur()`, no layout-property transitions, no shadow geometry in theme blocks. |

@@ -33,6 +33,14 @@ describe("workspace bar", () => {
     expect(read(file)).toMatch(/class="[^"]*\bworkspace-bar\b/);
   });
 
+  it("a bar button's label is hidden below 640px and adds no height", () => {
+    // Canvas's labelled buttons were 36px next to the icon-only 34px ones: the label's line box
+    // is taller than a 16px icon. One rule on .toolbar-btn-label, not a height on a workspace's buttons.
+    const css = strip(read("src/styles/focus-writer.css"));
+    expect(css).toMatch(/\.toolbar-btn-label\s*\{[^}]*display:\s*none[^}]*line-height:\s*1\s*;/);
+    expect(css).toMatch(/@media \(min-width: 640px\)\s*\{[\s\S]*?\.toolbar-btn-label\s*\{\s*display:\s*inline;/);
+  });
+
   it("no workspace declares its own bar geometry", () => {
     const bad = SOURCES.flatMap(({ file, text }) =>
       [...text.matchAll(/([^{}]+)\{([^{}]*)\}/g)]

@@ -33,10 +33,52 @@ function mountedView() {
 describe("CanvasView chrome", () => {
   it("uses monochrome local SVG icons for board actions", () => {
     const view = mountedView();
+    expect(view.root.querySelector('[data-act="new"] .icon-plus')).toBeTruthy();
     expect(view.root.querySelector('[data-act="boards"] .icon-folder-open')).toBeTruthy();
     expect(view.root.querySelector('[data-act="save"] .icon-floppy-disk')).toBeTruthy();
-    expect(view.root.querySelector('[data-act="add"] .icon-plus')).toBeTruthy();
+    expect(view.root.querySelector('[data-act="add"] .icon-file-circle-plus')).toBeTruthy();
     expect(view.root.querySelector(".cv-actions").textContent).not.toMatch(/[🗂💾]/u);
+  });
+
+  it("gives all four bar buttons the same form: icon, label, aria-label", () => {
+    const view = mountedView();
+    const buttons = [...view.root.querySelectorAll(".cv-actions .toolbar-btn")];
+    expect(buttons.map((b) => b.querySelector(".toolbar-btn-label")?.textContent)).toEqual(["Neu", "Öffnen", "Speichern", "Notiz"]);
+    for (const b of buttons) {
+      expect(b.querySelector("svg.icon"), `${b.dataset.act} icon`).toBeTruthy();
+      // The label is hidden below 640px, so the name has to live on the button, and it has to contain the visible label.
+      expect(b.getAttribute("aria-label").toLowerCase(), `${b.dataset.act} aria-label`).toContain(b.querySelector(".toolbar-btn-label").textContent.toLowerCase());
+    }
+  });
+});
+
+describe("CanvasView card actions", () => {
+  const injectedCss = () => [...document.querySelectorAll("style")].map((s) => s.textContent).join("\n");
+
+  it("shows Zum Werk hinzufügen on hover, focus within and the current card only, without leaving the tab order", () => {
+    const view = mountedView();
+    const rule = (sel) => injectedCss().match(new RegExp(`${sel.replace(/[.:]/g, "\\$&")}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+    const css = injectedCss();
+    const outsideHover = css.replace(/@media \(hover:hover\)\{[\s\S]*$/, "");
+    const hoverBlock = css.slice(outsideHover.length);
+
+    // Hidden by opacity: display:none or visibility:hidden would take the button out of keyboard reach.
+    const base = rule(".cv-card-add-work");
+    expect(base, "without hover the button stays visible").not.toMatch(/opacity:0|pointer-events:none/);
+    expect(css).not.toMatch(/\.cv-card-add-work\{[^}]*(display:\s*none|visibility:\s*hidden)/);
+    // 44px floor below 1024px stays on the button itself.
+    expect(base).toMatch(/min-height:44px/);
+
+    expect(outsideHover, "hover belongs inside @media (hover:hover)").not.toMatch(/\.cv-card:hover \.cv-card-add-work/);
+    expect(hoverBlock).toMatch(/\.cv-card-add-work\{opacity:0;pointer-events:none\}/);
+    expect(hoverBlock).toMatch(/\.cv-card:hover \.cv-card-add-work,\s*\.cv-card:focus-within \.cv-card-add-work,\s*\.cv-card\.is-current \.cv-card-add-work\{opacity:1;pointer-events:auto\}/);
+
+    view.state.cards.set("n1", { x: 0, y: 0, title: "T", snippet: "" });
+    view._renderCard("n1");
+    const button = view.root.querySelector(".cv-card-add-work");
+    expect(button.tagName).toBe("BUTTON");
+    expect(button.hidden).toBe(false);
+    expect(button.tabIndex).toBe(0);
   });
 });
 

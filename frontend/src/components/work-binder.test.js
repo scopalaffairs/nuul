@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 
 import { AppShell } from "./app-shell.js";
 import { closeAllSheets } from "./sheet.js";
-import { moveWorkNode, WorkBinder } from "./work-binder.js";
+import { commonTitleSuffix, moveWorkNode, WorkBinder } from "./work-binder.js";
 import viewport from "../services/viewport.js";
 
 const { toastError, toastSuccess } = vi.hoisted(() => ({ toastError: vi.fn(), toastSuccess: vi.fn() }));
@@ -299,8 +299,9 @@ describe("WorkBinder", () => {
       node(),
       node({ nodeId: "node-2", noteId: "note-2", position: 1, titleOverride: "Schluss" }),
     ]));
-    mountBinder({ store });
+    const { binder } = mountBinder({ store });
 
+    binder.selectNode("node-1");
     document.querySelector('[data-node-id="node-1"] [data-action="remove-node"]').click();
     await vi.waitFor(() => expect(store.removeNode).toHaveBeenCalledWith("node-1"));
 
@@ -314,9 +315,13 @@ describe("WorkBinder", () => {
       node({ nodeId: "child", parentNodeId: "section", position: 0 }),
       node({ nodeId: "after", noteId: "note-2", position: 1, titleOverride: "Schluss" }),
     ]));
-    mountBinder({ store });
+    const { binder } = mountBinder({ store });
 
+    binder.selectNode("section");
     document.querySelector('[data-node-id="section"] [data-action="remove-node"]').click();
+    await vi.waitFor(() => expect(document.querySelector('[data-sheet-item="confirm"]')).toBeTruthy());
+    expect(store.removeNode).not.toHaveBeenCalled();
+    document.querySelector('[data-sheet-item="confirm"]').click();
 
     await vi.waitFor(() => {
       expect(store.removeNode).toHaveBeenCalledWith("section");
@@ -324,26 +329,65 @@ describe("WorkBinder", () => {
     });
   });
 
-  it("offers keyboard movement beside drag movement and uses one mutation", async () => {
+  it("keeps a section and its entries when the removal is cancelled", async () => {
+    const store = fakeStore(workWithNodes([
+      node({ nodeId: "section", noteId: null, titleOverride: "Teil" }),
+      node({ nodeId: "child", parentNodeId: "section", position: 0 }),
+    ]));
+    const { binder } = mountBinder({ store });
+
+    binder.selectNode("section");
+    document.querySelector('[data-node-id="section"]').dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(document.querySelector('[data-sheet-item="cancel"]')).toBeTruthy());
+    document.querySelector('[data-sheet-item="cancel"]').click();
+    await vi.waitFor(() => expect(document.querySelector(".sheet")).toBeNull());
+
+    expect(store.removeNode).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-node-id="child"]')).toBeTruthy();
+  });
+
+  it("opens the section sheet from the keyboard", async () => {
+    const store = fakeStore(workWithNodes([
+      node({ nodeId: "section", noteId: null, titleOverride: "Teil" }),
+      node({ nodeId: "loose", noteId: "note-2", position: 1, titleOverride: "Lose" }),
+    ]));
+    const { binder } = mountBinder({ store });
+
+    binder.selectNode("loose");
+    document.querySelector('[data-node-id="loose"]').dispatchEvent(new KeyboardEvent("keydown", { key: "m", bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(document.querySelector('[data-sheet-item="section"]')).toBeTruthy());
+    document.querySelector('[data-sheet-item="section"]').click();
+
+    await vi.waitFor(() => expect(store.work.nodes.find((n) => n.nodeId === "loose").parentNodeId).toBe("section"));
+  });
+
+  it("says so when a move cannot be saved", async () => {
+    const store = fakeStore(workWithNodes([
+      node(),
+      node({ nodeId: "node-2", noteId: "note-2", position: 1, titleOverride: "Schluss" }),
+    ]));
+    store.mutate.mockRejectedValueOnce(new Error("offline"));
+    const { binder } = mountBinder({ store });
+
+    binder.selectNode("node-2");
+    document.querySelector('[data-node-id="node-2"]').dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", altKey: true, bubbles: true, cancelable: true }));
+
+    await vi.waitFor(() => expect(toastError).toHaveBeenCalledWith("Werk konnte nicht geändert werden: offline"));
+  });
+
+  it("moves by drag and by keyboard, with no move buttons on any row", () => {
     const store = fakeStore(workWithNodes([
       node({ nodeId: "node-1", position: 0 }),
       node({ nodeId: "node-2", noteId: "note-2", position: 1, titleOverride: "Schluss" }),
     ]));
-    mountBinder({ store });
+    const { binder } = mountBinder({ store });
+    binder.selectNode("node-2");
 
     const second = document.querySelector('[data-node-id="node-2"]');
-    expect(second.querySelector('[data-action="move-up"]')).toBeTruthy();
-    expect(second.querySelector('[data-action="indent"]')).toBeTruthy();
-    expect(second.querySelector('[data-action="outdent"]')).toBeTruthy();
     expect(second.getAttribute("draggable")).toBe("true");
-
-    second.querySelector('[data-action="move-up"]').click();
-    await vi.waitFor(() => {
-      expect(store.mutate).toHaveBeenCalledTimes(1);
-      expect(document.activeElement.closest('[data-node-id]')?.dataset.nodeId).toBe("node-2");
-    });
-
-    expect(store.work.nodes.find((entry) => entry.nodeId === "node-2").position).toBe(0);
+    for (const action of ["move-up", "move-down", "indent", "outdent"]) {
+      expect(document.querySelector(`[data-action="${action}"]`)).toBeNull();
+    }
   });
 
   it("supports Alt+Arrow keyboard reordering through the same mutation path", async () => {
@@ -353,8 +397,7 @@ describe("WorkBinder", () => {
     ]));
     mountBinder({ store });
 
-    const secondLabel = document.querySelector('[data-node-id="node-2"] [data-action="select-node"]');
-    secondLabel.dispatchEvent(new KeyboardEvent("keydown", {
+    document.querySelector('[data-node-id="node-2"]').dispatchEvent(new KeyboardEvent("keydown", {
       key: "ArrowUp", altKey: true, bubbles: true, cancelable: true,
     }));
     await vi.waitFor(() => {
@@ -462,6 +505,553 @@ describe("WorkBinder", () => {
   });
 });
 
+function press(key, init = {}) {
+  const target = document.activeElement;
+  const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
+  target.dispatchEvent(event);
+  return event;
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+const rowIds = () => [...document.querySelectorAll("[data-node-id]")].map((row) => row.dataset.nodeId);
+const rowOf = (nodeId) => document.querySelector(`[data-node-id="${nodeId}"]`);
+
+describe("WorkBinder outline", () => {
+  const sectionTree = () => workWithNodes([
+    node({ nodeId: "intro", position: 0, titleOverride: "Einstieg" }),
+    node({ nodeId: "part", noteId: null, position: 1, titleOverride: "Teil" }),
+    node({ nodeId: "part-1", parentNodeId: "part", position: 0, titleOverride: "Erstes" }),
+    node({ nodeId: "part-2", parentNodeId: "part", position: 1, titleOverride: "Zweites" }),
+    node({ nodeId: "last", position: 2, titleOverride: "Schluss" }),
+  ]);
+
+  it("renders 201 nodes with no action group and no move buttons until one row is selected", () => {
+    const nodes = Array.from({ length: 201 }, (_, index) => node({
+      nodeId: `n${index}`, noteId: `note-${index}`, position: index, titleOverride: `Eintrag ${index}`,
+    }));
+    const { binder } = mountBinder({ store: fakeStore(workWithNodes(nodes)) });
+
+    expect(document.querySelectorAll('[role="treeitem"]')).toHaveLength(201);
+    expect(document.querySelectorAll(".work-binder-actions")).toHaveLength(0);
+    expect(document.querySelector(".work-binder").textContent).not.toMatch(/Hoch|Runter|Einrücken|Ausrücken/);
+
+    binder.selectNode("n42");
+
+    const groups = document.querySelectorAll(".work-binder-actions");
+    expect(groups).toHaveLength(1);
+    expect(rowOf("n42").contains(groups[0])).toBe(true);
+    expect(document.querySelector(".work-binder").textContent).not.toMatch(/Hoch|Runter|Einrücken|Ausrücken/);
+  });
+
+  it("gives the selected row labelled icon buttons, and none for a canvas it cannot show", () => {
+    const store = fakeStore(workWithNodes([
+      node({ nodeId: "live", position: 0 }),
+      node({ nodeId: "gone", noteId: "note-2", noteMissing: true, position: 1, titleOverride: null }),
+    ]));
+    const { binder } = mountBinder({ store });
+
+    binder.selectNode("live");
+    const labels = [...rowOf("live").querySelectorAll(".work-binder-actions button")]
+      .map((button) => [button.getAttribute("aria-label"), button.title]);
+    expect(labels).toEqual([
+      ["In Abschnitt verschieben", "In Abschnitt verschieben"],
+      ["Auf Canvas zeigen", "Auf Canvas zeigen"],
+      ["Aus Werk entfernen", "Aus Werk entfernen"],
+    ]);
+    expect(rowOf("live").querySelector(".work-binder-actions svg")).toBeTruthy();
+
+    binder.selectNode("gone");
+    expect([...rowOf("gone").querySelectorAll(".work-binder-actions button")].map((button) => button.dataset.action))
+      .toEqual(["move-node", "remove-node"]);
+    expect(rowOf("live").querySelector(".work-binder-actions")).toBeNull();
+  });
+
+  it("marks a missing note and keeps it out of the canvas", () => {
+    const store = fakeStore(workWithNodes([node({ nodeId: "gone", noteMissing: true, titleOverride: null })]));
+    mountBinder({ store });
+
+    const row = rowOf("gone");
+    expect(row.classList).toContain("is-missing");
+    expect(row.querySelector(".work-binder-missing").textContent).toBe("Fehlt");
+    expect(row.getAttribute("title")).toBe("Fehlende Notiz");
+  });
+
+  it("shows containers as section rows with a caret and the count of everything below them", () => {
+    const store = fakeStore(workWithNodes([
+      node({ nodeId: "part", noteId: null, position: 0, titleOverride: "Teil" }),
+      node({ nodeId: "chapter", noteId: null, parentNodeId: "part", position: 0, titleOverride: "Kapitel" }),
+      node({ nodeId: "scene", parentNodeId: "chapter", position: 0, titleOverride: "Szene" }),
+      node({ nodeId: "empty", noteId: null, position: 1, titleOverride: "Leer" }),
+      node({ nodeId: "plain", position: 2, titleOverride: "Notiz" }),
+    ]));
+    mountBinder({ store });
+
+    expect(rowOf("part").classList).toContain("is-container");
+    expect(rowOf("part").querySelector(".work-binder-caret")).toBeTruthy();
+    expect(rowOf("part").querySelector(".work-binder-count").textContent).toBe("2");
+    expect(rowOf("chapter").querySelector(".work-binder-count").textContent).toBe("1");
+    expect(rowOf("empty").classList).toContain("is-container");
+    expect(rowOf("empty").querySelector(".work-binder-caret")).toBeNull();
+    expect(rowOf("empty").hasAttribute("aria-expanded")).toBe(false);
+    expect(rowOf("plain").classList).not.toContain("is-container");
+    expect(rowOf("plain").querySelector(".icon-file-lines")).toBeTruthy();
+  });
+
+  it("collapses and expands a container, hiding and showing its rows and reflecting it in aria-expanded", () => {
+    mountBinder({ store: fakeStore(sectionTree()) });
+
+    expect(rowOf("part").getAttribute("aria-expanded")).toBe("true");
+    rowOf("part").querySelector('[data-action="toggle-node"]').click();
+
+    expect(rowIds()).toEqual(["intro", "part", "last"]);
+    expect(rowOf("part").getAttribute("aria-expanded")).toBe("false");
+    expect(rowOf("part").querySelector(".work-binder-count").textContent).toBe("2");
+
+    rowOf("part").querySelector('[data-action="toggle-node"]').click();
+
+    expect(rowIds()).toEqual(["intro", "part", "part-1", "part-2", "last"]);
+    expect(rowOf("part").getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("keeps the collapsed state on the instance, across store changes, and not past a destroy", () => {
+    const store = fakeStore(sectionTree());
+    const { binder } = mountBinder({ store });
+    rowOf("part").querySelector('[data-action="toggle-node"]').click();
+
+    store.work.title = "Umbenannt";
+    store.emit();
+    expect(rowIds()).toEqual(["intro", "part", "last"]);
+
+    binder.destroy();
+    binder.mount(document.getElementById("ws-editor"));
+    expect(rowIds()).toEqual(["intro", "part", "part-1", "part-2", "last"]);
+  });
+
+  it("moves a selection that a collapse hides up to the container, and reveals a node that is selected below one", () => {
+    const { binder } = mountBinder({ store: fakeStore(sectionTree()) });
+    binder.selectNode("part-2");
+
+    rowOf("part").querySelector('[data-action="toggle-node"]').click();
+    expect(rowOf("part").getAttribute("aria-selected")).toBe("true");
+
+    binder.selectNode("part-2");
+    expect(rowIds()).toContain("part-2");
+    expect(rowOf("part").getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("rebuilds only the rows that changed, so the others keep their elements, focus and scroll", () => {
+    const store = fakeStore(sectionTree());
+    const { binder } = mountBinder({ store });
+    const untouched = rowOf("last");
+    const selectedBefore = rowOf("intro");
+
+    binder.selectNode("intro");
+    store.work.title = "Umbenannt";
+    store.emit();
+
+    expect(rowOf("last")).toBe(untouched);
+    expect(rowOf("intro")).not.toBe(selectedBefore);
+    expect(rowOf("intro").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("keeps exactly one row in the tab order, the selected one, else the first", () => {
+    const { binder } = mountBinder({ store: fakeStore(sectionTree()) });
+    const tabbable = () => [...document.querySelectorAll('[role="treeitem"][tabindex="0"]')].map((row) => row.dataset.nodeId);
+
+    expect(tabbable()).toEqual(["intro"]);
+    binder.selectNode("last");
+    expect(tabbable()).toEqual(["last"]);
+  });
+
+  it("names a section row by what it shows, title and count", () => {
+    const store = fakeStore(workWithNodes([
+      node({ nodeId: "section", noteId: null, titleOverride: "Teil" }),
+      node({ nodeId: "child", parentNodeId: "section", position: 0 }),
+    ]));
+    mountBinder({ store });
+
+    expect(rowOf("section").getAttribute("aria-label")).toBe("Teil 1");
+  });
+
+  it("hides the site name that most siblings share, keeping the full title in title and name", () => {
+    const store = fakeStore(workWithNodes([
+      node({ nodeId: "a", position: 0, titleOverride: "1 Vasút-Straße - Google Maps" }),
+      node({ nodeId: "b", position: 1, titleOverride: "Bahnhof - Google Maps" }),
+      node({ nodeId: "c", position: 2, titleOverride: "Brücke - Google Maps" }),
+      node({ nodeId: "d", position: 3, titleOverride: "Notizen zum Ort" }),
+    ]));
+    mountBinder({ store });
+
+    expect(rowOf("a").querySelector(".work-binder-node-title").textContent).toBe("1 Vasút-Straße");
+    expect(rowOf("a").getAttribute("title")).toBe("1 Vasút-Straße - Google Maps");
+    expect(rowOf("a").getAttribute("aria-label")).toBe("1 Vasút-Straße - Google Maps");
+    expect(rowOf("d").querySelector(".work-binder-node-title").textContent).toBe("Notizen zum Ort");
+    expect(store.work.nodes.find((entry) => entry.nodeId === "a").titleOverride).toBe("1 Vasút-Straße - Google Maps");
+    expect(store.mutate).not.toHaveBeenCalled();
+  });
+
+  it("works out the shared site name per set of siblings", () => {
+    const store = fakeStore(workWithNodes([
+      node({ nodeId: "part", noteId: null, position: 0, titleOverride: "Orte" }),
+      node({ nodeId: "p1", parentNodeId: "part", position: 0, titleOverride: "A - Maps" }),
+      node({ nodeId: "p2", parentNodeId: "part", position: 1, titleOverride: "B - Maps" }),
+      node({ nodeId: "p3", parentNodeId: "part", position: 2, titleOverride: "C - Maps" }),
+      node({ nodeId: "q1", position: 1, titleOverride: "D - Maps" }),
+      node({ nodeId: "q2", position: 2, titleOverride: "E - Maps" }),
+      node({ nodeId: "q3", position: 3, titleOverride: "F" }),
+    ]));
+    mountBinder({ store });
+
+    expect(rowOf("p1").querySelector(".work-binder-node-title").textContent).toBe("A");
+    expect(rowOf("q1").querySelector(".work-binder-node-title").textContent).toBe("D - Maps");
+  });
+
+  it("sets one line per row at --touch-min below 1024px and 32px from there, with the key hint only on desktop", () => {
+    const css = readFileSync(resolve(process.cwd(), "src/styles/work-binder.css"), "utf8");
+    const desktopBody = (() => {
+      const open = css.indexOf("{", css.indexOf("@media (min-width: 1024px)"));
+      let depth = 0;
+      for (let index = open; index < css.length; index += 1) {
+        if (css[index] === "{") depth += 1;
+        if (css[index] === "}") depth -= 1;
+        if (depth === 0) return css.slice(open + 1, index);
+      }
+      return "";
+    })();
+    const style = document.createElement("style");
+    style.dataset.workBinderLayoutTest = "";
+    document.head.appendChild(style);
+    mountBinder({ store: fakeStore(sectionTree()) });
+    const row = document.querySelector(".work-binder-row");
+    const hint = document.querySelector(".work-binder-hint");
+
+    style.textContent = css;
+    expect(getComputedStyle(row).minHeight).toBe("var(--touch-min)");
+    expect(getComputedStyle(hint).display).toBe("none");
+    style.textContent = `${css}\n${desktopBody}`;
+    expect(getComputedStyle(row).minHeight).toBe("32px");
+    expect(getComputedStyle(hint).display).toBe("block");
+    expect(getComputedStyle(hint).whiteSpace).toBe("nowrap");
+    expect(hint.textContent).toBe("↑↓ wählen · ⌥↑↓ verschieben · M Abschnitt · ⌫ entfernen");
+    expect(getComputedStyle(document.querySelector(".work-binder-item")).backgroundColor).toMatch(/^(rgba\(0, 0, 0, 0\)|transparent)$/);
+  });
+});
+
+describe("WorkBinder keyboard", () => {
+  const tree = () => workWithNodes([
+    node({ nodeId: "intro", position: 0, titleOverride: "Einstieg" }),
+    node({ nodeId: "part", noteId: null, position: 1, titleOverride: "Teil" }),
+    node({ nodeId: "part-1", parentNodeId: "part", position: 0, titleOverride: "Erstes" }),
+    node({ nodeId: "part-2", parentNodeId: "part", position: 1, titleOverride: "Zweites" }),
+    node({ nodeId: "last", position: 2, titleOverride: "Schluss" }),
+  ]);
+  const focused = () => document.activeElement.dataset.nodeId;
+
+  it("moves the node at sibling index 150 to index 3 and indents it with the keyboard alone, one mutation per key", async () => {
+    const nodes = Array.from({ length: 201 }, (_, index) => node({
+      nodeId: `n${index}`, noteId: `note-${index}`, position: index, titleOverride: `Eintrag ${index}`,
+    }));
+    const store = fakeStore(workWithNodes(nodes));
+    const { binder } = mountBinder({ store });
+    binder.selectNode("n150");
+
+    for (let step = 0; step < 147; step += 1) {
+      press("ArrowUp", { altKey: true });
+      await settle();
+    }
+    const rootOrder = () => store.work.nodes
+      .filter((entry) => entry.parentNodeId == null)
+      .sort((left, right) => left.position - right.position)
+      .map((entry) => entry.nodeId);
+    expect(rootOrder().slice(0, 5)).toEqual(["n0", "n1", "n2", "n150", "n3"]);
+    expect(store.mutate).toHaveBeenCalledTimes(147);
+    expect(focused()).toBe("n150");
+
+    const tab = press("ArrowRight", { altKey: true });
+    await settle();
+
+    expect(tab.defaultPrevented).toBe(true);
+    expect(store.mutate).toHaveBeenCalledTimes(148);
+    expect(store.work.nodes.find((entry) => entry.nodeId === "n150")).toMatchObject({ parentNodeId: "n2", position: 0 });
+    expect(rootOrder()).toHaveLength(200);
+    expect(rootOrder().slice(0, 4)).toEqual(["n0", "n1", "n2", "n3"]);
+    expect(focused()).toBe("n150");
+    expect(rowOf("n150").getAttribute("aria-level")).toBe("2");
+  }, 30000);
+
+  it("moves selection and focus through visible rows only, and never opens a note by arrowing", () => {
+    const onOpenNote = vi.fn();
+    const { binder } = mountBinder({ store: fakeStore(tree()), onOpenNote });
+    binder.selectNode("intro");
+    onOpenNote.mockClear();
+    rowOf("part").querySelector('[data-action="toggle-node"]').click();
+
+    press("ArrowDown");
+    expect(focused()).toBe("part");
+    expect(rowOf("part").getAttribute("aria-selected")).toBe("true");
+    press("ArrowDown");
+    expect(focused()).toBe("last");
+    press("ArrowDown");
+    expect(focused()).toBe("last");
+    press("ArrowUp");
+    expect(focused()).toBe("part");
+    press("Home");
+    expect(focused()).toBe("intro");
+    press("End");
+    expect(focused()).toBe("last");
+    expect(onOpenNote).not.toHaveBeenCalled();
+  });
+
+  it("expands with ArrowRight, then enters the container; collapses with ArrowLeft, then climbs to the parent", () => {
+    const { binder } = mountBinder({ store: fakeStore(tree()) });
+    binder.selectNode("part");
+    press("ArrowLeft");
+    expect(rowOf("part").getAttribute("aria-expanded")).toBe("false");
+    expect(rowIds()).toEqual(["intro", "part", "last"]);
+    expect(focused()).toBe("part");
+
+    press("ArrowRight");
+    expect(rowOf("part").getAttribute("aria-expanded")).toBe("true");
+    expect(focused()).toBe("part");
+    press("ArrowRight");
+    expect(focused()).toBe("part-1");
+    press("ArrowRight");
+    expect(focused()).toBe("part-1");
+    press("ArrowLeft");
+    expect(focused()).toBe("part");
+    press("ArrowLeft");
+    press("ArrowLeft");
+    expect(rowOf("part").getAttribute("aria-expanded")).toBe("false");
+    expect(focused()).toBe("part");
+  });
+
+  it("opens the note on Enter, as a click does", () => {
+    const onOpenNote = vi.fn();
+    const onSelectNode = vi.fn();
+    const { binder } = mountBinder({ store: fakeStore(tree()), onOpenNote, onSelectNode });
+    binder.selectNode("part");
+    press("ArrowDown");
+    expect(onOpenNote).not.toHaveBeenCalled();
+
+    press("Enter");
+
+    expect(onOpenNote).toHaveBeenCalledOnce();
+    expect(onOpenNote).toHaveBeenCalledWith("note-1");
+    expect(onSelectNode).toHaveBeenLastCalledWith("part-1", expect.objectContaining({ nodeId: "part-1" }));
+  });
+
+  it("moves among siblings with Alt+ArrowUp and Alt+ArrowDown, keeping focus on the row", async () => {
+    const store = fakeStore(tree());
+    const { binder } = mountBinder({ store });
+    binder.selectNode("last");
+
+    const up = press("ArrowUp", { altKey: true });
+    await settle();
+    expect(up.defaultPrevented).toBe(true);
+    expect(store.work.nodes.find((entry) => entry.nodeId === "last").position).toBe(1);
+    expect(rowIds()).toEqual(["intro", "last", "part", "part-1", "part-2"]);
+    expect(focused()).toBe("last");
+
+    press("ArrowDown", { altKey: true });
+    await settle();
+    expect(rowIds()).toEqual(["intro", "part", "part-1", "part-2", "last"]);
+    expect(focused()).toBe("last");
+    expect(store.mutate).toHaveBeenCalledTimes(2);
+  });
+
+  it("still indents and outdents with Alt+ArrowRight and Alt+ArrowLeft", async () => {
+    const store = fakeStore(tree());
+    const { binder } = mountBinder({ store });
+    binder.selectNode("last");
+
+    press("ArrowRight", { altKey: true });
+    await settle();
+    expect(store.work.nodes.find((entry) => entry.nodeId === "last")).toMatchObject({ parentNodeId: "part", position: 2 });
+    press("ArrowLeft", { altKey: true });
+    await settle();
+    expect(store.work.nodes.find((entry) => entry.nodeId === "last").parentNodeId).toBeNull();
+    expect(focused()).toBe("last");
+  });
+
+  it("leaves Tab to the browser, so tabbing through never changes the Work", async () => {
+    const store = fakeStore(tree());
+    const { binder } = mountBinder({ store });
+    binder.selectNode("last");
+
+    const forward = press("Tab");
+    const back = press("Tab", { shiftKey: true });
+    await settle();
+
+    expect(forward.defaultPrevented).toBe(false);
+    expect(back.defaultPrevented).toBe(false);
+    expect(store.mutate).not.toHaveBeenCalled();
+  });
+
+  it("ignores a second move until the first is saved", async () => {
+    const store = fakeStore(tree());
+    let release;
+    const original = store.mutate.getMockImplementation();
+    store.mutate.mockImplementationOnce(async (mutator) => { await new Promise((resolve) => { release = resolve; }); return original(mutator); });
+    const { binder } = mountBinder({ store });
+    binder.selectNode("last");
+
+    press("ArrowUp", { altKey: true });
+    press("ArrowUp", { altKey: true });
+    release();
+    await settle();
+
+    expect(store.mutate).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the moved node visible when it lands inside a collapsed container", async () => {
+    const store = fakeStore(tree());
+    const { binder } = mountBinder({ store });
+    rowOf("part").querySelector('[data-action="toggle-node"]').click();
+    binder.selectNode("last");
+
+    press("ArrowRight", { altKey: true });
+    await settle();
+
+    expect(rowOf("part").getAttribute("aria-expanded")).toBe("true");
+    expect(rowIds()).toContain("last");
+    expect(focused()).toBe("last");
+  });
+
+  it("removes a node on Delete and on Backspace through the store's remove path, and ignores a held key", async () => {
+    globalThis.fetch = vi.fn();
+    const store = fakeStore(tree());
+    const { binder } = mountBinder({ store });
+    binder.selectNode("last");
+
+    const del = press("Delete");
+    await vi.waitFor(() => expect(store.removeNode).toHaveBeenCalledWith("last"));
+    expect(del.defaultPrevented).toBe(true);
+    expect(focused()).toBe("part-2");
+
+    press("Backspace", { repeat: true });
+    await settle();
+    expect(store.removeNode).toHaveBeenCalledTimes(1);
+
+    press("Backspace");
+    await vi.waitFor(() => expect(store.removeNode).toHaveBeenLastCalledWith("part-2"));
+    expect(store.removeNode).toHaveBeenCalledTimes(2);
+    expect(focused()).toBe("part-1");
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+    expect(store.mutate).not.toHaveBeenCalled();
+  });
+
+  it("leaves modified keys and keys pressed on a button to the browser", async () => {
+    const store = fakeStore(tree());
+    const { binder } = mountBinder({ store });
+    binder.selectNode("part-1");
+
+    const meta = press("Backspace", { metaKey: true });
+    const ctrl = press("ArrowUp", { ctrlKey: true });
+    const shift = press("ArrowDown", { shiftKey: true });
+    rowOf("part-1").querySelector('[data-action="remove-node"]').dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Delete", bubbles: true, cancelable: true }),
+    );
+    await settle();
+
+    expect([meta, ctrl, shift].map((event) => event.defaultPrevented)).toEqual([false, false, false]);
+    expect(store.removeNode).not.toHaveBeenCalled();
+    expect(focused()).toBe("part-1");
+  });
+
+  it("puts focus back on the same row after the store re-renders the list", () => {
+    const store = fakeStore(tree());
+    const { binder } = mountBinder({ store });
+    binder.selectNode("part-2");
+    press("ArrowUp");
+    expect(focused()).toBe("part-1");
+
+    store.work.title = "Umbenannt";
+    store.emit();
+
+    expect(focused()).toBe("part-1");
+    expect(document.querySelector(".work-binder-title").textContent).toBe("Umbenannt");
+  });
+});
+
+describe("WorkBinder section picker", () => {
+  const tree = () => workWithNodes([
+    node({ nodeId: "top", noteId: null, position: 0, titleOverride: "Oben" }),
+    node({ nodeId: "sub", noteId: null, parentNodeId: "top", position: 0, titleOverride: "Unter" }),
+    node({ nodeId: "deep", parentNodeId: "sub", position: 0, titleOverride: "Tief" }),
+    node({ nodeId: "leaf", parentNodeId: "top", position: 1, titleOverride: "Blatt" }),
+    node({ nodeId: "other", noteId: null, position: 1, titleOverride: "Anderes" }),
+    node({ nodeId: "chapter", position: 2, titleOverride: "Kapitel" }),
+    node({ nodeId: "scene", parentNodeId: "chapter", position: 0, titleOverride: "Szene" }),
+    node({ nodeId: "plain", position: 3, titleOverride: "Einzeln" }),
+  ]);
+  const labels = () => [...document.querySelectorAll(".sheet-item-label")].map((label) => label.textContent);
+  const openPicker = (binder, nodeId) => {
+    binder.selectNode(nodeId);
+    rowOf(nodeId).querySelector('[data-action="move-node"]').click();
+  };
+
+  it("lists the top level and every container except the current parent and the node's own branch", async () => {
+    const { binder } = mountBinder({ store: fakeStore(tree()) });
+
+    openPicker(binder, "leaf");
+    await vi.waitFor(() => expect(document.querySelector(".sheet")).toBeTruthy());
+    expect(document.querySelector(".sheet").getAttribute("aria-label")).toBe("In Abschnitt verschieben");
+    expect(labels()).toEqual(["Oberste Ebene", "Unter", "Anderes", "Kapitel"]);
+    closeAllSheets();
+
+    openPicker(binder, "sub");
+    await vi.waitFor(() => expect(document.querySelector(".sheet")).toBeTruthy());
+    expect(labels()).toEqual(["Oberste Ebene", "Anderes", "Kapitel"]);
+  });
+
+  it("makes the node the last child of the chosen section in one mutation and keeps it in view", async () => {
+    const store = fakeStore(tree());
+    const { binder } = mountBinder({ store });
+    binder.selectNode("chapter");
+    rowOf("chapter").querySelector('[data-action="toggle-node"]').click();
+    expect(rowIds()).not.toContain("scene");
+
+    openPicker(binder, "leaf");
+    await vi.waitFor(() => expect(document.querySelector('[data-sheet-item="chapter"]')).toBeTruthy());
+    document.querySelector('[data-sheet-item="chapter"]').click();
+    await vi.waitFor(() => expect(store.mutate).toHaveBeenCalledTimes(1));
+    await settle();
+
+    expect(store.work.nodes.find((entry) => entry.nodeId === "leaf")).toMatchObject({ parentNodeId: "chapter", position: 1 });
+    expect(rowOf("chapter").getAttribute("aria-expanded")).toBe("true");
+    expect(rowIds().indexOf("leaf")).toBe(rowIds().indexOf("scene") + 1);
+    expect(document.activeElement.dataset.nodeId).toBe("leaf");
+    expect(document.querySelector(".sheet")).toBeNull();
+  });
+
+  it("makes the node the last root when Oberste Ebene is chosen", async () => {
+    const store = fakeStore(tree());
+    const { binder } = mountBinder({ store });
+
+    openPicker(binder, "deep");
+    await vi.waitFor(() => expect(document.querySelector('[data-sheet-item="top-level"]')).toBeTruthy());
+    document.querySelector('[data-sheet-item="top-level"]').click();
+    await vi.waitFor(() => expect(store.mutate).toHaveBeenCalledTimes(1));
+    await settle();
+
+    expect(store.work.nodes.find((entry) => entry.nodeId === "deep")).toMatchObject({ parentNodeId: null, position: 4 });
+    expect(rowOf("deep").getAttribute("aria-level")).toBe("1");
+  });
+
+  it("changes nothing when the sheet is dismissed", async () => {
+    const store = fakeStore(tree());
+    const { binder } = mountBinder({ store });
+
+    openPicker(binder, "leaf");
+    await vi.waitFor(() => expect(document.querySelector(".sheet")).toBeTruthy());
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    await settle();
+
+    expect(store.mutate).not.toHaveBeenCalled();
+    expect(document.querySelector(".sheet")).toBeNull();
+  });
+});
+
 describe("moveWorkNode", () => {
   it("indents after existing children and outdents immediately after the parent", () => {
     const draft = workWithNodes([
@@ -490,6 +1080,87 @@ describe("moveWorkNode", () => {
     const beforeCycleAttempt = structuredClone(draft);
     expect(moveWorkNode(draft, "b", "before", "a-child")).toBe(false);
     expect(draft).toEqual(beforeCycleAttempt);
+  });
+});
+
+describe("moveWorkNode into", () => {
+  const tree = () => workWithNodes([
+    node({ nodeId: "a", noteId: null, position: 0 }),
+    node({ nodeId: "a-child", parentNodeId: "a", position: 0 }),
+    node({ nodeId: "b", noteId: null, position: 1 }),
+    node({ nodeId: "b-child", parentNodeId: "b", position: 0 }),
+    node({ nodeId: "c", position: 2 }),
+  ]);
+  const find = (draft, nodeId) => draft.nodes.find((entry) => entry.nodeId === nodeId);
+
+  it("makes the node the last child of the target", () => {
+    const draft = tree();
+
+    expect(moveWorkNode(draft, "c", "into", "b")).toBe(true);
+
+    expect(find(draft, "c")).toMatchObject({ parentNodeId: "b", position: 1 });
+    expect(find(draft, "b-child")).toMatchObject({ parentNodeId: "b", position: 0 });
+  });
+
+  it("makes the node the last root when the target is null, closing the gap it leaves", () => {
+    const draft = tree();
+
+    expect(moveWorkNode(draft, "a-child", "into", null)).toBe(true);
+    expect(find(draft, "a-child")).toMatchObject({ parentNodeId: null, position: 3 });
+
+    expect(moveWorkNode(draft, "a", "into", null)).toBe(true);
+    expect(["b", "c", "a-child", "a"].map((id) => find(draft, id).position)).toEqual([0, 1, 2, 3]);
+  });
+
+  it("refuses to move a node into itself, into its own descendant or into a missing node", () => {
+    const draft = tree();
+    const before = structuredClone(draft);
+
+    expect(moveWorkNode(draft, "a", "into", "a")).toBe(false);
+    expect(moveWorkNode(draft, "a", "into", "a-child")).toBe(false);
+    expect(moveWorkNode(draft, "a", "into", "nowhere")).toBe(false);
+    expect(draft).toEqual(before);
+  });
+
+  it("reports a node that already is the last child of the target as no move", () => {
+    const draft = tree();
+
+    expect(moveWorkNode(draft, "b-child", "into", "b")).toBe(false);
+    expect(moveWorkNode(draft, "c", "into", null)).toBe(false);
+  });
+});
+
+describe("commonTitleSuffix", () => {
+  it("returns the segment that ends a majority of the sibling titles", () => {
+    expect(commonTitleSuffix(["Bahnhof - Google Maps", "Markt - Google Maps", "Brücke - Google Maps", "Notiz"]))
+      .toBe(" - Google Maps");
+  });
+
+  it("returns nothing for a minority, and exactly half is not a majority", () => {
+    expect(commonTitleSuffix(["A - Maps", "B - Maps", "C", "D", "E"])).toBe("");
+    expect(commonTitleSuffix(["A - Maps", "B - Maps", "C", "D"])).toBe("");
+  });
+
+  it("returns nothing for fewer than three siblings", () => {
+    expect(commonTitleSuffix(["A - Maps", "B - Maps"])).toBe("");
+    expect(commonTitleSuffix([])).toBe("");
+  });
+
+  it.each([[" - "], [" – "], [" — "], [" | "]])("recognises the separator %j", (separator) => {
+    expect(commonTitleSuffix([`A${separator}Site`, `B${separator}Site`, `C${separator}Site`])).toBe(`${separator}Site`);
+  });
+
+  it("takes the last segment of a title that has several", () => {
+    expect(commonTitleSuffix(["A - B - Maps", "C - Maps", "D | Maps"])).toBe(" - Maps");
+  });
+
+  it("does not treat a hyphen without surrounding spaces as a separator", () => {
+    expect(commonTitleSuffix(["Szelestey-László-Straße", "Vasút-Straße", "Petőfi-Sándor-Straße"])).toBe("");
+  });
+
+  it("does not count a title that would be left empty", () => {
+    expect(commonTitleSuffix([" - Maps", " - Maps", "A - Maps", "B"])).toBe("");
+    expect(commonTitleSuffix([" - Maps", "A - Maps", "B - Maps", "C - Maps"])).toBe(" - Maps");
   });
 });
 

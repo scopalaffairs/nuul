@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { WORKSPACES, PANELS, workspaceById } from "./registry.js";
+import { ICONS } from "../assets/icons.js";
 
 /**
  * The registry is DATA. A descriptor that starts describing behaviour — a
@@ -21,7 +22,7 @@ describe("the workspace registry", () => {
   });
 
   it("uses the Sidebar wording and hamburger symbol", () => {
-    expect(PANELS[0]).toMatchObject({ label: "Sidebar", icon: "☰" });
+    expect(PANELS[0]).toMatchObject({ label: "Sidebar", icon: "bars" });
   });
 
   it("holds exactly one panel, because the shell is single-panel", () => {
@@ -45,6 +46,14 @@ describe("the workspace registry", () => {
       expect(entry.id, "missing id").toBeTruthy();
       expect(entry.label, `${entry.id} has no label`).toBeTruthy();
       expect(entry.icon, `${entry.id} has no icon`).toBeTruthy();
+    }
+  });
+
+  it("names a sprite icon, not a glyph", () => {
+    // The shell renders `icon(entry.icon)`, which is "" for an unknown name, so a
+    // typo or a pasted glyph would leave a tab without a symbol and nothing would say so.
+    for (const entry of [...WORKSPACES, ...PANELS]) {
+      expect(ICONS[entry.icon], `${entry.id}: "${entry.icon}" is not in the icon sprite, see frontend/CLAUDE.md > Icons`).toBeTruthy();
     }
   });
 

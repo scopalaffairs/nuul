@@ -1,6 +1,7 @@
 align-center
 align-left
 align-right
+bars
 bold
 book-open
 brain
@@ -12,6 +13,7 @@ circle-xmark
 cloud-arrow-up
 code
 compress
+diagram-project
 ellipsis
 eraser
 expand
@@ -33,6 +35,7 @@ link
 list-check
 list-ol
 list-ul
+message
 music
 palette
 pen
@@ -52,5 +55,6 @@ triangle-exclamation
 underline
 upload
 user
+vector-square
 video
 xmark
