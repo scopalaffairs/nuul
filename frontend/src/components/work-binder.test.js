@@ -504,12 +504,16 @@ describe("WorkBinder outline", () => {
     binder.selectNode("live");
     const labels = [...rowOf("live").querySelectorAll(".work-binder-actions button")]
       .map((button) => [button.getAttribute("aria-label"), button.title]);
-    expect(labels).toEqual([["Auf Canvas zeigen", "Auf Canvas zeigen"], ["Aus Werk entfernen", "Aus Werk entfernen"]]);
+    expect(labels).toEqual([
+      ["In Abschnitt verschieben", "In Abschnitt verschieben"],
+      ["Auf Canvas zeigen", "Auf Canvas zeigen"],
+      ["Aus Werk entfernen", "Aus Werk entfernen"],
+    ]);
     expect(rowOf("live").querySelector(".work-binder-actions svg")).toBeTruthy();
 
     binder.selectNode("gone");
     expect([...rowOf("gone").querySelectorAll(".work-binder-actions button")].map((button) => button.dataset.action))
-      .toEqual(["remove-node"]);
+      .toEqual(["move-node", "remove-node"]);
     expect(rowOf("live").querySelector(".work-binder-actions")).toBeNull();
   });
 
@@ -900,6 +904,85 @@ describe("WorkBinder keyboard", () => {
 
     expect(focused()).toBe("part-1");
     expect(document.querySelector(".work-binder-title").textContent).toBe("Umbenannt");
+  });
+});
+
+describe("WorkBinder section picker", () => {
+  const tree = () => workWithNodes([
+    node({ nodeId: "top", noteId: null, position: 0, titleOverride: "Oben" }),
+    node({ nodeId: "sub", noteId: null, parentNodeId: "top", position: 0, titleOverride: "Unter" }),
+    node({ nodeId: "deep", parentNodeId: "sub", position: 0, titleOverride: "Tief" }),
+    node({ nodeId: "leaf", parentNodeId: "top", position: 1, titleOverride: "Blatt" }),
+    node({ nodeId: "other", noteId: null, position: 1, titleOverride: "Anderes" }),
+    node({ nodeId: "chapter", position: 2, titleOverride: "Kapitel" }),
+    node({ nodeId: "scene", parentNodeId: "chapter", position: 0, titleOverride: "Szene" }),
+    node({ nodeId: "plain", position: 3, titleOverride: "Einzeln" }),
+  ]);
+  const labels = () => [...document.querySelectorAll(".sheet-item-label")].map((label) => label.textContent);
+  const openPicker = (binder, nodeId) => {
+    binder.selectNode(nodeId);
+    rowOf(nodeId).querySelector('[data-action="move-node"]').click();
+  };
+
+  it("lists the top level and every container except the current parent and the node's own branch", async () => {
+    const { binder } = mountBinder({ store: fakeStore(tree()) });
+
+    openPicker(binder, "leaf");
+    await vi.waitFor(() => expect(document.querySelector(".sheet")).toBeTruthy());
+    expect(document.querySelector(".sheet").getAttribute("aria-label")).toBe("In Abschnitt verschieben");
+    expect(labels()).toEqual(["Oberste Ebene", "Unter", "Anderes", "Kapitel"]);
+    closeAllSheets();
+
+    openPicker(binder, "sub");
+    await vi.waitFor(() => expect(document.querySelector(".sheet")).toBeTruthy());
+    expect(labels()).toEqual(["Oberste Ebene", "Anderes", "Kapitel"]);
+  });
+
+  it("makes the node the last child of the chosen section in one mutation and keeps it in view", async () => {
+    const store = fakeStore(tree());
+    const { binder } = mountBinder({ store });
+    binder.selectNode("chapter");
+    rowOf("chapter").querySelector('[data-action="toggle-node"]').click();
+    expect(rowIds()).not.toContain("scene");
+
+    openPicker(binder, "leaf");
+    await vi.waitFor(() => expect(document.querySelector('[data-sheet-item="chapter"]')).toBeTruthy());
+    document.querySelector('[data-sheet-item="chapter"]').click();
+    await vi.waitFor(() => expect(store.mutate).toHaveBeenCalledTimes(1));
+    await settle();
+
+    expect(store.work.nodes.find((entry) => entry.nodeId === "leaf")).toMatchObject({ parentNodeId: "chapter", position: 1 });
+    expect(rowOf("chapter").getAttribute("aria-expanded")).toBe("true");
+    expect(rowIds().indexOf("leaf")).toBe(rowIds().indexOf("scene") + 1);
+    expect(document.activeElement.dataset.nodeId).toBe("leaf");
+    expect(document.querySelector(".sheet")).toBeNull();
+  });
+
+  it("makes the node the last root when Oberste Ebene is chosen", async () => {
+    const store = fakeStore(tree());
+    const { binder } = mountBinder({ store });
+
+    openPicker(binder, "deep");
+    await vi.waitFor(() => expect(document.querySelector('[data-sheet-item="top-level"]')).toBeTruthy());
+    document.querySelector('[data-sheet-item="top-level"]').click();
+    await vi.waitFor(() => expect(store.mutate).toHaveBeenCalledTimes(1));
+    await settle();
+
+    expect(store.work.nodes.find((entry) => entry.nodeId === "deep")).toMatchObject({ parentNodeId: null, position: 4 });
+    expect(rowOf("deep").getAttribute("aria-level")).toBe("1");
+  });
+
+  it("changes nothing when the sheet is dismissed", async () => {
+    const store = fakeStore(tree());
+    const { binder } = mountBinder({ store });
+
+    openPicker(binder, "leaf");
+    await vi.waitFor(() => expect(document.querySelector(".sheet")).toBeTruthy());
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    await settle();
+
+    expect(store.mutate).not.toHaveBeenCalled();
+    expect(document.querySelector(".sheet")).toBeNull();
   });
 });
 

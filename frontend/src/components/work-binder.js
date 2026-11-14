@@ -1,5 +1,6 @@
 import { icon } from "../assets/icons.js";
 import toast from "../utils/toast.js";
+import { openSheet } from "./sheet.js";
 
 function byPosition(left, right) {
   return left.position - right.position || String(left.nodeId).localeCompare(String(right.nodeId));
@@ -200,6 +201,8 @@ function buildOutline(nodes, collapsed) {
   return all;
 }
 
+const TOP_LEVEL = "top-level";
+
 const SHELL_MARKUP = `
   <div class="work-binder-header">
     <div>
@@ -398,6 +401,8 @@ export class WorkBinder {
       this.selectNode(nodeId);
     } else if (action === "toggle-node") {
       this._setExpanded(nodeId, this._collapsed.has(nodeId));
+    } else if (action === "move-node") {
+      await this._moveToSection(nodeId);
     } else if (action === "show-on-canvas") {
       const note = this.store.work?.nodes?.find((node) => node.nodeId === nodeId);
       if (note?.noteId && !note.noteMissing) this.onShowOnCanvas(note.noteId);
@@ -474,6 +479,23 @@ export class WorkBinder {
     this._render();
     if (nextFocus) this._focusNode(nextFocus);
     else this.root?.querySelector('[data-action="close-binder"]')?.focus();
+  }
+
+  async _moveToSection(nodeId) {
+    const nodes = this.store.work?.nodes || [];
+    const moving = nodes.find((node) => node.nodeId === nodeId);
+    if (!moving) return;
+    const excluded = descendantsOf(nodes, nodeId).add(nodeId);
+    const sections = buildOutline(nodes, this._collapsed)
+      .filter(({ node, container }) => container && !excluded.has(node.nodeId) && node.nodeId !== moving.parentNodeId);
+    const choice = await openSheet({
+      title: "In Abschnitt verschieben",
+      items: [
+        { id: TOP_LEVEL, iconName: "list-ul", label: "Oberste Ebene" },
+        ...sections.map(({ node, title }) => ({ id: node.nodeId, iconName: "folder-open", label: title })),
+      ],
+    });
+    if (choice) await this._commitMove(nodeId, "into", choice === TOP_LEVEL ? null : choice);
   }
 
   _canMove(nodeId, operation, targetNodeId = null) {
@@ -571,6 +593,7 @@ export class WorkBinder {
       : "";
     const actions = selected ? `
           <div class="work-binder-actions" role="group" aria-label="Eintrag verwalten">
+            <button data-action="move-node" type="button" aria-label="In Abschnitt verschieben" title="In Abschnitt verschieben">${icon("folder-open")}</button>
             ${canvas}
             <button class="work-binder-remove" data-action="remove-node" type="button" aria-label="Aus Werk entfernen" title="Aus Werk entfernen">${icon("trash")}</button>
           </div>` : "";
