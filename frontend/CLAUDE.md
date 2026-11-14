@@ -572,7 +572,7 @@ Installable, with a precached shell. Configured in `vite.config.js` via
 The initial JS payload is capped at **700 KB uncompressed** (spec §12),
 measured as the entry chunk **plus its transitive static imports** — not the
 entry chunk alone, which `manualChunks` can satisfy by moving bytes into
-siblings that are still modulepreloaded. Current: 695.70 KiB.
+siblings that are still modulepreloaded. Current: 697.36 KiB.
 
 `bundle-budget.test.js` enforces it, cross-checks the walk against
 `index.html`'s modulepreloads, and asserts the boot path is exactly
@@ -610,8 +610,8 @@ regressed:
 | `external-origins.test.js` | No external origin in the built output. Three render-blocking CDN references lived here for months. |
 | `type-tokens.test.js` | Every font family, weight, size, line height and letter spacing in a linked sheet or live JS comes from `tokens.css`. Before it: ten font stacks, 36 literal sizes, 50 weights. |
 | `type-roles.test.js` | That one role has one value in every panel: the same row title, row meta, section label, panel title and panel action selectors in Kontext, Inspector, Gespräche, Timeline and Canvas set the same token. Before it: a row title was 13px, 15px or 16px depending on the panel, and a text action in Kontext was as large as the panel title above it. |
-| `surface-tokens.test.js` | Every shadow, radius, line and colour in a linked sheet or live JS comes from `tokens.css`, and a shadow means the layer floats. Before it: 35 shadow declarations of 14 values, 121 literal radii, the same status colours written thirty times. |
-| `workspace-bar.test.js` | That Graph, Timeline, Canvas and the Writer render the one `.workspace-bar` from `main.css`, and that no workspace declares its own height, padding or bottom line on a head or toolbar. |
+| `surface-tokens.test.js` | Every shadow, radius, line and colour in a linked sheet or live JS comes from `tokens.css`, and a shadow means the layer floats. Before it: 35 shadow declarations of 14 values, 121 literal radii, the same status colours written thirty times. It also pins the Canvas card to the middle radius and the subtle resting line, with an accent line only on a state class. |
+| `workspace-bar.test.js` | That Graph, Timeline, Canvas and the Writer render the one `.workspace-bar` from `main.css`, and that no workspace declares its own height, padding or bottom line on a head or toolbar. A bar button's text label is hidden below 640px and adds no height, so a labelled button is as tall as the icon-only ones. |
 | `touch-contract.test.js` | 44px targets and hover parity, across stylesheets *and* JS-injected CSS. |
 | `viewport-contract.test.js` | Mobile-first only, on the two sanctioned breakpoints, in every `<link>`ed sheet. |
 | `phone-compositing.test.js` | No literal `blur()`, no layout-property transitions, no shadow geometry in theme blocks. |
