@@ -319,11 +319,60 @@ describe("WorkBinder", () => {
 
     binder.selectNode("section");
     document.querySelector('[data-node-id="section"] [data-action="remove-node"]').click();
+    await vi.waitFor(() => expect(document.querySelector('[data-sheet-item="confirm"]')).toBeTruthy());
+    expect(store.removeNode).not.toHaveBeenCalled();
+    document.querySelector('[data-sheet-item="confirm"]').click();
 
     await vi.waitFor(() => {
       expect(store.removeNode).toHaveBeenCalledWith("section");
       expect(document.activeElement.closest('[data-node-id]')?.dataset.nodeId).toBe("after");
     });
+  });
+
+  it("keeps a section and its entries when the removal is cancelled", async () => {
+    const store = fakeStore(workWithNodes([
+      node({ nodeId: "section", noteId: null, titleOverride: "Teil" }),
+      node({ nodeId: "child", parentNodeId: "section", position: 0 }),
+    ]));
+    const { binder } = mountBinder({ store });
+
+    binder.selectNode("section");
+    document.querySelector('[data-node-id="section"]').dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(document.querySelector('[data-sheet-item="cancel"]')).toBeTruthy());
+    document.querySelector('[data-sheet-item="cancel"]').click();
+    await vi.waitFor(() => expect(document.querySelector(".sheet")).toBeNull());
+
+    expect(store.removeNode).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-node-id="child"]')).toBeTruthy();
+  });
+
+  it("opens the section sheet from the keyboard", async () => {
+    const store = fakeStore(workWithNodes([
+      node({ nodeId: "section", noteId: null, titleOverride: "Teil" }),
+      node({ nodeId: "loose", noteId: "note-2", position: 1, titleOverride: "Lose" }),
+    ]));
+    const { binder } = mountBinder({ store });
+
+    binder.selectNode("loose");
+    document.querySelector('[data-node-id="loose"]').dispatchEvent(new KeyboardEvent("keydown", { key: "m", bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(document.querySelector('[data-sheet-item="section"]')).toBeTruthy());
+    document.querySelector('[data-sheet-item="section"]').click();
+
+    await vi.waitFor(() => expect(store.work.nodes.find((n) => n.nodeId === "loose").parentNodeId).toBe("section"));
+  });
+
+  it("says so when a move cannot be saved", async () => {
+    const store = fakeStore(workWithNodes([
+      node(),
+      node({ nodeId: "node-2", noteId: "note-2", position: 1, titleOverride: "Schluss" }),
+    ]));
+    store.mutate.mockRejectedValueOnce(new Error("offline"));
+    const { binder } = mountBinder({ store });
+
+    binder.selectNode("node-2");
+    document.querySelector('[data-node-id="node-2"]').dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", altKey: true, bubbles: true, cancelable: true }));
+
+    await vi.waitFor(() => expect(toastError).toHaveBeenCalledWith("Werk konnte nicht geändert werden: offline"));
   });
 
   it("moves by drag and by keyboard, with no move buttons on any row", () => {
@@ -673,7 +722,7 @@ describe("WorkBinder outline", () => {
     expect(getComputedStyle(row).minHeight).toBe("32px");
     expect(getComputedStyle(hint).display).toBe("block");
     expect(getComputedStyle(hint).whiteSpace).toBe("nowrap");
-    expect(hint.textContent).toBe("↑↓ wählen · ⌥↑↓ verschieben · ⇥ einrücken · ⌫ entfernen");
+    expect(hint.textContent).toBe("↑↓ wählen · ⌥↑↓ verschieben · M Abschnitt · ⌫ entfernen");
     expect(getComputedStyle(document.querySelector(".work-binder-item")).backgroundColor).toMatch(/^(rgba\(0, 0, 0, 0\)|transparent)$/);
   });
 });

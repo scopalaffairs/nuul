@@ -44,7 +44,7 @@ const ROLES = [
   {
     role: "row title",
     size: "var(--text-ui)",
-    selectors: [".item-preview", ".cv-row-title", ".tl-item-title", ".cv-card-title", ".work-overview-meta dt", ".work-overview-meta dd"],
+    selectors: [".item-preview", ".cv-row-title", ".tl-item-title", ".cv-card-title", ".work-binder-node", ".work-overview-meta dt", ".work-overview-meta dd"],
   },
   {
     role: "row meta and form label",
@@ -56,7 +56,7 @@ const ROLES = [
     size: "var(--text-xs)",
     transform: "uppercase",
     tracking: "var(--tracking-label)",
-    selectors: [".section-title", ".tl-day", ".cv-section", ".work-inspector-kicker"],
+    selectors: [".section-title", ".tl-day", ".cv-section", ".work-inspector-kicker", ".work-binder-kicker"],
   },
   {
     role: "panel title",

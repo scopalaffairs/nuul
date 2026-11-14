@@ -1,6 +1,7 @@
 import { icon } from "../assets/icons.js";
 import toast from "../utils/toast.js";
 import { openSheet } from "./sheet.js";
+import { confirmAction } from "../utils/confirm.js";
 
 function byPosition(left, right) {
   return left.position - right.position || String(left.nodeId).localeCompare(String(right.nodeId));
@@ -222,7 +223,7 @@ const SHELL_MARKUP = `
     <ul class="work-binder-tree" role="tree" aria-label="Werkstruktur"></ul>
     <p class="work-binder-empty">Dieses Werk hat noch keine Einträge.</p>
   </div>
-  <p class="work-binder-hint">↑↓ wählen · ⌥↑↓ verschieben · ⇥ einrücken · ⌫ entfernen</p>`;
+  <p class="work-binder-hint">↑↓ wählen · ⌥↑↓ verschieben · M Abschnitt · ⌫ entfernen</p>`;
 
 export class WorkBinder {
   constructor({
@@ -455,6 +456,9 @@ export class WorkBinder {
         else goTo(rows.find(({ node }) => node.nodeId === current.node.parentNodeId));
         break;
       case "Enter": this.selectNode(nodeId); break;
+      // Tab indents here, so the row's action buttons are out of keyboard reach without a key of their own.
+      case "m":
+      case "M": this._moveToSection(nodeId); break;
       case "Delete":
       case "Backspace":
         // Held down, the key would remove the next row as soon as focus lands on it.
@@ -474,7 +478,18 @@ export class WorkBinder {
     const nextFocus = ordered.slice(index + 1).find((id) => !removed.has(id))
       || ordered.slice(0, index).reverse().find((id) => !removed.has(id))
       || null;
-    await this.store.removeNode(nodeId);
+    // One keypress on a section would otherwise drop its whole branch from the Work.
+    if (removed.size > 1 && !(await confirmAction({
+      title: "Abschnitt entfernen?",
+      message: `Der Abschnitt und seine ${removed.size - 1} Einträge verschwinden aus dem Werk. Die Notizen selbst bleiben erhalten.`,
+      confirmLabel: "Entfernen",
+    }))) return;
+    try {
+      await this.store.removeNode(nodeId);
+    } catch (error) {
+      toast.error(`Werk konnte nicht geändert werden: ${error?.message || "Unbekannter Fehler"}`);
+      return;
+    }
     this._selectedNodeId = nextFocus;
     this._render();
     if (nextFocus) this._focusNode(nextFocus);
@@ -506,10 +521,15 @@ export class WorkBinder {
     if (!this._canMove(nodeId, operation, targetNodeId)) return false;
     // Selection and reveal are set before the store notifies, so its one render shows the result.
     this._selectedNodeId = nodeId;
-    await this.store.mutate((draft) => {
-      moveWorkNode(draft, nodeId, operation, targetNodeId);
-      this._reveal(nodeId, draft.nodes);
-    });
+    try {
+      await this.store.mutate((draft) => {
+        moveWorkNode(draft, nodeId, operation, targetNodeId);
+        this._reveal(nodeId, draft.nodes);
+      });
+    } catch (error) {
+      toast.error(`Werk konnte nicht geändert werden: ${error?.message || "Unbekannter Fehler"}`);
+      return false;
+    }
     this._focusNode(nodeId);
     return true;
   }
