@@ -6,7 +6,7 @@ import viewport from "../services/viewport.js";
 Element.prototype.scrollIntoView = vi.fn();
 
 /**
- * itemCount() only reads this.contextData, so a panel constructed against a
+ * shownCount() only reads the rendered list, so a panel constructed against a
  * containerId with no matching DOM element is safe here: init() logs and
  * no-ops (see context-panel.js init()), contextData stays null (the
  * constructor's default) until a test sets it directly.
@@ -165,68 +165,20 @@ function sectionTitleButtons() {
   return [...document.querySelectorAll(".section-title")];
 }
 
-describe("ContextPanel.itemCount", () => {
-  it("returns 0 before the first load (contextData is null)", () => {
-    const panel = makePanel();
-    expect(panel.contextData).toBeNull();
-    expect(panel.itemCount()).toBe(0);
+describe("ContextPanel.shownCount", () => {
+  afterEach(() => { document.body.innerHTML = ""; });
+
+  it("returns 0 when nothing is rendered", () => {
+    document.body.innerHTML = "";
+    expect(makePanel().shownCount()).toBe(0);
   });
 
-  it("returns 0 for an empty contextData object", () => {
-    const panel = makePanel();
-    panel.contextData = {};
-    expect(panel.itemCount()).toBe(0);
-  });
-
-  it("sums items across all five sections using their real (verified) shapes", () => {
-    const panel = makePanel();
-    panel.contextData = {
-      relatedNotes: { items: [{}, {}] }, // fetchRelatedNotes() -> { items }
-      searchResults: { results: [{}] }, // loadContext() -> Promise.resolve({ results: [] })
-      kbRelated: { nodes: [{}, {}, {}] }, // fetchKBRelated() -> { nodes, edges }
-      backlinksData: { backlinks: [{}, {}] }, // fetchBacklinks() -> { backlinks }; the
-      // contextData FIELD is "backlinksData", the array lives at .backlinks inside it
-      suggestions: [{}, {}, {}, {}], // flat array (or null), not { items: [...] }
-    };
-    expect(panel.itemCount()).toBe(2 + 1 + 3 + 2 + 4);
-  });
-
-  it("treats suggestions === null (not yet requested) as zero, not a throw", () => {
-    const panel = makePanel();
-    panel.contextData = {
-      relatedNotes: { items: [{}] },
-      suggestions: null, // this.contextData.suggestions starts null until requestSuggestions()
-    };
-    expect(() => panel.itemCount()).not.toThrow();
-    expect(panel.itemCount()).toBe(1);
-  });
-
-  it("never throws on a fully empty/undefined-field contextData", () => {
-    const panel = makePanel();
-    panel.contextData = { relatedNotes: null, searchResults: undefined, kbRelated: {} };
-    expect(() => panel.itemCount()).not.toThrow();
-    expect(panel.itemCount()).toBe(0);
-  });
-
-  it("does not read the shapes the original task brief specified (both wrong)", () => {
-    // Regression guard for two documented errors in the original task-3 brief:
-    // it read `d.backlinks?.items?.length` — wrong field name (contextData has
-    // no top-level "backlinks", only "backlinksData") AND wrong shape
-    // (backlinksData holds { backlinks: [...] }, not { items: [...] }).
-    //
-    // Plants a decoy at the wrong field/shape (`backlinks: { items: [...] }`)
-    // alongside the correct one (`backlinksData: { backlinks: [...] }`). An
-    // implementation using the brief's original wrong path would count the
-    // decoy's 2 items instead of the real 3, giving 4 instead of 5 below —
-    // this is exactly the case the falsification transcript in
-    // task-3-report.md reproduces by deliberately reintroducing that path.
-    const panel = makePanel();
-    panel.contextData = {
-      backlinksData: { backlinks: [{}, {}, {}] }, // correct path: 3
-      backlinks: { items: [{}, {}] }, // decoy: must NOT be counted
-      suggestions: [{}, {}], // correct (flat-array) path: 2
-    };
-    expect(panel.itemCount()).toBe(5);
+  it("counts rendered items and leaves out the ones the threshold hid", () => {
+    document.body.innerHTML = `<div id="contextContent">
+      <div class="context-item"></div>
+      <div class="context-item" style="display:none"></div>
+      <div class="context-item"></div></div>`;
+    expect(makePanel().shownCount()).toBe(2);
   });
 });
 

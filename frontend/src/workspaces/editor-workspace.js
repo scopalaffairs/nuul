@@ -8,6 +8,8 @@
  *
  * This adapter is deliberately thin. It owns no state; the FocusWriter does.
  */
+import viewport from "../services/viewport.js";
+
 export class EditorWorkspace {
   constructor({ editor }) {
     this.editor = editor;
@@ -28,7 +30,8 @@ export class EditorWorkspace {
    *  here rather than declared and ignored. See registry.js for the contract. */
   show() {
     this.root.classList.add("is-active");
-    this.editor?.focus?.();
+    // Phone: see the autofocus note in focus-writer.js. A tap into the text focuses.
+    if (!viewport.isPhone()) this.editor?.focus?.();
   }
 
   hide() {

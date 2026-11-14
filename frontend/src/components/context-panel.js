@@ -213,31 +213,13 @@ export class ContextPanel {
   }
 
   /**
-   * Total renderable items across all sections — drives the bottom-nav badge
-   * (shell.setContextBadge()). Reads the already-populated this.contextData,
-   * which is null until the first loadContext() resolves (see the constructor).
-   *
-   * Verified property paths against loadContext()'s assignment (above) and each
-   * fetch method's return shape:
-   *   - relatedNotes: fetchRelatedNotes() returns { items }
-   *   - searchResults: loadContext() assigns Promise.resolve({ results: [] })
-   *   - kbRelated: fetchKBRelated() returns { nodes, edges }
-   *   - backlinksData: fetchBacklinks() returns { backlinks } (note: the field
-   *     on contextData is "backlinksData", not "backlinks" — "backlinks" is the
-   *     property *inside* that object)
-   *   - suggestions: a flat array (or null before the user requests them via
-   *     requestSuggestions() — see _renderSuggestionsSection()), NOT an object
-   *     with an .items property
+   * The associations the panel actually shows, for the bottom-nav badge
+   * (shell.setContextBadge()). Counted from the rendered list so the badge
+   * cannot promise items that the relevance threshold or deduplication hid.
    */
-  itemCount() {
-    const d = this.contextData || {};
-    return (
-      (d.relatedNotes?.items?.length || 0) +
-      (d.searchResults?.results?.length || 0) +
-      (d.kbRelated?.nodes?.length || 0) +
-      (d.backlinksData?.backlinks?.length || 0) +
-      (d.suggestions?.length || 0)
-    );
+  shownCount() {
+    const items = document.querySelectorAll("#contextContent .context-item");
+    return [...items].filter((el) => el.style.display !== "none").length;
   }
 
   async fetchRelatedNotes(noteId) {
@@ -683,6 +665,7 @@ export class ContextPanel {
         ? `${hidden} schwächere Treffer ausgeblendet · ${shown} gezeigt`
         : `${shown} Assoziationen gezeigt`;
     }
+    window.appShell?.setContextBadge(this.shownCount());
   }
 
   // Color-coded relevance badge with a mini bar (replaces the bare "2%").

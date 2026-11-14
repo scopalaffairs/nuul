@@ -273,7 +273,7 @@ class FocusWriterApp {
       if (seq !== this._ctxSeq || noteId !== this.currentEditingNoteId) return;
 
       await this.contextPanel.loadContext(noteId);
-      this.shell.setContextBadge(this.contextPanel.itemCount());
+      this.shell.setContextBadge(this.contextPanel.shownCount());
     } catch (error) {
       console.warn('Context refresh failed', error);
     }
@@ -437,7 +437,7 @@ class FocusWriterApp {
       // this call so it reads this note's contextData once loadContext
       // actually resolves, not the previous note's stale data.
       this.contextPanel.loadContext(noteId).then(() => {
-        this.shell.setContextBadge(this.contextPanel.itemCount());
+        this.shell.setContextBadge(this.contextPanel.shownCount());
       });
 
       console.log(`📝 Loaded note ${noteId} for editing`);
