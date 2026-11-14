@@ -619,7 +619,7 @@ export class WorkBinder {
           </div>` : "";
     return `
       <li class="work-binder-item${container ? " is-container" : ""}${node.noteMissing ? " is-missing" : ""}"
-          role="treeitem" aria-level="${level}" aria-selected="${selected}" aria-label="${name}" title="${name}"
+          role="treeitem" aria-level="${level}" aria-selected="${selected}" aria-label="${name}${container && count ? ` ${count}` : ""}" title="${name}"
           ${hasChildren ? `aria-expanded="${expanded}"` : ""} data-node-id="${escapeHtml(node.nodeId)}"
           tabindex="${tabbable ? "0" : "-1"}" draggable="true" style="--binder-level:${level}">
         <div class="work-binder-row">

@@ -663,6 +663,16 @@ describe("WorkBinder outline", () => {
     expect(tabbable()).toEqual(["last"]);
   });
 
+  it("names a section row by what it shows, title and count", () => {
+    const store = fakeStore(workWithNodes([
+      node({ nodeId: "section", noteId: null, titleOverride: "Teil" }),
+      node({ nodeId: "child", parentNodeId: "section", position: 0 }),
+    ]));
+    mountBinder({ store });
+
+    expect(rowOf("section").getAttribute("aria-label")).toBe("Teil 1");
+  });
+
   it("hides the site name that most siblings share, keeping the full title in title and name", () => {
     const store = fakeStore(workWithNodes([
       node({ nodeId: "a", position: 0, titleOverride: "1 Vasút-Straße - Google Maps" }),
