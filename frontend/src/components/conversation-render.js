@@ -3,20 +3,31 @@
  * No DOM. Every message-derived string passes escapeHtml before it is wrapped
  * in markup.
  */
+import { Marked } from "marked";
+import DOMPurify from "dompurify";
 
 export function escapeHtml(s) {
   return String(s == null ? "" : s)
     .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
+// GFM tables (the chat models' favourite), line breaks as in chat. Raw HTML in a
+// message stays text; DOMPurify is the second guard on whatever marked emits.
+const chatMarked = new Marked({
+  gfm: true,
+  breaks: true,
+  renderer: {
+    html({ text }) { return escapeHtml(text); },
+    heading({ tokens, depth }) {
+      // Keep the reader's heading scale: # → h2, ## → h3, ### and deeper → h4.
+      const level = Math.min(depth + 1, 4);
+      return `<h${level}>${this.parser.parseInline(tokens)}</h${level}>`;
+    },
+  },
+});
+
 export function formatMessageContent(text) {
-  return escapeHtml(text)
-    .replace(/^### (.+)$/gm, "<h4>$1</h4>")
-    .replace(/^## (.+)$/gm, "<h3>$1</h3>")
-    .replace(/^# (.+)$/gm, "<h2>$1</h2>")
-    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-    .replace(/\*(.+?)\*/g, "<em>$1</em>")
-    .replace(/\n/g, "<br>");
+  return DOMPurify.sanitize(chatMarked.parse(String(text ?? "")));
 }
 
 export function stepsLabel(item) {

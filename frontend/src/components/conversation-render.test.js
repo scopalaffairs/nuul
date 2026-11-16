@@ -9,8 +9,16 @@ const turn = (over = {}) => ({
 describe("conversation-render", () => {
   it("escapes before formatting", () => {
     expect(renderTurn(turn({ content: "<img src=x onerror=alert(1)>" }))).not.toMatch(/<img/);
-    expect(formatMessageContent("**<b>x</b>**")).toBe("<strong>&lt;b&gt;x&lt;/b&gt;</strong>");
+    expect(formatMessageContent("**<b>x</b>**")).toBe("<p><strong>&lt;b&gt;x&lt;/b&gt;</strong></p>\n");
     expect(escapeHtml('"&<')).toBe("&quot;&amp;&lt;");
+  });
+
+  it("renders a GFM table as a real table, with its cells' markup kept", () => {
+    const html = formatMessageContent("| Gerät | Preis |\n|---|---:|\n| **Steckdose** | 15–20 € |");
+    expect(html).toContain("<table>");
+    expect(html).toContain("<th>Gerät</th>");
+    expect(html).toContain('<td align="right">15–20 €</td>');
+    expect(html).toContain("<strong>Steckdose</strong>");
   });
 
   it("labels a tool run with counts, most used first", () => {
