@@ -359,7 +359,7 @@ describe("ConversationsView", () => {
       expect(onOpenNote).toHaveBeenLastCalledWith("m1", { leave: true });
       view.show(null);
       await flush();
-      expect(host.querySelector('[data-message-id="m1"] .conv-turn-body').innerHTML).toBe("neu <strong>fett</strong>");
+      expect(host.querySelector('[data-message-id="m1"] .conv-turn-body').innerHTML).toBe("<p>neu <strong>fett</strong></p>\n");
     });
   });
 });

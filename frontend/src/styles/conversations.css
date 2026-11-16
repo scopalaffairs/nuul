@@ -98,6 +98,10 @@
 .conv-steps.is-target { outline: 2px solid rgba(var(--accent-rgb), 0.6); outline-offset: 2px; border-radius: var(--radius-md); scroll-margin-top: calc(var(--touch-min) + var(--space-lg)); }
 .conv-turn-who { color: var(--text-primary); }
 .conv-turn-body { font-family: var(--font-reading); letter-spacing: normal; line-height: var(--line-height-relaxed); font-size: var(--text-base); overflow-wrap: anywhere; }
+/* Tables scroll inside the turn on a phone instead of widening the reader. */
+.conv-turn-body table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; margin: var(--space-sm) 0; font-size: var(--text-sm); }
+.conv-turn-body th, .conv-turn-body td { border: 1px solid var(--border-subtle); padding: var(--space-xs) var(--space-sm); text-align: left; vertical-align: top; }
+.conv-turn-body th { font-weight: 700; }
 
 .conv-steps {
   min-height: var(--touch-min);
