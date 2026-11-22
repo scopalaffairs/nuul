@@ -157,6 +157,23 @@ body::before {
   position: relative;
 }
 
+/* Mermaid diagram: the Gespräche reader and the Writer's code block. A wide
+   diagram scrolls inside itself instead of widening the page on a phone. */
+.mermaid-diagram {
+  overflow-x: auto;
+  margin: var(--space-md) 0;
+}
+
+.mermaid-diagram svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.mermaid-diagram.is-error {
+  color: var(--error-color);
+  font-size: var(--text-xs);
+}
+
 /* =============================================================================
    ANIMATIONS
    ============================================================================= */

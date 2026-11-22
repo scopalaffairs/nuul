@@ -15,6 +15,7 @@
  * what the back arrow returns to: "list" or "writer".
  */
 import { escapeHtml, formatMessageContent, renderDialog } from "./conversation-render.js";
+import { renderMermaidBlocks } from "./mermaid-diagram.js";
 
 const LIST_PAGE = 50;
 const DIALOG_PAGE = 40;
@@ -250,6 +251,7 @@ export class ConversationsView {
         this.readerEl.innerHTML = `<div class="cv-empty">Dieses Gespräch hat keine lesbaren Beiträge.</div>`;
       } else {
         this.readerEl.innerHTML = renderDialog(data.items);
+        renderMermaidBlocks(this.readerEl);
         if (at.messageId) {
           const target = this.readerEl.firstElementChild;
           target.classList.add("is-target");
@@ -290,11 +292,13 @@ export class ConversationsView {
       if (cur !== this._current) return;
       if (dir === "later") {
         this.readerEl.insertAdjacentHTML("beforeend", renderDialog(data.items));
+        renderMermaidBlocks(this.readerEl);
         cur.end = data.next_offset;
       } else {
         // The pane scrolls; adding content above would push the reader down.
         const before = this.paneEl.scrollHeight;
         this.readerEl.insertAdjacentHTML("afterbegin", renderDialog(data.items));
+        renderMermaidBlocks(this.readerEl);
         this.paneEl.scrollTop += this.paneEl.scrollHeight - before;
         cur.start = data.offset ?? 0;
       }
@@ -322,7 +326,10 @@ export class ConversationsView {
       if (!res.ok) return;
       const { content } = await res.json();
       const body = [...this.readerEl.querySelectorAll(".conv-turn")].find((t) => t.dataset.messageId === id)?.querySelector(".conv-turn-body");
-      if (body) body.innerHTML = formatMessageContent(content || "");
+      if (body) {
+        body.innerHTML = formatMessageContent(content || "");
+        renderMermaidBlocks(body);
+      }
     } catch {
       // the reader keeps the text it has
     }

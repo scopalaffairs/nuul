@@ -40,6 +40,8 @@ import sql from "highlight.js/lib/languages/sql";
 import markdown from "highlight.js/lib/languages/markdown";
 
 const lowlight = createLowlight();
+// No grammar: without one, auto-detection paints a mermaid source in whatever language it resembles.
+lowlight.register("mermaid", () => ({ name: "mermaid", contains: [] }));
 lowlight.register("javascript", javascript);
 lowlight.register("python", python);
 lowlight.register("typescript", typescript);

@@ -21,6 +21,18 @@ export default defineConfig({
         // badly and silently, which is the worst of the options.
         globPatterns: ["**/*.{js,css,html,svg,png,ico,webmanifest,woff2}"],
 
+        // mermaid is ~6 MB across ~80 chunks (one per diagram type, plus elk and
+        // cytoscape), needed only when a note or conversation holds a diagram.
+        // Precaching it would cost every install more than the rest of the shell
+        // combined, so it is fetched on first use and kept by the "lazy-assets"
+        // route below. The patterns are by name and need not be exact: a chunk
+        // that slips through is merely precached, one ignored by mistake is just
+        // fetched on first use.
+        globIgnores: [
+          "**/{mermaid.core,elk,cytoscape.esm,cose-bilkent,dagre,cynefin,swimlanes,sizeCapture,bpmnIcons,chunk}-*.js",
+          "**/*{iagram,-definition}-*.js",
+        ],
+
         // Serves a navigation request that matches nothing in the precache.
         //
         // It is NOT what makes "/" work offline, which is the surprising part:
@@ -38,6 +50,15 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/api\//],
 
         runtimeCaching: [
+          {
+            // Hashed filenames never change content, so the first copy stays good.
+            urlPattern: ({ url }) => url.pathname.startsWith("/assets/") && url.pathname.endsWith(".js"),
+            handler: "CacheFirst",
+            options: {
+              cacheName: "lazy-assets",
+              expiration: { maxEntries: 120 },
+            },
+          },
           {
             // Notes and search results: always try the network first, fall back
             // to the last response only when the network is unreachable. The

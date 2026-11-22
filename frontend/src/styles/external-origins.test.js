@@ -52,6 +52,16 @@ const INERT_ORIGINS = new Map([
   ["https://example.com", "placeholder in a link-parsing fixture"],
   ["http://localhost", "the dev API base, chosen at runtime by hostname check"],
   ["https://bit.ly", "a docs link inside a workbox console.warn message"],
+  // mermaid and its parser/layout dependencies, only loaded by the first diagram:
+  ["http://engelschall.com", "author URL in cytoscape's licence comment"],
+  ["http://opensource.org", "licence URL in cytoscape's licence comment"],
+  ["https://jquery.org", "licence URL in cytoscape's licence comment"],
+  ["https://tldrlegal.com", "licence URL in cytoscape's licence comment"],
+  ["https://chevrotain.io", "docs link inside a chevrotain parser error message"],
+  ["https://langium.org", "docs link inside a langium error message"],
+  ["https://en.wikipedia.org", "reference inside a parser error message (http and https)"],
+  ["http://en.wikipedia.org", "reference inside cytoscape's comments"],
+  ["http://www.eclipse.org", "ELK/EMF model namespace identifiers, not fetched"],
 ]);
 
 /**
