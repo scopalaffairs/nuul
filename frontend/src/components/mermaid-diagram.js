@@ -73,7 +73,9 @@ const MAX_ZOOM = 4;
  * browser's own. Mermaid draws a diagram at its natural size but the svg is
  * scaled to the column, so a big one ends up with unreadable text: the controls
  * (shown only while the diagram is shrunk or zoomed) go to 100 % and beyond.
- * shortcut: no pinch gesture, so on a phone the buttons are the zoom.
+ * Two fingers pinch (and pan) on touch; one finger keeps scrolling.
+ * shortcut: a second finger added while one is already scrolling may fight the
+ * browser's own scroll for a moment; pinch lands both fingers in practice.
  */
 export function showDiagram(box, svgMarkup) {
   observers.get(box)?.disconnect();
@@ -89,23 +91,26 @@ export function showDiagram(box, svgMarkup) {
   let scale = null; // null: fitted to the column
   const fit = () => Math.min(1, view.clientWidth / natural);
   const sync = () => box.classList.toggle("is-shrunk", scale != null || view.clientWidth < natural);
-  const set = (next) => {
-    // Keep the middle of what is on screen in the middle.
-    const x = (view.scrollLeft + view.clientWidth / 2) / (view.scrollWidth || 1);
-    const y = (view.scrollTop + view.clientHeight / 2) / (view.scrollHeight || 1);
+  const current = () => svg.getBoundingClientRect().width / natural;
+  // The point of the diagram, in natural pixels, that sits under view-local (ax, ay).
+  const pointAt = (ax, ay) => {
+    const s = current() || 1;
+    return { nx: (view.scrollLeft + ax) / s, ny: (view.scrollTop + ay) / s, ax, ay };
+  };
+  // Resize, then scroll so that point is back under (ax, ay): the middle of the view by default.
+  const set = (next, at = pointAt(view.clientWidth / 2, view.clientHeight / 2)) => {
     scale = next;
     svg.style.maxWidth = next == null ? maxWidth : "none";
     svg.style.width = next == null ? "" : `${natural * next}px`;
     box.classList.toggle("is-zoomed", next != null);
     toggle.textContent = next == null ? "100 %" : "Einpassen";
-    view.scrollLeft = x * view.scrollWidth - view.clientWidth / 2;
-    view.scrollTop = y * view.scrollHeight - view.clientHeight / 2;
+    const s = current();
+    view.scrollLeft = at.nx * s - at.ax;
+    view.scrollTop = at.ny * s - at.ay;
     sync();
   };
-  const by = (factor) => {
-    const next = (svg.getBoundingClientRect().width / natural) * factor;
-    set(next <= fit() * 1.01 ? null : Math.min(next, MAX_ZOOM));
-  };
+  const zoomTo = (next, at) => set(next <= fit() * 1.01 ? null : Math.min(next, MAX_ZOOM), at);
+  const by = (factor) => zoomTo(current() * factor);
   out.onclick = () => by(1 / 1.25);
   grow.onclick = () => by(1.25);
   toggle.onclick = () => set(scale == null ? 1 : null);
@@ -115,6 +120,28 @@ export function showDiagram(box, svgMarkup) {
     e.preventDefault();
     by(Math.min(1.25, Math.max(0.8, Math.exp(-e.deltaY / 150))));
   }, { passive: false });
+  // Pinch: the point between the fingers stays under them, so moving both also pans.
+  // touch-action (CSS) stops the browser zooming the whole page instead.
+  let pinch = null;
+  const gap = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  const middle = (t) => {
+    const r = view.getBoundingClientRect();
+    return [(t[0].clientX + t[1].clientX) / 2 - r.left, (t[0].clientY + t[1].clientY) / 2 - r.top];
+  };
+  view.addEventListener("touchstart", (e) => {
+    if (e.touches.length !== 2) return;
+    e.preventDefault();
+    pinch = { gap: gap(e.touches) || 1, scale: current(), at: pointAt(...middle(e.touches)) };
+  }, { passive: false });
+  view.addEventListener("touchmove", (e) => {
+    if (!pinch || e.touches.length !== 2) return;
+    e.preventDefault();
+    const [ax, ay] = middle(e.touches);
+    zoomTo((pinch.scale * gap(e.touches)) / pinch.gap, { ...pinch.at, ax, ay });
+  }, { passive: false });
+  const release = (e) => { if (e.touches.length < 2) pinch = null; };
+  view.addEventListener("touchend", release);
+  view.addEventListener("touchcancel", release);
   // clientWidth is 0 while the box is hidden or detached; this runs once it has a size.
   if (typeof ResizeObserver === "function") {
     const ro = new ResizeObserver(sync);
