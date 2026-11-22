@@ -68,6 +68,21 @@ class TestIntegrationMessages:
         assert conv_data["session_id"] == test_session_id
         assert message_id in [m["id"] for m in conv_data["messages"]]
     
+    def test_title_names_a_new_conversation_but_never_renames_one(self, client, test_session_id):
+        url = "/api/messages?auto_embed=false&auto_build_edges=false"
+        session_id = f"{test_session_id}_titled"  # the module-wide session already exists by now
+        first = client.post(url, json={
+            "session_id": session_id, "content": "Titled note", "title": "  Korrelationen KW47  ",
+        })
+        assert first.status_code == 200
+
+        later = client.post(url, json={
+            "session_id": session_id, "content": "Second note", "title": "Other title",
+        })
+        assert later.status_code == 200
+
+        assert client.get(f"/api/conversations/{session_id}").json()["title"] == "Korrelationen KW47"
+
     def test_chat_with_ai(self, client, test_session_id):
         """Test AI chat endpoint with conversation context."""
         response = client.post("/api/messages/chat", json={

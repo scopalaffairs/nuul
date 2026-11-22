@@ -12,6 +12,7 @@ class MessageCreate(BaseModel):
     role: str = "user"
     message_type: str = "text"
     meta: Optional[dict] = {}
+    title: Optional[str] = None  # names the conversation when this message creates it; ignored otherwise
 
 
 class MessageUpdate(BaseModel):
