@@ -172,6 +172,9 @@ body::before {
 
 .mermaid-view {
   overflow: auto;
+  /* One finger scrolls, in both axes, and the page scrolls on past the edge;
+     two fingers are the diagram's pinch, not the browser's page zoom. */
+  touch-action: pan-x pan-y;
 }
 
 .mermaid-diagram.is-zoomed .mermaid-view {

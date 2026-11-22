@@ -64,7 +64,7 @@ describe("showDiagram zoom", () => {
     Object.defineProperty(view, "clientWidth", { value: 400 });
     svg.getBoundingClientRect = () => ({ width: shown });
     const [out, grow, toggle] = bar.children;
-    return { box, svg, out, grow, toggle };
+    return { box, view, svg, out, grow, toggle };
   };
 
   it("zooms in from the fitted size and back out to fit", () => {
@@ -110,5 +110,31 @@ describe("showDiagram zoom", () => {
     const box = document.createElement("div");
     showDiagram(box, "<svg></svg>");
     expect(box.querySelector(".mermaid-zoom")).toBeNull();
+  });
+
+  // jsdom has no Touch; the handler only reads touches[i].clientX / clientY.
+  const touch = (view, type, points) => {
+    const e = new Event(type, { bubbles: true, cancelable: true });
+    e.touches = points.map(([clientX, clientY]) => ({ clientX, clientY }));
+    view.dispatchEvent(e);
+    return e;
+  };
+
+  it("pinches: fingers apart zoom in, together back to fit, and the page is not zoomed", () => {
+    const { view, svg } = mount(400);
+    expect(touch(view, "touchstart", [[100, 50], [200, 50]]).defaultPrevented).toBe(true);
+    touch(view, "touchmove", [[50, 50], [250, 50]]); // the gap doubles, 0.4 -> 0.8 of the natural 1000
+    expect(svg.style.width).toBe("800px");
+    touch(view, "touchmove", [[90, 50], [110, 50]]); // a fifth of the gap: below the fitted size
+    expect(svg.style.width).toBe("");
+  });
+
+  it("leaves one finger to the browser's own scrolling, and stops when a finger lifts", () => {
+    const { view, svg } = mount(400);
+    expect(touch(view, "touchstart", [[100, 50]]).defaultPrevented).toBe(false);
+    touch(view, "touchstart", [[100, 50], [200, 50]]);
+    touch(view, "touchend", [[100, 50]]); // one finger left
+    touch(view, "touchmove", [[0, 50], [500, 50]]);
+    expect(svg.style.width).toBe("");
   });
 });
