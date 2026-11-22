@@ -10,7 +10,7 @@ const mermaid = vi.hoisted(() => ({
 }));
 vi.mock("mermaid", () => ({ default: mermaid }));
 
-import { renderMermaidBlocks } from "./mermaid-diagram.js";
+import { renderMermaidBlocks, showDiagram } from "./mermaid-diagram.js";
 
 const block = (lang, text) => `<pre><code class="language-${lang}">${text}</code></pre>`;
 const dom = (html) => Object.assign(document.createElement("div"), { innerHTML: html });
@@ -50,5 +50,65 @@ A --&gt; B\\\["media\\\_\[service.py\](http://service.py)"\\\]`;
     await renderMermaidBlocks(root);
     expect(mermaid.render).toHaveBeenCalledWith(expect.any(String), 'graph TD\nA --> B["media_service.py"]');
     expect(root.querySelector(".mermaid-diagram svg")).not.toBeNull();
+  });
+});
+
+describe("showDiagram zoom", () => {
+  // jsdom has no layout: give the diagram a natural width of 1000 and a column of 400.
+  const mount = (shown = 400) => {
+    const box = document.createElement("div");
+    box.className = "mermaid-diagram";
+    showDiagram(box, '<svg viewBox="0 0 1000 500" width="100%" style="max-width: 1000px"></svg>');
+    const [bar, view] = box.children;
+    const svg = view.querySelector("svg");
+    Object.defineProperty(view, "clientWidth", { value: 400 });
+    svg.getBoundingClientRect = () => ({ width: shown });
+    const [out, grow, toggle] = bar.children;
+    return { box, svg, out, grow, toggle };
+  };
+
+  it("zooms in from the fitted size and back out to fit", () => {
+    const { box, svg, out, grow, toggle } = mount(400);
+    grow.click();
+    expect(svg.style.width).toBe("500px"); // 0.4 * 1.25 of the natural 1000
+    expect(box.classList.contains("is-zoomed")).toBe(true);
+    expect(toggle.textContent).toBe("Einpassen");
+    svg.getBoundingClientRect = () => ({ width: 500 });
+    out.click(); // 0.4 again: that is the fitted size, so it goes back to fit
+    expect(svg.style.width).toBe("");
+    expect(svg.style.maxWidth).toBe("1000px");
+    expect(box.classList.contains("is-zoomed")).toBe(false);
+  });
+
+  it("jumps to 100 % and back with the one button", () => {
+    const { svg, toggle } = mount(400);
+    expect(toggle.textContent).toBe("100 %");
+    toggle.click();
+    expect(svg.style.width).toBe("1000px");
+    expect(svg.style.maxWidth).toBe("none");
+    toggle.click();
+    expect(svg.style.width).toBe("");
+  });
+
+  it("never zooms out below the fitted size and stops at 4x", () => {
+    const { svg, out, grow } = mount(400);
+    out.click();
+    expect(svg.style.width).toBe("");
+    svg.getBoundingClientRect = () => ({ width: 3900 });
+    grow.click();
+    expect(svg.style.width).toBe("4000px");
+  });
+
+  it("shows the buttons only while the diagram is shrunk or zoomed", () => {
+    const { box, toggle } = mount(400);
+    expect(box.classList.contains("is-shrunk")).toBe(true); // column 400 < natural 1000
+    toggle.click();
+    expect(box.classList.contains("is-shrunk")).toBe(true); // zoomed
+  });
+
+  it("adds no controls to something that is not a sized svg", () => {
+    const box = document.createElement("div");
+    showDiagram(box, "<svg></svg>");
+    expect(box.querySelector(".mermaid-zoom")).toBeNull();
   });
 });

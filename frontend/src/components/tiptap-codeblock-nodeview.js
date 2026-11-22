@@ -146,9 +146,10 @@ export function createCodeBlockNodeView({ node, view, getPos, decorations, exten
     drawTimer = setTimeout(async () => {
       const source = code.textContent || '';
       if (!source.trim() || source === lastSource) return;
-      let svg, error;
+      let mod, svg, error;
       try {
-        svg = await (await import('./mermaid-diagram.js')).renderMermaid(source);
+        mod = await import('./mermaid-diagram.js');
+        svg = await mod.renderMermaid(source);
       } catch (err) {
         error = err;
       }
@@ -156,7 +157,7 @@ export function createCodeBlockNodeView({ node, view, getPos, decorations, exten
       lastSource = source;
       diagram.classList.toggle('is-error', !!error);
       if (error) diagram.textContent = String(error.message || error).split('\n')[0];
-      else diagram.innerHTML = svg;
+      else mod.showDiagram(diagram, svg);
       diagram.hidden = false;
     }, 400);
   };
@@ -302,6 +303,8 @@ export function createCodeBlockNodeView({ node, view, getPos, decorations, exten
       return true;
     },
     // The output panel and diagram are ours, not ProseMirror's — ignore mutations inside.
+    // Zoom buttons and scrolling in the diagram are not the editor's business.
+    stopEvent: (e) => diagram.contains(e.target),
     ignoreMutation: (m) => output.contains(m.target) || diagram.contains(m.target) || toolbar.contains(m.target),
     selectNode: () => {
       dom.classList.add('ProseMirror-selectednode');
