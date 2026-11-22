@@ -52,6 +52,7 @@ import { walkLiveSources } from './src/styles/live-sources.js';
 | `src/components/mathematics-extension.js` | katex-backed formulas + katex's stylesheet, behind `import()`. Off-phone only. |
 | `src/components/lowlight-code-block.js` | Syntax-highlighted code block + the highlight.js theme, behind `import()`. Off-phone only. |
 | `src/components/tiptap-codeblock-nodeview.js` | Code block chrome: language selector, copy, Run. Used on phone too, attached to the plain `CodeBlock`. |
+| `src/components/mermaid-diagram.js` | Mermaid source to SVG (`renderMermaid`) and ```` ```mermaid ```` blocks in rendered HTML to diagrams (`renderMermaidBlocks`, used by the Gespräche reader). `mermaid` is reached only through `import()` on the first diagram; a block that does not parse stays as code. The Writer's code block calls it for `mermaid` blocks and draws the diagram under the source. |
 | `src/components/code-runner.js` | Sandboxed JS (Web Worker) and Python (Pyodide) execution for code blocks. |
 | `src/components/toolbar-actions.js` | The single source of truth for toolbar/overflow actions, shared by the desktop toolbar and the phone format bar. |
 | `src/components/note-link-autocomplete.js` | The `[[` wikilink dropdown. |
@@ -609,7 +610,7 @@ siblings that are still modulepreloaded. Current: 697.36 KiB.
 `index.html`'s modulepreloads, and asserts the boot path is exactly
 `main` + `vendor-tiptap`. Anything else on it is a deliberate decision, not an
 accident. Surfaces that must stay behind `import()`: graph, timeline, canvas,
-drawing, file upload, lookup card, katex, lowlight, marked, and the four
+drawing, file upload, lookup card, katex, lowlight, marked, mermaid, and the four
 Writer modules (`work-binder.js`, `work-inspector.js`, `work-client.js`,
 `work-store.js`) — see "Work composition" above.
 
@@ -778,7 +779,7 @@ the base, use `resolveApiBase()`; `app-config.test.js` guards it.
 ## Dependencies
 
 **Runtime:** Tiptap 2 (+ ProseMirror), `tiptap-markdown`, `marked` (lazy),
-`d3` (lazy), `p5.brush` (lazy, standalone/WebGL2 build — no p5.js), `katex` (lazy, off-phone), `lowlight` +
+`d3` (lazy), `p5.brush` (lazy, standalone/WebGL2 build — no p5.js), `katex` (lazy, off-phone), `mermaid` (lazy, first diagram only; kept out of the PWA precache), `lowlight` +
 `highlight.js` (lazy, off-phone), `dompurify`, `tus-js-client` (lazy,
 `file-upload-modal.js`).
 

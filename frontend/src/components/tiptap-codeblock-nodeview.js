@@ -97,6 +97,7 @@ export function createCodeBlockNodeView({ node, view, getPos, decorations, exten
     { value: 'bash', label: 'Bash' },
     { value: 'json', label: 'JSON' },
     { value: 'markdown', label: 'Markdown' },
+    { value: 'mermaid', label: 'Mermaid' },
   ];
 
   // Populate select
@@ -122,6 +123,44 @@ export function createCodeBlockNodeView({ node, view, getPos, decorations, exten
   const output = document.createElement('div');
   output.className = 'code-run-output';
   output.contentEditable = 'false';
+
+  // Mermaid blocks show their diagram under the source. The module (and mermaid
+  // behind it) is only fetched once a block really is mermaid.
+  const diagram = document.createElement('div');
+  diagram.className = 'mermaid-diagram';
+  diagram.contentEditable = 'false';
+  diagram.hidden = true;
+  let drawTimer;
+  let drawn = 0;
+  let lastSource;
+  const syncDiagram = (lang) => {
+    clearTimeout(drawTimer);
+    const mine = ++drawn;
+    if (lang !== 'mermaid') {
+      diagram.hidden = true;
+      lastSource = null;
+      return;
+    }
+    // Debounced: update() fires on every keystroke in the block. A newer call bumps
+    // `drawn`, so a slow render for older text never overwrites the newer one.
+    drawTimer = setTimeout(async () => {
+      const source = code.textContent || '';
+      if (!source.trim() || source === lastSource) return;
+      let svg, error;
+      try {
+        svg = await (await import('./mermaid-diagram.js')).renderMermaid(source);
+      } catch (err) {
+        error = err;
+      }
+      if (mine !== drawn) return;
+      lastSource = source;
+      diagram.classList.toggle('is-error', !!error);
+      if (error) diagram.textContent = String(error.message || error).split('\n')[0];
+      else diagram.innerHTML = svg;
+      diagram.hidden = false;
+    }, 400);
+  };
+  syncDiagram(currentLang);
 
   const syncRunBtn = (lang) => {
     runBtn.classList.toggle('on', isRunnable(lang));
@@ -243,6 +282,7 @@ export function createCodeBlockNodeView({ node, view, getPos, decorations, exten
   dom.appendChild(toolbar);
   dom.appendChild(pre);
   dom.appendChild(output);
+  dom.appendChild(diagram);
 
   return {
     dom,
@@ -257,11 +297,12 @@ export function createCodeBlockNodeView({ node, view, getPos, decorations, exten
       select.value = newLang;
       code.className = newLang && newLang !== 'null' ? `language-${newLang}` : '';
       syncRunBtn(newLang === 'null' ? null : newLang);
+      syncDiagram(newLang);
 
       return true;
     },
-    // The output panel is ours, not ProseMirror's — ignore mutations inside.
-    ignoreMutation: (m) => output.contains(m.target) || toolbar.contains(m.target),
+    // The output panel and diagram are ours, not ProseMirror's — ignore mutations inside.
+    ignoreMutation: (m) => output.contains(m.target) || diagram.contains(m.target) || toolbar.contains(m.target),
     selectNode: () => {
       dom.classList.add('ProseMirror-selectednode');
     },
