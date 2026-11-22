@@ -11,6 +11,23 @@ const token = (name) => getComputedStyle(document.documentElement).getPropertyVa
 
 let seq = 0;
 
+/**
+ * Chat exports often arrive markdown-escaped inside the fence: a "\" ends every
+ * line and brackets read "\\\[ \\\]". Mermaid rejects that, so after the text
+ * as written fails, try it once without those escapes. Returns the source to draw.
+ */
+async function parseOrUnescape(mermaid, source) {
+  try {
+    await mermaid.parse(source);
+    return source;
+  } catch (err) {
+    const fixed = source.replace(/\\+$/gm, "").replace(/\\+([[\]])/g, "$1");
+    if (fixed === source) throw err;
+    await mermaid.parse(fixed); // throws its own error, which is the useful one: line numbers are unchanged
+    return fixed;
+  }
+}
+
 /** @returns {Promise<string>} SVG markup. Rejects on a syntax error. */
 export async function renderMermaid(source) {
   const mermaid = await load();
@@ -33,8 +50,8 @@ export async function renderMermaid(source) {
     },
   });
   // parse() throws on bad syntax; render() would instead leave an error graphic in <body>.
-  await mermaid.parse(source);
-  const { svg } = await mermaid.render(`mermaid-${++seq}`, source);
+  const text = await parseOrUnescape(mermaid, source);
+  const { svg } = await mermaid.render(`mermaid-${++seq}`, text);
   return svg;
 }
 

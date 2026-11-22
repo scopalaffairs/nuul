@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const mermaid = vi.hoisted(() => ({
   initialize: vi.fn(),
   parse: vi.fn(async (src) => {
-    if (src.includes("broken")) throw new Error("Parse error on line 1");
+    if (src.includes("broken") || src.includes("\\")) throw new Error("Parse error on line 1");
   }),
   render: vi.fn(async () => ({ svg: "<svg></svg>" })),
 }));
@@ -40,5 +40,14 @@ describe("renderMermaidBlocks", () => {
     await renderMermaidBlocks(root);
     expect(mermaid.render).toHaveBeenCalledTimes(1);
     expect(mermaid.parse).toHaveBeenCalledTimes(2);
+  });
+
+  it("draws a block that arrived markdown-escaped, from the unescaped text", async () => {
+    // As exported: "\" at the end of every line, brackets as "\\\[ \\\]".
+    const escaped = ["graph TD\\", 'A\\\\\\["x"\\\\\\]\\'].join("\n");
+    const root = dom(block("mermaid", escaped.replace(/"/g, "&quot;")));
+    await renderMermaidBlocks(root);
+    expect(mermaid.render).toHaveBeenCalledWith(expect.any(String), 'graph TD\nA["x"]');
+    expect(root.querySelector(".mermaid-diagram svg")).not.toBeNull();
   });
 });
