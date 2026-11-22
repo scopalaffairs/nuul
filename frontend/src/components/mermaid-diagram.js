@@ -12,16 +12,26 @@ const token = (name) => getComputedStyle(document.documentElement).getPropertyVa
 let seq = 0;
 
 /**
- * Chat exports often arrive markdown-escaped inside the fence: a "\" ends every
- * line and brackets read "\\\[ \\\]". Mermaid rejects that, so after the text
- * as written fails, try it once without those escapes. Returns the source to draw.
+ * Chat exports often arrive mangled by a markdown/HTML round trip, and Mermaid
+ * rejects the result. Three layers, all undone here once the text as written
+ * fails to parse (the stored note is never touched):
+ *  - markdown escapes: a "\" ends every line, brackets and "_" read "\\\[ \\\] \\\_"
+ *  - HTML entities: arrows read "--&gt;"
+ *  - autolinked file names: "service.py" became "[service.py](http://service.py)"
+ * Returns the source to draw.
  */
 async function parseOrUnescape(mermaid, source) {
   try {
     await mermaid.parse(source);
     return source;
   } catch (err) {
-    const fixed = source.replace(/\\+$/gm, "").replace(/\\+([[\]])/g, "$1");
+    const fixed = source
+      .replace(/\\+$/gm, "")
+      .replace(/\\+([[\]_])/g, "$1")
+      .replace(/\[([^\]\s]+)\]\(https?:\/\/\1\)/g, "$1")
+      .replace(/&gt;/g, ">")
+      .replace(/&lt;/g, "<")
+      .replace(/&amp;/g, "&"); // last, so "&amp;gt;" does not turn into ">"
     if (fixed === source) throw err;
     await mermaid.parse(fixed); // throws its own error, which is the useful one: line numbers are unchanged
     return fixed;
