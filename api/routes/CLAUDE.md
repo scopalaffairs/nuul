@@ -72,6 +72,10 @@ async def create_message(message: MessageCreate, background_tasks: BackgroundTas
     # Creates message, triggers classification, updates analytics
 ```
 
+The body may carry an optional `title`: it names the conversation when this
+message creates it (default "New Conversation") and is ignored for an existing
+session. Used by the Hermes weekly digest (`Korrelationen KW<nn> <Jahr>`).
+
 #### `PUT /api/messages/{message_id}`
 
 **Purpose**: Append a full-content revision and advance the stable message ID.

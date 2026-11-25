@@ -1469,7 +1469,8 @@ async def create_message(
 
     if not conversation:
         conversation = Conversation(
-            session_id=message.session_id, title="New Conversation"
+            session_id=message.session_id,
+            title=(message.title or "").strip() or "New Conversation",
         )
         db.add(conversation)
         db.commit()
