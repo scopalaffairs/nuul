@@ -1,9 +1,8 @@
 # Source correction, review and evidenced answers
 
 - **Date:** 2026-11-10
-- **Status:** Implemented on branch `feat/source-revision-review`. Migration
-  `api/migrations/008_interpretations.sql` is **not** applied to the live `agentic`
-  database. Apply it before this branch is deployed (see "Migration").
+- **Status:** Merged (PR #33) and live on the Pi; migration `008_interpretations.sql` is applied.
+  "Next steps" below is still open.
 - **Relation to Supermemory:** a small cut of the interpretation stratum in
   `docs/superpowers/specs/2026-07-28-supermemory-architecture-design.md` (§2, §3.2, §5). It
   adds the one thing that spec's `memory_evidence` does not have, a reference to the note

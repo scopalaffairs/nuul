@@ -149,7 +149,7 @@ same findings are not re-reported.
 | `STRIP_EXIF` published in compose, hard-coded in code, and *set to the opposite value* | Now genuinely configures behaviour, defaults to on (privacy-safe), 11 tests. |
 | `?diversify=true` advertised MMR and truncated | Parameter and dead `_apply_mmr` removed. Real MMR needs a second embedding fetch against a latency target; nobody called it. |
 | Two OpenAPI characterization tests permanently red | Re-scoped from a byte-identical schema snapshot to a curated two-tier surface (`api_surface.json`). Green, and catches drift in both directions. |
-| `centroid_classifier.py`, `insights_extractor.py` | Deleted as experiments. Reasoning kept in `docs/archive/2026-08-11-graph-centering-experiments.md`. |
+| `centroid_classifier.py`, `insights_extractor.py` | Deleted as experiments. Reasoning is in git history (`docs/archive/2026-08-11-graph-centering-experiments.md`). |
 | 8 dead backend modules incl. the `InvalidRequestError` landmine | Deleted, with the five never-resolved container providers that made them look alive. |
 | 13 docker-compose env vars nothing read | Removed. Only `STRIP_EXIF` was real enough to keep, and it now works. |
 | `PANELS` looked pluggable, `app-shell.js` hardcoded `"context"` | Made explicitly single-panel, selector derived from the descriptor, enforced by `registry.test.js`. |
