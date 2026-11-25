@@ -32,8 +32,8 @@ export function resolveApiBase(hostname = window.location.hostname) {
  * Same-origin everywhere *except* localhost — the opposite proxy story from
  * `resolveApiBase`, but for the same reason it branches at all. In
  * production, nginx reverse-proxies `/api/uploads/tus/` to the `tusd`
- * container (see `frontend/nginx.conf`). `npm run dev` (the documented local
- * workflow, see this package's CLAUDE.md "Development" section) runs as a
+ * container (see `frontend/nginx.conf`). `npm run dev` (the local
+ * workflow) runs as a
  * bare host process, not inside `docker-compose.yml`'s `agentic-network`
  * bridge, so `vite.config.js`'s dev-proxy target `http://tusd:1080` cannot
  * resolve from there no matter what path hits it. `docker-compose.yml` maps

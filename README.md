@@ -5,10 +5,9 @@ A personal knowledge management system built around a Tiptap-based writing inter
 The frontend is a **workspace shell**: Write, Graph, Timeline and Canvas are four
 *places* you switch between, sharing one editor session. See "Workspaces" below.
 
-**Orientation for developers and coding agents:** `frontend/CLAUDE.md` and
-`api/CLAUDE.md` are the authoritative architecture documents and are guarded
-against drift by tests. `docs/CLAUDE.md` is the project-level guide. Everything
-under `docs/archive/` is a historical record, not current instruction.
+**Orientation for developers and coding agents:** read the code; `CLAUDE.md`
+holds only what the code cannot tell you. `docs/superpowers/OPEN-FINDINGS.md`
+lists the open decisions.
 
 ---
 
@@ -96,7 +95,7 @@ between them.
   only once you type a title.
 
 The full design, including the deliberately-open copy-vs-reference question, is
-in `frontend/CLAUDE.md` → "Canvas boards" and `api/apps/canvas_membership.py`.
+in `api/apps/canvas_membership.py`.
 
 ### Focus Writer
 
@@ -197,8 +196,7 @@ PUT    /api/canvas/{canvas_id}
 DELETE /api/canvas/{canvas_id}
 ```
 
-The full route inventory lives in `api/routes/CLAUDE.md`, and the live
-interactive reference is `http://localhost:8000/docs`.
+The live interactive reference is `http://localhost:8000/docs`.
 
 ---
 
@@ -239,7 +237,7 @@ python api/scripts/fix_chatgpt_timestamps.py conversations.json --execute
 - **Backend**: FastAPI, SQLAlchemy — fat route controllers calling procedural
   service modules (`api/routes/` → `api/apps/`) over a single synchronous
   engine. Deliberately **not** Clean Architecture: that layering was built, judged
-  over-engineered, and removed. Do not reintroduce it — see `api/CLAUDE.md`.
+  over-engineered, and removed. Do not reintroduce it.
   An incremental async-DB migration is in progress (`infrastructure/db_async.py`)
 - **Frontend**: Vite + Vanilla JavaScript (no framework)
 - **Vector store**: PostgreSQL + pgvector (`text-embedding-3-small`)

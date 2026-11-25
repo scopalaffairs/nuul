@@ -36,8 +36,7 @@ describe("AppConfig.api.baseUrl", () => {
 
 describe("resolveTusBaseUrl", () => {
   it("bypasses the proxy on localhost, hitting tusd's host-forwarded port directly", () => {
-    // npm run dev runs as a bare host process (frontend/CLAUDE.md's
-    // "Development" section) — there is no dev-mode frontend service on the
+    // npm run dev runs as a bare host process — there is no dev-mode frontend service on the
     // agentic-network Docker bridge, so Vite's proxy target `http://tusd:1080`
     // (vite.config.js) can never resolve from here. docker-compose.yml maps
     // the tusd container's port 1080 to the host's 1090, so localhost must

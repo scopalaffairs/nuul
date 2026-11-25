@@ -337,7 +337,7 @@ class LocalStorageAdapter:
         uploads) — same atomic-write-then-rename pattern, same `.meta`
         sidecar, same `StoredObject` return shape. Not part of the
         `StorageAdapter` Protocol; `S3StorageAdapter` is confirmed dead code
-        (see docs/CLAUDE.md -> "Dead code removed 2026-08-11") so there is no
+        (dead since 2026-08-11) so there is no
         second adapter to keep in sync.
         """
         dest_path = self._get_file_path(bucket, key)

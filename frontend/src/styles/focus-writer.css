@@ -686,7 +686,7 @@
      This has to be a viewport rule, not a boot-time one: Tiptap fixes an
      Editor's extension list at construction, so editor-phone-config.js decides
      ONCE whether #bubbleMenu becomes this docked bar or a floating popover
-     (see the "Phone-conditional editor" section of CLAUDE.md). A session that
+     A session that
      booted at phone width and was then widened keeps the .format-bar class it
      booted with, and the bar stayed pinned across the bottom of the desktop
      window for the rest of the session — full-bleed, over the editor, with no

@@ -36,7 +36,7 @@ the guard did its job.
 Also pinned here, unchanged: `GET /` against baseline_root.json, and the
 /health payload shape including the circuit-breaker registry.
 
-Run: see docs/CLAUDE.md -> "Testing Strategy" for the Pi container recipe.
+Run: scripts/pi-pytest.sh.
 `docker compose exec api pytest` runs against the Pi's own checkout, not yours.
 """
 import json

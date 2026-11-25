@@ -28,7 +28,7 @@
  *   hide()          remove it; release listeners. Never destroy DOM or state.
  *
  * `load` absent means the workspace is on the boot path. Everything else stays
- * behind import() — see the bundle budget in CLAUDE.md.
+ * behind import() to keep the entry bundle small.
  */
 
 export const WORKSPACES = [

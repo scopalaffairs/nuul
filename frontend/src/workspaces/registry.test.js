@@ -53,7 +53,7 @@ describe("the workspace registry", () => {
     // The shell renders `icon(entry.icon)`, which is "" for an unknown name, so a
     // typo or a pasted glyph would leave a tab without a symbol and nothing would say so.
     for (const entry of [...WORKSPACES, ...PANELS]) {
-      expect(ICONS[entry.icon], `${entry.id}: "${entry.icon}" is not in the icon sprite, see frontend/CLAUDE.md > Icons`).toBeTruthy();
+      expect(ICONS[entry.icon], `${entry.id}: "${entry.icon}" is not in the icon sprite (add it to the icon sprite)`).toBeTruthy();
     }
   });
 

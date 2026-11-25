@@ -6,8 +6,6 @@
 # Default: against a throwaway database agentic_test_<hex> whose schema is copied
 # from the live `agentic` database. It is dropped on exit, also on failure.
 # --live:  against the live `agentic` database. Read-only suites only.
-#
-# See docs/CLAUDE.md ("Backend — pytest, in a container, on the Pi").
 set -euo pipefail
 
 HOST="${PI_HOST:-scopallab}"

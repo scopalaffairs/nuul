@@ -233,7 +233,7 @@ ssh scopallab "$PSQL -d postgres -c 'CREATE DATABASE $DB'"
 ssh scopallab "docker exec agentic-postgres pg_dump -U agent -s agentic | $PSQL -d $DB"
 ssh scopallab "$PSQL -d $DB" < api/migrations/008_interpretations.sql
 ssh scopallab "$PSQL -d $DB" < api/migrations/008_interpretations.sql   # second run proves it is idempotent
-# rsync api/ and run pytest as in docs/CLAUDE.md, with DATABASE_URL pointing at $DB
+# rsync api/ and run pytest via scripts/pi-pytest.sh, with DATABASE_URL pointing at $DB
 ssh scopallab "$PSQL -d postgres -c 'DROP DATABASE $DB WITH (FORCE)'"
 ```
 

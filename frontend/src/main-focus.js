@@ -784,7 +784,7 @@ class FocusWriterApp {
    * export-markdown.js is behind import() rather than a static import: it is
    * only ever needed once the user actually fires this command, so keeping
    * it off the boot path is free bundle-budget headroom (same reasoning as
-   * the Work modules — see "Bundle discipline" in CLAUDE.md).
+   * the Work modules).
    */
   async _exportMarkdown() {
     const content = this.editor.getContent();
