@@ -1,0 +1,68 @@
+"""Chromium native messaging host, no localhost listening port."""
+import json
+import os
+import struct
+import sys
+from pathlib import Path
+
+from .client import send
+from .normalize import normalize
+
+MAX_MESSAGE = 64*1024*1024
+
+
+def _read(stream, n):
+    result = bytearray()
+    while len(result) < n:
+        part = stream.read(n-len(result))
+        if not part:
+            if not result:
+                return b''
+            raise ValueError('truncated native frame')
+        result.extend(part)
+    return bytes(result)
+
+
+def read_message(stream):
+    header = _read(stream, 4)
+    if not header:
+        return None
+    if len(header) != 4:
+        raise ValueError('truncated frame header')
+    size = struct.unpack('<I', header)[0]
+    if size > MAX_MESSAGE:
+        raise ValueError('native message too large')
+    payload = _read(stream, size)
+    if len(payload) != size:
+        raise ValueError('truncated frame body')
+    return json.loads(payload)
+
+
+def write_message(stream, value):
+    payload = json.dumps(value, ensure_ascii=False).encode()
+    stream.write(struct.pack('<I', len(payload))+payload)
+    stream.flush()
+
+
+def main():
+    config = json.loads(Path(os.environ['NUUL_SYNC_CONFIG']).read_text())
+    if len(sys.argv) < 2 or sys.argv[1].rstrip('/') != config['extension_origin'].rstrip('/'):
+        raise SystemExit('unapproved native messaging origin')
+    while True:
+        try:
+            message = read_message(sys.stdin.buffer)
+            if message is None:
+                break
+            provider = message.get('provider')
+            workspace = config.get('workspaces', {}).get(provider)
+            if provider not in {'chatgpt', 'claude'} or not workspace:
+                raise ValueError('provider/workspace not configured')
+            e = normalize(provider, workspace, message['raw'])
+            result = send(e, config['state'])
+            write_message(sys.stdout.buffer, result)
+        except Exception as exc:
+            write_message(sys.stdout.buffer, {'durable': False, 'error': type(exc).__name__})
+
+
+if __name__ == '__main__':
+    main()

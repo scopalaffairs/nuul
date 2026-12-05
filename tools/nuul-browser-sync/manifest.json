@@ -1,0 +1,45 @@
+{
+  "manifest_version": 3,
+  "name": "Nuul Private Conversation Sync",
+  "version": "0.1.0",
+  "description": "Private conversation capture to your Nuul server. Disabled until activated.",
+  "permissions": [
+    "nativeMessaging",
+    "storage",
+    "alarms",
+    "unlimitedStorage"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://claude.ai/*"
+      ],
+      "js": [
+        "recognize.cjs",
+        "capture.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://claude.ai/*"
+      ],
+      "js": [
+        "recognize.cjs",
+        "content.js"
+      ],
+      "run_at": "document_start",
+      "world": "ISOLATED"
+    }
+  ],
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwnFgllj5MH2iosVphI33LbHLVxBzifvoW7/r8IHZ2d0ytYnfi4Jk7viLWSWZInm3M15Z1SOfyHmYHzh3s79q/CfUFkTunFc9jJmO09L7/QHC1wijKGMaWo0V+8eJ4lakIDq1fiRSw4/HW0rPBCLK6hFEbMD5CxKUiVYWfGTkl+ZCBAYd2q4TeQiDhnXSPM9tz9hqc7PndinWR0zu0LKafMmvSr6sWkV5UImYuSDu+/qfEpImaMctc7BlgluBlc/j8wIjZCTfT3U7gb6UKduFJ/pz5RODUZVOIL+XxJYOGvqBnAl5qEUb6ygHGnYIiyNirg1oQDacbBFL82Cv4ZqX+wIDAQAB"
+}

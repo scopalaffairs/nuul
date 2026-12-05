@@ -1,0 +1,887 @@
+/**
+ * Context Panel Styles
+ */
+
+.right-instrument-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  min-height: var(--touch-nav);
+  padding: var(--space-xs);
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--primary-dark);
+}
+
+.right-instrument-tabs[hidden] {
+  display: none;
+}
+
+.right-instrument-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  min-height: var(--touch-min);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.right-instrument-tabs button[aria-selected="true"] {
+  background: rgba(var(--surface-rgb), 0.08);
+  color: var(--text-primary);
+}
+
+.right-instrument-tabs:not([hidden]) ~ .context-panel,
+.right-instrument-tabs:not([hidden]) ~ .work-inspector {
+  height: calc(100% - var(--touch-nav));
+}
+
+.work-inspector {
+  height: 100%;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: calc(var(--space-md) + var(--safe-t)) calc(var(--space-md) + var(--safe-r)) calc(var(--space-md) + var(--safe-b)) calc(var(--space-md) + var(--safe-l));
+  background: var(--primary-dark);
+  color: var(--text-primary);
+}
+
+.work-inspector[hidden] {
+  display: none;
+}
+
+.work-inspector-header {
+  display: flex;
+  align-items: flex-start;
+  gap: calc(var(--space-sm) + var(--space-xs));
+  padding-bottom: var(--space-md);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.work-inspector-header h2 {
+  margin: var(--space-xs) 0 0;
+  font-size: var(--text-lg);
+  line-height: var(--line-height-tight);
+}
+
+.work-inspector-kicker {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-label);
+}
+
+.work-inspector-form {
+  display: grid;
+  gap: var(--space-md);
+  padding-top: var(--space-md);
+}
+
+.work-inspector-form > label:not(.work-inspector-check) {
+  display: grid;
+  gap: var(--space-sm);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+
+.work-inspector-form input,
+.work-inspector-form textarea,
+.work-inspector-form select {
+  width: 100%;
+  min-height: var(--text-input-min);
+  box-sizing: border-box;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: var(--space-sm) calc(var(--space-sm) + var(--space-xs));
+  background: rgba(var(--surface-rgb), 0.04);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.work-inspector-form textarea {
+  resize: vertical;
+}
+
+.work-inspector-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: var(--touch-min);
+}
+
+.work-inspector-check input {
+  width: auto;
+  min-height: auto;
+}
+
+.work-inspector-save {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  min-height: var(--touch-min);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--accent-blue);
+  color: var(--primary-dark);
+  font: inherit;
+  font-size: var(--text-ui);
+  cursor: pointer;
+}
+
+.work-inspector-save-status {
+  min-height: 1.25em;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.work-overview-meta {
+  display: grid;
+  gap: calc(var(--space-sm) + var(--space-xs));
+  margin: var(--space-md) 0 0;
+}
+
+.work-overview-meta > div {
+  display: flex;
+  justify-content: space-between;
+  gap: calc(var(--space-sm) + var(--space-xs));
+  padding-bottom: var(--space-sm);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.work-overview-meta dt,
+.work-overview-meta dd {
+  font-size: var(--text-ui);
+}
+
+.work-overview-meta dt {
+  color: var(--text-muted);
+}
+
+.work-overview-meta dd {
+  margin: 0;
+}
+
+@media (min-width: 1024px) {
+  .work-inspector {
+    padding: calc(var(--space-md) + var(--space-xs));
+  }
+
+  .right-instrument-tabs button,
+  .work-inspector-check,
+  .work-inspector-save {
+    min-height: 36px;
+  }
+}
+
+.context-panel {
+  background: rgba(var(--surface-rgb), 0.02);
+  border-top: 1px solid var(--border-subtle);
+  padding: 1.5rem;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+/* There was a `.context-panel.collapsed { max-height: 4.5rem }` here, animated
+   by `transition: max-height 0.3s` on the rule above — the only transition on a
+   layout property left in the live stylesheets.
+ 
+   Both were dead. Collapsing is driven at the *container*: shell.css slides
+   #context-panel-container with a transform below 1024px and collapses its
+   flex-basis above, and applyRailState() toggles `collapsed` on the container
+   alone. The inner .context-panel only ever received that class from the
+   initial render — never added, never removed afterwards — and even then
+   `#context-panel-container .context-panel { max-height: none }` further down
+   this file out-specifies it (1,1,0 against 0,2,0), so the height never changed
+   and the transition never ran.
+ 
+   The stale class was also a latent clipping bug: boot with the rail remembered
+   as collapsed and the class stuck to the panel for the rest of the session,
+   waiting for any future rule specific enough to act on it. context-panel.js no
+   longer emits it. */
+
+.context-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--border-subtle);
+  cursor: pointer;
+  user-select: none;
+}
+
+.context-header h3 {
+  margin: 0;
+  font-size: var(--text-lg);
+  line-height: var(--line-height-tight);
+  color: var(--text-primary);
+}
+
+.refresh-btn {
+  background: transparent;
+  border: 0;
+  color: var(--text-secondary);
+  padding: 0.4rem 0.6rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-size: var(--text-ui);
+}
+
+/* :hover moved to the trailing @media (hover: hover) block. */
+
+/* Smooth rotation for chevron */
+.rotate {
+  -moz-transition: all 0.2s linear;
+  -webkit-transition: all 0.2s linear;
+  transition: all 0.2s linear;
+  display: inline-block;
+}
+
+.rotate.down {
+  -moz-transform: rotate(90deg);
+  -webkit-transform: rotate(90deg);
+  transform: rotate(90deg);
+}
+
+/* Loading & Empty States */
+.context-loading,
+.context-empty,
+.context-error {
+  text-align: center;
+  padding: 2rem;
+  color: var(--text-muted);
+}
+
+.loading-spinner {
+  width: 40px;
+  height: 40px;
+  margin: 0 auto 1rem;
+  border: 3px solid var(--border-subtle);
+  border-top-color: var(--accent-blue);
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+.context-hint {
+  font-size: var(--text-sm);
+  margin-top: 0.5rem;
+  opacity: 0.7;
+}
+
+/* Sections */
+.context-section {
+  margin-bottom: 1.5rem;
+}
+
+/* Section headers are buttons (tap + keyboard operable, see context-panel.js
+   _sectionHead()), so this carries both the original heading look
+   (uppercase, letter-spaced) and a button reset. min-height: var(--touch-min)
+   is a phone/tablet touch-target floor; the min-width: 1024px block below
+   restores the tighter desktop metric. */
+.section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--touch-min);
+  margin: 0 0 0.75rem 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-label);
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.section-caret {
+  width: 12px;
+  flex-shrink: 0;
+}
+
+/* Collapsed body: hidden on phone/tablet. The min-width: 1024px override
+   further down wins on the desktop cascade (later source order, same
+   specificity) so the rail's sections never actually collapse there. */
+.section-title[aria-expanded="false"] + * {
+  display: none;
+}
+
+/* Items */
+.context-items {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.context-items.notes {
+  grid-template-columns: 1fr;
+}
+
+.context-items.images {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 1rem;
+}
+
+.context-items.connections {
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+}
+
+/* Note Items */
+.context-item {
+  background: rgba(var(--surface-rgb), 0.03);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 0.75rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+/* :hover moved to the trailing @media (hover: hover) block. */
+
+.note-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.item-content {
+  flex: 1;
+}
+
+.item-preview {
+  margin: 0 0 0.5rem 0;
+  color: var(--text-secondary);
+  font-size: var(--text-ui);
+  line-height: var(--line-height-tight);
+  overflow-wrap: anywhere;
+}
+
+.item-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.item-tags .tag,
+.message-tags .tag {
+  background: rgba(var(--accent-rgb), 0.1);
+  border: 1px solid var(--border-subtle);
+  color: var(--accent-blue);
+  padding: 0.15rem 0.4rem;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+}
+
+.item-score {
+  font-size: var(--text-xs);
+  color: var(--accent-blue);
+}
+
+/* Image Items */
+.image-item {
+  padding: 0;
+  overflow: hidden;
+  aspect-ratio: 1;
+}
+
+.image-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Connection Items */
+.connection-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.connection-label {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.connection-strength {
+  font-size: var(--text-sm);
+  color: var(--accent-blue);
+}
+
+/* Tags Section */
+.context-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.context-tag {
+  background: rgba(var(--accent-rgb), 0.08);
+  border: 1px solid var(--border-subtle);
+  color: var(--accent-blue);
+  padding: 0.4rem 0.75rem;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+/* :hover moved to the trailing @media (hover: hover) block. */
+
+/* Scrollbar */
+.context-panel::-webkit-scrollbar {
+  width: 8px;
+}
+
+.context-panel::-webkit-scrollbar-track {
+  background: rgba(var(--surface-rgb), 0.02);
+}
+
+.context-panel::-webkit-scrollbar-thumb {
+  background: rgba(var(--surface-rgb), 0.1);
+  border-radius: var(--radius-sm);
+}
+
+/* :hover moved to the trailing @media (hover: hover) block. */
+
+/* KB Note Items */
+.context-items.kb-notes {
+  grid-template-columns: 1fr;
+}
+
+.kb-note-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  background: rgba(var(--accent-rgb), 0.03);
+}
+
+/* :hover moved to the trailing @media (hover: hover) block. */
+
+.item-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+}
+
+.reason-badge {
+  background: rgba(var(--accent-rgb), 0.15);
+  border: 1px solid var(--border-subtle);
+  color: var(--accent-blue);
+  padding: 0.2rem 0.5rem;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-2xs);
+  line-height: var(--line-height-tight);
+}
+
+.kb-score {
+  color: var(--accent-blue);
+  padding: 0.25rem 0.5rem;
+  background: rgba(var(--accent-rgb), 0.1);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+}
+
+.item-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.item-action-btn {
+  background: rgba(var(--surface-rgb), 0.05);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  padding: 0.3rem 0.6rem;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+/* :hover moved to the trailing @media (hover: hover) block. */
+
+/* Layer 2: Deep Connection Analysis Styles */
+.connection-type-badge {
+  display: inline-block;
+  background: rgba(var(--accent-rgb), 0.12);
+  border: 1px solid var(--border-subtle);
+  color: var(--accent-blue);
+  padding: 0.4rem 0.75rem;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+  margin-bottom: 0.5rem;
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-label);
+}
+
+.deep-explanation {
+  margin: 0.75rem 0;
+  padding: 0.75rem;
+  background: rgba(var(--accent-rgb), 0.08);
+  border-left: 3px solid var(--accent-blue);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: var(--line-height-normal);
+  font-style: italic;
+}
+
+.relationship-axis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.axis-badge {
+  background: rgba(var(--accent-rgb), 0.15);
+  border: 1px solid var(--border-subtle);
+  color: var(--accent-blue);
+  padding: 0.25rem 0.6rem;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-2xs);
+}
+
+.kb-note-item.has-deep-analysis {
+  background: rgba(var(--accent-rgb), 0.05);
+}
+
+/* :hover moved to the trailing @media (hover: hover) block. */
+
+/* Deep Connections section */
+.deep-connections-section .section-title {
+  color: var(--accent-blue);
+}
+
+.deep-count-badge {
+  display: inline-block;
+  background: rgba(var(--accent-rgb), 0.2);
+  color: var(--accent-blue);
+  font-size: var(--text-2xs);
+  padding: 0.1rem 0.45rem;
+  border-radius: var(--radius-md);
+  margin-left: 0.4rem;
+  vertical-align: middle;
+}
+
+/* Deep analysis brain button */
+.deep-analyze-btn {
+  color: var(--accent-blue);
+}
+
+.deep-analyze-btn.analyzed {
+  opacity: 0.7;
+}
+
+/* ============================================================
+   Mobile-first responsive rules. Base (below) = phone: Kontext is a
+   full-screen view, not a side rail, and sections are collapsible via
+   the section-title buttons (see context-panel.js _sectionHead()).
+   ============================================================ */
+.context-panel {
+  padding: 1rem calc(1rem + var(--safe-r)) calc(1rem + var(--safe-b)) calc(1rem + var(--safe-l));
+  height: 100%;
+  max-height: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-left: none;
+  border-radius: 0;
+  box-sizing: border-box;
+}
+
+.context-items.images {
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+}
+
+.context-items.connections {
+  grid-template-columns: 1fr;
+}
+
+.item-action-btn {
+  min-width: var(--touch-min);
+  min-height: var(--touch-min);
+  touch-action: manipulation;
+}
+
+.refresh-btn {
+  min-width: var(--touch-min);
+  min-height: var(--touch-min);
+}
+
+.item-reasons {
+  gap: 0.25rem;
+}
+
+.reason-badge {
+  font-size: var(--text-2xs);
+  padding: 0.15rem 0.4rem;
+}
+
+.connection-type-badge {
+  font-size: var(--text-2xs);
+  padding: 0.3rem 0.6rem;
+}
+
+.deep-explanation {
+  font-size: var(--text-sm);
+  padding: 0.6rem;
+}
+
+.axis-badge {
+  font-size: var(--text-2xs);
+  padding: 0.2rem 0.5rem;
+}
+
+@media (min-width: 640px) {
+  .context-items.connections {
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  /* Desktop density: restore the compact controls and force every section
+     open — collapsibility is a phone/tablet affordance only, the desktop
+     rail always shows full information density. This selector has the same
+     specificity as the base ".section-title[aria-expanded=\"false\"] + *"
+     rule above; being declared later in the cascade (inside this later
+     min-width block) is what makes it win, same-specificity CSS resolves by
+     source order. */
+  .item-action-btn {
+    min-width: 28px;
+    min-height: 28px;
+  }
+
+  .refresh-btn {
+    min-width: 28px;
+    min-height: 28px;
+  }
+
+  .section-title {
+    min-height: auto;
+  }
+
+  .section-title[aria-expanded="false"] + * {
+    display: block;
+  }
+
+  /* Rail hairline — only at desktop width, where the panel is genuinely a
+     side rail next to the editor rather than a full-screen phone view.
+     Same ID+class selector as the unguarded rule above so it overrides that
+     rule's absence of border-left cleanly (equal specificity, later source
+     wins), instead of fighting a lower-specificity plain-class override. */
+  #context-panel-container .context-panel {
+    border-left: 1px solid var(--border-subtle);
+  }
+}
+
+/* ============================================================
+   #context-panel-container always wraps .context-panel — the DOM is
+   identical at every breakpoint, CSS decides the layout (see the
+   mobile-first block above). This rule is therefore unguarded and wins at
+   EVERY width, not just desktop: an ID selector beats the plain-class
+   ".context-panel { border-left: none; ... }" mobile-first rule above
+   regardless of source order (specificity, not cascade order, decides
+   between an ID-containing and a class-only selector). border-left is
+   deliberately NOT set here — it lives in the min-width: 1024px block
+   below instead — because a "1px solid" edge here would always beat the
+   mobile-first rule's "border-left: none" and leave a stray rail hairline
+   on the phone full-screen view, which is not a rail. Verified by grepping
+   for every OTHER unguarded #context-panel-container .context-panel
+   declaration below and confirming none of them conflicts with the phone
+   full-screen requirements (max-height: none / height: 100% reinforce it;
+   border-top: none / border-radius: 0 / box-sizing: border-box are neutral
+   or wanted on phone too).
+   ============================================================ */
+#context-panel-container .context-panel {
+  max-height: none;
+  height: 100%;
+  border-top: none;
+  border-radius: 0;
+  box-sizing: border-box;
+}
+
+/* Neutralize the old vertical (foot-rail) collapse inside the rail */
+#context-panel-container .context-panel.collapsed {
+  max-height: none;
+  overflow-y: auto;
+}
+
+/* Hover styling only where a real pointer exists — otherwise a tap leaves a
+   sticky hover state on touch devices. Rules gathered here from elsewhere in
+   this file — each left a "moved to the trailing @media (hover: hover)
+   block" marker behind. */
+@media (hover: hover) {
+  .refresh-btn:hover {
+    background: rgba(var(--surface-rgb), 0.05);
+  }
+
+  .context-item:hover {
+    background: rgba(var(--surface-rgb), 0.05);
+  }
+
+  .context-tag:hover {
+    background: rgba(var(--accent-rgb), 0.14);
+    border-color: rgba(var(--accent-rgb), 0.35);
+  }
+
+  .context-panel::-webkit-scrollbar-thumb:hover {
+    background: rgba(var(--surface-rgb), 0.2);
+  }
+
+  .kb-note-item:hover {
+    background: rgba(var(--accent-rgb), 0.06);
+    border-color: rgba(var(--accent-rgb), 0.25);
+  }
+
+  .item-action-btn:hover {
+    background: rgba(var(--surface-rgb), 0.1);
+    color: var(--text-primary);
+  }
+
+  .kb-note-item.has-deep-analysis:hover {
+    background: rgba(var(--accent-rgb), 0.08);
+    border-color: rgba(var(--accent-rgb), 0.35);
+  }
+}
+
+/* Touch feedback — :hover above is unreachable on touch, so :active is the
+   only press feedback a tap gets; it never gets "stuck" the way :hover does.
+   Skipped for the scrollbar thumb: it's a drag handle for pointer-driven
+   scrolling, not a discrete tap target, and most touch browsers don't even
+   render ::-webkit-scrollbar customization. */
+.refresh-btn:active {
+  background: rgba(var(--surface-rgb), 0.08);
+}
+
+.context-item:active {
+  background: rgba(var(--surface-rgb), 0.08);
+}
+
+.context-tag:active {
+  background: rgba(var(--accent-rgb), 0.2);
+  border-color: rgba(var(--accent-rgb), 0.4);
+}
+
+.kb-note-item:active {
+  background: rgba(var(--accent-rgb), 0.1);
+  border-color: rgba(var(--accent-rgb), 0.3);
+}
+
+.item-action-btn:active {
+  background: rgba(var(--surface-rgb), 0.14);
+  color: var(--text-primary);
+}
+
+.kb-note-item.has-deep-analysis:active {
+  background: rgba(var(--accent-rgb), 0.12);
+  border-color: rgba(var(--accent-rgb), 0.4);
+}
+
+/* Erinnert (components/recall-panel.js): verbatim passages for the marked paragraph.
+   Sits above the per-note associations and reuses their item, tag and button styles. */
+.recall {
+  padding-bottom: 1rem;
+}
+
+.recall[hidden] {
+  display: none;
+}
+
+/* While a recall is open it owns the instrument; the per-note associations return on close. */
+.recall:not([hidden]) + .context-content {
+  display: none;
+}
+
+.recall-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.recall-head h4,
+.recall-group h5 {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+}
+
+.recall-group h5 {
+  margin: 1rem 0 0.5rem;
+  color: var(--text-secondary);
+}
+
+.recall-count {
+  color: var(--text-muted);
+}
+
+.recall-query {
+  margin: 0.5rem 0 0;
+  padding: 0.25rem 0 0.25rem 0.75rem;
+  border-left: 2px solid rgba(var(--accent-rgb), 0.5);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-style: italic;
+  line-height: var(--line-height-tight);
+}
+
+.recall-note {
+  margin: 0.75rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-md);
+  background: rgba(var(--accent-rgb), 0.1);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.recall-item {
+  cursor: default;
+  margin-bottom: 0.5rem;
+}
+
+.recall-meta {
+  margin-bottom: 0.35rem;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.recall-passage {
+  margin: 0.5rem 0 0;
+  color: var(--text-primary);
+  font-size: var(--text-ui);
+  line-height: var(--line-height-normal);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.recall-passage.is-clamped {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 7;
+  line-clamp: 7;
+  overflow: hidden;
+}
+
+.recall-passage mark {
+  background: rgba(var(--accent-rgb), 0.25);
+  color: inherit;
+  border-radius: var(--radius-sm);
+  padding: 0 1px;
+}
+
+.recall .item-actions {
+  flex-wrap: wrap;
+}

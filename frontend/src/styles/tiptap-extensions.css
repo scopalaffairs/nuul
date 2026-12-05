@@ -1,0 +1,290 @@
+/**
+ * Tiptap Extensions Styles
+ * KaTeX, Code Blocks, Tables, Task Lists
+ */
+
+/* katex's stylesheet and highlight.js's atom-one-dark theme were remote
+   @imports here. Both are gone: this file is <link>ed from index.html, so a
+   remote @import is render-blocking on every viewport — including phones,
+   which load neither katex nor lowlight — and vite cannot bundle it, so on a
+   network with no route to the public internet maths rendered unstyled and
+   code blocks lost their theme.
+
+   Each now travels with the JS it belongs to, in the lazily-imported module
+   that owns it: mathematics-extension.js and lowlight-code-block.js. A plain
+   local @import here would have fixed the offline half while putting ~23 kB of
+   katex CSS back on the phone boot path. The rules below still live here
+   because they are our overrides, not the vendored themes. */
+
+/* ============================================
+   KaTeX Mathematics
+   ============================================ */
+
+.katex-display {
+  margin: 1rem 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.katex {
+  font-size: 1.1em;
+}
+
+/* Mathematics node wrapper */
+.mathematics {
+  display: inline-block;
+  padding: 0.2rem 0.4rem;
+  background: rgba(var(--accent-rgb), 0.1);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+/* :hover moved to the trailing @media (hover: hover) block. */
+
+/* ============================================
+   Code Blocks with Syntax Highlighting
+   ============================================ */
+
+.hljs {
+  background: transparent !important;
+  border-radius: var(--radius-md);
+  padding: 0.75rem;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: var(--line-height-relaxed);
+}
+
+@media (min-width: 640px) {
+  .hljs {
+    padding: 1rem;
+    font-size: var(--text-ui);
+  }
+}
+
+pre code.hljs {
+  display: block;
+  overflow-x: auto;
+  padding: 1rem;
+}
+
+/* Code block language indicator */
+pre[data-language]::before {
+  content: attr(data-language);
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  padding: 0.2rem 0.5rem;
+  background: rgba(var(--surface-rgb), 0.1);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  font-family: var(--font-ui);
+}
+
+pre {
+  position: relative;
+  background: var(--surface-glass-hover);
+  border-radius: var(--radius-md);
+  margin: 1rem 0;
+  overflow: visible;
+}
+
+/* Inline code */
+code:not(.hljs) {
+  background: rgba(var(--surface-rgb), 0.1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 0.15rem 0.4rem;
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  color: var(--text-secondary);
+}
+
+/* ============================================
+   Tables
+   ============================================ */
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 1.5rem 0;
+  overflow: hidden;
+  background: rgba(var(--surface-rgb), 0.02);
+  border-radius: var(--radius-md);
+  font-size: var(--text-ui);
+}
+
+th {
+  background: rgba(var(--accent-rgb), 0.15);
+  color: var(--text-primary);
+  text-align: left;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border-subtle);
+}
+
+td {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+}
+
+/* `font-size: inherit` rather than a literal size: before this file was
+   inverted to mobile-first, `table` carried no font-size at all above
+   768px, so it inherited from the editor. Restoring the inherited value is
+   what keeps tablet/desktop rendering byte-identical to the old
+   desktop-first rules; naming a size here would silently change it. */
+@media (min-width: 640px) {
+  table {
+    font-size: inherit;
+  }
+
+  th,
+  td {
+    padding: 0.75rem 1rem;
+  }
+}
+
+/* :hover moved to the trailing @media (hover: hover) block. */
+
+/* Table cell resize handles */
+.column-resize-handle {
+  position: absolute;
+  right: -2px;
+  top: 0;
+  bottom: -2px;
+  width: 4px;
+  background-color: var(--accent-blue);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+/* :hover moved to the trailing @media (hover: hover) block. */
+
+/* Table controls (add/delete rows/columns) */
+.tableWrapper {
+  position: relative;
+  margin: 1.5rem 0;
+  overflow-x: auto;
+}
+
+/* ============================================
+   Task Lists
+   ============================================ */
+
+ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 0;
+  margin: 1rem 0;
+}
+
+ul[data-type="taskList"] li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin: 0.5rem 0;
+}
+
+ul[data-type="taskList"] li > label {
+  flex: 0 0 auto;
+  user-select: none;
+  margin-top: 0.2rem;
+}
+
+ul[data-type="taskList"] li > label > input[type="checkbox"] {
+  width: 1.2rem;
+  height: 1.2rem;
+  cursor: pointer;
+  accent-color: var(--accent-blue);
+  border-radius: var(--radius-sm);
+}
+
+ul[data-type="taskList"] li > div {
+  flex: 1;
+}
+
+/* Checked items styling */
+ul[data-type="taskList"] li[data-checked="true"] > div {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+/* Nested task lists */
+ul[data-type="taskList"] ul[data-type="taskList"] {
+  margin: 0.5rem 0;
+  padding-left: 2rem;
+}
+
+/* ============================================
+   Editor Content Container Adjustments
+   ============================================ */
+
+.ProseMirror {
+  outline: none;
+  min-height: 300px;
+  padding: 1rem;
+  color: var(--text-primary);
+  line-height: var(--line-height-relaxed);
+}
+
+@media (min-width: 640px) {
+  .ProseMirror {
+    padding: 2rem;
+  }
+}
+
+.ProseMirror p.is-editor-empty:first-child::before {
+  color: var(--text-muted);
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+
+/* ============================================
+   Responsive Adjustments
+   ============================================ */
+
+/* The phone values for .hljs, table, th/td and .ProseMirror now live with
+   their base declarations above, restored to desktop density via
+   `@media (min-width: 640px)` — mobile-first only, per this project's
+   convention (see viewport-contract.test.js, which asserts every live
+   stylesheet uses the 640/1024 breakpoints from services/viewport.js). The
+   `@media (max-width: 768px)` block they replaced is gone: it disagreed
+   with the 640/1024 system, so a 700px-wide viewport picked up both the
+   tablet rules and the phone rules at once. */
+
+/* Hover styling only where a real pointer exists — otherwise a tap leaves a
+   sticky hover state on touch devices. Rules gathered here from elsewhere in
+   this file — each left a "moved to the trailing @media (hover: hover)
+   block" marker behind. */
+@media (hover: hover) {
+  .mathematics:hover {
+    background: rgba(var(--accent-rgb), 0.2);
+  }
+
+  tr:hover {
+    background: rgba(var(--surface-rgb), 0.03);
+  }
+
+  /* Reveals the column-resize grip. Deliberately pointer-only rather than
+     given an :active twin below: resizing is a press-and-drag on the handle,
+     which is pointer-events: none and 4px wide, so on touch the grip would
+     appear without ever being usable. */
+  th:hover .column-resize-handle {
+    opacity: 1;
+  }
+}
+
+/* Touch feedback — :hover above is unreachable on touch, so :active is the
+   only press feedback a tap gets; it never gets "stuck" the way :hover does.
+   Only .mathematics gets one: it carries cursor: pointer and opens the
+   formula editor when tapped. A table row is not a control — tr:hover is a
+   pointer-tracking reading aid, and giving it an :active state would flash
+   every row the user scrolls past with a finger. */
+.mathematics:active {
+  background: rgba(var(--accent-rgb), 0.28);
+}

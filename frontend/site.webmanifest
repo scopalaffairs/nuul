@@ -1,0 +1,19 @@
+{
+  "name": "Nuul — Knowledge Base",
+  "short_name": "Nuul",
+  "description": "Schreibzentrierte Wissensdatenbank mit Graph und Timeline",
+  "lang": "de",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone"],
+  "orientation": "any",
+  "theme_color": "#18181b",
+  "background_color": "#18181b",
+  "categories": ["productivity", "utilities"],
+  "icons": [
+    { "src": "/android-chrome-192x192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/android-chrome-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/maskable-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

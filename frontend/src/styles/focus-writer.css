@@ -1,0 +1,924 @@
+/**
+ * Focus Writer Styles
+ * Minimalistisch, clean, ungestört
+ */
+
+/* Container */
+.focus-writer {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--primary-dark);
+}
+
+/* Toolbar */
+.toolbar-left,
+.toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* A plain button's glyph sits inside its padding. Pull the first one back by that padding so the glyph, not the invisible box, starts at the bar's edge. */
+.toolbar-left > :first-child {
+  margin-left: -0.75rem;
+}
+
+.note-navigation {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.toolbar-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-secondary);
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: var(--text-ui);
+  transition: all 0.2s ease;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  /* min-width is set responsively below (touch-min on phone, 36px from
+     640px up) — no unguarded base value here, it would just be dead
+     weight under the phone/tablet overrides further down the file. */
+  justify-content: center;
+}
+
+.toolbar-btn.is-active {
+  background: rgba(var(--surface-rgb), 0.1);
+  color: var(--text-primary);
+}
+
+.toolbar-btn.primary {
+  background: var(--accent-blue);
+  border-color: transparent;
+  color: var(--on-accent);
+}
+
+.toolbar-btn.danger {
+  color: var(--error-color);
+}
+
+.toolbar-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+/* A text label beside an icon. Below 640px the button is icon-only and its
+   aria-label names it. line-height 1 keeps the label's line box under the
+   icon's height, otherwise a labelled button outgrows the icon-only ones beside it. */
+.toolbar-btn-label {
+  display: none;
+  line-height: 1;
+}
+
+.toolbar-divider {
+  width: 1px;
+  height: 20px;
+  background: rgba(var(--surface-rgb), 0.1);
+  margin: 0 0.25rem;
+}
+
+/* Save Indicator */
+.save-indicator {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  padding: 0.25rem 0.75rem;
+  border-radius: var(--radius-sm);
+  background: rgba(var(--surface-rgb), 0.02);
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+
+.save-indicator.unsaved .status-dot {
+  background: var(--warning-color);
+  animation: pulse 2s ease-in-out infinite;
+}
+
+.save-indicator.saving .status-dot {
+  background: var(--accent-blue);
+  animation: spin 1s linear infinite;
+}
+
+.save-indicator.saved .status-dot {
+  background: var(--success-color);
+}
+
+.save-indicator.error .status-dot {
+  background: var(--error-color);
+  animation: pulse 0.5s ease-in-out 3;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Note Meta — dezente Erstellt/Geändert-Zeile oben rechts */
+.note-meta {
+  align-self: flex-end;
+  padding: 0.4rem 1.5rem 0;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  opacity: 0.8;
+  letter-spacing: var(--tracking-label);
+  white-space: nowrap;
+  user-select: none;
+}
+
+.note-meta[hidden] {
+  display: none;
+}
+
+/* Editor Content Area */
+.editor-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 2rem;
+}
+
+/* Tiptap Editor Styles */
+.focus-writer-editor {
+  outline: none;
+  min-height: 400px;
+  max-width: 900px;
+  margin: 0 auto;
+  color: var(--text-primary);
+  font-size: var(--text-body);
+  line-height: var(--line-height-loose);
+  font-family: var(--font-reading);
+  letter-spacing: normal;
+}
+
+/* Controls embedded in a note are chrome, so they keep the UI font inside the reading face. */
+.focus-writer-editor :is(.code-block-wrapper, .pdf-preview) {
+  font-family: var(--font-ui);
+}
+
+/* Placeholder */
+.focus-writer-editor p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  color: var(--text-muted);
+  pointer-events: none;
+  height: 0;
+}
+
+/* Typography */
+.focus-writer-editor :is(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+}
+
+.focus-writer-editor h1 {
+  font-size: var(--text-3xl);
+  margin: 2rem 0 1rem;
+  color: var(--text-primary);
+  line-height: var(--line-height-tight);
+}
+
+.focus-writer-editor h2 {
+  font-size: var(--text-2xl);
+  margin: 1.5rem 0 0.75rem;
+  color: var(--text-primary);
+}
+
+.focus-writer-editor h3 {
+  font-size: var(--text-xl);
+  margin: 1.25rem 0 0.5rem;
+  color: var(--text-primary);
+}
+
+.focus-writer-editor p {
+  margin: 0.75rem 0;
+}
+
+.focus-writer-editor strong {
+  color: var(--text-primary);
+}
+
+.focus-writer-editor em {
+  font-style: italic;
+  color: inherit;
+}
+
+.focus-writer-editor a {
+  color: var(--accent-blue);
+  text-decoration: underline;
+  text-decoration-color: rgba(var(--accent-rgb), 0.3);
+  transition: all 0.2s ease;
+}
+
+/* :hover moved to the trailing @media (hover: hover) block. */
+
+/* Lists */
+.focus-writer-editor ul,
+.focus-writer-editor ol {
+  padding-left: 1.5rem;
+  margin: 1rem 0;
+}
+
+.focus-writer-editor li {
+  margin: 0.5rem 0;
+}
+
+.focus-writer-editor ul li {
+  list-style-type: disc;
+}
+
+.focus-writer-editor ol li {
+  list-style-type: decimal;
+}
+
+/* Images */
+.focus-writer-editor img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-md);
+  margin: 1.5rem 0;
+}
+
+/* Code */
+.focus-writer-editor code {
+  background: rgba(var(--surface-rgb), 0.05);
+  padding: 0.2rem 0.4rem;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  color: var(--text-secondary);
+}
+
+.focus-writer-editor pre {
+  background: rgba(var(--surface-rgb), 0.03);
+  padding: 1rem;
+  border-radius: var(--radius-md);
+  overflow-x: auto;
+  margin: 1rem 0;
+  border: 1px solid var(--border-subtle);
+}
+
+.focus-writer-editor pre code {
+  background: none;
+  padding: 0;
+  color: var(--text-secondary);
+}
+
+/* Blockquote */
+.focus-writer-editor blockquote {
+  border-left: 4px solid var(--accent-blue);
+  padding-left: 1rem;
+  margin: 1rem 0;
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+/* Horizontal Rule */
+.focus-writer-editor hr {
+  border: none;
+  border-top: 1px solid var(--border-subtle);
+  margin: 2rem 0;
+}
+
+/* Focus Mode */
+.focus-writer-editor:focus {
+  /* Enhanced focus with subtle glow */
+}
+
+/* Scrollbar */
+.editor-content::-webkit-scrollbar {
+  width: 8px;
+}
+
+.editor-content::-webkit-scrollbar-track {
+  background: rgba(var(--surface-rgb), 0.02);
+}
+
+.editor-content::-webkit-scrollbar-thumb {
+  background: rgba(var(--surface-rgb), 0.1);
+  border-radius: var(--radius-sm);
+}
+
+/* :hover moved to the trailing @media (hover: hover) block. */
+
+/* Toolbar Dropdowns */
+.toolbar-dropdown {
+  position: relative;
+}
+
+.dropdown-toggle .dropdown-icon {
+  margin-left: 0.2rem;
+}
+
+.dropdown-menu {
+  display: none;
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  left: 0;
+  background: rgba(var(--panel-rgb), 0.98);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 0.5rem;
+  min-width: 180px;
+  box-shadow: var(--shadow-medium);
+  /* --z-overlay per tokens.css's --z-prompt rationale: this is an anchored
+     popup hanging off its toolbar button, not a full-screen blocking dialog.
+     It was a raw 1000 (exactly --z-sheet), which claimed the bottom-sheet
+     layer for a toolbar menu. */
+  z-index: var(--z-overlay);
+  backdrop-filter: var(--blur-glass);
+}
+
+.dropdown-menu.show {
+  display: block;
+  animation: dropdownFadeIn 0.2s ease;
+}
+
+@keyframes dropdownFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.dropdown-menu button {
+  width: 100%;
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  padding: 0.6rem 0.75rem;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: var(--text-ui);
+  text-align: left;
+  transition: all 0.2s ease;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* :hover moved to the trailing @media (hover: hover) block. */
+
+.dropdown-menu button.is-active {
+  background: rgba(var(--accent-rgb), 0.2);
+  color: var(--accent-blue);
+}
+
+.dropdown-divider {
+  height: 1px;
+  background: rgba(var(--surface-rgb), 0.1);
+  margin: 0.5rem 0;
+}
+
+/* Code Block with Language Selector */
+.code-block-wrapper {
+  position: relative;
+  margin: 1.5rem 0;
+}
+
+.code-block-language-selector {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  background: rgba(var(--surface-rgb), 0.1);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 0.25rem 0.5rem;
+  font-size: var(--text-ui);
+  cursor: pointer;
+  z-index: 10;
+  backdrop-filter: var(--blur-panel);
+  transition: all 0.2s ease;
+  outline: none;
+}
+
+/* :hover moved to the trailing @media (hover: hover) block. */
+
+.code-block-language-selector:focus {
+  background: rgba(var(--surface-rgb), 0.2);
+  border-color: var(--accent-blue);
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.2);
+}
+
+.code-block-wrapper pre {
+  background: var(--code-bg);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 2.5rem 1rem 1rem 1rem;
+  overflow-x: auto;
+  margin: 0;
+}
+
+.code-block-wrapper pre code {
+  background: none;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--text-ui);
+  line-height: var(--line-height-relaxed);
+}
+
+.code-block-wrapper.ProseMirror-selectednode {
+  outline: 2px solid var(--accent-blue);
+  border-radius: var(--radius-md);
+}
+
+/* Color Picker */
+.color-picker .color-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.color-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* :hover moved to the trailing @media (hover: hover) block. */
+
+.color-btn .icon {
+  color: var(--text-muted);
+}
+
+.dropdown-item {
+  width: 100%;
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  padding: 0.6rem 0.75rem;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: var(--text-ui);
+  text-align: left;
+  transition: all 0.2s ease;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* :hover moved to the trailing @media (hover: hover) block. */
+
+/* Bubble Menu */
+.bubble-menu {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  background: rgba(var(--panel-rgb), 0.98);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 0.5rem;
+  box-shadow: var(--shadow-medium);
+  backdrop-filter: var(--blur-glass);
+}
+
+.bubble-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-secondary);
+  padding: 0.4rem 0.6rem;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: var(--text-sm);
+  transition: all 0.2s ease;
+  /* min-width is set responsively below (touch-min on phone, 32px from
+     640px up) — see .toolbar-btn above for why no unguarded value lives here. */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bubble-divider {
+  width: 1px;
+  height: 20px;
+  background: rgba(var(--surface-rgb), 0.1);
+  margin: 0 0.25rem;
+}
+
+/* Text Alignment */
+.focus-writer-editor [style*="text-align: center"] {
+  text-align: center;
+}
+
+.focus-writer-editor [style*="text-align: right"] {
+  text-align: right;
+}
+
+.focus-writer-editor [style*="text-align: left"] {
+  text-align: left;
+}
+
+/* Underline */
+.focus-writer-editor u {
+  text-decoration: underline;
+  text-decoration-color: var(--accent-blue);
+  text-decoration-thickness: 2px;
+}
+
+/* Highlight */
+.focus-writer-editor mark {
+  background: color-mix(in srgb, var(--warning-color) 30%, transparent);
+  color: var(--text-primary);
+  padding: 0.1rem 0.2rem;
+  border-radius: var(--radius-sm);
+}
+
+/* Responsive — mobile-first (min-width). Phone (<640px) rules apply by
+   default; tablet/desktop are additive overrides at min-width: 640px. Phone
+   toolbar: permanent note navigation plus Save and the overflow button. Everything else
+   stays in the DOM (hidden) — the overflow sheet reaches it through the same
+   handleToolbarAction() delegation, so behaviour never drifts. */
+.editor-toolbar {
+  gap: 0.25rem;
+}
+
+.toolbar-btn {
+  min-width: var(--touch-min);
+  min-height: var(--touch-min);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.toolbar-divider {
+  display: none;
+}
+
+/* The heading/color/insert dropdown TOGGLE buttons carry no [data-action] of
+   their own (only the items inside their .dropdown-menu do), so they would
+   otherwise survive a [data-action]-only hide. Their contents (paragraph,
+   heading-1..3, highlight, link, image, video, audio, pdf, drawing,
+   code-block, table, math) are all overflow-only or reachable via the sheet
+   regardless — the dropdown itself has no reason to render on phone. */
+.editor-toolbar .toolbar-dropdown {
+  display: none;
+}
+
+/* Scoped to DIRECT children of .toolbar-left/.toolbar-right on purpose: every
+   primary/overflow action with its own standalone button lives there. The
+   dropdown-menu items (two levels deep, inside .toolbar-dropdown) also carry
+   [data-action] but must NOT be matched here — .dropdown-menu button and
+   .dropdown-item already give them `display: flex` for their vertical list
+   layout, and a broader `.editor-toolbar [data-action]` selector would outrank
+   those (higher specificity) and flatten that layout the moment the dropdown
+   is visible again at >= 640px. Scoping by direct-child combinator sidesteps
+   that fight entirely — this rule simply never matches them. */
+.toolbar-left > [data-action],
+.toolbar-right > [data-action] {
+  display: none;
+}
+
+.toolbar-right > [data-action="save"],
+.toolbar-right > [data-action="overflow"] {
+  display: inline-flex;
+}
+
+.editor-content {
+  padding: 1rem;
+}
+
+/* While the docked format bar is showing (editor focused), it sits
+   `position: fixed` over the bottom of `.editor-content` — a manual
+   scroll-to-end has nowhere to land past it, since only the reactive
+   caret-follow scroll (selectionUpdate, see focus-writer.js) accounts for
+   the bar's clearance, and only on typing/caret moves, not on a touch
+   scroll gesture. This reserves that same clearance as real scrollable
+   space so the last lines are always reachable by hand. */
+.focus-writer:has(.bubble-menu.format-bar.format-bar-on) .editor-content {
+  padding-bottom: calc(var(--touch-min) + 14px + var(--safe-b) + var(--kb-height));
+}
+
+.focus-writer-editor {
+  font-size: var(--text-body);
+}
+
+/* Dropdown position, retained for when a dropdown is reachable again (>= 640px). */
+.dropdown-menu {
+  right: 0;
+  left: auto;
+  min-width: 160px;
+}
+
+/* Smaller bubble menu on phone */
+.bubble-menu {
+  padding: 0.35rem;
+  gap: 0.15rem;
+}
+
+.bubble-btn {
+  min-width: var(--touch-min);
+  min-height: var(--touch-min);
+  padding: 0.35rem 0.5rem;
+  font-size: var(--text-sm);
+}
+
+/* Phone: the bubble menu becomes a bar docked above the software keyboard.
+   --kb-height is published by services/viewport.js; it is 0 when the keyboard
+   is closed, which parks the bar just above the bottom nav. */
+.bubble-menu.format-bar {
+  position: fixed;
+  left: 0; right: 0;
+  bottom: calc(var(--kb-height) + var(--safe-b));
+  z-index: var(--z-nav);
+  display: flex;
+  gap: 4px;
+  padding: 6px calc(8px + var(--safe-r)) 6px calc(8px + var(--safe-l));
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  background: rgba(var(--panel-rgb), 0.98);
+  border-top: 1px solid var(--border-subtle);
+  transform: none;
+}
+/* The keyboard covers the home-indicator area, so the inset is not owed twice. */
+.kb-open .bubble-menu.format-bar {
+  bottom: var(--kb-height);
+}
+/* All eight actions share the width: at 390px the 44px buttons plus gaps and
+   dividers ran to 413px and pushed the last one (Erinnern) off the screen. */
+.bubble-menu.format-bar {
+  gap: 0;
+}
+.bubble-menu.format-bar .bubble-divider {
+  display: none;
+}
+.bubble-menu.format-bar .bubble-btn {
+  flex: 1 0 var(--touch-min);
+  min-width: var(--touch-min);
+  min-height: var(--touch-min);
+  touch-action: manipulation;
+}
+/* Only while the editor has focus — otherwise it covers the bottom nav. */
+.bubble-menu.format-bar:not(.format-bar-on) { display: none; }
+
+/* Tablet and up (>= 640px): today's desktop toolbar, unchanged. */
+@media (min-width: 640px) {
+  /* The docked format bar is a phone affordance, and 640px is where the bottom
+     nav it docks above already disappears.
+     This has to be a viewport rule, not a boot-time one: Tiptap fixes an
+     Editor's extension list at construction, so editor-phone-config.js decides
+     ONCE whether #bubbleMenu becomes this docked bar or a floating popover
+     A session that
+     booted at phone width and was then widened keeps the .format-bar class it
+     booted with, and the bar stayed pinned across the bottom of the desktop
+     window for the rest of the session — full-bleed, over the editor, with no
+     way to dismiss it. CSS is the only signal here that tracks the CURRENT
+     width. Consequence, accepted: such a session has no bubble menu at all
+     until it is reloaded, because the BubbleMenu extension was never
+     registered for it. */
+  .bubble-menu.format-bar { display: none; }
+
+  .editor-toolbar {
+    gap: 0.5rem;
+  }
+
+  .toolbar-left,
+  .toolbar-right {
+    gap: 0.5rem;
+  }
+
+  .note-navigation { gap: 0.5rem; }
+
+  .toolbar-btn {
+    min-width: 36px;
+    min-height: 0;
+    padding: 0.5rem 0.75rem;
+    font-size: var(--text-ui);
+  }
+
+  .toolbar-btn-label {
+    display: inline;
+  }
+
+  .toolbar-divider {
+    display: block;
+  }
+
+  .editor-toolbar .toolbar-dropdown {
+    display: block;
+  }
+
+  .toolbar-left > [data-action],
+  .toolbar-right > [data-action] {
+    display: inline-flex;
+  }
+
+  .toolbar-right > [data-action="overflow"] {
+    display: none;
+  }
+
+  .editor-content {
+    padding: 2rem;
+  }
+
+  .focus-writer-editor {
+    font-size: var(--text-body);
+  }
+
+  .dropdown-menu {
+    right: auto;
+    left: 0;
+    min-width: 180px;
+  }
+
+  .bubble-menu {
+    padding: 0.5rem;
+    gap: 0.25rem;
+  }
+
+  .bubble-btn {
+    min-width: 32px;
+    min-height: 0;
+    padding: 0.4rem 0.6rem;
+    font-size: var(--text-sm);
+  }
+}
+
+/* Fine pointers only — avoid sticky :hover states and lift-on-hover
+   transforms on touch, where the first tap would otherwise "hover". */
+@media (hover: hover) {
+  .toolbar-btn:hover {
+    background: var(--surface-glass-hover);
+    transform: translateY(-1px);
+  }
+
+  .toolbar-btn.primary:hover {
+    background: var(--accent-blue-hover);
+    transform: translateY(-2px);
+  }
+
+  .toolbar-btn.danger:hover {
+    background: color-mix(in srgb, var(--error-color) 16%, transparent);
+    border-color: color-mix(in srgb, var(--error-color) 40%, transparent);
+    color: var(--error-color);
+  }
+
+  .bubble-btn:hover {
+    background: var(--surface-glass-hover);
+    transform: translateY(-1px);
+  }
+
+  /* Rules gathered here from elsewhere in this file — each left a
+     "moved to the trailing @media (hover: hover) block" marker behind. */
+  .focus-writer-editor a:hover {
+    text-decoration-color: rgba(var(--accent-rgb), 0.8);
+    color: var(--accent-blue);
+  }
+
+  .editor-content::-webkit-scrollbar-thumb:hover {
+    background: rgba(var(--surface-rgb), 0.2);
+  }
+
+  .dropdown-menu button:hover {
+    background: rgba(var(--surface-rgb), 0.05);
+    color: var(--text-primary);
+  }
+
+  .code-block-language-selector:hover {
+    background: rgba(var(--surface-rgb), 0.15);
+    border-color: rgba(var(--accent-rgb), 0.5);
+  }
+
+  .color-btn:hover {
+    transform: scale(1.1);
+  }
+
+  .dropdown-item:hover {
+    background: rgba(var(--surface-rgb), 0.05);
+    color: var(--text-primary);
+  }
+}
+
+/* Touch feedback — :hover above is unreachable on touch, so :active is the
+   only press feedback a tap gets. No media guard needed: :active never gets
+   "stuck" the way :hover does after a tap. */
+.toolbar-btn:active {
+  background: rgba(var(--surface-rgb), 0.12);
+}
+
+.toolbar-btn.primary:active {
+  background: var(--accent-blue-hover);
+}
+
+.toolbar-btn.danger:active {
+  background: color-mix(in srgb, var(--error-color) 22%, transparent);
+  color: var(--error-color);
+}
+
+.bubble-btn:active {
+  background: rgba(var(--surface-rgb), 0.12);
+}
+
+.focus-writer-editor a:active {
+  text-decoration-color: rgba(var(--accent-rgb), 0.8);
+  color: var(--accent-blue);
+}
+
+.dropdown-menu button:active {
+  background: rgba(var(--surface-rgb), 0.1);
+  color: var(--text-primary);
+}
+
+.code-block-language-selector:active {
+  background: rgba(var(--surface-rgb), 0.2);
+  border-color: rgba(var(--accent-rgb), 0.5);
+}
+
+.color-btn:active {
+  transform: scale(0.95);
+}
+
+.dropdown-item:active {
+  background: rgba(var(--surface-rgb), 0.1);
+  color: var(--text-primary);
+}
+
+/* The source view belongs to the note's scroll area, outside editable content. */
+.browser-source-preview {
+  max-width: 900px;
+  margin: 0 auto var(--space-lg);
+  padding: var(--space-md);
+  color: var(--text-primary);
+  background: rgba(var(--surface-rgb), 0.03);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.browser-source-preview[hidden] {
+  display: none;
+}
+
+.browser-source-header,
+.browser-source-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.browser-source-header {
+  justify-content: space-between;
+}
+
+.browser-source-header strong {
+  overflow-wrap: anywhere;
+}
+
+.browser-source-controls a,
+.browser-source-controls button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--touch-min);
+  padding: var(--space-sm);
+  color: var(--text-primary);
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  cursor: pointer;
+}
+
+.browser-source-preview time,
+.browser-source-hint {
+  display: block;
+  margin: var(--space-sm) 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.browser-source-preview iframe {
+  display: block;
+  width: 100%;
+  height: clamp(240px, 50svh, 480px);
+  border: 0;
+  border-radius: var(--radius-sm);
+}

@@ -1,0 +1,28 @@
+{
+  "architecture": {
+    "benefits": [
+      "Fast iteration on ML/analytics features",
+      "Maintainable and understandable code",
+      "Production-grade resilience patterns",
+      "Minimal overhead, maximum clarity"
+    ],
+    "layers": [
+      "Infrastructure",
+      "Apps",
+      "Routes"
+    ],
+    "pattern": "Hybrid - Simple modules for speed, structured infrastructure for stability"
+  },
+  "endpoints": {
+    "analytics": "/api/analytics/*",
+    "bulk_import": "/api/bulk-import/*",
+    "conversations": "/api/conversations",
+    "docs": "/docs",
+    "health": "/health",
+    "messages": "/api/messages",
+    "works": "/api/works"
+  },
+  "message": "Agentic Knowledge API - Simplified Hybrid Architecture",
+  "philosophy": "Pragmatic over Purist",
+  "version": "2.0.0"
+}
