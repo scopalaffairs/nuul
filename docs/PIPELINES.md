@@ -13,6 +13,7 @@ by FastAPI's startup event and documented in-line.
 | Job | Interval | What it does | Code |
 |---|---|---|---|
 | Deep connection analysis | hourly | Picks up messages that haven't been through Layer-2 analysis yet, asks an LLM to find non-obvious links between them (e.g. a dream note and a project note), and writes the result into the `kb_edge` graph table. Skips a message after 3 consecutive failures so one bad row can't loop forever. | `api/main.py::batch_deep_analyze_messages`, started in `startup_event` |
+| Edge queue | hourly | Builds `kb_edge` neighbors for embedded user notes that have no `kb_edge_update_log` row yet (imports and backfilled embeddings never went through the live embed→edges path), up to 100 per run. Skips a note after 3 consecutive failures. Deep analysis only picks notes that already have edges, so this also feeds it. | `api/main.py::batch_build_pending_edges` → `apps/kb_edge_builder.py::build_pending_edges` |
 
 A second task (5-minute batch classification) exists in the same file but is
 **intentionally disabled** — left in place, commented out, with the cost

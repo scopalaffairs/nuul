@@ -676,6 +676,45 @@ class KBEdgeBuilder:
             node["tags"] = tags[:6]
 
 
+# A note whose edge build fails this often is skipped until the next restart.
+EDGE_QUEUE_MAX_FAILURES = 3
+
+
+def get_pending_edge_message_ids(db: Session, limit: int = 100, skip_ids=()) -> List[UUID]:
+    """Embedded user notes with no kb_edge_update_log row: the edge queue.
+
+    skip_ids are dropped before LIMIT, so notes that keep failing cannot starve the rest.
+    """
+    return [row[0] for row in db.execute(text("""
+        SELECT m.id FROM messages m
+        LEFT JOIN kb_edge_update_log l ON l.message_id = m.id
+        WHERE m.role = 'user' AND m.embedding IS NOT NULL AND l.message_id IS NULL
+          AND m.id::text != ALL(:skip)
+        ORDER BY m.created_at DESC, m.id
+        LIMIT :limit
+    """), {"limit": limit, "skip": list(skip_ids)})]
+
+
+async def build_pending_edges(db: Session, builder: "KBEdgeBuilder", failures: Dict[str, int], limit: int = 100) -> int:
+    """One pass over the edge queue; returns how many notes got their edges built.
+
+    One note per call, so a failing note costs only itself; failures counts attempts per id.
+    """
+    skip = [i for i, n in failures.items() if n >= EDGE_QUEUE_MAX_FAILURES]
+    built = 0
+    for message_id in get_pending_edge_message_ids(db, limit=limit, skip_ids=skip):
+        try:
+            await builder.build_edges_incremental(db, message_ids=[message_id])
+            failures.pop(str(message_id), None)
+            built += 1
+        except Exception as e:
+            db.rollback()
+            failures[str(message_id)] = failures.get(str(message_id), 0) + 1
+            print(f"⚠️  Edge build failed for {message_id} "
+                  f"(attempt {failures[str(message_id)]}/{EDGE_QUEUE_MAX_FAILURES}): {e}")
+    return built
+
+
 async def build_edges_batch(
     message_ids: Optional[List[UUID]] = None,
     force: bool = False,

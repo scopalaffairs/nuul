@@ -381,8 +381,3 @@ pyrightconfig.json
 
 # vite-plugin-pwa's dev-mode service worker output
 frontend/dev-dist/
-
-### Agent tooling (local only) ###
-.agents/
-.claude/
-skills-lock.json

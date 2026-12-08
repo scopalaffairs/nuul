@@ -477,6 +477,32 @@ async def batch_deep_analyze_messages():
             logger.error(f"Deep analysis background task error: {e}")
 
 
+# Background task: drain the edge queue (embedded notes whose edges were never built)
+async def batch_build_pending_edges():
+    """Hourly: edges are otherwise built only right after a live embedding, so imports
+    and backfilled embeddings never got any."""
+    import asyncio
+
+    from apps.kb_edge_builder import KBEdgeBuilder, build_pending_edges
+    from models import get_db
+
+    builder = KBEdgeBuilder()
+    failures = {}  # message id -> failed attempts since this process started
+
+    while True:
+        try:
+            await asyncio.sleep(3600)  # 1 hour
+            db = next(get_db())
+            try:
+                built = await build_pending_edges(db, builder, failures)
+                if built:
+                    logger.info(f"🔗 Edge queue: built edges for {built} notes")
+            finally:
+                db.close()
+        except Exception as e:
+            logger.error(f"Edge queue background task error: {e}")
+
+
 # Application startup event
 @app.on_event("startup")
 async def startup_event():
@@ -497,6 +523,8 @@ async def startup_event():
 
     asyncio.create_task(batch_deep_analyze_messages())
     logger.info("🧠 Background task started: Deep analysis Layer 2 (hourly)")
+    asyncio.create_task(batch_build_pending_edges())
+    logger.info("🔗 Background task started: Edge queue (hourly)")
     logger.info("✨ API ready for requests!")
 
 
