@@ -19,7 +19,7 @@ freezegun==1.2.2
 responses==0.24.1
 
 # Image processing for test data
-Pillow==10.1.0
+Pillow==13.0.0
 
 # Async testing support
 asynctest==0.13.0
