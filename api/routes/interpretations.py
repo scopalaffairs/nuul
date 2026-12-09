@@ -83,7 +83,7 @@ async def read(
 
 
 @router.post("/{interpretation_id}/evidence/{evidence_id}/review", response_model=dict)
-async def review(
+def review(
     interpretation_id: str,
     evidence_id: str,
     payload: ReviewInput,

@@ -29,7 +29,7 @@ def _uuid(value: str, resource: str) -> UUID:
 
 
 @router.post("", response_model=dict, status_code=201)
-async def create(payload: WorkDocumentInput, db: Session = Depends(get_db)):
+def create(payload: WorkDocumentInput, db: Session = Depends(get_db)):
     try:
         return create_work(db, payload)
     except InvalidWork as err:
@@ -60,7 +60,7 @@ async def get_current(work_id: str, db: Session = Depends(get_db)):
 
 
 @router.put("/{work_id}", response_model=dict)
-async def replace(
+def replace(
     work_id: str,
     payload: WorkReplaceInput,
     db: Session = Depends(get_db),
@@ -91,7 +91,7 @@ async def replace(
 
 
 @router.delete("/{work_id}", response_model=dict)
-async def delete(work_id: str, db: Session = Depends(get_db)):
+def delete(work_id: str, db: Session = Depends(get_db)):
     parsed_id = _uuid(work_id, "work")
     if not soft_delete_work(db, parsed_id):
         raise HTTPException(status_code=404, detail="Work not found")

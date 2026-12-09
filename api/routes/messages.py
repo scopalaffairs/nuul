@@ -949,7 +949,7 @@ async def get_message_revisions(
 
 
 @router.post("/{message_id}/revisions/{revision_id}/restore", response_model=dict)
-async def restore_message_revision(
+def restore_message_revision(
     message_id: str,
     revision_id: str,
     restore: MessageRestore,
@@ -1221,7 +1221,9 @@ async def process_embedding_with_debounce(
 
 
 @router.put("/{message_id}", response_model=dict)
-async def update_message(
+# Sync on purpose, like every route that takes a row lock: an async route would
+# wait for the lock on the event loop, which the lock holder needs to commit.
+def update_message(
     message_id: str,
     background_tasks: BackgroundTasks,
     update: MessageUpdate = Body(...),
@@ -1277,6 +1279,7 @@ async def update_message(
     # An identical payload is not an edit: keep the original timestamp and do
     # not enqueue classification, embedding, or edge work.
     if content_hash == current_revision.content_hash:
+        db.rollback()  # drop the row lock now, not at dependency teardown
         return {
             "success": True,
             "status": "unchanged",
@@ -1363,7 +1366,7 @@ async def update_message(
 
 
 @router.delete("/{message_id}", response_model=dict)
-async def delete_message(
+def delete_message(
     message_id: str,
     force: bool = Query(False, description="Delete even when live Works reference the Note"),
     db: Session = Depends(get_db),
