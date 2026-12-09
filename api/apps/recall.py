@@ -110,7 +110,7 @@ def _mentions(db: Session, paragraph: str, source_message_id: Optional[str]):
     return rare, {m: sorted(found[m]) for m in kept[:60]}
 
 
-def _similar(db: Session, vector: str, role: str) -> Dict[str, float]:
+def similar(db: Session, vector: str, role: str) -> Dict[str, float]:
     rows = db.execute(text(f"""
         SELECT m.id, 1 - (m.embedding <=> CAST(:e AS vector)) FROM messages m
         WHERE m.embedding IS NOT NULL AND m.role = :role AND {SCOPE}
@@ -145,7 +145,7 @@ def recall(db: Session, paragraph: str, source_message_id: Optional[str] = None,
 
     legs = {}
     words, mentions = [], {}
-    similar = {"user": {}, "assistant": {}}
+    nearest = {"user": {}, "assistant": {}}
     # Each leg runs in a savepoint: a failed query must not take the other leg down with it.
     try:
         with db.begin_nested():
@@ -166,15 +166,15 @@ def recall(db: Session, paragraph: str, source_message_id: Optional[str] = None,
         lap("embed_wait", since)
         since = time.perf_counter()
         with db.begin_nested():
-            similar = {role: _similar(db, vector, role) for role in similar}
+            nearest = {role: similar(db, vector, role) for role in nearest}
         lap("similar", since)
         legs["similar"] = "ok"
     except Exception as exc:
         logger.warning("recall: similar leg failed: %r", exc)
-        similar = {"user": {}, "assistant": {}}
+        nearest = {"user": {}, "assistant": {}}
         legs["similar"] = f"failed: {type(exc).__name__}"
 
-    wanted = set(mentions) | set(similar["user"]) | set(similar["assistant"])
+    wanted = set(mentions) | set(nearest["user"]) | set(nearest["assistant"])
     rows = db.execute(text("""
         SELECT m.id, m.conversation_id, m.role, m.content, m.created_at::date,
                split_part(c.session_id, '_', 1), c.title
@@ -200,7 +200,7 @@ def recall(db: Session, paragraph: str, source_message_id: Optional[str] = None,
             "date_reliable": day not in bulk_days,
             "passage": passage,
             "truncated": len(passage) < len(content),
-            "similarity": similar[role].get(message_id),
+            "similarity": nearest[role].get(message_id),
             "words": mentions.get(message_id, []),
         }
 
@@ -208,10 +208,10 @@ def recall(db: Session, paragraph: str, source_message_id: Optional[str] = None,
     for role, key in (("user", "own"), ("assistant", "assistant")):
         hits = by_role[role]
         by_mentions = [m for m in mentions if m in hits]
-        by_similarity = sorted((m for m in hits if m in similar[role]), key=lambda m: -similar[role][m])
+        by_similarity = sorted((m for m in hits if m in nearest[role]), key=lambda m: -nearest[role][m])
         fused = _fuser._rrf_merge(
             [(m, 1.0) for m in by_mentions],
-            [(m, similar[role][m]) for m in by_similarity],
+            [(m, nearest[role][m]) for m in by_similarity],
             len(hits),
         )
         # RRF scores tie between the legs' equal ranks; the passage that sounds alike goes first

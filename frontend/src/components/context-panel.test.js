@@ -1,6 +1,7 @@
-import { describe, it, expect, afterEach, vi } from "vitest";
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { ContextPanel } from "./context-panel.js";
 import viewport from "../services/viewport.js";
+import toast from "../utils/toast.js";
 
 // jsdom has no scrollIntoView; the modal scrolls on a 100 ms timer that outlives the test.
 Element.prototype.scrollIntoView = vi.fn();
@@ -81,6 +82,15 @@ describe("ContextPanel chrome", () => {
 });
 
 describe("ContextPanel suggestions", () => {
+  let toastError;
+  beforeEach(() => {
+    toastError = vi.spyOn(toast, "error").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("stops after a failed generation request instead of fetching an empty success", async () => {
     const panel = makeRenderedPanel();
     panel.currentNoteId = "note-1";
@@ -123,6 +133,151 @@ describe("ContextPanel suggestions", () => {
     expect(globalThis.fetch.mock.calls[0][0]).toContain("/note-a/suggest-links");
     expect(panel.contextData).toBe(noteBContext);
     expect(panel.contextData.suggestions).toBeNull();
+  });
+
+  /** A rendered panel on a note, with fetch answering the POST and the pending list. */
+  function panelWithSuggestionApi({ post = {}, pending = [] } = {}) {
+    const panel = makeRenderedPanel();
+    panel.currentNoteId = "note-1";
+    panel.contextData = fullFixtureContextData();
+    panel.contextData.suggestions = null;
+    panel.render();
+    globalThis.fetch = vi.fn(async (url) => ({
+      ok: true,
+      status: 200,
+      json: async () => (url.endsWith("/suggest-links") ? post : { pending_suggestions: pending }),
+    }));
+    return panel;
+  }
+
+  const emptyReasonSentences = {
+    too_short: "Die Notiz ist zu kurz, um Verwandtes zu finden.",
+    no_candidates: "Nichts Ähnliches gefunden, das nicht schon verknüpft ist.",
+    declined: "Keine Verbindung gefunden, die sich lohnt.",
+  };
+
+  it("shows the sentence for each empty_reason", async () => {
+    for (const [reason, sentence] of Object.entries(emptyReasonSentences)) {
+      const panel = panelWithSuggestionApi({ post: { suggestions: [], empty_reason: reason } });
+
+      await panel.requestSuggestions();
+
+      expect(panel.contextData.suggestionsEmptyReason).toBe(reason);
+      expect(document.getElementById("ctxSuggestionItems").textContent.trim()).toBe(sentence);
+    }
+  });
+
+  it('shows "Keine offenen Vorschläge." for an empty list without a reason', async () => {
+    const panel = panelWithSuggestionApi({ post: { suggestions: [], empty_reason: null } });
+
+    await panel.requestSuggestions();
+
+    expect(document.getElementById("ctxSuggestionItems").textContent.trim()).toBe("Keine offenen Vorschläge.");
+  });
+
+  it("shows older pending suggestions even when the search itself declined", async () => {
+    const panel = panelWithSuggestionApi({
+      post: { suggestions: [], empty_reason: "declined" },
+      pending: [{ edge_id: "e1", target_content: "Eine ältere Notiz", reason: "passt" }],
+    });
+
+    await panel.requestSuggestions();
+
+    expect(panel.contextData.suggestionsEmptyReason).toBeNull();
+    const items = document.getElementById("ctxSuggestionItems");
+    expect(items.textContent).toContain("Eine ältere Notiz");
+    expect(items.textContent).not.toContain(emptyReasonSentences.declined);
+  });
+
+  it("falls back to the plain sentence for an unknown empty_reason", async () => {
+    const panel = panelWithSuggestionApi({ post: { suggestions: [], empty_reason: "constructor" } });
+
+    await panel.requestSuggestions();
+
+    expect(document.getElementById("ctxSuggestionItems").textContent.trim()).toBe("Keine offenen Vorschläge.");
+  });
+
+  it("falls back to the plain sentence for a null response body without an error toast", async () => {
+    const panel = panelWithSuggestionApi({ post: null });
+
+    await panel.requestSuggestions();
+
+    expect(document.getElementById("ctxSuggestionItems").textContent.trim()).toBe("Keine offenen Vorschläge.");
+    expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it("shows the plain sentence after the user dismisses every older pending suggestion of a declined search", async () => {
+    const panel = panelWithSuggestionApi({
+      post: { suggestions: [], empty_reason: "declined" },
+      pending: [
+        { edge_id: "e1", target_content: "Erste ältere Notiz", reason: "passt" },
+        { edge_id: "e2", target_content: "Zweite ältere Notiz", reason: "passt auch" },
+      ],
+    });
+    await panel.requestSuggestions();
+
+    for (const btn of document.querySelectorAll(".ctx-dismiss-btn")) btn.click();
+
+    await vi.waitFor(() => {
+      expect(document.getElementById("ctxSuggestionItems").textContent.trim()).toBe("Keine offenen Vorschläge.");
+    });
+  });
+
+  it("clears the empty reason when the note changes", async () => {
+    const panel = panelWithSuggestionApi({ post: { suggestions: [], empty_reason: "too_short" } });
+    await panel.requestSuggestions();
+    expect(panel.contextData.suggestionsEmptyReason).toBe("too_short");
+    panel.fetchRelatedNotes = async () => ({ items: [] });
+    panel.fetchKBRelated = async () => ({ nodes: [], edges: [] });
+    panel.fetchDeepConnections = async () => ({ deep_connections: [] });
+    panel.fetchDeepAnalysisStatus = async () => ({ is_analyzed: false });
+    panel.fetchBacklinks = async () => ({ backlinks: [] });
+
+    await panel.loadContext("note-2");
+
+    expect(panel.contextData.suggestionsEmptyReason).toBeNull();
+    expect(panel._renderSuggestionItems()).toBe("");
+  });
+
+  const failingFetch = () => vi.fn(async () => ({
+    ok: false,
+    status: 502,
+    json: async () => ({ detail: "suggestion generation failed" }),
+  }));
+
+  it("keeps a failed request retryable and toasts the server error", async () => {
+    const panel = panelWithSuggestionApi();
+    globalThis.fetch = failingFetch();
+
+    await panel.requestSuggestions();
+
+    expect(toastError).toHaveBeenCalledWith("Vorschläge konnten nicht geladen werden: suggestion generation failed");
+    expect(panel.contextData.suggestions).toBeNull();
+    expect(document.getElementById("ctxSuggestBtn").disabled).toBe(false);
+  });
+
+  it("drops an earlier empty-search sentence when the retry fails", async () => {
+    const panel = panelWithSuggestionApi({ post: { suggestions: [], empty_reason: "too_short" } });
+    await panel.requestSuggestions();
+    expect(document.getElementById("ctxSuggestionItems").textContent).toContain("zu kurz");
+    globalThis.fetch = failingFetch();
+
+    await panel.requestSuggestions();
+
+    expect(document.getElementById("ctxSuggestionItems").textContent.trim()).toBe("");
+    expect(document.getElementById("ctxSuggestBtn").disabled).toBe(false);
+  });
+
+  it("keeps older pending suggestions on screen when the retry fails", async () => {
+    const panel = panelWithSuggestionApi({
+      pending: [{ edge_id: "e1", target_content: "Eine ältere Notiz", reason: "passt" }],
+    });
+    await panel.requestSuggestions();
+    globalThis.fetch = failingFetch();
+
+    await panel.requestSuggestions();
+
+    expect(document.getElementById("ctxSuggestionItems").textContent).toContain("Eine ältere Notiz");
   });
 });
 

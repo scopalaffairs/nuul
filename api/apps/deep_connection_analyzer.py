@@ -35,11 +35,14 @@ def get_pending_deep_analysis_messages(db, limit=20, skip_ids=()):
     """Hourly candidates, filtering provenance before LIMIT to avoid starvation.
 
     skip_ids are notes that keep failing; they are dropped before LIMIT for the same reason.
+    An unconfirmed suggestion is no edge here: a note it alone queued would be marked analyzed
+    with nothing to analyze and skipped once the edge builder gives it real edges.
     """
     return db.execute(text(f"""
         SELECT DISTINCT m.id, m.content, m.created_at
         FROM messages m JOIN kb_edge e ON e.source_id = m.id
-        WHERE m.deep_analyzed_at IS NULL
+        WHERE e.origin <> 'suggested'
+          AND m.deep_analyzed_at IS NULL
           AND m.role = 'user'
           AND LENGTH(TRIM(m.content)) >= 20
           AND m.embedding IS NOT NULL
@@ -384,6 +387,7 @@ Return JSON:
                 FROM kb_edge e
                 JOIN messages m ON m.id = e.target_id
                 WHERE e.source_id = :message_id
+                    AND e.origin <> 'suggested'
                     AND e.semantic_weight >= :min_threshold
                     AND NOT {BROWSER_HISTORY_SQL}
                 ORDER BY e.semantic_weight DESC

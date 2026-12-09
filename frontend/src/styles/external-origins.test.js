@@ -62,6 +62,7 @@ const INERT_ORIGINS = new Map([
   ["https://en.wikipedia.org", "reference inside a parser error message (http and https)"],
   ["http://en.wikipedia.org", "reference inside cytoscape's comments"],
   ["http://www.eclipse.org", "ELK/EMF model namespace identifiers, not fetched"],
+  ["https://rolldown.rs", "docs link inside rolldown's require() shim error message"],
 ]);
 
 /**
@@ -207,7 +208,14 @@ describe("the built app makes no unintended external request", () => {
     requireDist();
     const entry = readdirSync(distAssets).filter((f) => /^main-.*\.js$/.test(f));
     expect(entry.length, "expected exactly one entry chunk").toBe(1);
-    const text = readFileSync(resolve(distAssets, entry[0]), "utf8");
+    // The entry plus the chunks it imports statically: rolldown (vite 8) puts the
+    // sprite, shared with the lazy views, in its own boot-path chunk.
+    const entryText = readFileSync(resolve(distAssets, entry[0]), "utf8");
+    const text = [entryText]
+      .concat([...entryText.matchAll(/(?:from|import)"\.\/([^"]+\.js)"/g)].map((m) =>
+        readFileSync(resolve(distAssets, m[1]), "utf8")
+      ))
+      .join("\n");
 
     // Path data, not markup. The obvious check — a /viewBox="0 0 \d+ 512"/
     // regex — cannot work: `icon()` interpolates the width, so minification
@@ -217,7 +225,7 @@ describe("the built app makes no unintended external request", () => {
     const trash = ICONS.trash.d;
     expect(
       text.includes(trash.slice(0, 60)),
-      `the entry chunk does not contain the trash icon's path data, so icons.js ` +
+      `the boot path does not contain the trash icon's path data, so icons.js ` +
         `is not reaching the boot path and no icon renders at all. Dropping the ` +
         `Font Awesome <link> without shipping the sprite satisfies every other ` +
         `assertion in this file while leaving the whole UI icon-less.`

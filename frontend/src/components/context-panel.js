@@ -14,6 +14,12 @@ import viewport from "../services/viewport.js";
 import { openSheet } from "./sheet.js";
 import { t } from "../i18n.js";
 
+const EMPTY_SUGGESTION_KEYS = {
+  too_short: "contextPanel.suggestionsEmptyTooShort",
+  no_candidates: "contextPanel.suggestionsEmptyNoCandidates",
+  declined: "contextPanel.suggestionsEmptyDeclined",
+};
+
 export class ContextPanel {
   constructor(options = {}) {
     this.containerId = options.containerId || "context-panel-container";
@@ -199,6 +205,7 @@ export class ContextPanel {
         // [] means "asked, and there are none". Suggestions cost an LLM call,
         // so they are fetched only when the user opens the Vorschläge section.
         suggestions: null,
+        suggestionsEmptyReason: null,
       };
 
       // Show/hide deep analysis button based on status
@@ -285,6 +292,7 @@ export class ContextPanel {
         const payload = await generation.json().catch(() => ({}));
         throw new Error(payload.detail || `HTTP ${generation.status}`);
       }
+      const result = await generation.json().catch(() => ({}));
       if (!isCurrentRequest()) return;
 
       const response = await fetch(`${API_BASE}/api/kb/${noteId}/pending-suggestions`);
@@ -292,9 +300,15 @@ export class ContextPanel {
       const data = await response.json();
       if (!isCurrentRequest()) return;
       this.contextData.suggestions = data.pending_suggestions || [];
+      // The pending list is what is shown; the reason only explains an empty one.
+      this.contextData.suggestionsEmptyReason = this.contextData.suggestions.length
+        ? null
+        : result?.empty_reason || null;
     } catch (error) {
       if (!isCurrentRequest()) return;
       console.warn("Suggestions request failed:", error);
+      // A failed retry must not leave an earlier empty-search sentence standing next to the error.
+      if (!this.contextData.suggestions?.length) this.contextData.suggestions = null;
       toast.error(t("contextPanel.suggestionsLoadFailed", { error: error.message }));
     } finally {
       const shouldRender = isCurrentRequest();
@@ -1085,7 +1099,11 @@ export class ContextPanel {
     const suggestions = this.contextData?.suggestions;
     if (suggestions === null || suggestions === undefined) return "";
     if (suggestions.length === 0) {
-      return `<p class="context-hint">${t("contextPanel.noOpenSuggestions")}</p>`;
+      const reason = this.contextData.suggestionsEmptyReason;
+      const key = Object.hasOwn(EMPTY_SUGGESTION_KEYS, reason)
+        ? EMPTY_SUGGESTION_KEYS[reason]
+        : "contextPanel.noOpenSuggestions";
+      return `<p class="context-hint">${t(key)}</p>`;
     }
     return suggestions.map((s) => `
       <div class="context-item suggestion-item">

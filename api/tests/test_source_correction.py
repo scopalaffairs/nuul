@@ -98,18 +98,21 @@ def test_a_new_assistant_suggestion_does_not_undo_a_user_dismissal(client, notes
 
     s1 = notes.create("Entscheidung: Wir bestellen bei Lieferant A.")
     s2 = notes.create("Angebot von Lieferant B.")
-    edge_id = _edge(s1, s2, suggestion_metadata=SUGGESTED)
+    edge_id = _edge(s1, s2, origin="suggested", suggestion_metadata=SUGGESTED)
     client.post("/api/kb/suggestions/dismiss", json={"edge_ids": [edge_id]})
+    before = _row("SELECT * FROM kb_edge WHERE id = :id", id=edge_id)
 
     db = SessionLocal()
     try:
-        asyncio.run(KBSuggestionService().create_suggested_edges(
+        created = asyncio.run(KBSuggestionService().create_suggested_edges(
             db, uuid.UUID(s1["message_id"]),
             [{"target_id": s2["message_id"], "reason": "Lieferant B wäre günstiger", "confidence": 0.9}],
         ))
     finally:
         db.close()
 
+    assert created == []
+    assert _row("SELECT * FROM kb_edge WHERE id = :id", id=edge_id) == before
     pending = client.get(f"/api/kb/{s1['message_id']}/pending-suggestions").json()
     assert pending["pending_suggestions"] == []
 
@@ -268,7 +271,9 @@ def test_an_edge_build_that_started_before_an_edit_writes_nothing(client, notes)
     assert edges.n == 0
 
 
-def test_a_cached_suggestion_is_not_reused_for_a_changed_note(client, notes, monkeypatch):
+def test_a_suggestion_run_after_a_correction_is_made_for_the_new_version(client, notes, monkeypatch):
+    from apps import kb_suggestion_service as suggestion_module
+    from apps.kb_discovery import Candidate
     from apps.kb_suggestion_service import KBSuggestionService
     from models import SessionLocal
 
@@ -276,30 +281,29 @@ def test_a_cached_suggestion_is_not_reused_for_a_changed_note(client, notes, mon
     s1 = notes.create(opening + "Ergebnis: 40 l/min.")
     calls = []
 
-    async def suggest(self, message, neighbors, tags, max_suggestions=5):
+    async def suggest(self, message, candidates, tags, max_suggestions=5):
         calls.append(message.content)
         return [], 0
 
     monkeypatch.setattr(KBSuggestionService, "_generate_suggestions_llm", suggest)
+    monkeypatch.setattr(
+        suggestion_module, "discover_candidates",
+        lambda db, message_id: [Candidate(str(uuid.uuid4()), 0.8, "Datenblatt der Pumpe P1.")],
+    )
 
     db = SessionLocal()
     try:
         message_id = uuid.UUID(s1["message_id"])
-        asyncio.run(KBSuggestionService().suggest_connections(db, message_id))
-        db.execute(
-            text("UPDATE kb_suggestion_cache SET last_suggested_at = NOW() - INTERVAL '25 hours' "
-                 "WHERE message_id = :id"),
-            {"id": s1["message_id"]},
-        )
-        db.commit()
+        before = asyncio.run(KBSuggestionService().suggest_connections(db, message_id))
 
-        notes.correct(s1, opening + "Ergebnis (korrigiert): 25 l/min.")
+        r2 = notes.correct(s1, opening + "Ergebnis (korrigiert): 25 l/min.")
         db.expire_all()
-        result = asyncio.run(KBSuggestionService().suggest_connections(db, message_id))
+        after = asyncio.run(KBSuggestionService().suggest_connections(db, message_id))
     finally:
         db.close()
 
-    assert result["cached"] is False
+    assert before["source_revision_id"] == s1["revision_id"]
+    assert after["source_revision_id"] == r2
     assert len(calls) == 2
 
 
@@ -427,7 +431,7 @@ def test_deep_analysis_during_an_edit_of_the_other_note_is_marked(client, notes,
 def test_a_suggestion_from_before_versions_were_recorded_is_reported_as_unknown(client, notes):
     s1 = notes.create("Messprotokoll: Pumpe P1 fördert 40 l/min.")
     s2 = notes.create("Datenblatt des Herstellers: Pumpe P1 hat eine Nennleistung von 40 l/min.")
-    _edge(s1, s2, suggestion_metadata=SUGGESTED)
+    _edge(s1, s2, origin="suggested", suggestion_metadata=SUGGESTED)
     notes.correct(s1, "Messprotokoll (korrigiert): Pumpe P1 fördert 25 l/min.")
 
     pending = client.get(f"/api/kb/{s1['message_id']}/pending-suggestions").json()

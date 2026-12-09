@@ -1,42 +1,44 @@
 """
-KB Suggestion Service - LLM-light connection suggestions
+KB Suggestion Service - "Verwandtes vorschlagen"
 
-Single bounded prompt to suggest up to 5 connections with reasons.
-SHA256 caching for idempotent, cost-effective suggestions.
+discover_candidates() finds up to 12 unlinked notes by meaning, one bounded LLM call picks
+and explains up to 5 of them by candidate number. Picks are stored as pending kb_edge rows
+with origin 'suggested' until the user confirms or dismisses them.
 """
 
 import asyncio
-import hashlib
 import json
-import time
-from datetime import datetime, timedelta
+import math
+from datetime import datetime
 from typing import List, Dict, Optional, Tuple
 from uuid import UUID
 
 from infrastructure.external_apis.openai_gateway import get_async_openai
 from config import OPENAI_MODEL
-from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from models import (
     Message,
     KBEdge,
-    KBSuggestionCache,
     Classification,
     ClassificationTag,
-    get_db
 )
-from apps.kb_edge_builder import KBEdgeBuilder
-
-# Prompt version for cache invalidation
-PROMPT_VERSION = "v1"
+from apps.kb_discovery import MIN_SOURCE_CHARS, Candidate, discover_candidates
 
 # Damping factor for suggested edge weights
 SUGGESTION_WEIGHT_DAMPING = 0.85
 
 
+def _unit(value: float) -> float:
+    return min(max(value, 0.0), 1.0)
+
+
+def _snippet(content: str, limit: int) -> str:
+    return " ".join(content.split())[:limit]
+
+
 class KBSuggestionService:
-    """Generate LLM-powered connection suggestions with caching"""
+    """Pick connection suggestions among unlinked candidates and store them as pending edges"""
 
     def __init__(self, model: str = OPENAI_MODEL, llm_timeout_seconds: float = 30.0):
         """
@@ -45,142 +47,57 @@ class KBSuggestionService:
         """
         self.model = model
         self.llm_timeout_seconds = llm_timeout_seconds
-        self.builder = KBEdgeBuilder()
 
     async def suggest_connections(
         self,
         db: Session,
         message_id: UUID,
-        force: bool = False,
-        k_neighbors: int = 8,
         max_suggestions: int = 5
     ) -> Dict:
         """
-        Suggest up to 5 new connections for a message.
-
-        Args:
-            db: Database session
-            message_id: Message to suggest connections for
-            force: Bypass 24h rate limit
-            k_neighbors: Number of top neighbors to consider
-            max_suggestions: Maximum suggestions to generate
+        Suggest up to max_suggestions unlinked notes for a message.
 
         Returns:
             {
-                "suggestions": [...],
-                "cached": bool,
-                "cache_key": str,
-                "rate_limited": bool
+                "suggestions": [{target_id, reason, confidence, similarity}, ...],
+                "candidates_considered": int,
+                "empty_reason": None | "too_short" | "no_candidates" | "declined",
+                "source_revision_id": str,
+                "tokens_used": int
             }
         """
-        start_time = time.time()
-
-        # Check message exists
         message = db.query(Message).filter(Message.id == message_id).first()
         if not message:
             raise ValueError(f"Message {message_id} not found")
 
-        # Check rate limit (24h unless force=true)
-        if not force:
-            can_suggest = db.execute(
-                text("SELECT can_suggest_for_message(:message_id, :force)"),
-                {"message_id": str(message_id), "force": force}
-            ).scalar()
+        result = {
+            "suggestions": [],
+            "candidates_considered": 0,
+            "empty_reason": None,
+            "source_revision_id": str(message.current_revision_id),
+            "tokens_used": 0,
+        }
 
-            if not can_suggest:
-                return {
-                    "suggestions": [],
-                    "cached": False,
-                    "rate_limited": True,
-                    "message": "Rate limited: suggestions already generated within 24h. Use force=true to override."
-                }
+        if len((message.content or "").strip()) < MIN_SOURCE_CHARS:
+            return {**result, "empty_reason": "too_short"}
 
-        # Get top-K neighbors
-        neighbors = await self.builder.get_related_items(
-            db, message_id, k=k_neighbors, min_weight=0.1
-        )
+        candidates = discover_candidates(db, message_id)
+        if not candidates:
+            return {**result, "empty_reason": "no_candidates"}
 
-        # Get message tags
-        tags = self._get_message_tags(db, message_id)
-
-        source_revision_id = str(message.current_revision_id)
-        neighbor_revisions = dict(db.query(Message.id, Message.current_revision_id).filter(
-            Message.id.in_([UUID(n["id"]) for n in neighbors[:8]])
-        ).all())
-
-        # Generate cache key (SHA256 of input)
-        cache_key = self._generate_cache_key(
-            source_revision_id=source_revision_id,
-            neighbors=[
-                {"id": n["id"], "revision_id": str(neighbor_revisions.get(UUID(n["id"])))}
-                for n in neighbors[:8]
-            ],
-            tags=tags,
-            prompt_version=PROMPT_VERSION
-        )
-
-        # Check cache
-        cached_entry = db.query(KBSuggestionCache).filter(
-            KBSuggestionCache.input_hash == cache_key
-        ).first()
-
-        if cached_entry and not force:
-            print(f"✅ Cache hit for {message_id} (key: {cache_key[:16]}...)")
-            return {
-                "suggestions": cached_entry.suggestions,
-                "cached": True,
-                "cache_key": cache_key,
-                "source_revision_id": source_revision_id,
-                "rate_limited": False,
-                "response_time_ms": int((time.time() - start_time) * 1000)
-            }
-
-        # Generate suggestions via LLM
-        print(f"🤖 Generating suggestions for {message_id} (cache miss)")
         suggestions, tokens_used = await self._generate_suggestions_llm(
             message=message,
-            neighbors=neighbors,
-            tags=tags,
+            candidates=candidates,
+            tags=self._get_message_tags(db, message_id),
             max_suggestions=max_suggestions
         )
 
-        # Store in cache (update if exists, insert if new)
-        existing_cache = db.query(KBSuggestionCache).filter(
-            KBSuggestionCache.input_hash == cache_key
-        ).first()
-
-        if existing_cache:
-            # Update existing
-            existing_cache.suggestions = suggestions
-            existing_cache.tokens_used = tokens_used
-            existing_cache.last_suggested_at = datetime.utcnow()
-        else:
-            # Insert new
-            cache_entry = KBSuggestionCache(
-                message_id=message_id,
-                input_hash=cache_key,
-                suggestions=suggestions,
-                prompt_version=PROMPT_VERSION,
-                model_used=self.model,
-                tokens_used=tokens_used,
-                last_suggested_at=datetime.utcnow()
-            )
-            db.add(cache_entry)
-
-        db.commit()
-
-        response_time_ms = int((time.time() - start_time) * 1000)
-
-        print(f"✅ Generated {len(suggestions)} suggestions in {response_time_ms}ms ({tokens_used} tokens)")
-
         return {
+            **result,
             "suggestions": suggestions,
-            "cached": False,
-            "cache_key": cache_key,
-            "source_revision_id": source_revision_id,
-            "rate_limited": False,
+            "candidates_considered": len(candidates),
+            "empty_reason": None if suggestions else "declined",
             "tokens_used": tokens_used,
-            "response_time_ms": response_time_ms
         }
 
     async def create_suggested_edges(
@@ -196,7 +113,7 @@ class KBSuggestionService:
         Args:
             db: Database session
             message_id: Source message
-            suggestions: List of {target_id, reason, confidence}
+            suggestions: List of {target_id, reason, confidence, similarity}
 
         Returns:
             List of created edge IDs
@@ -206,17 +123,18 @@ class KBSuggestionService:
         for suggestion in suggestions:
             target_id = UUID(suggestion['target_id'])
             reason = suggestion['reason']
-            confidence = suggestion.get('confidence', 0.7)
+            confidence = _unit(suggestion.get('confidence', 0.7))
 
             # Calculate damped weight (suggested edges get ×0.85)
             base_weight = confidence
             damped_weight = base_weight * SUGGESTION_WEIGHT_DAMPING
 
-            # Check if edge already exists
-            existing_edge = db.query(KBEdge).filter(
+            # an edge of any origin or state stays exactly as it is; only a concurrent double click gets here
+            if db.query(KBEdge.id).filter(
                 KBEdge.source_id == message_id,
                 KBEdge.target_id == target_id
-            ).first()
+            ).first():
+                continue
 
             suggestion_metadata = {
                 "llm": "suggested",
@@ -229,35 +147,24 @@ class KBSuggestionService:
                 ).scalar()),
             }
 
-            if existing_edge:
-                if existing_edge.origin == "manual":
-                    continue  # never downgrade a manual link with a suggestion
-                if (existing_edge.suggestion_metadata or {}).get("dismissed"):
-                    continue
-
-                existing_edge.suggestion_metadata = {
-                    **(existing_edge.suggestion_metadata or {}), **suggestion_metadata
-                }
-                existing_edge.weight = max(existing_edge.weight, damped_weight)
-                existing_edge.reasons.append(f"LLM: {reason}")
-            else:
-                # Create new suggested edge
-                new_edge = KBEdge(
-                    source_id=message_id,
-                    target_id=target_id,
-                    weight=damped_weight,
-                    semantic_weight=0,
-                    shared_tag_weight=0,
-                    conversation_weight=0,
-                    source_revision_id=source_revision_id,
-                    reasons=[f"LLM: {reason}"],
-                    suggestion_metadata=suggestion_metadata,
-                )
-                db.add(new_edge)
-                created_edges.append(new_edge.id)
+            new_edge = KBEdge(
+                source_id=message_id,
+                target_id=target_id,
+                origin="suggested",
+                weight=damped_weight,
+                semantic_weight=suggestion.get('similarity', 0),
+                shared_tag_weight=0,
+                conversation_weight=0,
+                source_revision_id=source_revision_id,
+                reasons=[f"LLM: {reason}"],
+                suggestion_metadata=suggestion_metadata,
+            )
+            db.add(new_edge)
+            created_edges.append(new_edge)
 
         db.commit()
-        return created_edges
+        # the id is only assigned on flush, so read it after the commit
+        return [edge.id for edge in created_edges]
 
     async def confirm_suggestion(
         self,
@@ -358,91 +265,53 @@ class KBSuggestionService:
             "dismissed_ids": [str(eid) for eid in dismissed]
         }
 
-    def _generate_cache_key(
-        self,
-        source_revision_id: str,
-        neighbors: List[Dict],
-        tags: List[str],
-        prompt_version: str
-    ) -> str:
-        """
-        Generate SHA256 cache key from input.
-
-        Args:
-            tags: Message tags
-            prompt_version: Prompt version for cache invalidation
-
-        Returns:
-            SHA256 hash (64 chars)
-        """
-        # Create deterministic input representation
-        input_data = {
-            "source_revision_id": source_revision_id,
-            "neighbors": neighbors,
-            "tags": sorted(tags),  # Sort for determinism
-            "prompt_version": prompt_version
-        }
-
-        # JSON serialize with sorted keys
-        input_json = json.dumps(input_data, sort_keys=True)
-
-        # SHA256 hash
-        return hashlib.sha256(input_json.encode()).hexdigest()
-
     async def _generate_suggestions_llm(
         self,
         message: Message,
-        neighbors: List[Dict],
+        candidates: List[Candidate],
         tags: List[str],
         max_suggestions: int = 5
     ) -> Tuple[List[Dict], int]:
         """
-        Generate suggestions via OpenAI (single bounded prompt).
+        Let the model pick and explain candidates by number (single bounded prompt).
 
         Args:
             message: Source message
-            neighbors: Top-K neighbor data
+            candidates: Unlinked notes found by meaning
             tags: Message tags
             max_suggestions: Max suggestions to generate
 
         Returns:
             (suggestions, tokens_used)
         """
-        # Build prompt
-        neighbor_text = "\n".join([
-            f"{i+1}. [{n['id'][:8]}...] {n['content'][:150]}"
-            for i, n in enumerate(neighbors[:8])
-        ])
-
+        candidate_text = "\n".join(
+            f"{i}. {_snippet(c.content, 300)}" for i, c in enumerate(candidates, start=1)
+        )
         tags_text = ", ".join(tags) if tags else "none"
 
-        prompt = f"""You are a knowledge graph assistant. Analyze this message and suggest up to {max_suggestions} surprising or insightful connections to other messages.
+        prompt = f"""You help a writer find notes in their archive that belong next to the note they are working on.
 
-SOURCE MESSAGE:
-{message.content[:500]}
+SOURCE NOTE:
+{_snippet(message.content, 500)}
 
 Tags: {tags_text}
 
-TOP RELATED MESSAGES (already connected):
-{neighbor_text}
+CANDIDATE NOTES (found by meaning, none is linked to the source note yet):
+{candidate_text}
 
-TASK: Suggest up to {max_suggestions} NEW connections that are:
-1. Insightful (cross-domain, metaphorical, or non-obvious)
-2. Different from the already-connected messages above
-3. Based on conceptual similarity, shared themes, or surprising parallels
+TASK: Pick at most {max_suggestions} candidates that add something to the source note: a shared idea, a counter position, an earlier or later version of the thought, or an example. Skip candidates that only repeat the source note.
 
-For each suggestion, provide:
-- target_id: ID from the list above (just the first 8 chars before "...")
-- reason: Short phrase (5-10 words) explaining the connection
+For each pick, provide:
+- n: the number of the candidate
+- reason: German, at most 12 words, what the candidate adds
 - confidence: 0.0-1.0 score
 
-Output ONLY valid JSON array:
+Output ONLY a valid JSON array:
 [
-  {{"target_id": "abc12345", "reason": "Both explore consciousness paradoxes", "confidence": 0.85}},
-  ...
+  {{"n": 2, "reason": "Frühere Fassung desselben Gedankens", "confidence": 0.85}}
 ]
 
-If no good suggestions, return empty array: []"""
+If no candidate adds something, return an empty array: []"""
 
         # Call OpenAI
         client = None
@@ -470,25 +339,31 @@ If no good suggestions, return empty array: []"""
             elif "```" in content:
                 content = content.split("```")[1].split("```")[0].strip()
 
-            suggestions = json.loads(content)
+            picks = json.loads(content)
+            if not isinstance(picks, list):
+                raise ValueError("model did not return a JSON array")
 
-            # Map short IDs back to full UUIDs
-            id_map = {n['id'][:8]: n['id'] for n in neighbors}
+            # Map numbers back to candidates. A bad entry is dropped, never a link to a non-candidate.
+            suggestions, seen = [], set()
+            for pick in picks:
+                if not isinstance(pick, dict):
+                    continue
+                n, reason, confidence = pick.get("n"), pick.get("reason"), pick.get("confidence")
+                if (
+                    type(n) is not int or not 1 <= n <= len(candidates) or n in seen
+                    or not isinstance(reason, str) or not reason.strip()
+                    or type(confidence) not in (int, float) or not math.isfinite(confidence)
+                ):
+                    continue
+                seen.add(n)
+                suggestions.append({
+                    "target_id": candidates[n - 1].id,
+                    "reason": reason.strip(),
+                    "confidence": _unit(confidence),
+                    "similarity": candidates[n - 1].similarity,
+                })
 
-            for suggestion in suggestions:
-                short_id = suggestion.get('target_id', '')
-                if short_id in id_map:
-                    suggestion['target_id'] = id_map[short_id]
-                else:
-                    # Try to find match in neighbors
-                    for n in neighbors:
-                        if n['id'].startswith(short_id):
-                            suggestion['target_id'] = n['id']
-                            break
-
-            tokens_used = response.usage.total_tokens
-
-            return suggestions[:max_suggestions], tokens_used
+            return suggestions[:max_suggestions], response.usage.total_tokens
 
         except asyncio.TimeoutError as e:
             print(f"❌ LLM suggestion timed out after {self.llm_timeout_seconds}s")
@@ -513,37 +388,3 @@ If no good suggestions, return empty array: []"""
         ).all()
 
         return [tag[0] for tag in tags]
-
-
-async def suggest_connections_for_message(
-    message_id: UUID,
-    force: bool = False,
-    create_edges: bool = True
-) -> Dict:
-    """
-    Convenience function to suggest connections.
-
-    Args:
-        message_id: Message to suggest for
-        force: Bypass 24h rate limit
-        create_edges: Automatically create suggested edges
-
-    Returns:
-        Suggestion result with metadata
-    """
-    db = next(get_db())
-    service = KBSuggestionService()
-
-    try:
-        result = await service.suggest_connections(db, message_id, force=force)
-
-        if create_edges and result.get('suggestions'):
-            edge_ids = await service.create_suggested_edges(
-                db, message_id, result['suggestions']
-            )
-            result['edges_created'] = len(edge_ids)
-            result['edge_ids'] = [str(eid) for eid in edge_ids]
-
-        return result
-    finally:
-        db.close()

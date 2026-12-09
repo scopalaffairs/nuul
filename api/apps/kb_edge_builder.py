@@ -28,6 +28,10 @@ from models import Message, KBEdge, KBEdgeUpdateLog, Classification, Classificat
 
 STALE_REASON = "ältere Fassung"
 
+# Pending and dismissed suggestions keep origin 'suggested' (confirm promotes to 'manual'), so every
+# reader that presents relationships to the user filters with this.
+NOT_SUGGESTED = KBEdge.origin != "suggested"
+
 
 def _edge_needs_review(edge, changed) -> bool:
     links_notes_not_versions = edge.origin == "manual"
@@ -413,7 +417,8 @@ class KBEdgeBuilder:
         edges = db.query(KBEdge).filter(
             and_(
                 KBEdge.source_id == message_id,
-                KBEdge.weight >= min_weight
+                KBEdge.weight >= min_weight,
+                NOT_SUGGESTED
             )
         ).order_by(KBEdge.weight.desc()).limit(k).all()
         changed = changed_revisions(
@@ -484,7 +489,8 @@ class KBEdgeBuilder:
                 msg_edges = db.query(KBEdge).filter(
                     and_(
                         or_(KBEdge.source_id == current_id, KBEdge.target_id == current_id),
-                        KBEdge.weight >= min_weight
+                        KBEdge.weight >= min_weight,
+                        NOT_SUGGESTED
                     )
                 ).all()
 
@@ -553,7 +559,8 @@ class KBEdgeBuilder:
         target_ids not already a manual edge from this source — promoting an
         existing auto/suggested row in place rather than duplicating it — and
         deletes any existing manual edge from this source whose target has
-        fallen out of the set. Self-references are silently dropped.
+        fallen out of the set, except one the user confirmed from a suggestion,
+        which the note text never held. Self-references are silently dropped.
 
         Returns:
             {"added": int, "removed": int}
@@ -593,9 +600,10 @@ class KBEdgeBuilder:
 
         removed = 0
         for target_id, edge in existing_by_target.items():
-            if target_id not in target_id_set:
-                db.delete(edge)
-                removed += 1
+            if target_id in target_id_set or (edge.suggestion_metadata or {}).get("confirmed"):
+                continue
+            db.delete(edge)
+            removed += 1
 
         db.commit()
         return {"added": added, "removed": removed}

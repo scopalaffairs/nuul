@@ -1,7 +1,7 @@
 """
 KB Suggestions API Routes
 
-LLM-powered connection suggestions with caching and human-in-the-loop confirmation.
+Connection suggestions from unlinked notes found by meaning, with human-in-the-loop confirmation.
 """
 
 from typing import List, Optional
@@ -14,10 +14,7 @@ from pydantic import BaseModel, Field
 
 from apps.interpretations import changed_revisions
 from models import get_db, Message, KBEdge
-from apps.kb_suggestion_service import (
-    KBSuggestionService,
-    suggest_connections_for_message
-)
+from apps.kb_suggestion_service import KBSuggestionService
 
 
 router = APIRouter(prefix="/api/kb")
@@ -25,8 +22,6 @@ router = APIRouter(prefix="/api/kb")
 
 # Request/Response Models
 class SuggestLinksRequest(BaseModel):
-    force: bool = Field(False, description="Bypass 24h rate limit")
-    k_neighbors: int = Field(8, ge=1, le=20, description="Top-K neighbors to consider")
     max_suggestions: int = Field(5, ge=1, le=10, description="Max suggestions to generate")
     create_edges: bool = Field(True, description="Automatically create suggested edges")
 
@@ -34,14 +29,11 @@ class SuggestLinksRequest(BaseModel):
 class SuggestLinksResponse(BaseModel):
     message_id: str
     suggestions: List[dict]
-    cached: bool = False
-    cache_key: Optional[str] = None
-    rate_limited: bool = False
+    candidates_considered: int = 0
+    empty_reason: Optional[str] = Field(None, description="too_short | no_candidates | declined when suggestions is empty")
     edges_created: Optional[int] = None
     edge_ids: Optional[List[str]] = None
     tokens_used: Optional[int] = None
-    response_time_ms: Optional[int] = None
-    message: Optional[str] = None
 
 
 class ConfirmSuggestionsRequest(BaseModel):
@@ -72,20 +64,19 @@ async def suggest_links(
     db: Session = Depends(get_db)
 ):
     """
-    Generate LLM-powered connection suggestions (idempotent with SHA256 caching).
+    Suggest unlinked notes that sound like this one.
 
-    - Single bounded prompt to Claude
-    - Up to 5 suggested connections with reasons
-    - Cached by input hash (neighbors + tags + prompt version)
-    - 24h rate limit unless force=true
-    - Suggested edges have damped weight (×0.85)
+    - Candidates come from an embedding search over all notes, minus everything already linked
+    - One bounded LLM call picks up to 5 and explains each in German
+    - Picks are stored as pending kb_edge rows (origin 'suggested', weight confidence x 0.85)
+    - Nothing found: suggestions is empty and empty_reason says why
 
     Args:
         message_id: Message to suggest connections for
         request: Suggestion parameters
 
     Returns:
-        Suggestions with cache status and created edges
+        Suggestions with the reason for an empty result and created edges
     """
     try:
         msg_uuid = UUID(message_id)
@@ -104,8 +95,6 @@ async def suggest_links(
         result = await service.suggest_connections(
             db,
             msg_uuid,
-            force=request.force,
-            k_neighbors=request.k_neighbors,
             max_suggestions=request.max_suggestions
         )
     except TimeoutError as error:
@@ -155,6 +144,7 @@ async def get_pending_suggestions(
         FROM kb_edge e
         JOIN messages m ON m.id = e.target_id
         WHERE e.source_id = :message_id
+            AND e.origin = 'suggested'
             AND e.suggestion_metadata->>'llm' = 'suggested'
             AND (e.suggestion_metadata->>'confirmed' IS NULL OR (e.suggestion_metadata->>'confirmed')::boolean = false)
             AND (e.suggestion_metadata->>'dismissed' IS NULL OR (e.suggestion_metadata->>'dismissed')::boolean = false)
@@ -273,7 +263,8 @@ async def get_suggestion_stats(db: Session = Depends(get_db)):
             COUNT(*) FILTER (WHERE (suggestion_metadata->>'confirmed')::boolean = true) as total_confirmed,
             COUNT(*) FILTER (WHERE (suggestion_metadata->>'dismissed')::boolean = true) as total_dismissed,
             COUNT(*) FILTER (
-                WHERE suggestion_metadata->>'llm' = 'suggested'
+                WHERE origin = 'suggested'
+                AND suggestion_metadata->>'llm' = 'suggested'
                 AND (suggestion_metadata->>'confirmed' IS NULL OR (suggestion_metadata->>'confirmed')::boolean = false)
                 AND (suggestion_metadata->>'dismissed' IS NULL OR (suggestion_metadata->>'dismissed')::boolean = false)
             ) as total_pending

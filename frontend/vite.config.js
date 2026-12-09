@@ -109,21 +109,28 @@ export default defineConfig({
   },
   build: {
     outDir: "dist",
-    rollupOptions: {
+    rolldownOptions: {
       input: {
         main: "./index.html",
       },
       output: {
-        manualChunks: {
-          "vendor-tiptap": ["@tiptap/core", "@tiptap/starter-kit"],
-          "vendor-d3": ["d3"],
-          "vendor-katex": ["katex"],
-          // Named only so the build output is readable: this is the chunk
-          // focus-writer.js reaches through import(), and it is the only
-          // static importer of vendor-katex. Without a name rollup emits it
-          // as "index-<hash>.js" (the package's entry filename), which tells
-          // a reader nothing about why 262 kB of katex is in the graph.
-          "vendor-mathematics": ["@tiptap/extension-mathematics"],
+        // Rolldown (vite 8) has no object form of manualChunks. Each group claims the
+        // matched package and its dependencies (includeDependenciesRecursively, on by
+        // default) like the object form did; where groups overlap, higher priority wins.
+        codeSplitting: {
+          groups: [
+            // Not mermaid's own nested katex copy: that one stays with mermaid.
+            { name: "vendor-katex", test: /(?<![\\/]mermaid)[\\/]node_modules[\\/]katex[\\/]/, priority: 4 },
+            { name: "vendor-tiptap", test: /[\\/]node_modules[\\/]@tiptap[\\/](core|starter-kit)[\\/]/, priority: 3 },
+            { name: "vendor-d3", test: /[\\/]node_modules[\\/]d3[\\/]/, priority: 2 },
+            // Named only so the build output is readable: this is the chunk
+            // focus-writer.js reaches through import(), and it is the only
+            // static importer of vendor-katex. Without a name rolldown emits it
+            // as "index-<hash>.js" (the package's entry filename), which tells
+            // a reader nothing about why 262 kB of katex is in the graph.
+            { name: "vendor-mathematics", test: /[\\/]node_modules[\\/]@tiptap[\\/]extension-mathematics[\\/]/, priority: 1 },
+          ],
+        },
           // There is deliberately NO "vendor-highlight" entry, though there was
           // one until lowlight moved behind import(). A manual chunk claims the
           // listed packages *and their dependencies*, and highlight.js is
@@ -136,7 +143,6 @@ export default defineConfig({
           // unassigned, highlight.js and lowlight land in the lazy
           // lowlight-code-block chunk that is their only importer, and the
           // helper lands in the entry where it is 200 bytes.
-        },
       },
     },
   },

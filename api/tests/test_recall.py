@@ -182,7 +182,7 @@ def test_a_failed_query_in_one_leg_leaves_the_other_leg_standing(client, monkeyp
     def broken(db, vector, role):
         db.execute(text("SELECT 1 / 0"))
 
-    monkeypatch.setattr(recall_module, "_similar", broken)
+    monkeypatch.setattr(recall_module, "similar", broken)
     talk = conversation()
     about = message("Handke trifft Asiapalast.", conv=talk)
     message("Noch einmal Asiapalast, anderswo.", role="assistant", conv=talk)

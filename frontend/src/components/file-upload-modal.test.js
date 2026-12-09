@@ -30,11 +30,15 @@ vi.mock("../utils/toast.js", () => {
 vi.mock("tus-js-client", () => {
   const startMock = vi.fn();
   return {
-    Upload: vi.fn().mockImplementation((file, opts) => ({
-      start: startMock,
-      options: opts,
-      url: "http://localhost:1080/api/uploads/tus/abc123",
-    })),
+    // `function`, not an arrow: the component calls `new tus.Upload(...)`, and since
+    // vitest 4 a mock invoked with `new` needs a constructible implementation.
+    Upload: vi.fn().mockImplementation(function (file, opts) {
+      return {
+        start: startMock,
+        options: opts,
+        url: "http://localhost:1080/api/uploads/tus/abc123",
+      };
+    }),
     __startMock: startMock,
   };
 });
@@ -160,7 +164,7 @@ describe("FileUploadModal multi-file batch termination", () => {
   /** Drives the mocked tus.Upload for `count` files, giving each its own job id. */
   function armTus(tus, count) {
     for (let n = 1; n <= count; n++) {
-      tus.Upload.mockImplementationOnce((file, opts) => {
+      tus.Upload.mockImplementationOnce(function (file, opts) {
         const upload = {
           options: opts,
           url: `http://localhost:1080/api/uploads/tus/job${n}`,

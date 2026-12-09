@@ -87,6 +87,12 @@ function staticClosure(root) {
   return seen;
 }
 
+/** Whether `text` holds a deferred `import()` of `file`. Rolldown (vite 8) writes the
+ *  specifier as a template literal, rollup wrote a double-quoted string. */
+function dynamicallyImports(text, file) {
+  return text.includes(`import("./${file}")`) || text.includes(`import(\`./${file}\`)`);
+}
+
 function chunkMatching(pattern) {
   const found = readdirSync(distAssets).filter((f) => pattern.test(f));
   expect(found.length, `expected exactly one chunk matching ${pattern}, got: ${found.join(", ") || "none"}`).toBe(1);
@@ -148,7 +154,7 @@ describe("initial JS payload", () => {
     ).toEqual({ walkedOnly: [], htmlOnly: [] });
   });
 
-  it("is the entry plus vendor-tiptap, and nothing else", () => {
+  it("is the entry plus icons and vendor-tiptap, and nothing else", () => {
     requireDist();
     const families = [...staticClosure(entryChunkName())].map(chunkFamily).sort();
     expect(
@@ -158,7 +164,10 @@ describe("initial JS payload", () => {
         `here means something became render-blocking. If that is deliberate, ` +
         `say so here — the byte budget below will not catch it on its own, ` +
         `because a chunk can join the boot path without breaching it.`
-    ).toEqual(["main", "vendor-tiptap"]);
+      // icons: rolldown (vite 8) moves the icon sprite, which the entry and the lazy
+      // views share, into its own chunk instead of keeping it in the entry. Same
+      // bytes, one more preloaded file; the byte budget below still counts it.
+    ).toEqual(["icons", "main", "vendor-tiptap"]);
   });
 
   it(`stays under the ${PAYLOAD_CEILING / 1024} KB budget`, () => {
@@ -208,7 +217,7 @@ describe("deferred surfaces", () => {
 
       const entry = readFileSync(resolve(distAssets, entryChunkName()), "utf8");
       expect(
-        entry.includes(`import("./${chunks[0]}")`),
+        dynamicallyImports(entry, chunks[0]),
         `${name} is not dynamically imported by the entry chunk`
       ).toBe(true);
       expect(
@@ -288,7 +297,7 @@ describe("katex stays off the boot path", () => {
     const wrapper = chunkMatching(/^mathematics-extension-.*\.js$/);
     const mathematics = chunkMatching(/^vendor-mathematics-.*\.js$/);
     expect(
-      chunkText(entryChunkName()).includes(`import("./${wrapper}")`),
+      dynamicallyImports(chunkText(entryChunkName()), wrapper),
       `the entry chunk has no import("./${wrapper}"). The Mathematics ` +
         `extension is either gone — desktop silently loses formula rendering — ` +
         `or it moved onto the static path, which the assertions above report.`
@@ -408,7 +417,7 @@ describe("lowlight stays off the boot path", () => {
     requireDist();
     const codeBlock = chunkMatching(/^lowlight-code-block-.*\.js$/);
     expect(
-      chunkText(entryChunkName()).includes(`import("./${codeBlock}")`),
+      dynamicallyImports(chunkText(entryChunkName()), codeBlock),
       `the entry chunk has no import("./${codeBlock}"). The highlighted code ` +
         `block is either gone — desktop silently loses syntax colours — or it ` +
         `moved onto the static path, which the assertions above report.`

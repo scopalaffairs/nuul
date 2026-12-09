@@ -77,6 +77,7 @@ async def trigger_deep_analysis(
         SELECT COUNT(*) as edge_count
         FROM kb_edge
         WHERE source_id = :message_id
+            AND origin <> 'suggested'
     """)
     edge_count = db.execute(edges_query, {"message_id": str(message_id)}).fetchone()[0]
 
@@ -159,13 +160,14 @@ async def get_deep_analysis_status(
     # Check if analyzed
     is_analyzed = message.deep_analyzed_at is not None
 
-    # Count deep connections
+    # Count deep connections (origin 'suggested' = unconfirmed suggestion, not a connection yet)
     deep_edges_query = text("""
         SELECT
             COUNT(*) as deep_connection_count,
             ARRAY_AGG(DISTINCT connection_type) FILTER (WHERE connection_type IS NOT NULL) as connection_types
         FROM kb_edge
         WHERE source_id = :message_id
+            AND origin <> 'suggested'
             AND deep_analysis_weight IS NOT NULL
             AND deep_analysis_weight > 0
     """)
@@ -196,7 +198,7 @@ async def get_deep_connections(
     - Explanations
     - Confidence scores
     """
-    # Get deep connections
+    # Get deep connections (origin 'suggested' = unconfirmed suggestion, not a connection yet)
     query = text("""
         SELECT
             e.target_id,
@@ -213,6 +215,7 @@ async def get_deep_connections(
         FROM kb_edge e
         JOIN messages m ON m.id = e.target_id
         WHERE e.source_id = :message_id
+            AND e.origin <> 'suggested'
             AND e.deep_analysis_weight IS NOT NULL
             AND e.deep_analysis_weight > 0
         ORDER BY e.deep_analysis_weight DESC

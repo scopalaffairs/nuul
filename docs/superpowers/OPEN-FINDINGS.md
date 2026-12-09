@@ -119,6 +119,23 @@ One item there needs a real device to settle: tablet-width (640–1023px) toolba
 targets may still be under 44px. Header controls now derive from `--touch-min`,
 but `touch-contract.test.js` exempts ≥640px, so the guard cannot answer it.
 
+## 7. Suggestion discovery: an unused cache, and two product gaps
+
+Verified 2026-11-13, when "Verwandtes vorschlagen" was rebuilt to search by
+embedding.
+
+- **Unused cache.** Nothing writes `kb_suggestion_cache` any more. Only the
+  cache block of `GET /api/kb/suggestions/stats` still reads it. The SQL
+  function `can_suggest_for_message()` has no caller. A later migration can
+  drop the table, its model and the function, but it must remove the stats
+  block in the same change.
+- **One direction.** The edge builder can still write its own auto edge in the
+  reverse direction for a dismissed pair, so a dismissal blocks one direction
+  only. Product decision: should a dismissal block both directions?
+- **No way back.** A confirmed suggestion becomes a manual link that the user
+  cannot remove: there is no unlink route, and a save no longer deletes it.
+  Product decision: does the user get an unlink action?
+
 ---
 
 ## Deliberately not listed

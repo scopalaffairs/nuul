@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field
 
 from models import get_db, Message, KBEdge
-from apps.kb_edge_builder import KBEdgeBuilder, build_edges_batch
+from apps.kb_edge_builder import NOT_SUGGESTED, KBEdgeBuilder, build_edges_batch
 
 
 router = APIRouter(prefix="/api/kb")
@@ -303,7 +303,7 @@ async def get_galaxy(
     # Degree per message from kb_edge, both endpoints.
     degree = {}
     for col in (KBEdge.source_id, KBEdge.target_id):
-        for mid, cnt in db.query(col, func.count()).group_by(col).all():
+        for mid, cnt in db.query(col, func.count()).filter(NOT_SUGGESTED).group_by(col).all():
             degree[str(mid)] = degree.get(str(mid), 0) + cnt
 
     selected = select_top_k_per_cluster(cluster_map, degree, per_cluster)
@@ -327,6 +327,7 @@ async def get_galaxy(
         KBEdge.source_id.in_(sel_uuids),
         KBEdge.target_id.in_(sel_uuids),
         KBEdge.weight >= min_weight,
+        NOT_SUGGESTED,
     ).all()]
     edges = filter_edges_within(raw_edges, selected, min_weight, max_edges)
 

@@ -8,6 +8,7 @@ from fastapi import HTTPException
 from unittest.mock import AsyncMock
 
 from apps import kb_suggestion_service as suggestion_module
+from apps.kb_discovery import Candidate
 from apps.kb_suggestion_service import KBSuggestionService
 from routes import kb_suggestions as suggestion_routes
 
@@ -27,7 +28,7 @@ async def test_llm_generation_uses_async_openai_client(monkeypatch):
         async def create(self, **_kwargs):
             await asyncio.sleep(0)
             return _completion(json.dumps([{
-                "target_id": target_id[:8],
+                "n": 1,
                 "reason": "Shared concern",
                 "confidence": 0.8,
             }]))
@@ -39,7 +40,7 @@ async def test_llm_generation_uses_async_openai_client(monkeypatch):
 
     suggestions, tokens = await service._generate_suggestions_llm(
         message=SimpleNamespace(content="Source"),
-        neighbors=[{"id": target_id, "content": "Neighbor"}],
+        candidates=[Candidate(target_id, 0.7, "Neighbor")],
         tags=[],
     )
 
@@ -47,6 +48,7 @@ async def test_llm_generation_uses_async_openai_client(monkeypatch):
         "target_id": target_id,
         "reason": "Shared concern",
         "confidence": 0.8,
+        "similarity": 0.7,
     }]
     assert tokens == 7
     client.close.assert_awaited_once()
@@ -66,7 +68,7 @@ async def test_llm_generation_has_a_bounded_deadline(monkeypatch):
     with pytest.raises(TimeoutError, match="suggestion generation timed out"):
         await service._generate_suggestions_llm(
             message=SimpleNamespace(content="Source"),
-            neighbors=[],
+            candidates=[Candidate(str(uuid4()), 0.7, "Neighbor")],
             tags=[],
         )
     client.close.assert_awaited_once()
@@ -85,7 +87,7 @@ async def test_llm_generation_closes_client_after_upstream_failure(monkeypatch):
     with pytest.raises(RuntimeError, match="suggestion generation failed"):
         await service._generate_suggestions_llm(
             message=SimpleNamespace(content="Source"),
-            neighbors=[],
+            candidates=[Candidate(str(uuid4()), 0.7, "Neighbor")],
             tags=[],
         )
     client.close.assert_awaited_once()
