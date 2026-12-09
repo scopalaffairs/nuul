@@ -518,6 +518,23 @@
   justify-content: center;
 }
 
+/* Colour row: hidden until the palette button swaps it in for the buttons. */
+.bubble-colors {
+  display: none;
+}
+.bubble-menu.show-colors > .bubble-colors {
+  display: contents;
+}
+.bubble-menu.show-colors > :not(.bubble-colors) {
+  display: none;
+}
+.bubble-swatch {
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 50%;
+  border: 1px solid var(--border-subtle);
+}
+
 .bubble-divider {
   width: 1px;
   height: 20px;

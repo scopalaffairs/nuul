@@ -65,6 +65,15 @@ const TEXT_COLORS = [
   ["focusWriter.colorPink", "#ec4899"],
 ];
 
+/** Pasted pages bring their own theme's text colour (white from a dark
+ *  Instagram), unreadable on ours. Copies within the editor keep theirs. */
+export function stripPastedColors(html) {
+  if (html.includes("data-pm-slice")) return html;
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  doc.querySelectorAll("[style]").forEach((el) => el.style.removeProperty("color"));
+  return doc.body.innerHTML;
+}
+
 export function noteNavigationMarkup() {
   return `
     <div class="note-navigation" role="group" aria-label="${t("focusWriter.noteNavigation")}">
@@ -305,8 +314,8 @@ export class FocusWriter {
           <button class="bubble-btn" data-action="link" aria-label="${t("focusWriter.link")}" title="${t("focusWriter.link")}">
             ${icon("link")}
           </button>
-          <button class="bubble-btn" data-action="highlight" aria-label="${t("focusWriter.highlight")}" title="${t("focusWriter.highlight")}">
-            ${icon("highlighter")}
+          <button class="bubble-btn" data-action="colors" aria-label="${t("focusWriter.textColor")}" title="${t("focusWriter.textColor")}" aria-expanded="false">
+            ${icon("palette")}
           </button>
           <span class="bubble-divider"></span>
           <button class="bubble-btn" data-action="lookup" aria-label="${t("focusWriter.lookup")}" title="${t("focusWriter.lookup")}">
@@ -315,6 +324,15 @@ export class FocusWriter {
           <button class="bubble-btn" data-action="recall" aria-label="${t("focusWriter.recall")}" title="${t("focusWriter.recall")}">
             ${icon("brain")}
           </button>
+          <div class="bubble-colors">
+            <button class="bubble-btn" data-action="color" data-color="" aria-label="${t("focusWriter.colorDefault")}" title="${t("focusWriter.colorDefault")}">
+              ${icon("xmark")}
+            </button>
+            ${TEXT_COLORS.map(([nameKey, hex]) => `<button class="bubble-btn" data-action="color" data-color="${hex}" aria-label="${t(nameKey)}" title="${t(nameKey)}"><span class="bubble-swatch" style="background: ${hex};"></span></button>`).join("")}
+            <button class="bubble-btn" data-action="highlight" aria-label="${t("focusWriter.highlight")}" title="${t("focusWriter.highlight")}">
+              ${icon("highlighter")}
+            </button>
+          </div>
         </div>
 
         <div class="note-meta" id="noteMeta" hidden></div>
@@ -354,6 +372,7 @@ export class FocusWriter {
         attributes: {
           class: "focus-writer-editor",
         },
+        transformPastedHTML: stripPastedColors,
         handleDrop: (view, event, slice, moved) => {
           if (
             !moved &&
@@ -763,6 +782,14 @@ export class FocusWriter {
   setupBubbleMenu() {
     const bubbleMenu = this.bubbleMenuElement;
 
+    // The colour row replaces the buttons in place: a popover above the phone
+    // bar would be clipped by its overflow-x scroll.
+    const showColors = (on) => {
+      bubbleMenu.classList.toggle("show-colors", on);
+      bubbleMenu.querySelector('[data-action="colors"]').setAttribute("aria-expanded", String(on));
+    };
+    this.editor.on("selectionUpdate", () => showColors(false));
+
     bubbleMenu.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-action]");
       if (!btn) return;
@@ -770,6 +797,14 @@ export class FocusWriter {
       const action = btn.dataset.action;
 
       switch (action) {
+        case "colors":
+          showColors(true);
+          break;
+        case "color":
+          if (btn.dataset.color) this.editor.chain().focus().setColor(btn.dataset.color).run();
+          else this.editor.chain().focus().unsetColor().run();
+          showColors(false);
+          break;
         case "bold":
           this.editor.chain().focus().toggleBold().run();
           break;
@@ -787,6 +822,7 @@ export class FocusWriter {
           break;
         case "highlight":
           this.editor.chain().focus().toggleHighlight().run();
+          showColors(false);
           break;
         case "lookup":
           this.lookupSelection();
