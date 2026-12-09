@@ -30,8 +30,9 @@ import TextAlign from "@tiptap/extension-text-align";
 import Color from "@tiptap/extension-color";
 import TextStyle from "@tiptap/extension-text-style";
 import Highlight from "@tiptap/extension-highlight";
-import { BubbleMenu } from "@tiptap/extension-bubble-menu";
-import { Markdown } from "tiptap-markdown";
+// BubbleMenu (tippy + popper, 35 kB, never used on phone) and tiptap-markdown
+// (markdown-it and friends, ~110 kB) are NOT imported here on purpose: both
+// arrive through import() in _buildExtensions(), off the boot path.
 // `marked` is NOT imported here on purpose — see setContent(), which reaches
 // it through import(). It is 38 kB of the entry chunk and is only ever used
 // to open an *existing* note, a path that already waits on a fetch.
@@ -513,9 +514,11 @@ export class FocusWriter {
    * because the extension list cannot be rebuilt under a live Editor.
    */
   async _buildExtensions() {
-    const [{ Iframe }, { PDF }] = await Promise.all([
+    const [{ Iframe }, { PDF }, { Markdown }, bubbleMenu] = await Promise.all([
       import("./tiptap-iframe-extension.js"),
       import("./tiptap-pdf-extension.js"),
+      import("tiptap-markdown"),
+      this._phoneConfig.registerBubbleMenu ? import("@tiptap/extension-bubble-menu") : null,
     ]);
     const mathematics = this._phoneConfig.loadMathematics
       ? [(await import("./mathematics-extension.js")).createMathematics()]
@@ -579,9 +582,9 @@ export class FocusWriter {
       // menu (Copy/Look Up/Share), so it is not registered at all; the
       // #bubbleMenu element is reused as a docked bar instead (see
       // setupBubbleMenu() and the format-bar toggling in init()).
-      ...(this._phoneConfig.registerBubbleMenu
+      ...(bubbleMenu
         ? [
-            BubbleMenu.configure({
+            bubbleMenu.BubbleMenu.configure({
               element: this.bubbleMenuElement,
               tippyOptions: {
                 duration: 100,
