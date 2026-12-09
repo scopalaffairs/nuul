@@ -478,27 +478,35 @@ async def batch_deep_analyze_messages():
 
 
 # Background task: drain the edge queue (embedded notes whose edges were never built)
+def _drain_edge_queue(builder, failures) -> int:
+    from apps.kb_edge_builder import build_pending_edges
+    from models import get_db
+
+    db = next(get_db())
+    try:
+        return build_pending_edges(db, builder, failures)
+    finally:
+        db.close()
+
+
 async def batch_build_pending_edges():
     """Hourly: edges are otherwise built only right after a live embedding, so imports
     and backfilled embeddings never got any."""
     import asyncio
 
-    from apps.kb_edge_builder import KBEdgeBuilder, build_pending_edges
-    from models import get_db
+    from apps.kb_edge_builder import KBEdgeBuilder
 
+    # The drain runs in a thread: up to 100 notes of locks and vector searches
+    # would otherwise hold the event loop, and with it every request.
     builder = KBEdgeBuilder()
     failures = {}  # message id -> failed attempts since this process started
 
     while True:
         try:
             await asyncio.sleep(3600)  # 1 hour
-            db = next(get_db())
-            try:
-                built = await build_pending_edges(db, builder, failures)
-                if built:
-                    logger.info(f"🔗 Edge queue: built edges for {built} notes")
-            finally:
-                db.close()
+            built = await asyncio.to_thread(_drain_edge_queue, builder, failures)
+            if built:
+                logger.info(f"🔗 Edge queue: built edges for {built} notes")
         except Exception as e:
             logger.error(f"Edge queue background task error: {e}")
 

@@ -263,7 +263,7 @@ def test_an_edge_build_that_started_before_an_edit_writes_nothing(client, notes)
         assert loaded_before_the_edit.embedding is not None
 
         notes.correct(s1, "Messprotokoll (korrigiert): Pumpe P1 fördert 25 l/min.")
-        asyncio.run(KBEdgeBuilder()._compute_edges_for_message(db, loaded_before_the_edit))
+        KBEdgeBuilder()._compute_edges_for_message(db, loaded_before_the_edit)
     finally:
         db.close()
 

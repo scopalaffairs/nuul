@@ -72,61 +72,90 @@ def _lock_current_revision(db: Session, message_id: str) -> Optional[str]:
     return str(revision_id) if revision_id else None
 
 
+def _current_classification(message_id: str) -> Dict:
+    from models import SessionLocal
+
+    db = SessionLocal()
+    try:
+        obj = db.query(Classification).filter(
+            Classification.message_id == uuid.UUID(message_id)
+        ).first()
+        if not obj:
+            return {}
+        return {"intent": obj.intent, "confidence": obj.confidence, "summary": obj.summary}
+    finally:
+        db.close()
+
+
+def _store_classification(
+    message_id: str, revision_id: str, data: Dict, replace_existing: bool, label: str
+) -> None:
+    """Write the classification unless the note moved on while the model ran.
+
+    Sync and called through asyncio.to_thread: it takes the note's row lock, and a
+    lock wait on the event loop freezes every request (2026-12-09).
+    """
+    from models import SessionLocal
+
+    db = SessionLocal()
+    try:
+        if _lock_current_revision(db, message_id) != revision_id:
+            print(f"⚠️  Revision changed for {message_id}, skipping stale {label}")
+            return
+
+        values = dict(
+            revision_id=uuid.UUID(revision_id),
+            intent=data.get("intent", "unknown"),
+            confidence=int(round((data.get("confidence") or 0) * 100)),
+            summary=data.get("summary"),
+        )
+        classification = db.query(Classification).filter(
+            Classification.message_id == uuid.UUID(message_id)
+        ).first() if replace_existing else None
+        if classification:
+            for key, value in values.items():
+                setattr(classification, key, value)
+            db.query(ClassificationTag).filter(
+                ClassificationTag.classification_id == classification.id
+            ).delete()
+        else:
+            classification = Classification(message_id=uuid.UUID(message_id), **values)
+            db.add(classification)
+        db.flush()
+
+        for tag in data.get("tags", []):
+            db.add(ClassificationTag(classification_id=classification.id, tag=tag))
+
+        db.commit()
+        print(f"{label.capitalize()} completed for message {message_id}")
+    except Exception as e:
+        print(f"{label.capitalize()} error: {e}")
+        db.rollback()
+    finally:
+        db.close()
+
+
 async def process_classification(
     message_id: str,
     content: str,
     revision_id: str,
     context: Optional[Dict] = None,
 ):
-    """
-    Background task for classification using Smart Classifier
-
-    Features:
-    - Content-aware prompting (short/long/code/quote)
-    - Automatic caching (1h TTL)
-    - Better tags for short texts
-    """
-    from models import SessionLocal
-
-    db = SessionLocal()
+    """Background task: classify with the Smart Classifier (content-aware prompts, 1h cache)."""
     try:
-        # Get AI classification using Smart Classifier
         classification_data = await classify_with_context(
             text=content,
             context=context,
             use_cache=True,
             model=OPENAI_MODEL
         )
-
-        if _lock_current_revision(db, message_id) != revision_id:
-            print(f"⚠️  Revision changed for {message_id}, skipping stale classification")
-            return
-
-        # Store classification
-        classification = Classification(
-            message_id=uuid.UUID(message_id),
-            revision_id=uuid.UUID(revision_id),
-            intent=classification_data.get("intent", "unknown"),
-            confidence=int(round((classification_data.get("confidence") or 0) * 100)),
-            summary=classification_data.get("summary"),
-        )
-        db.add(classification)
-        db.commit()
-        db.refresh(classification)
-
-        # Store tags
-        for tag in classification_data.get("tags", []):
-            tag_obj = ClassificationTag(classification_id=classification.id, tag=tag)
-            db.add(tag_obj)
-
-        db.commit()
-        print(f"Classification completed for message {message_id}")
-
     except Exception as e:
         print(f"Classification processing error: {e}")
-        db.rollback()
-    finally:
-        db.close()
+        return
+
+    await asyncio.to_thread(
+        _store_classification, message_id, revision_id, classification_data, False, "classification"
+    )
 
 
 async def process_reclassification(
@@ -136,35 +165,13 @@ async def process_reclassification(
     revision_id: str,
     force: bool = False,
 ):
-    """
-    Background task for re-classification on message edit
-
-    Cost-optimized strategy:
-    - Check if re-classification is needed (should_reclassify)
-    - Use cache for unchanged content
-    - Only re-classify on significant changes
-    """
-    from models import SessionLocal
-
-    # Skip if content unchanged
+    """Background task: re-classify an edited note, only when the edit is significant."""
     if original_content == new_content and not force:
         print(f"Content unchanged for message {message_id}, skipping re-classification")
         return
 
-    db = SessionLocal()
     try:
-        # Get original classification
-        original_classification_obj = db.query(Classification).filter(
-            Classification.message_id == uuid.UUID(message_id)
-        ).first()
-
-        original_classification = {}
-        if original_classification_obj:
-            original_classification = {
-                "intent": original_classification_obj.intent,
-                "confidence": original_classification_obj.confidence,
-                "summary": original_classification_obj.summary
-            }
+        original_classification = await asyncio.to_thread(_current_classification, message_id)
 
         # Check if re-classification is needed (cost optimization)
         if not force and original_classification:
@@ -173,12 +180,10 @@ async def process_reclassification(
                 new_content,
                 original_classification
             )
-
             if not needs_reclassify:
                 print(f"Minor edit for message {message_id}, skipping re-classification (cost saved)")
                 return
 
-        # Re-classify with Smart Classifier
         print(f"Re-classifying message {message_id} (significant edit detected)")
         classification_data = await classify_with_context(
             text=new_content,
@@ -186,52 +191,13 @@ async def process_reclassification(
             use_cache=True,
             model=OPENAI_MODEL
         )
-
-        if _lock_current_revision(db, message_id) != revision_id:
-            print(f"⚠️  Revision changed for {message_id}, skipping stale re-classification")
-            return
-
-        # Update or create classification
-        if original_classification_obj:
-            # Update existing
-            original_classification_obj.revision_id = uuid.UUID(revision_id)
-            original_classification_obj.intent = classification_data.get("intent", "unknown")
-            original_classification_obj.confidence = int(round((classification_data.get("confidence") or 0) * 100))
-            original_classification_obj.summary = classification_data.get("summary")
-
-            # Delete old tags
-            db.query(ClassificationTag).filter(
-                ClassificationTag.classification_id == original_classification_obj.id
-            ).delete()
-
-        else:
-            # Create new
-            original_classification_obj = Classification(
-                message_id=uuid.UUID(message_id),
-                revision_id=uuid.UUID(revision_id),
-                intent=classification_data.get("intent", "unknown"),
-                confidence=int(round((classification_data.get("confidence") or 0) * 100)),
-                summary=classification_data.get("summary"),
-            )
-            db.add(original_classification_obj)
-            db.flush()
-
-        # Store new tags
-        for tag in classification_data.get("tags", []):
-            tag_obj = ClassificationTag(
-                classification_id=original_classification_obj.id,
-                tag=tag
-            )
-            db.add(tag_obj)
-
-        db.commit()
-        print(f"Re-classification completed for message {message_id}")
-
     except Exception as e:
         print(f"Re-classification error: {e}")
-        db.rollback()
-    finally:
-        db.close()
+        return
+
+    await asyncio.to_thread(
+        _store_classification, message_id, revision_id, classification_data, True, "re-classification"
+    )
 
 
 async def extract_insights_with_gpt(
@@ -1037,12 +1003,10 @@ def restore_message_revision(
     }
 
 
-async def process_edge_building(message_id: str, revision_id: Optional[str] = None):
-    """
-    Background task for building knowledge graph edges after embedding.
+def _build_edges_now(message_id: str, revision_id: Optional[str]) -> bool:
+    """Compute the note's edges and log them; True when the frontend should hear about it.
 
-    Uses KBEdgeBuilder to compute top-K semantic neighbors and create
-    edges with blended weights (70% semantic + 20% tags + 10% conversation).
+    Sync and called through asyncio.to_thread: row lock plus vector search, ~0.6 s.
     """
     from uuid import UUID
     from datetime import datetime
@@ -1056,20 +1020,20 @@ async def process_edge_building(message_id: str, revision_id: Optional[str] = No
 
         if not message:
             print(f"⚠️  Message {message_id} not found, skipping edge building")
-            return
+            return False
 
         if revision_id and str(message.current_revision_id) != revision_id:
             print(f"⚠️  Revision changed for {message_id}, skipping stale edge build")
-            return
+            return False
 
         if message.embedding is None:
             print(f"⚠️  Message {message_id} has no embedding, skipping edge building")
-            return
+            return False
 
         # Build edges using KBEdgeBuilder
         start_time = datetime.now()
         builder = KBEdgeBuilder()
-        edges_created, edges_updated = await builder._compute_edges_for_message(db, message)
+        edges_created, edges_updated = builder._compute_edges_for_message(db, message)
         computation_time_ms = int((datetime.now() - start_time).total_seconds() * 1000)
 
         total_edge_count = edges_created + edges_updated
@@ -1101,22 +1065,66 @@ async def process_edge_building(message_id: str, revision_id: Optional[str] = No
         else:
             print(f"ℹ️  No edges met threshold for {message_id}")
 
-        # Notify frontend that context is ready for this note
-        try:
-            from websocket_manager import ws_manager
-            await ws_manager.broadcast({
-                "type": "context_ready",
-                "note_id": message_id,
-                "session_id": message.session_id,
-            })
-        except Exception as ws_err:
-            print(f"⚠️  WS broadcast failed (non-critical): {ws_err}")
-
+        return True
     except Exception as e:
         print(f"❌ Edge building error for {message_id}: {e}")
         import traceback
         traceback.print_exc()
         db.rollback()
+        return False
+    finally:
+        db.close()
+
+
+async def process_edge_building(message_id: str, revision_id: Optional[str] = None):
+    """
+    Background task for building knowledge graph edges after embedding.
+
+    Uses KBEdgeBuilder to compute top-K semantic neighbors and create
+    edges with blended weights (70% semantic + 20% tags + 10% conversation).
+    """
+    if not await asyncio.to_thread(_build_edges_now, message_id, revision_id):
+        return
+
+    # Notify frontend that context is ready for this note
+    try:
+        from websocket_manager import ws_manager
+        await ws_manager.broadcast({"type": "context_ready", "note_id": message_id})
+    except Exception as ws_err:
+        print(f"⚠️  WS broadcast failed (non-critical): {ws_err}")
+
+
+def _embedding_still_wanted(message_id: str, content: str, revision_id: Optional[str]) -> bool:
+    """Precondition checks on a short-lived session, released BEFORE anything is awaited.
+
+    embed_message() and process_edge_building() each check out their own
+    connection, so holding this one across them needs two connections per task:
+    with the pool at 10+20, a burst of ~15 messages deadlocks the whole API
+    (every task holds one and waits for a second).
+    """
+    from models import SessionLocal
+
+    db = SessionLocal()
+    try:
+        message = db.query(Message).filter(Message.id == uuid.UUID(message_id)).first()
+        if not message:
+            print(f"⚠️  Message {message_id} not found, skipping embedding")
+            return False
+        if revision_id and str(message.current_revision_id) != revision_id:
+            print(f"⚠️  Revision changed for {message_id}, skipping stale embedding")
+            return False
+        # Skip if content changed (user is still editing)
+        if message.content != content:
+            print(f"⚠️  Content changed for {message_id}, skipping embedding (still editing)")
+            return False
+        if not content or len(content.strip()) < 10:
+            print(f"⚠️  Content too short for {message_id}, skipping embedding")
+            return False
+        return True
+    except Exception as e:
+        print(f"❌ Embedding error for {message_id}: {e}")
+        db.rollback()
+        return False
     finally:
         db.close()
 
@@ -1149,48 +1157,15 @@ async def process_embedding_with_debounce(
     4. Context panel now shows related notes!
     """
     from uuid import UUID
-    import asyncio
     from apps.message_intelligence import MessageIntelligenceService
-    from models import SessionLocal
 
     # Wait for user to stop editing
     await asyncio.sleep(delay_seconds)
 
-    # Run the precondition checks on a short-lived session and release its
-    # connection BEFORE awaiting anything. embed_message() and
-    # process_edge_building() each check out their own connection, so holding
-    # this one across them needs two connections per task: with the pool at
-    # 10+20, a burst of ~15 messages deadlocks the whole API (every task holds
-    # one and waits for a second).
     msg_uuid = UUID(message_id)
-    db = SessionLocal()
-    try:
-        # Verify message still exists and content hasn't changed
-        message = db.query(Message).filter(Message.id == msg_uuid).first()
-
-        if not message:
-            print(f"⚠️  Message {message_id} not found, skipping embedding")
-            return
-
-        if revision_id and str(message.current_revision_id) != revision_id:
-            print(f"⚠️  Revision changed for {message_id}, skipping stale embedding")
-            return
-
-        # Skip if content changed (user is still editing)
-        if message.content != content:
-            print(f"⚠️  Content changed for {message_id}, skipping embedding (still editing)")
-            return
-
-        # Skip very short content
-        if not content or len(content.strip()) < 10:
-            print(f"⚠️  Content too short for {message_id}, skipping embedding")
-            return
-    except Exception as e:
-        print(f"❌ Embedding error for {message_id}: {e}")
-        db.rollback()
+    # In a thread, so the blocking reads stay off the event loop.
+    if not await asyncio.to_thread(_embedding_still_wanted, message_id, content, revision_id):
         return
-    finally:
-        db.close()
 
     try:
         # Generate embedding using existing service

@@ -5,6 +5,7 @@ Extends the conversation-level system to provide message-level embeddings and an
 This enables much more granular and accurate semantic search and connections.
 """
 
+import asyncio
 import os
 import logging
 from datetime import datetime
@@ -34,6 +35,55 @@ class MessageIntelligenceService:
     def __init__(self):
         self.openai_client = get_async_openai()
         
+    def _current_revision_row(self, message_id: UUID, revision_id: Optional[UUID]):
+        with engine.connect() as conn:
+            return conn.execute(
+                text("""
+                        SELECT m.id, r.id AS revision_id, r.content, m.role,
+                               m.created_at, r.embedding
+                        FROM messages m
+                        JOIN message_revisions r ON r.id = m.current_revision_id
+                        WHERE m.id = :message_id
+                          AND (
+                              CAST(:revision_id AS UUID) IS NULL
+                              OR r.id = CAST(:revision_id AS UUID)
+                          )
+                    """),
+                {"message_id": message_id, "revision_id": revision_id},
+            ).first()
+
+    def _store_embedding(self, message_id: UUID, embedded_revision_id: UUID, embedding: List[float]) -> None:
+        with engine.connect() as conn:
+            conn.execute(
+                text("""
+                    UPDATE message_revisions r
+                    SET embedding = :embedding,
+                        embedded_at = NOW()
+                    FROM messages m
+                    WHERE r.id = :revision_id
+                      AND m.id = :message_id
+                      AND m.current_revision_id = r.id
+                """),
+                {
+                    "message_id": message_id,
+                    "revision_id": embedded_revision_id,
+                    "embedding": embedding  # pgvector expects raw list, not str()
+                }
+            )
+            conn.execute(
+                text("""
+                    UPDATE messages m
+                    SET embedding = r.embedding,
+                        embedded_at = r.embedded_at
+                    FROM message_revisions r
+                    WHERE m.id = :message_id
+                      AND r.id = :revision_id
+                      AND m.current_revision_id = r.id
+                """),
+                {"message_id": message_id, "revision_id": embedded_revision_id},
+            )
+            conn.commit()
+
     async def embed_message(
         self,
         message_id: UUID,
@@ -51,81 +101,36 @@ class MessageIntelligenceService:
             Dict with success status and embedding info
         """
         try:
-            # Get message content
-            with engine.connect() as conn:
-                result = conn.execute(
-                    text("""
-                        SELECT m.id, r.id AS revision_id, r.content, m.role,
-                               m.created_at, r.embedding
-                        FROM messages m
-                        JOIN message_revisions r ON r.id = m.current_revision_id
-                        WHERE m.id = :message_id
-                          AND (
-                              CAST(:revision_id AS UUID) IS NULL
-                              OR r.id = CAST(:revision_id AS UUID)
-                          )
-                    """),
-                    {"message_id": message_id, "revision_id": revision_id}
-                )
-                
-                row = result.first()
-                if not row:
-                    return {"error": f"Message {message_id} or current revision not found"}
-                
-                # Skip if already embedded and not forcing
-                if row.embedding is not None and not force_reembed:
-                    return {
-                        "message_id": str(message_id),
-                        "revision_id": str(row.revision_id),
-                        "status": "already_embedded",
-                        "embedding_dimensions": len(row.embedding) if row.embedding else 0
-                    }
-                
-                # Only embed substantial content
-                if not row.content or len(row.content.strip()) < 10:
-                    return {"error": "Message content too short to embed"}
-                
-                content = row.content.strip()
-                embedded_revision_id = row.revision_id
-            
+            # The DB reads and writes run in a thread: blocking calls on the event
+            # loop stall every request, and the UPDATE can wait on a save's row lock.
+            row = await asyncio.to_thread(self._current_revision_row, message_id, revision_id)
+            if not row:
+                return {"error": f"Message {message_id} or current revision not found"}
+
+            # Skip if already embedded and not forcing
+            if row.embedding is not None and not force_reembed:
+                return {
+                    "message_id": str(message_id),
+                    "revision_id": str(row.revision_id),
+                    "status": "already_embedded",
+                    "embedding_dimensions": len(row.embedding) if row.embedding else 0
+                }
+
+            # Only embed substantial content
+            if not row.content or len(row.content.strip()) < 10:
+                return {"error": "Message content too short to embed"}
+
+            content = row.content.strip()
+            embedded_revision_id = row.revision_id
+
             # Generate embedding with OpenAI
             embedding = await self._generate_message_embedding(content)
-            
+
             if not embedding:
                 return {"error": "Failed to generate embedding"}
-            
-            # Store embedding in database
-            with engine.connect() as conn:
-                conn.execute(
-                    text("""
-                        UPDATE message_revisions r
-                        SET embedding = :embedding,
-                            embedded_at = NOW()
-                        FROM messages m
-                        WHERE r.id = :revision_id
-                          AND m.id = :message_id
-                          AND m.current_revision_id = r.id
-                    """),
-                    {
-                        "message_id": message_id,
-                        "revision_id": embedded_revision_id,
-                        "embedding": embedding  # pgvector expects raw list, not str()
-                    }
-                )
-                conn.execute(
-                    text("""
-                        UPDATE messages m
-                        SET embedding = r.embedding,
-                            embedded_at = r.embedded_at
-                        FROM message_revisions r
-                        WHERE m.id = :message_id
-                          AND r.id = :revision_id
-                          AND m.current_revision_id = r.id
-                    """),
-                    {"message_id": message_id, "revision_id": embedded_revision_id},
-                )
-                conn.commit()
-            
+
+            await asyncio.to_thread(self._store_embedding, message_id, embedded_revision_id, embedding)
+
             return {
                 "message_id": str(message_id),
                 "revision_id": str(embedded_revision_id),

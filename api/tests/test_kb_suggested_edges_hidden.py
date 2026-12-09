@@ -149,9 +149,7 @@ def test_edge_rebuild_does_not_make_a_dismissed_suggestion_visible(client, llm, 
     decide(client, "dismiss", edge_id)
     (before,) = edges_of(source)
 
-    _, reached = asyncio.run(
-        KBEdgeBuilder()._compute_edges_for_message(db, db.query(Message).get(UUID(source)))
-    )
+    _, reached = KBEdgeBuilder()._compute_edges_for_message(db, db.query(Message).get(UUID(source)))
 
     assert reached == 1  # the builder met the pair, so the upsert ran against the suggested row
     (after,) = edges_of(source)

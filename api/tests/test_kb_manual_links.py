@@ -66,7 +66,7 @@ class TestAutoBuilderGuard:
 
                 source_msg = db.query(Message).filter(Message.id == source_id).first()
                 builder = KBEdgeBuilder()
-                asyncio.run(builder._compute_edges_for_message(db, source_msg))
+                builder._compute_edges_for_message(db, source_msg)
 
                 edge = db.query(KBEdge).filter(
                     KBEdge.source_id == source_id, KBEdge.target_id == target_id

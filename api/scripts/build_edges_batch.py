@@ -61,7 +61,7 @@ async def build_all_edges_in_batches(batch_size=100, force=False):
             print(f"\n📦 Batch {total_stats['batches']}: Processing {len(messages)} messages...")
 
             # Process this batch
-            stats = await builder.build_edges_incremental(db, message_ids=message_ids)
+            stats = builder.build_edges_incremental(db, message_ids=message_ids)
 
             total_stats["messages_processed"] += stats["messages_processed"]
             total_stats["edges_created"] += stats["edges_created"]

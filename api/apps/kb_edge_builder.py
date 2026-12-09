@@ -59,7 +59,7 @@ class KBEdgeBuilder:
         self.min_weight = min_weight
         self._tag_idf_cache: Optional[Dict[str, float]] = None
 
-    async def build_edges_incremental(
+    def build_edges_incremental(
         self,
         db: Session,
         message_ids: Optional[List[UUID]] = None,
@@ -116,7 +116,7 @@ class KBEdgeBuilder:
         for i, message in enumerate(messages_to_process):
             msg_start = time.time()
 
-            edges_created, edges_updated = await self._compute_edges_for_message(db, message)
+            edges_created, edges_updated = self._compute_edges_for_message(db, message)
 
             msg_time_ms = int((time.time() - msg_start) * 1000)
 
@@ -180,7 +180,7 @@ class KBEdgeBuilder:
             )
         ).limit(limit).all()
 
-    async def _compute_edges_for_message(
+    def _compute_edges_for_message(
         self,
         db: Session,
         message: Message
@@ -703,7 +703,7 @@ def get_pending_edge_message_ids(db: Session, limit: int = 100, skip_ids=()) -> 
     """), {"limit": limit, "skip": list(skip_ids)})]
 
 
-async def build_pending_edges(db: Session, builder: "KBEdgeBuilder", failures: Dict[str, int], limit: int = 100) -> int:
+def build_pending_edges(db: Session, builder: "KBEdgeBuilder", failures: Dict[str, int], limit: int = 100) -> int:
     """One pass over the edge queue; returns how many notes got their edges built.
 
     One note per call, so a failing note costs only itself; failures counts attempts per id.
@@ -712,7 +712,7 @@ async def build_pending_edges(db: Session, builder: "KBEdgeBuilder", failures: D
     built = 0
     for message_id in get_pending_edge_message_ids(db, limit=limit, skip_ids=skip):
         try:
-            await builder.build_edges_incremental(db, message_ids=[message_id])
+            builder.build_edges_incremental(db, message_ids=[message_id])
             failures.pop(str(message_id), None)
             built += 1
         except Exception as e:
@@ -736,14 +736,15 @@ async def build_edges_batch(
         await build_edges_batch(force=True)  # Rebuild all
         await build_edges_batch(message_ids=[uuid1, uuid2])  # Specific messages
     """
-    db = next(get_db())
-    builder = KBEdgeBuilder(k=k)
+    def build():
+        db = next(get_db())
+        try:
+            return KBEdgeBuilder(k=k).build_edges_incremental(db, message_ids, force)
+        finally:
+            db.close()
 
-    try:
-        stats = await builder.build_edges_incremental(db, message_ids, force)
-        return stats
-    finally:
-        db.close()
+    # Blocking DB work and row locks: in a thread, never on the event loop.
+    return await asyncio.to_thread(build)
 
 
 if __name__ == "__main__":

@@ -73,7 +73,7 @@ async def embed_with_edge_building(message_id, message_content, service, builder
         # Build edges
         message = db.query(Message).filter(Message.id == message_id).first()
         if message and message.embedding is not None:
-            edges_created, edges_updated = await builder._compute_edges_for_message(db, message)
+            edges_created, edges_updated = builder._compute_edges_for_message(db, message)
             return {
                 "success": True,
                 "status": "embedded",

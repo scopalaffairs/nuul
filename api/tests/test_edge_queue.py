@@ -1,4 +1,3 @@
-import asyncio
 import uuid
 
 import pytest
@@ -51,7 +50,7 @@ def test_a_pass_builds_queued_notes_and_takes_them_off_the_queue(client):
     db = SessionLocal()
     try:
         assert set(ids) <= set(get_pending_edge_message_ids(db, limit=100000))
-        asyncio.run(build_pending_edges(db, KBEdgeBuilder(), {}, limit=100000))
+        build_pending_edges(db, KBEdgeBuilder(), {}, limit=100000)
         assert not set(ids) & set(get_pending_edge_message_ids(db, limit=100000))
     finally:
         db.close()
@@ -67,7 +66,7 @@ def test_a_note_that_keeps_failing_is_skipped_so_the_rest_get_their_turn(client)
     attempts = []
 
     class Builder:
-        async def build_edges_incremental(self, db, message_ids):
+        def build_edges_incremental(self, db, message_ids):
             attempts.extend(message_ids)
             if message_ids[0] == broken:
                 raise RuntimeError("boom")
@@ -76,7 +75,7 @@ def test_a_note_that_keeps_failing_is_skipped_so_the_rest_get_their_turn(client)
     failures = {}
     try:
         for _ in range(EDGE_QUEUE_MAX_FAILURES + 1):
-            asyncio.run(build_pending_edges(db, Builder(), failures, limit=100000))
+            build_pending_edges(db, Builder(), failures, limit=100000)
         assert attempts.count(broken) == EDGE_QUEUE_MAX_FAILURES
         assert attempts.count(ids[1]) == EDGE_QUEUE_MAX_FAILURES + 1
         assert broken not in get_pending_edge_message_ids(db, limit=100000, skip_ids=[str(broken)])
