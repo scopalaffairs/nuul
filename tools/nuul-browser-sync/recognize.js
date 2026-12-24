@@ -8,8 +8,9 @@
   }
   function conversation(value, provider) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-    // Explicitly recognized full-history shapes only. Never capture auth/list responses.
-    if (provider === 'chatgpt' && typeof (value.id || value.conversation_id) === 'string' && value.mapping && typeof value.mapping === 'object' && !Array.isArray(value.mapping)) return value;
+    // Explicitly recognized conversation shapes only; ChatGPT serves long chats in pages (messages + page_info). Never capture auth/list responses.
+    if (provider === 'chatgpt' && typeof (value.id || value.conversation_id) === 'string' &&
+        ((value.mapping && typeof value.mapping === 'object' && !Array.isArray(value.mapping)) || (Array.isArray(value.messages) && value.messages.length))) return value;
     if (provider === 'claude' && typeof value.uuid === 'string' && Array.isArray(value.chat_messages)) return value;
     return null;
   }

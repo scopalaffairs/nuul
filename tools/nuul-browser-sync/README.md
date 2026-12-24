@@ -80,6 +80,14 @@ Fetch `GET /api/conversations/{id}` for the complete messages and compare the
 array length to `message_count`. `scripts.nuul_sync.pull_corpus` implements this
 and refuses a changing inventory that fails to converge within three passes.
 
+## Rejected batches
+
+A batch the server refuses for its content moves to `~/.local/state/nuul-sync/rejected`
+and the queue goes on. After fixing the cause, move the file back to `pending`.
+
+ChatGPT serves long chats in pages: opening one captures the latest turns, scrolling
+up captures the older ones. Replies streamed while you chat arrive on the next load.
+
 ## Pause / removal
 
 Disable capture in the extension popup and unload the user timer with

@@ -5,7 +5,7 @@ import struct
 import sys
 from pathlib import Path
 
-from .client import send
+from .client import Rejected, send
 from .normalize import normalize
 
 MAX_MESSAGE = 64*1024*1024
@@ -58,7 +58,11 @@ def main():
             if provider not in {'chatgpt', 'claude'} or not workspace:
                 raise ValueError('provider/workspace not configured')
             e = normalize(provider, workspace, message['raw'])
-            result = send(e, config['state'])
+            try:
+                result = send(e, config['state'])
+            except Rejected:
+                # Kept in state/rejected; without this the extension would resend it forever and block its queue.
+                result = {'durable': True, 'rejected': True}
             write_message(sys.stdout.buffer, result)
         except Exception as exc:
             write_message(sys.stdout.buffer, {'durable': False, 'error': type(exc).__name__})

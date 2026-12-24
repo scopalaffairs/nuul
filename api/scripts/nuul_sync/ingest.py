@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import sys
+import traceback
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -13,6 +14,9 @@ from contextlib import closing
 
 from .archive import archive, digest
 from .enrich import PATH_TITLED_PROVIDERS, best_candidate, enrich_envelope, resolve_title
+
+
+REJECTED = 65  # sysexits EX_DATAERR
 
 
 def timestamp(value):
@@ -165,13 +169,18 @@ def main():
         print(json.dumps({'durable':False,'error':'maintenance'}))
         raise SystemExit(75)
     stream = gzip.GzipFile(fileobj=sys.stdin.buffer) if args.gzip else sys.stdin.buffer
-    e = json.load(stream)
     from .normalize import upgrade_internal
-    upgrade_internal(e)
     from .media import prepare_media
-    prepare_media(e)
-    with closing(psycopg2.connect(os.environ['DATABASE_URL'])) as conn:
-        result = ingest(conn, e, Path(args.archive_root))
+    try:
+        e = json.load(stream)
+        upgrade_internal(e)
+        prepare_media(e)
+        with closing(psycopg2.connect(os.environ['DATABASE_URL'])) as conn:
+            result = ingest(conn, e, Path(args.archive_root))
+    except (ValueError, psycopg2.DataError):
+        # The batch itself is at fault, so a retry cannot succeed. The client sets it aside on this code.
+        traceback.print_exc()
+        raise SystemExit(REJECTED)
     print(json.dumps(result))
 
 

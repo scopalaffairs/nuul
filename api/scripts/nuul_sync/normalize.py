@@ -112,7 +112,7 @@ def _text(value, unknown):
         return '```json\n' + json.dumps(value, ensure_ascii=False, indent=2) + '\n```'
     if 'parts' in value:
         return _text(value['parts'], unknown)
-    for key in ('text', 'thinking', 'content', 'output', 'summary'):
+    for key in ('text', 'thinking', 'thoughts', 'content', 'output', 'summary'):
         if key in value:
             return _text(value[key], unknown)
     return '```json\n' + json.dumps(value, ensure_ascii=False, indent=2) + '\n```'
@@ -137,13 +137,17 @@ def normalize(provider, workspace, raw, source_id=None):
     if provider == 'chatgpt':
         source_id = raw.get('id') or raw.get('conversation_id') or source_id
         title, created = raw.get('title', ''), raw.get('create_time')
-        if not isinstance(raw.get('mapping'), dict):
-            raise ValueError('ChatGPT full mapping required; previews are not conversations')
-        for nid, node in raw['mapping'].items():
-            m = node.get('message')
+        if isinstance(raw.get('mapping'), dict):
+            nodes = [(nid, node.get('message'), node.get('parent')) for nid, node in raw['mapping'].items()]
+        elif isinstance(raw.get('messages'), list):
+            # Since late 2026 the web app loads a chat in pages of turns; ingest adds each page to the same conversation.
+            nodes = [(f'event:{i}', m, ((m or {}).get('metadata') or {}).get('parent_id')) for i, m in enumerate(raw['messages'])]
+        else:
+            raise ValueError('ChatGPT mapping or messages required; previews are not conversations')
+        for nid, m, parent in nodes:
             if isinstance(m, dict):
                 add(m.get('id') or nid, (m.get('author') or {}).get('role'),
-                    m.get('content'), m.get('create_time'), m, node.get('parent'))
+                    m.get('content'), m.get('create_time'), m, parent)
     elif provider == 'claude':
         source_id = raw.get('uuid') or source_id
         title, created = raw.get('name', ''), raw.get('created_at')

@@ -87,7 +87,7 @@ def classify_kind(provider, raw, role, internal=False):
       1. Claude Code/Cowork event with isSidechain true -> subagent (never human, whatever its content).
       2. internal flag or an api-request-blob event -> internal.
       3. Per provider: Claude Code/Cowork by event type and content blocks, Codex by payload type,
-         everything else (web providers) by role.
+         everything else (web providers) by role; ChatGPT thoughts and tool calls are steps.
     Anything unrecognised is 'system'. Never raises, never returns a kind outside KINDS.
     """
     raw = _dict(raw)
@@ -101,6 +101,11 @@ def classify_kind(provider, raw, role, internal=False):
         return _claude_code_kind(raw, role), None
     if provider == 'codex':
         return _codex_kind(raw), None
+    if provider == 'chatgpt' and role == 'assistant':
+        if _dict(raw.get('content')).get('content_type') in ('thoughts', 'reasoning_recap'):
+            return 'thinking', None
+        if raw.get('recipient') not in (None, 'all'):
+            return 'tool_call', None
     if role == 'user':
         return 'human', None
     return ('assistant' if role == 'assistant' else 'system'), None

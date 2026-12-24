@@ -4,12 +4,18 @@ Needs the scratch DB, see scripts/pi-pytest.sh. Rows are seeded through ingest()
 """
 import copy
 import hashlib
+import io
 import json
+import sys
 from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
 
 from scripts.nuul_sync.archive import encoded
 from scripts.nuul_sync.enrich import enrich_envelope
 from scripts.nuul_sync.ingest import advisory_key, ingest
+from scripts.nuul_sync.ingest import main as ingest_cli
 
 CWD = "/work/site"
 SID = "sess-1"
@@ -368,6 +374,47 @@ def test_web_provider_keeps_its_own_title_and_gets_no_provenance(db, archive_roo
     assert "nuul_title" not in meta
     # Kind follows the role for web providers, as classify_kind does for them everywhere.
     assert kinds(db) == {"m0": "human", "m1": "assistant", "m2": "system", "m3": "human"}
+
+
+def chatgpt_page(*messages):
+    return {"conversation_id": "conv-1", "title": "Titel", "create_time": 1_700_000_000.0, "messages": list(messages),
+            "page_info": {"has_previous_page": True}}
+
+
+def chatgpt_message(n, role, content, **extra):
+    return {"id": f"m{n}", "author": {"role": role}, "create_time": 1_700_000_000.0 + n, "content": content,
+            "recipient": "all", "metadata": {"parent_id": f"m{n - 1}"}, **extra}
+
+
+def test_chatgpt_pages_land_in_one_conversation_and_steps_are_no_prose(db, archive_root, make_envelope):
+    def text(t):
+        return {"content_type": "text", "parts": [t]}
+    latest = chatgpt_page(
+        chatgpt_message(3, "user", text("Und dann?")),
+        chatgpt_message(4, "assistant", {"content_type": "thoughts", "thoughts": [{"summary": "S", "content": "Ich denke"}]}),
+        chatgpt_message(5, "assistant", text("suche"), recipient="web.run"),
+        chatgpt_message(6, "assistant", text("So.")))
+    older = chatgpt_page(chatgpt_message(1, "user", text("Hallo")), chatgpt_message(2, "assistant", text("Hi")))
+
+    ingest(db, make_envelope("chatgpt", latest), archive_root)
+    assert ingest(db, make_envelope("chatgpt", older), archive_root)["inserted"] == 2
+
+    with db.cursor() as c:
+        c.execute("SELECT count(*) FROM conversations")
+        assert c.fetchone()[0] == 1
+        c.execute("SELECT content FROM messages ORDER BY created_at")
+        assert [r[0] for r in c.fetchall()] == ["Hallo", "Hi", "Und dann?", "Ich denke", "suche", "So."]
+    assert kinds(db) == {"m1": "human", "m2": "assistant", "m3": "human", "m4": "thinking", "m5": "tool_call", "m6": "assistant"}
+
+
+def test_cli_exits_65_when_the_batch_itself_is_bad(db, archive_root, make_envelope, monkeypatch):
+    envelope = make_envelope("chatgpt", chatgpt_page(chatgpt_message(1, "user", "Hallo")))
+    envelope["messages"] *= 2
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(buffer=io.BytesIO(json.dumps(envelope).encode())))
+    monkeypatch.setattr(sys, "argv", ["ingest", "--archive-root", str(archive_root)])
+    with pytest.raises(SystemExit) as stopped:
+        ingest_cli()
+    assert stopped.value.code == 65
 
 
 def test_web_provider_adoption_keeps_the_legacy_title(db, archive_root, make_envelope):

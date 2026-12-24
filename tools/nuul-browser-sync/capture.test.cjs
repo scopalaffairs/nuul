@@ -10,6 +10,8 @@ test('only own provider origins and full conversation shapes are accepted', () =
   assert.equal(allowedSource('https://chatgpt.com.evil.example/c/abc'),null);
   assert.equal(allowedSource('https://claude.ai/chat/abc'),'claude');
   assert.equal(conversation({id:'c1',mapping:{a:{message:null}}},'chatgpt').id,'c1');
+  assert.equal(conversation({conversation_id:'c3',messages:[{id:'m1'}],page_info:{}},'chatgpt').conversation_id,'c3');
+  assert.equal(conversation({conversation_id:'c3',messages:[]},'chatgpt'),null);
   assert.equal(conversation({uuid:'c2',chat_messages:[]},'claude').uuid,'c2');
 });
 test('provider shape cannot cross origins', () => {

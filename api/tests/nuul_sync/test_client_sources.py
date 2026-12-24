@@ -1,4 +1,4 @@
-"""The Mac client finds Codex sessions before and after Codex compresses them. Needs no database."""
+"""The Mac client: which sessions it finds and how its queue treats a rejected batch. Needs no database."""
 import json
 import os
 import shutil
@@ -47,3 +47,25 @@ def test_compressed_sessions_sync_once_and_newest_first(tmp_path, monkeypatch, c
     assert client.main() == 0
     assert len(sent) == 2
     assert json.loads(capsys.readouterr().out.splitlines()[-1])["unchanged_files"] == 2
+
+
+def test_rejected_batch_is_set_aside_and_the_queue_goes_on(tmp_path):
+    def envelope(sid):
+        return {"provider": "codex", "workspace": "w", "source_id": sid, "messages": []}
+
+    sent = []
+
+    def transport(path):
+        e = json.loads(path.read_text())
+        sent.append(e["source_id"])
+        if e["source_id"] == "bad":
+            raise client.Rejected("no")
+        return {"durable": True, "source_key": client.digest([e["provider"], e["workspace"], e["source_id"]])}
+
+    for _ in range(2):  # the second attempt is refused without sending it again
+        with pytest.raises(client.Rejected):
+            client.send(envelope("bad"), tmp_path, transport)
+    assert client.send(envelope("good"), tmp_path, transport)["durable"]
+    assert sent == ["bad", "good"]
+    assert len(list((tmp_path / "rejected").iterdir())) == 1
+    assert not list((tmp_path / "pending").iterdir())

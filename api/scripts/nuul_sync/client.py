@@ -18,11 +18,17 @@ from .normalize import normalize, read_jsonl
 REMOTE_COMMAND = 'docker exec -i api python -m scripts.nuul_sync.ingest --gzip'
 
 
+class Rejected(ValueError):
+    """The server refused this batch for its content; it is kept in state/rejected and not retried."""
+
+
 def ssh_transport(path, host='scopallab'):
     if host.startswith('-') or not all(c.isalnum() or c in '.-@_' for c in host):
         raise ValueError('invalid SSH host')
     result = subprocess.run(['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', host, REMOTE_COMMAND],
                             input=gzip.compress(Path(path).read_bytes()), capture_output=True, timeout=600)
+    if result.returncode == 65:  # ingest.REJECTED
+        raise Rejected('batch rejected by server')
     if result.returncode:
         # Never echo arbitrary remote output, which could contain source content.
         raise RuntimeError(f'SSH ingestion failed (exit {result.returncode})')
@@ -40,9 +46,11 @@ def send(envelope, state, transport=ssh_transport):
     path = pending/(sha+'.json')
     with (state/'send.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        if not path.exists() and not (receipts/(sha+'.json')).exists():
+        if not path.exists() and not (state/'rejected'/path.name).exists() and not (receipts/(sha+'.json')).exists():
             os.link(state/'objects'/relative, path)
         _drain(state, transport)
+        if (state/'rejected'/path.name).exists():
+            raise Rejected('batch rejected by server')
         return json.loads((receipts/(sha+'.json')).read_text())
 
 
@@ -52,7 +60,13 @@ def _drain(state, transport):
     paths = sorted((state/'pending').glob('*.json'), key=lambda p:p.stat().st_mtime_ns)
     for path in paths:
         e = json.loads(path.read_text())
-        result = transport(path)
+        try:
+            result = transport(path)
+        except Rejected:
+            # One bad batch must not hold up everything queued behind it.
+            (state/'rejected').mkdir(exist_ok=True, mode=0o700)
+            path.replace(state/'rejected'/path.name)
+            continue
         expected = digest([e['provider'],e['workspace'],e['source_id']])
         if result.get('durable') is not True or result.get('source_key') != expected:
             raise ValueError('invalid durable acknowledgement')
