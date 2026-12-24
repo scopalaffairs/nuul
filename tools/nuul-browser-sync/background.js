@@ -1,4 +1,4 @@
-importScripts('queue.cjs');
+importScripts('queue.js');
 function database() {
   return new Promise((resolve,reject) => {
     const req = indexedDB.open('nuul-sync',2);

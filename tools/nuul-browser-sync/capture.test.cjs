@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {conversation,allowedSource} = require('./recognize.cjs');
+const {conversation,allowedSource} = require('./recognize.js');
 test('rejects auth and unrelated responses', () => {
   assert.equal(conversation({accessToken:'secret'},'chatgpt'),null);
   assert.equal(conversation({items:[{id:'x',title:'preview'}]},'chatgpt'),null);
@@ -18,7 +18,7 @@ test('provider shape cannot cross origins', () => {
 const vm = require('node:vm');
 const fs = require('node:fs');
 test('offline replay uses persisted capture sequence instead of hash order', () => {
-  const {orderedCaptures} = require('./queue.cjs');
+  const {orderedCaptures} = require('./queue.js');
   const rows=[{id:'000',sequence:2,value:'new'},{id:'zzz',sequence:1,value:'old'}];
   assert.deepEqual(orderedCaptures(rows).map(x=>x.value),['old','new']);
 });
@@ -26,8 +26,16 @@ test('content collector reports rejected durable-queue acknowledgement', async (
   let listener, saved;
   const win={addEventListener:(name,handler)=>listener=handler};
   const context={window:win,location:{origin:'https://chatgpt.com',href:'https://chatgpt.com/c/c1'},
-    NuulRecognize:require('./recognize.cjs'), chrome:{storage:{local:{get:async()=>({enabled:true}),set:async value=>saved=value}},runtime:{sendMessage:async()=>({queued:false})}}};
+    NuulRecognize:require('./recognize.js'), chrome:{storage:{local:{get:async()=>({enabled:true}),set:async value=>saved=value}},runtime:{sendMessage:async()=>({queued:false})}}};
   vm.runInNewContext(fs.readFileSync(__dirname+'/content.js','utf8'),context);
   await listener({source:win,origin:'https://chatgpt.com',data:{nuulSync:1,json:JSON.stringify({provider:'chatgpt',raw:{id:'c1',mapping:{}}})}});
   assert.equal(saved.lastStatus,'capture-failed; retry needed');
+});
+
+test('every script the manifest and worker load ends in .js; Chromium silently drops others', () => {
+  const manifest = require('./manifest.json');
+  const worker = require('fs').readFileSync(__dirname+'/'+manifest.background.service_worker,'utf8');
+  const imported = [...worker.matchAll(/importScripts\('([^']+)'\)/g)].map(m=>m[1]);
+  const files = [manifest.background.service_worker,...imported,...manifest.content_scripts.flatMap(c=>c.js)];
+  assert.deepEqual(files.filter(f=>!f.endsWith('.js')),[]);
 });

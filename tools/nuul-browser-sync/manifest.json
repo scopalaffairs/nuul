@@ -22,7 +22,7 @@
         "https://claude.ai/*"
       ],
       "js": [
-        "recognize.cjs",
+        "recognize.js",
         "capture.js"
       ],
       "run_at": "document_start",
@@ -34,7 +34,7 @@
         "https://claude.ai/*"
       ],
       "js": [
-        "recognize.cjs",
+        "recognize.js",
         "content.js"
       ],
       "run_at": "document_start",
