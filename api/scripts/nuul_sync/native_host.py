@@ -3,6 +3,7 @@ import json
 import os
 import struct
 import sys
+import traceback
 from pathlib import Path
 
 from .client import Rejected, send
@@ -65,6 +66,7 @@ def main():
                 result = {'durable': True, 'rejected': True}
             write_message(sys.stdout.buffer, result)
         except Exception as exc:
+            traceback.print_exc()  # the wrapper sends stderr to native-host.log; the browser only sees the type
             write_message(sys.stdout.buffer, {'durable': False, 'error': type(exc).__name__})
 
 

@@ -17,4 +17,4 @@
   const api = {allowedSource, conversation};
   if (typeof module !== 'undefined') module.exports = api;
   else root.NuulRecognize = api;
-})(typeof window === 'undefined' ? {} : window);
+})(typeof self === 'undefined' ? {} : self);

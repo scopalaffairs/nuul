@@ -28,7 +28,7 @@ test('content collector reports rejected durable-queue acknowledgement', async (
   let listener, saved;
   const win={addEventListener:(name,handler)=>listener=handler};
   const context={window:win,location:{origin:'https://chatgpt.com',href:'https://chatgpt.com/c/c1'},
-    NuulRecognize:require('./recognize.js'), chrome:{storage:{local:{get:async()=>({enabled:true}),set:async value=>saved=value}},runtime:{sendMessage:async()=>({queued:false})}}};
+    chrome:{storage:{local:{get:async()=>({enabled:true}),set:async value=>saved=value}},runtime:{sendMessage:async()=>({queued:false})}}};
   vm.runInNewContext(fs.readFileSync(__dirname+'/content.js','utf8'),context);
   await listener({source:win,origin:'https://chatgpt.com',data:{nuulSync:1,json:JSON.stringify({provider:'chatgpt',raw:{id:'c1',mapping:{}}})}});
   assert.equal(saved.lastStatus,'capture-failed; retry needed');
@@ -40,4 +40,9 @@ test('every script the manifest and worker load ends in .js; Chromium silently d
   const imported = [...worker.matchAll(/importScripts\('([^']+)'\)/g)].map(m=>m[1]);
   const files = [manifest.background.service_worker,...imported,...manifest.content_scripts.flatMap(c=>c.js)];
   assert.deepEqual(files.filter(f=>!f.endsWith('.js')),[]);
+});
+
+test('no script is listed for two worlds; Chromium injects it into the first one only', () => {
+  const files = require('./manifest.json').content_scripts.flatMap(c=>c.js);
+  assert.deepEqual(files,[...new Set(files)]);
 });

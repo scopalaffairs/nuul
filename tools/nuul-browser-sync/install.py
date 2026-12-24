@@ -38,9 +38,10 @@ def main():
     (root/'config.json').write_text(json.dumps(config,indent=2)+'\n')
     (root/'config.json').chmod(0o600)
     wrapper = root/'native-host'
-    wrapper.write_text('#!/bin/sh\nexport PYTHONPATH='+shlex.quote(str(root))+'\nexport NUUL_SYNC_CONFIG='+shlex.quote(str(root/'config.json'))+'\nexec '+shlex.quote(sys.executable)+' -m scripts.nuul_sync.native_host "$@"\n')
+    wrapper.write_text('#!/bin/sh\nexport PYTHONPATH='+shlex.quote(str(root))+'\nexport NUUL_SYNC_CONFIG='+shlex.quote(str(root/'config.json'))+'\nexec '+shlex.quote(sys.executable)+' -m scripts.nuul_sync.native_host "$@" 2>>'+shlex.quote(str(state/'native-host.log'))+'\n')
     wrapper.chmod(0o700)
-    native = home/'Library/Application Support/BraveSoftware/Brave-Browser/NativeMessagingHosts'
+    # Brave on macOS looks up native hosts in Chrome's folder, not its own.
+    native = home/'Library/Application Support/Google/Chrome/NativeMessagingHosts'
     native.mkdir(parents=True,exist_ok=True)
     host_manifest = native/'com.scopal.nuul_sync.json'
     if host_manifest.exists():

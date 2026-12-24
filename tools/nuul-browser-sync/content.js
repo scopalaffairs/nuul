@@ -9,8 +9,6 @@ window.addEventListener('message', async event => {
   if (typeof event.data.json !== 'string' || event.data.json.length >32*1024*1024) return;
   try {
     const value = JSON.parse(event.data.json);
-    const provider = NuulRecognize.allowedSource(location.href);
-    if (value.provider !== provider || !NuulRecognize.conversation(value.raw,provider)) return;
     const acknowledgement = await chrome.runtime.sendMessage({type:'capture', value});
     if (acknowledgement?.queued !== true) throw new Error('queue rejected capture');
   } catch {

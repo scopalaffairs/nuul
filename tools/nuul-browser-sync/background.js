@@ -1,4 +1,5 @@
 importScripts('queue.js');
+importScripts('recognize.js');
 function database() {
   return new Promise((resolve,reject) => {
     const req = indexedDB.open('nuul-sync',2);
@@ -65,9 +66,9 @@ async function drain() {
 chrome.runtime.onMessage.addListener((message,sender,respond) => {
   (async () => {
     if (message.type !== 'capture' || !sender.tab || !sender.url) throw new Error('invalid-source');
-    const host = new URL(sender.url).hostname;
-    if ((host !== 'chatgpt.com' || message.value.provider !== 'chatgpt') &&
-        (host !== 'claude.ai' || message.value.provider !== 'claude')) throw new Error('invalid-origin');
+    const provider = NuulRecognize.allowedSource(sender.url);
+    if (!provider || message.value.provider !== provider) throw new Error('invalid-origin');
+    if (!NuulRecognize.conversation(message.value.raw,provider)) throw new Error('unrecognized-shape');
     const data = new TextEncoder().encode(JSON.stringify(message.value));
     if (data.byteLength >48*1024*1024) throw new Error('too-large');
     const hash = await crypto.subtle.digest('SHA-256',data);
