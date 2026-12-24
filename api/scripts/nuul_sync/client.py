@@ -100,15 +100,19 @@ def sources(home):
         for r in json.loads(p.read_text()).get('records', []):
             if Path(r['source_path']).is_file():
                 mirrored.add(r['imported_thread_id'])
+    found = []
     for provider, root in (
         ('codex', home/'.codex/sessions'),
         ('claude_code', home/'.claude/projects'),
         ('claude_cowork', home/'Library/Application Support/Claude/local-agent-mode-sessions'),
     ):
-        for path in sorted(root.rglob('*.jsonl')):
+        # Codex compresses older sessions in place to .jsonl.zst.
+        for path in [*root.rglob('*.jsonl'), *root.rglob('*.jsonl.zst')]:
             if provider == 'codex' and any(sid in path.name for sid in mirrored):
                 continue
-            yield provider, path
+            found.append((provider, path))
+    # Newest first, so a backlog never holds up today's sessions.
+    yield from sorted(found, key=lambda s: s[1].stat().st_mtime_ns, reverse=True)
 
 
 def artifact_envelopes(home):
@@ -194,11 +198,13 @@ def main():
         for provider, path in sources(args.home):
             stat = path.stat()
             fingerprint = [stat.st_size, stat.st_mtime_ns]
-            if done.get(str(path)) == fingerprint:
+            # Compressing keeps the mtime but not the size, so the mtime alone tells whether a session changed.
+            key = str(path).removesuffix('.zst')
+            if key in done and done[key][1] == stat.st_mtime_ns:
                 stats['unchanged_files'] += 1; continue
             try:
                 raw = read_jsonl(path)
-                e = normalize(provider, 'local:'+socket.gethostname(), raw, source_id=path.stem)
+                e = normalize(provider, 'local:'+socket.gethostname(), raw, source_id=Path(key).stem)
                 if not e['messages']:
                     continue
                 materialize_assets(e, [args.home/'.codex', args.home/'.claude', path.parent])
@@ -209,7 +215,7 @@ def main():
                     stats['messages'] += result['inserted']
                     stats['conflicts'] += result['conflicts']
                     stats['imported'] += 1
-                    done[str(path)] = fingerprint
+                    done[key] = fingerprint
                     temporary = checkpoint.with_suffix('.tmp')
                     temporary.write_bytes(encoded(done)); temporary.chmod(0o600)
                     temporary.replace(checkpoint)

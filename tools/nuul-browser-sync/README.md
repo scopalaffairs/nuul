@@ -5,7 +5,8 @@ model calls and does not re-enable paused embedding/graph jobs.
 
 ## Current capability boundary
 
-- Local Codex, Claude Code and Claude Cowork JSONL files: raw source archive,
+- Local Codex, Claude Code and Claude Cowork JSONL files, including the
+  `.jsonl.zst` files Codex compresses older sessions to (needs the `zstd` CLI): raw source archive,
   stable message identities, tool calls/results, idempotent updates and local-edit
   conflict protection. Unrecognized events remain archived and flagged.
 - Codex generated images: original files in a provenance-labelled gallery;

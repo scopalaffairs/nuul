@@ -320,6 +320,20 @@ def test_archive_bytes_are_not_enriched(db, archive_root, make_envelope):
     assert "nuul_title" not in archived and "kinds" not in archived and "candidates" not in archived
 
 
+def test_nul_bytes_are_dropped_from_the_row_and_kept_in_the_archive(db, archive_root, make_envelope):
+    envelope = make_envelope("claude_code", [user("u1", "vor\x00nach", "2026-12-15T13:00:00Z")], source_id=SID)
+
+    receipt = ingest(db, envelope, archive_root)
+
+    assert receipt["durable"] and receipt["inserted"] == 1
+    with db.cursor() as c:
+        c.execute("SELECT content FROM messages")
+        assert c.fetchall() == [("vornach",)]
+    archived = json.loads((Path(archive_root) / receipt["archive"]).read_bytes())
+    assert archived["messages"][0]["content"] == "vor\x00nach"
+    assert counts(ingest(db, envelope, archive_root)) == counts({"inserted": 0, "updated": 0, "unchanged": 1, "conflicts": 0})
+
+
 # --- web providers ---------------------------------------------------------------------------
 
 def chatgpt_raw(title, *messages):

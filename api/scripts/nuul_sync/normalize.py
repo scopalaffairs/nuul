@@ -1,5 +1,9 @@
 """Pure adapters. Raw events survive even when their presentation is unknown."""
+import io
 import json
+import os
+import shutil
+import subprocess
 from pathlib import Path
 
 from .archive import digest
@@ -34,9 +38,17 @@ def upgrade_internal(envelope):
     return envelope
 
 
+def _open_jsonl(path):
+    if path.suffix != '.zst':
+        return path.open('rb')
+    # launchd starts the client without Homebrew on PATH.
+    zstd = shutil.which('zstd', path=os.environ.get('PATH', '') + ':/opt/homebrew/bin:/usr/local/bin') or 'zstd'
+    return io.BytesIO(subprocess.run([zstd, '-dcq', str(path)], check=True, capture_output=True).stdout)
+
+
 def read_jsonl(path):
     out = []
-    with Path(path).open(encoding='utf-8') as f:
+    with _open_jsonl(Path(path)) as f:
         for number, line in enumerate(f, 1):
             if not line.strip():
                 continue

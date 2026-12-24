@@ -23,6 +23,11 @@ def timestamp(value):
     return datetime.now(timezone.utc)
 
 
+def storable(content):
+    """Content as the messages table holds it. Postgres text cannot store NUL; the archive keeps the original."""
+    return content.replace('\r\n', '\n').replace('\r', '\n').replace('\x00', '')
+
+
 def content_hash(content):
     return hashlib.sha256(content.replace('\r\n', '\n').replace('\r', '\n').encode()).hexdigest()
 
@@ -91,10 +96,10 @@ def ingest(conn, envelope, archive_root):
             c.execute('SELECT id,content,meta,current_revision_id,role FROM messages WHERE conversation_id=%s FOR UPDATE', (cid,))
             existing = c.fetchall()
             scoped = {r[2]['nuul_sync']['source_id']: r for r in existing if (r[2] or {}).get('nuul_sync', {}).get('source_key') == key}
-            source_text_counts = Counter((m['role'],m['content'].replace('\r\n','\n').replace('\r','\n')) for m in e['messages'])
+            source_text_counts = Counter((m['role'],storable(m['content'])) for m in e['messages'])
             new_records = []
             for m in e['messages']:
-                text = m['content'].replace('\r\n', '\n').replace('\r', '\n')
+                text = storable(m['content'])
                 sha = content_hash(text)
                 metadata = {'source_key': key, 'source_id': m['source_id'], 'content_hash': sha,
                             'archive': path, 'order': m['order'], 'parent_id': m.get('parent_id'),
