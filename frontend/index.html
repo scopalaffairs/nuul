@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="de">
+
+<head>
+  <script>
+    (function () {
+      var t = localStorage.getItem('agentic_theme');
+      if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Nuul - Focus Writer</title>
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <link rel="preload" href="/fonts/NeueHaasGroteskDisplayPro55Roman.woff2" as="font" type="font/woff2" crossorigin>
+
+  <!-- Installed-app metadata. iOS ignores the manifest's display/theme fields,
+       so the same intent has to be stated twice. "black-translucent" lets the
+       app paint under the status bar, which only looks right because the
+       safe-area insets are already in place (tokens.css: --safe-t/r/b/l). -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Nuul">
+  <meta name="theme-color" content="#f3f1eb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#18181b" media="(prefers-color-scheme: dark)">
+
+  <!-- Icons are a local SVG sprite (src/assets/icons.js), not a CDN stylesheet.
+       The Font Awesome <link> that stood here was render-blocking, unreachable
+       on a Tailscale network with no internet route, and unfetchable from a
+       precached offline shell. -->
+
+  <!-- Styles -->
+  <link rel="stylesheet" href="./src/styles/tokens.css">
+  <link rel="stylesheet" href="./src/styles/main.css">
+  <link rel="stylesheet" href="./src/styles/shell.css">
+  <link rel="stylesheet" href="./src/styles/focus-writer.css">
+  <link rel="stylesheet" href="./src/styles/work-binder.css">
+  <link rel="stylesheet" href="./src/styles/context-panel.css">
+  <link rel="stylesheet" href="./src/styles/conversations.css">
+  <link rel="stylesheet" href="./src/styles/tiptap-extensions.css">
+  <link rel="stylesheet" href="./src/styles/drawing-modal.css">
+  <link rel="stylesheet" href="./src/styles/file-upload-modal.css">
+  <link rel="stylesheet" href="./src/styles/toast.css">
+</head>
+
+<body>
+  <!-- data-view-active is a debug/test hook, not layout state: _setView writes
+       the active workspace id here and nothing — no CSS rule, no JS branch —
+       reads it back. It exists so the current workspace is legible in DevTools
+       and to an end-to-end driver without reaching into app internals.
+       Deliberately kept write-only; view-pane-contract.test.js fails if a
+       stylesheet starts selecting on it. The seed value below duplicates
+       WORKSPACES[0].id — the one literal that could not be replaced with a
+       registry read the way AppShell's was, because HTML cannot import. It is
+       overwritten by the first _setView and is only ever read by a human, so
+       a stale value here misleads a reader rather than breaking the app. -->
+  <div class="app-container" data-view-active="editor">
+    <header class="app-header" id="appHeader"></header>
+
+    <div class="editor-area">
+      <!-- Every workspace mounts into this one host and is shown by the
+           `is-active` class. There is no per-workspace container and no
+           per-id CSS rule, which is what lets a new workspace be a registry
+           descriptor plus a class and nothing else. -->
+      <div id="workspace-host">
+        <div class="workspace is-active" id="ws-editor"></div>
+      </div>
+      <!-- Kontext is a panel, not a workspace: an instrument that lies over
+           whichever workspace is current, driven by data-panel-open. -->
+      <div id="context-panel-container"></div>
+    </div>
+
+    <nav class="bottom-nav" id="bottomNav"></nav>
+  </div>
+
+  <script type="module" src="./src/main-focus.js"></script>
+</body>
+
+</html>

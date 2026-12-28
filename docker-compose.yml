@@ -1,0 +1,185 @@
+
+services:
+
+  api:
+    container_name: api
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    # No --reload (the Dockerfile CMD has it): WatchFiles restarts uvicorn on any
+    # change under the bind-mounted ./api and cancels in-flight background tasks
+    # (embeddings, edge building).
+    command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./api:/app
+      - ./volumes/media:/media_storage
+      - ./volumes/clustering_cache:/app/data  # Persistent clustering cache
+      # Optional bridge for reading an external TiddlyWiki image folder (see
+      # "External media" in README). Defaults to an empty local folder; point
+      # EXTERNAL_MEDIA_DIR at your own TiddlyWiki images dir to use it.
+      - ${EXTERNAL_MEDIA_DIR:-./volumes/external_media}:/app/external_media:ro
+      - ./volumes/tus-uploads:/tus_uploads
+    env_file:
+      - ./api/.env
+    environment:
+      # Core Application
+      - PYTHONPATH=/app
+      - ENVIRONMENT=${ENVIRONMENT:-development}
+      - DEBUG=${DEBUG:-true}
+
+      # Database
+      - DATABASE_URL=postgresql://agent:secret@postgres:5432/agentic
+      - DB_POOL_SIZE=${DB_POOL_SIZE:-10}
+      - DB_MAX_OVERFLOW=${DB_MAX_OVERFLOW:-20}
+      - DB_POOL_TIMEOUT=${DB_POOL_TIMEOUT:-30}
+      - DB_ECHO=${DB_ECHO:-false}
+
+      # AI Services
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4.1-mini}
+
+      # Media
+      - MEDIA_STORAGE_PATH=/media_storage
+      # Drop GPSInfo from the EXIF metadata recorded for an image. Default on:
+      # photographs carry the coordinates they were taken at, and this is a
+      # personal KB. The original file is always stored byte-for-byte — this
+      # governs the recorded metadata, not the bytes.
+      - STRIP_EXIF=${STRIP_EXIF:-true}
+
+      # API Settings
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:5173}
+      # Monthly OpenAI embedding spend cap (infrastructure/external_apis/embedding_budget.py).
+      # FX 1.0 counts USD as EUR on purpose (conservative); raise to ~1.1 for a tighter estimate.
+      - EMBEDDING_BUDGET_EUR=${EMBEDDING_BUDGET_EUR:-10}
+      - EMBEDDING_USD_PER_EUR=${EMBEDDING_USD_PER_EUR:-1.0}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - agentic-network
+
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+        reservations:
+          memory: 2G
+    # Shared memory für PyTorch
+    shm_size: 1gb
+    restart: unless-stopped
+
+  tusd:
+    image: tusproject/tusd:v2.10.1
+    container_name: tusd
+    command:
+      - -hooks-http=http://api:8000/api/uploads/tus-hook
+      - -hooks-enabled-events=pre-create,post-finish
+      - -upload-dir=/data
+      # There is no -expire-in-seconds (or any TTL/cleanup) flag for tusd
+      # v2.4.0's local filestore backend — confirmed against this exact
+      # image's full --help output, not just this one flag. A flag by that
+      # name was in an earlier draft of this file and crash-looped the
+      # container ("flag provided but not defined") the first time this
+      # config actually ran. Abandoned (never-finished) uploads therefore
+      # persist in ./volumes/tus-uploads indefinitely — Task 8's own
+      # cleanup only deletes a file after its job reaches completed/failed,
+      # which never happens for an upload that's simply dropped mid-transfer.
+      # Not a functional blocker; a real, minor operational gap to revisit
+      # (e.g. a cron sweep by mtime) if abandoned uploads start accumulating.
+      # Reverse-proxied under the frontend's nginx at this same path
+      # (frontend/nginx.conf) so browsers never need a second port —
+      # base-path must match exactly, or tusd's self-generated Location
+      # headers point at a path nginx isn't proxying.
+      - -base-path=/api/uploads/tus/
+      - -behind-proxy=true
+      # tusd's own image defaults to :8080 (see its Dockerfile's
+      # ExposedPorts) — without this flag the container never listens on
+      # :1080 at all, so the "ports:" mapping below silently maps to
+      # nothing. Verified live: omitting -port here reproduces a bare
+      # connection failure against 127.0.0.1:1090 (curl exit 56, no
+      # response); adding it returns a real 201 Created.
+      - -port=1080
+    ports:
+      - "127.0.0.1:1090:1080"
+    volumes:
+      - ./volumes/tus-uploads:/data
+    depends_on:
+      - api
+    networks:
+      - agentic-network
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "127.0.0.1:5173:80"  # nginx serving the production build
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - agentic-network
+
+  adminer:
+    image: adminer
+    container_name: agentic-adminer
+    ports:
+      - "127.0.0.1:8080:8080"
+    networks:
+      - agentic-network
+
+  postgres:
+    image: pgvector/pgvector:pg15
+    container_name: agentic-postgres
+    environment:
+      POSTGRES_DB: agentic
+      POSTGRES_USER: agent
+      POSTGRES_PASSWORD: secret
+    volumes:
+      - ./volumes/pgdata:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agent -d agentic"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - agentic-network
+
+  pg_backup:
+    image: prodrigestivill/postgres-backup-local:15
+    container_name: agentic-pg-backup
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: agentic
+      POSTGRES_USER: agent
+      POSTGRES_PASSWORD: secret
+
+      # z.B. alle 6 Stunden (00:17, 06:17, 12:17, 18:17)
+      SCHEDULE: "17 */6 * * *"
+
+      # Rotation
+      BACKUP_KEEP_DAYS: 14
+      BACKUP_KEEP_WEEKS: 1
+      BACKUP_KEEP_MONTHS: 1
+
+      # Custom Format (pg_restore)
+      POSTGRES_EXTRA_OPTS: "--format=custom"
+    volumes:
+      - ./volumes/backups/postgres:/backups
+    networks:
+      - agentic-network
+    restart: unless-stopped
+
+
+networks:
+  agentic-network:

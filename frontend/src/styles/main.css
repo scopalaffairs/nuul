@@ -1,0 +1,349 @@
+/* =============================================================================
+   AGENTIC UI - MAIN STYLESHEET
+   Minimalist Design System for Knowledge Portal
+   ============================================================================= */
+
+/* Color tokens, dark-mode overrides and mobile-first foundation tokens
+   moved to tokens.css (linked before this file in index.html). */
+
+/* Reset & Base Styles */
+*,
+*::before,
+*::after {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--primary-dark);
+}
+
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
+  letter-spacing: inherit;
+}
+
+/* Arial and Georgia have no semibold, and a heading's default bold is the one weight the UI keeps out. */
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-weight: 400;
+}
+
+body {
+  font-family: var(--font-ui);
+  letter-spacing: var(--tracking-ui);
+  color: var(--text-primary);
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* The one bar under the app header (Graph, Timeline, Canvas, Writer). Its edges
+   match .app-header's padding, which drops the safe-area insets from 1024px up. */
+:root {
+  --workspace-edge-l: calc(0.75rem + var(--safe-l));
+  --workspace-edge-r: calc(0.75rem + var(--safe-r));
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --workspace-edge-l: 1.5rem;
+    --workspace-edge-r: 1.5rem;
+  }
+}
+
+.workspace-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 3.25rem;
+  padding: 0 var(--workspace-edge-r) 0 var(--workspace-edge-l);
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.workspace-bar-title {
+  min-width: 0;
+  font-size: var(--text-body);
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.workspace-bar-sub {
+  margin-left: 10px;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+/* Geometric Background Pattern */
+body::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background-image: radial-gradient(
+      circle at 25% 25%,
+      rgba(var(--accent-rgb), 0.05) 0%,
+      transparent 50%
+    ),
+    radial-gradient(
+      circle at 75% 75%,
+      rgba(var(--accent-rgb), 0.05) 0%,
+      transparent 50%
+    ),
+    linear-gradient(
+      45deg,
+      transparent 30%,
+      rgba(var(--accent-rgb), 0.02) 50%,
+      transparent 70%
+    );
+  pointer-events: none;
+  z-index: -1;
+}
+
+/* =============================================================================
+   UTILITY CLASSES
+   ============================================================================= */
+
+/* Flexbox Utilities */
+.flex {
+  display: flex;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-blue);
+  animation: pulse 2s infinite;
+}
+
+/* =============================================================================
+   CONVERSATION COMPONENTS
+   ============================================================================= */
+
+.message {
+  animation: messageSlideIn var(--transition-slow) ease-out;
+  width: 100%;
+  margin-bottom: var(--space-md);
+}
+
+.message.classification {
+  max-width: 75%;
+  margin: 0 auto;
+}
+
+/* =============================================================================
+   MESSAGE ENHANCEMENTS
+   ============================================================================= */
+
+/* Code Block Copy Button */
+.code-block-wrapper {
+  position: relative;
+}
+
+/* Mermaid diagram: the Gespräche reader and the Writer's code block. The view
+   scrolls inside itself, so a zoomed diagram never widens the page; its height is
+   capped only while zoomed, so a fitted one does not trap a phone's page scroll.
+   The zoom buttons show while the diagram is shrunk to the column or zoomed. */
+.mermaid-diagram {
+  margin: var(--space-md) 0;
+}
+
+.mermaid-diagram svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.mermaid-view {
+  overflow: auto;
+  /* One finger scrolls, in both axes, and the page scrolls on past the edge;
+     two fingers are the diagram's pinch, not the browser's page zoom. */
+  touch-action: pan-x pan-y;
+}
+
+.mermaid-diagram.is-zoomed .mermaid-view {
+  max-height: 75dvh;
+}
+
+.mermaid-zoom {
+  display: none;
+  justify-content: flex-end;
+  gap: var(--space-xs);
+  margin-bottom: var(--space-xs);
+}
+
+.mermaid-diagram.is-shrunk .mermaid-zoom {
+  display: flex;
+}
+
+.mermaid-zoom button {
+  min-width: var(--touch-min);
+  min-height: var(--touch-min);
+  padding: 0 var(--space-sm);
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: var(--text-ui);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .mermaid-zoom button:hover {
+    background: var(--surface-glass-hover);
+  }
+}
+
+.mermaid-diagram.is-error {
+  color: var(--error-color);
+  font-size: var(--text-xs);
+}
+
+/* =============================================================================
+   ANIMATIONS
+   ============================================================================= */
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@keyframes messageSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes thinkingPulse {
+  0%,
+  80%,
+  100% {
+    opacity: 0.3;
+    transform: scale(0.8);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes loadingDots {
+  0%,
+  20% {
+    content: ".";
+  }
+  40% {
+    content: "..";
+  }
+  60%,
+  80% {
+    content: "...";
+  }
+  100% {
+    content: "";
+  }
+}
+
+@keyframes searchResultsSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* =============================================================================
+   ACCESSIBILITY & FOCUS STATES
+   ============================================================================= */
+
+/* Reduced Motion Support */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .message {
+    animation: none;
+  }
+}
+
+/* High Contrast Mode Support */
+@media (prefers-contrast: high) {
+  :root {
+    --border-subtle: rgba(var(--surface-rgb), 0.3);
+    --surface-glass-hover: rgba(var(--surface-rgb), 0.2);
+  }
+
+}
+
+/* =============================================================================
+   RESPONSIVE DESIGN
+   ============================================================================= */
+
+/* =============================================================================
+   NEW ENHANCED FEATURES
+   ============================================================================= */
+
+/* Message Highlighting */
+.message.highlighted {
+  position: relative;
+  background: rgba(var(--accent-rgb), 0.1);
+  border: 1px solid var(--accent-blue);
+  border-radius: var(--radius-lg);
+  margin: var(--space-md) 0;
+  animation: highlightPulse 2s ease-in-out;
+}
+
+.message.highlighted::before {
+  content: "🎯";
+  position: absolute;
+  left: -30px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: var(--text-lg);
+}
+
+@keyframes highlightPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(var(--accent-rgb), 0.4);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(var(--accent-rgb), 0);
+  }
+}
+

@@ -1,0 +1,306 @@
+/* =============================================================================
+   APP SHELL — top bar, bottom nav, view containers, sheets.
+   Mobile-first: base = phone, min-width queries add tablet/desktop.
+   Replaces the inline <style> block that used to live in index.html.
+   ============================================================================= */
+
+body { margin: 0; padding: 0; background: var(--primary-dark); color: var(--text-primary); }
+
+html, body { overflow-x: hidden; }
+
+.app-container { position: relative; display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
+
+/* Full Focus is browser fullscreen plus shell-level chrome hiding. It never
+   turns the editor into a fixed overlay, so workspace state remains mounted
+   and Escape can restore the exact Binder/Sidebar state that was present. */
+.focus-fullscreen-exit {
+  display: none;
+  position: absolute;
+  top: calc(var(--space-sm) + var(--safe-t));
+  right: calc(var(--space-sm) + var(--safe-r));
+  z-index: var(--z-overlay);
+  align-items: center;
+  justify-content: center;
+  min-width: var(--touch-min);
+  min-height: var(--touch-min);
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: rgba(var(--panel-rgb), 0.82);
+  color: var(--text-secondary);
+  box-shadow: var(--shadow-subtle);
+  cursor: pointer;
+  backdrop-filter: var(--blur-panel);
+  touch-action: manipulation;
+}
+
+.app-container[data-focus-fullscreen="true"] .app-header,
+.app-container[data-focus-fullscreen="true"] .bottom-nav,
+.app-container[data-focus-fullscreen="true"] .editor-toolbar,
+.app-container[data-focus-fullscreen="true"] .note-meta,
+.app-container[data-focus-fullscreen="true"] .work-binder,
+.app-container[data-focus-fullscreen="true"] #context-panel-container,
+.app-container[data-focus-fullscreen="true"] .bubble-menu {
+  display: none;
+}
+
+.app-container[data-focus-fullscreen="true"] .focus-fullscreen-exit {
+  display: inline-flex;
+}
+
+.app-container[data-focus-fullscreen="true"] .editor-content {
+  padding: calc(var(--touch-min) + var(--space-lg) + var(--safe-t))
+    calc(var(--space-md) + var(--safe-r))
+    calc(var(--space-lg) + var(--safe-b))
+    calc(var(--space-md) + var(--safe-l));
+}
+
+.focus-fullscreen-exit:active {
+  background: rgba(var(--accent-rgb), 0.16);
+  color: var(--text-primary);
+}
+
+/* ---------- Top bar ---------- */
+.app-header {
+  display: flex; align-items: center; gap: var(--header-gap); flex-shrink: 0;
+  padding: calc(0.5rem + var(--safe-t)) calc(0.75rem + var(--safe-r)) 0.5rem calc(0.75rem + var(--safe-l));
+  background: rgba(var(--surface-rgb), 0.02);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.shell-title { font-family: var(--font-display); letter-spacing: normal; font-size: var(--text-body); color: var(--text-primary);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40vw; }
+.cmd-pill { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px;
+  height: var(--header-control-height); padding: 0 12px; border-radius: var(--header-control-radius);
+  background: rgba(var(--surface-rgb), 0.05); border: 1px solid var(--border-subtle);
+  color: var(--text-muted); font-size: var(--text-input-min); cursor: text; }
+.cmd-pill-text { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmd-pill kbd { display: none; }
+
+/* Phone: the segmented control, rail toggle and save status live in the bottom
+   nav or the ⋯ sheet instead. */
+.view-seg, .app-header-right .save-status, #toggleRail { display: none; }
+.header-btn { min-width: var(--header-control-height); min-height: var(--header-control-height);
+  display: inline-flex; align-items: center; justify-content: center;
+  gap: 7px; padding: 0 0.75rem; border-radius: var(--header-control-radius); background: transparent;
+  border: 1px solid transparent; color: var(--text-secondary);
+  font-size: var(--text-ui); cursor: pointer; white-space: nowrap;
+  touch-action: manipulation; }
+/* #toggleRail (context-panel.js) toggles "active" to reflect the rail's collapsed
+   state. #toggleRail is display:none on phone and shown from 640px up, so this
+   rule must stay unnested (not inside the 1024px desktop-only block) to apply on
+   tablet too. Values recovered verbatim from the deleted inline <style> block. */
+.header-btn.active {
+  background: rgba(var(--surface-rgb), 0.1);
+  color: var(--text-primary);
+}
+.header-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+/* ---------- Workspace host ---------- */
+/* Every workspace lives here and is shown by `is-active`. Two rules, no ids:
+   a new workspace is a registry descriptor plus a class that implements
+   mount/show/hide, and nothing in this file changes.
+
+   position: relative is load-bearing. Graph and Timeline position their roots
+   `absolute; inset: 0`, and without a containing block here they would resolve
+   against the viewport — i.e. go full-screen again, which is the exact overlay
+   pattern this architecture removed.
+
+   height: 100% on the active workspace is load-bearing too, and less obvious.
+   The host is a block box, so a workspace that only says `display: flex` is
+   content-sized — the editor came out 423px tall inside a 723px host, with
+   .focus-writer's own `height: 100%` resolving against an auto parent. Graph
+   and Timeline hid the bug because they position themselves absolutely and
+   fill the host regardless. */
+.editor-area { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+#workspace-host { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+#workspace-host > .workspace { display: none; }
+#workspace-host > .workspace.is-active { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+
+/* This override deliberately follows the containing-block rule above. Besides
+   winning over an open phone Sidebar, keeping the canonical #workspace-host
+   rule first makes its position:relative contract unambiguous to static
+   architecture checks and readers. */
+.app-container[data-focus-fullscreen="true"] #workspace-host { display: block; }
+
+/* Phone: Kontext is a full-bleed panel over the current workspace. Because it
+   keys on data-panel-open rather than the active workspace, it now opens over
+   Graph and Timeline too, not only over the editor. */
+#context-panel-container { display: none; flex: 1; min-height: 0; overflow: hidden; }
+[data-panel-open="context"] #context-panel-container { display: block; }
+[data-panel-open="context"] #workspace-host { display: none; }
+
+/* ---------- Bottom nav ---------- */
+/* The z-index below is load-bearing despite there being no `position` here,
+   and must not be "cleaned up" as inert. .bottom-nav is a direct child of
+   .app-container, which is display: flex — and per CSS Flexbox §4.3 a flex
+   item's z-index applies, and creates a stacking context, even at
+   position: static. Dropping the declaration would silently re-order it:
+   .bubble-menu.format-bar (focus-writer.css) is position: fixed at this same
+   --z-nav token and lives inside .editor-area, an earlier sibling that
+   creates no stacking context of its own. Today the two tie at --z-nav and
+   document order puts .bottom-nav on top; at z-index: auto the format bar
+   would win instead. That matters because the two are shown and hidden by
+   independent events (nav-hidden on editor focus, format-bar-on on
+   selection), leaving a short window where both are on screen and overlapping
+   at the bottom edge.
+   Adding `position: relative` here would change nothing — the z-index already
+   applies — so it is deliberately left off.
+   Guarded by z-order-guard.test.js, which fails if .app-container stops being
+   a flex container or .bottom-nav stops being its direct child. */
+.bottom-nav {
+  display: flex; flex-shrink: 0; z-index: var(--z-nav);
+  height: calc(var(--bottom-nav-h) + var(--safe-b));
+  padding-bottom: var(--safe-b);
+  background: rgba(var(--panel-rgb), 0.98);
+  border-top: 1px solid var(--border-subtle);
+  transition: transform 0.18s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.bottom-nav.nav-hidden { transform: translateY(100%); height: 0; padding: 0; border: 0; overflow: hidden; }
+.nav-item { position: relative; flex: 1; min-height: var(--touch-nav);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  background: none; border: 0; color: var(--text-muted); cursor: pointer;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.nav-item[aria-current="page"] { color: var(--accent-blue); }
+.nav-icon { font-size: var(--text-xl); line-height: 1; }
+.nav-label { font-size: var(--text-2xs); }
+.nav-badge { position: absolute; top: 4px; right: calc(50% - 22px);
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--radius-pill);
+  background: var(--accent-blue); color: var(--on-accent); font-size: var(--text-2xs);
+  display: flex; align-items: center; justify-content: center; }
+.nav-badge[hidden] { display: none; }
+
+/* ---------- Sheets ---------- */
+.sheet-backdrop { position: fixed; inset: 0; z-index: var(--z-sheet);
+  background: var(--scrim); }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: calc(var(--z-sheet) + 1);
+  display: flex; flex-direction: column;
+  max-height: 85dvh; overflow-y: auto; overscroll-behavior: contain;
+  padding: 0 calc(0.75rem + var(--safe-r)) calc(0.75rem + var(--safe-b)) calc(0.75rem + var(--safe-l));
+  background: var(--primary-medium);
+  border-top-left-radius: var(--radius-lg); border-top-right-radius: var(--radius-lg);
+  box-shadow: var(--shadow-medium);
+  transform: translateY(100%); transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1); }
+.sheet.sheet-on { transform: translateY(0); }
+.sheet-head { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 0 4px; }
+.sheet-grip { width: 36px; height: 4px; border-radius: var(--radius-pill); background: rgba(var(--surface-rgb), 0.2); }
+.sheet-title { margin: 0; font-size: var(--text-ui); color: var(--text-primary); }
+.sheet-body { display: flex; flex-direction: column; gap: 4px; padding: 8px 0; }
+.sheet-section { display: flex; flex-direction: column; gap: 4px; }
+.sheet-section + .sheet-section { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+.sheet-section-title { margin: 0; padding: 0 12px 4px; color: var(--text-muted);
+  font-size: var(--text-2xs); letter-spacing: var(--tracking-label); text-transform: uppercase; }
+.sheet-section[data-sheet-section="Danger Zone"] { margin-top: 20px; }
+.sheet-message { order: -1; margin: 0 0 8px; color: var(--text-secondary); font-size: var(--text-ui); text-align: center; }
+.sheet-item { display: flex; align-items: center; gap: 12px;
+  min-height: var(--touch-min); padding: 0 12px; border-radius: var(--radius-md);
+  background: rgba(var(--surface-rgb), 0.04); border: 0;
+  color: var(--text-primary); font-size: var(--text-input-min); text-align: left;
+  cursor: pointer; touch-action: manipulation; }
+.sheet-item.danger { color: var(--error-color); }
+.sheet-item.danger .sheet-item-icon { color: var(--text-primary); }
+.sheet-item:disabled { opacity: 0.35; cursor: not-allowed; }
+.sheet-item-icon { width: 22px; display: inline-flex; align-items: center; justify-content: center; text-align: center; }
+.sheet-item-label { flex: 1; }
+body.sheet-open { overflow: hidden; }
+
+/* ---------- Tablet ---------- */
+@media (min-width: 640px) {
+  .bottom-nav { display: none; }
+  /* No padding and no border on the track: the segmented control's height must
+     equal its buttons' height, so it lines up with .cmd-pill and .header-btn
+     instead of standing 8px taller than both (3px padding + 1px border on each
+     side). The segmented look survives as the track's background showing
+     through the 2px gaps; buttons therefore share the track's radius rather
+     than sitting inset with a smaller one. */
+  .view-seg { display: flex; min-height: var(--header-control-height);
+    background: rgba(var(--surface-rgb), 0.05);
+    border-radius: var(--header-control-radius); padding: 0; gap: 2px; }
+  .view-seg button { min-height: var(--header-control-height); padding: 0 12px; border-radius: var(--header-control-radius);
+    font-size: var(--text-ui); color: var(--text-muted);
+    background: transparent; border: none; cursor: pointer; }
+  .view-seg button.seg-on { background: var(--accent-blue); color: var(--on-accent); }
+  #toggleRail { display: inline-flex; }
+  .cmd-pill kbd { display: inline-block; font-family: var(--font-mono); font-size: var(--text-2xs);
+    background: rgba(var(--surface-rgb), 0.08); border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm); padding: 1px 6px; color: var(--text-secondary); }
+
+  .editor-area { flex-direction: row; position: relative; }
+  #context-panel-container { display: block; position: absolute; right: 0; top: 0; bottom: 0;
+    width: 320px; z-index: var(--z-rail); transform: translateX(100%);
+    transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1); background: var(--primary-dark); }
+  #context-panel-container:not(.collapsed) { transform: translateX(0); }
+  /* From tablet up Kontext is a rail beside the workspace, not instead of it. */
+  [data-panel-open="context"] #workspace-host { display: block; }
+}
+
+/* ---------- Desktop: today's layout ---------- */
+@media (min-width: 1024px) {
+  .app-header { padding: 1rem 1.5rem; }
+  .shell-title { font-size: var(--text-xl); max-width: none; }
+  .cmd-pill { max-width: 520px; }
+  /* Every header control is one height at desktop density. .cmd-pill, the
+     segmented tabs and the Kontext/⋯ buttons all read --header-control-height,
+     which drops from the 44px touch minimum to 40px at this breakpoint in
+     tokens.css — a mouse does not need a 44px target, and a row of controls
+     that disagree on height by 4-12px is what this fixes. */
+  .app-header-right { display: flex; align-items: center; gap: 12px; }
+  .app-header-right .save-status { display: flex; align-items: center; gap: 7px;
+    font-size: var(--text-sm); color: var(--text-muted); white-space: nowrap; }
+  .save-status .save-dot { width: 7px; height: 7px; border-radius: var(--radius-pill);
+    background: var(--success-color); box-shadow: 0 0 0 3px color-mix(in srgb, var(--success-color) 18%, transparent); }
+  .save-status.saving .save-dot { background: var(--warning-color); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warning-color) 18%, transparent); }
+  .save-status.dirty .save-dot { background: var(--text-muted); box-shadow: none; }
+
+  #context-panel-container { position: static; flex: 0 0 380px; width: 380px; transform: none;
+    height: 100%; transition: none; }
+  #context-panel-container.collapsed { flex-basis: 0; width: 0; overflow: hidden; }
+}
+
+/* Hover styling only where a real pointer exists — otherwise taps leave
+   sticky hover states on touch devices. */
+@media (hover: hover) {
+  .cmd-pill:hover { background: rgba(var(--surface-rgb), 0.08); }
+  .header-btn:hover { background: var(--surface-glass-hover); }
+  .nav-item:hover { color: var(--text-primary); }
+  .sheet-item:hover { background: rgba(var(--surface-rgb), 0.08); }
+  .view-seg button:not(.seg-on):hover { color: var(--text-primary); background: rgba(var(--surface-rgb), 0.06); }
+}
+
+/* Touch feedback for the same controls — hover above is unreachable on
+   touch, so :active is the only press feedback a tap ever gets. Unlike
+   :hover this never gets "stuck" after a tap, so it needs no media guard. */
+.cmd-pill:active { background: rgba(var(--surface-rgb), 0.1); }
+.header-btn:active { background: rgba(var(--accent-rgb), 0.25); border-color: rgba(var(--accent-rgb), 0.5); }
+.nav-item:active { opacity: 0.7; }
+.sheet-item:active { background: rgba(var(--surface-rgb), 0.12); }
+.view-seg button:not(.seg-on):active { color: var(--text-primary); background: rgba(var(--surface-rgb), 0.08); }
+
+/* ── Icon sprite ────────────────────────────────────────────────────────────
+   Icons are inline <svg> from src/assets/icons.js, not a webfont, so nothing
+   here can size them with font-size. `icon()` writes width/height attributes,
+   which CSS outranks — that is what lets the desktop rule below shrink the
+   whole app's icons from one place, per the spec's 20px-phone / 16px-desktop
+   sizing.
+
+   A caller that passes an explicit `size` gets an inline style instead, which
+   this rule cannot override. That is deliberate: the upload modal's 2rem drop
+   icon and the toolbar's 10px dropdown caret are not 16px icons on a wide
+   screen. Sites that used to set font-size in CSS carry their intent at the
+   call site now. */
+.icon { display: inline-block; vertical-align: -0.15em; flex-shrink: 0; }
+
+/* Height only, width auto: Font Awesome's glyphs are a uniform 512 tall but
+   six different widths, so pinning both would squash the narrow ones. The
+   viewBox gives the browser the aspect ratio to derive width from. */
+@media (min-width: 1024px) {
+  .icon { height: 16px; width: auto; }
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Replaces Font Awesome's `fa-spin`. Opt-in via prefers-reduced-motion rather
+   than opt-out: a spinner is decoration on top of a state the text already
+   states ("Lädt hoch…"), so losing it costs nothing. */
+@media (prefers-reduced-motion: no-preference) {
+  .icon-spin { animation: spin 1s linear infinite; }
+}

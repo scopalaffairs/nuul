@@ -1,0 +1,274 @@
+/* Work Binder — phone sheet, tablet drawer, desktop composition rail. One line per node; actions only on the selected row. */
+
+.work-binder {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-rail);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 var(--safe-r) var(--safe-b) var(--safe-l);
+  background: var(--primary-medium);
+  color: var(--text-primary);
+}
+
+.work-binder[hidden] { display: none; }
+
+.work-binder-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  min-height: var(--touch-min);
+  padding: var(--space-sm) var(--space-md);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.work-binder-header > div { min-width: 0; }
+
+.work-binder-kicker {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+.work-binder-title {
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: var(--text-lg);
+  line-height: var(--line-height-tight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.work-binder-close,
+.work-binder-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  min-width: var(--touch-min);
+  min-height: var(--touch-min);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.work-binder-close { flex: 0 0 auto; }
+
+.work-binder-create-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-sm);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.work-binder-create-actions button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-xs);
+  min-width: 0;
+  min-height: var(--touch-min);
+  padding: var(--space-xs);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.work-binder-create-actions button span {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.work-binder-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-sm);
+}
+
+.work-binder-tree {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.work-binder-item {
+  min-width: 0;
+  border-radius: var(--radius-md);
+}
+
+.work-binder-item[aria-selected="true"] { background: rgba(var(--accent-rgb), 0.12); }
+
+.work-binder-item:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: -2px;
+}
+
+.work-binder-row {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  min-height: var(--touch-min);
+}
+
+.work-binder-node {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+  padding-inline-start: calc((var(--binder-level) - 1) * var(--space-md));
+  color: var(--text-primary);
+  font-size: var(--text-ui);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.work-binder-lead {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  min-width: var(--touch-min);
+  color: var(--text-muted);
+}
+
+.work-binder-caret { cursor: pointer; }
+
+.work-binder-item[aria-expanded="false"] .work-binder-caret .icon { transform: rotate(-90deg); }
+
+.work-binder-node-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.work-binder-item.is-container .work-binder-node {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+.work-binder-count {
+  flex: 0 0 auto;
+  padding-inline-end: var(--space-sm);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.work-binder-item[aria-selected="true"] .work-binder-count { display: none; }
+
+.work-binder-missing {
+  color: var(--error-color);
+  font-size: var(--text-xs);
+}
+
+.work-binder-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+.work-binder-actions .work-binder-remove { color: var(--error-color); }
+
+.work-binder-hint {
+  display: none;
+  margin: 0;
+  padding: var(--space-sm);
+  overflow: hidden;
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+  letter-spacing: normal;
+  line-height: var(--line-height-normal);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.work-binder-empty {
+  margin: var(--space-lg) var(--space-md);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--line-height-normal);
+  text-align: center;
+}
+
+@media (min-width: 640px) {
+  .work-binder {
+    right: auto;
+    width: 320px;
+    padding: 0;
+    border-right: 1px solid var(--border-subtle);
+  }
+}
+
+@media (min-width: 1024px) {
+  #workspace-host > .workspace.is-active.has-work-binder { flex-direction: row; }
+
+  #workspace-host > .workspace.is-active.has-work-binder > .focus-writer {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .work-binder {
+    position: static;
+    flex: 0 0 280px;
+    width: 280px;
+    height: 100%;
+    box-shadow: none;
+  }
+
+  .work-binder-close,
+  .work-binder-create-actions button,
+  .work-binder-actions button {
+    min-width: 32px;
+    min-height: 32px;
+  }
+
+  .work-binder-row { min-height: 32px; }
+
+  .work-binder-lead { min-width: var(--space-lg); }
+
+  .work-binder-hint { display: block; }
+}
+
+@media (hover: hover) {
+  .work-binder-close:hover,
+  .work-binder-create-actions button:hover,
+  .work-binder-actions button:hover,
+  .work-binder-item:not([aria-selected="true"]):hover {
+    background: var(--surface-glass-hover);
+  }
+
+  .work-binder-close:hover,
+  .work-binder-create-actions button:hover { color: var(--text-primary); }
+}
+
+.work-binder-close:active,
+.work-binder-create-actions button:active,
+.work-binder-actions button:active,
+.work-binder-item:active {
+  background: rgba(var(--accent-rgb), 0.16);
+}

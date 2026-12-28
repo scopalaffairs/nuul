@@ -1,0 +1,267 @@
+/* =============================================================================
+   DESIGN TOKENS — single source of truth.
+   Colour tokens moved verbatim from main.css; mobile tokens are new.
+   Must be linked FIRST in index.html.
+   ============================================================================= */
+
+/* Neue Haas Grotesk Display Pro 55 Roman, licensed from Monotype for web content. One cut:
+   the browser synthesises bold from it. Not shipped in this repo (gitignored):
+   bring your own licensed copy at this path, or the stack below falls back to Arial. */
+@font-face {
+  font-family: "Neue Haas Grotesk Display";
+  src: url("/fonts/NeueHaasGroteskDisplayPro55Roman.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Design System Variables */
+:root {
+  /* Tells the browser to render native form controls (date/color pickers,
+     checkboxes, scrollbars) in the light palette; overridden to `dark` below. */
+  color-scheme: light;
+
+  /* Color Palette - Monochrome Theme (light default; see dark override below).
+     Names (primary-dark/medium) denote role — base/surface — not literal darkness. */
+  --primary-dark: #f3f1eb; /* house paper */
+  --primary-medium: #faf8f4;
+  --panel-rgb: 250, 248, 244; /* rgb() of --primary-medium, for translucent panels over busy content (canvas/lists) */
+  --accent-blue: #475569;
+  --accent-blue-hover: #334155;
+  --accent-blue-light: #94a3b8;
+  --accent-rgb: 71, 85, 105;
+  --text-primary: #1f1e1c;
+  --text-secondary: #4a4844;
+  --text-muted: #6b6963;
+  --surface-rgb: 0, 0, 0;
+  --surface-glass-hover: rgba(var(--surface-rgb), 0.06);
+  --border-subtle: rgba(var(--surface-rgb), 0.08);
+
+  /* Shadows — geometry and alpha are separate tokens on purpose.
+     The phone wants a tighter, cheaper shadow: 0 8px 32px reads muddy on a
+     small screen and costs paint time. But "restore the desktop value at
+     min-width: 1024px" cannot be written as one `:root` block, because the two
+     dark-theme blocks below both out-specify a bare `:root` ((0,2,0) vs
+     (0,1,0)) — a desktop restore written that way is silently ignored in dark
+     mode, which is the whole failure this split avoids. Splitting means the
+     dark blocks override only the alpha, the viewport rule overrides only the
+     geometry (plus the light alpha), and neither ever competes with the other.
+     Custom properties resolve at use time, so whichever --shadow-* wins picks
+     up the current geometry either way. */
+  --shadow-geo-subtle: 0 2px 8px;
+  --shadow-geo-medium: 0 4px 16px;
+  --shadow-alpha-subtle: 0.1;
+  --shadow-alpha-medium: 0.14;
+  --shadow-subtle: var(--shadow-geo-subtle) rgba(0, 0, 0, var(--shadow-alpha-subtle));
+  --shadow-medium: var(--shadow-geo-medium) rgba(0, 0, 0, var(--shadow-alpha-medium));
+
+  /* Unified Border Radius System */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-pill: 999px; /* fully rounded ends */
+
+  /* Consistent Spacing Scale */
+  --space-xs: 0.25rem; /* 4px */
+  --space-sm: 0.5rem; /* 8px */
+  --space-md: 1rem; /* 16px */
+  --space-lg: 1.5rem; /* 24px */
+  --space-xl: 2rem; /* 32px */
+
+  /* Font roles. The UI face has one cut and Georgia has regular and bold, so no other weight exists. */
+  --font-ui: "Neue Haas Grotesk Display", Arial, Helvetica, sans-serif;
+  --font-display: Georgia, "Times New Roman", serif;
+  --font-reading: var(--font-display);
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Typography Scale - Updated for better readability */
+  --text-2xs: 0.6875rem; /* 11px - the floor for any text */
+  --text-xs: 0.75rem; /* 12px */
+  --text-sm: 0.8125rem; /* 13px */
+  --text-base: 1rem; /* 16px - Base size */
+  --text-lg: 1.125rem; /* 18px */
+  --text-xl: 1.25rem; /* 20px */
+  --text-2xl: 1.5rem; /* 24px */
+  --text-3xl: 2rem; /* 32px - top content heading */
+
+  --tracking-label: 0.06em; /* the one spacing for small labels */
+  --tracking-ui: 0.015em; /* opens the display cut at UI sizes */
+
+  /* Line Heights for Readability */
+  --line-height-tight: 1.3;
+  --line-height-normal: 1.5;
+  --line-height-relaxed: 1.6;
+  --line-height-loose: 1.8;
+
+  /* Content Max Widths */
+  --content-max-width: 780px;
+
+  /* Transition System */
+  --transition-fast: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-slow: 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* Status Colors */
+  --success-color: #10b981;
+  --error-color: #ef4444;
+  --warning-color: #f59e0b;
+
+  --on-accent: #fff; /* text and icons on an accent or status fill */
+  --scrim: rgba(0, 0, 0, 0.45); /* the dimming layer behind a dialog, sheet or palette */
+  /* Code surface: dark in both themes because the syntax colours (atom-one-dark) are light. */
+  --code-bg: rgba(26, 29, 33, 0.95);
+}
+
+/* System preference ("Auto"): applies unless the user has explicitly forced light via data-theme. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --primary-dark: #18181b;
+    --primary-medium: #27272a;
+    --panel-rgb: 39, 39, 42;
+    --accent-blue: #64748b;
+    --accent-blue-hover: #7c8ba0;
+    --accent-blue-light: #94a3b8;
+    --accent-rgb: 100, 116, 139;
+    --text-primary: #fafafa;
+    --text-secondary: #d4d4d8;
+    --text-muted: #a1a1aa;
+    --surface-rgb: 255, 255, 255;
+    --surface-glass-hover: rgba(var(--surface-rgb), 0.1);
+    --border-subtle: rgba(var(--surface-rgb), 0.1);
+    /* Alpha only — geometry comes from the viewport rule at the end of this
+       file, so dark desktop keeps 0 4px 20px / 0 8px 32px exactly as before. */
+    --shadow-alpha-subtle: 0.3;
+    --shadow-alpha-medium: 0.4;
+  }
+}
+
+/* Explicit override from the theme switch — wins over system preference either direction. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --primary-dark: #18181b;
+  --primary-medium: #27272a;
+  --panel-rgb: 39, 39, 42;
+  --accent-blue: #64748b;
+  --accent-blue-hover: #7c8ba0;
+  --accent-blue-light: #94a3b8;
+  --accent-rgb: 100, 116, 139;
+  --text-primary: #fafafa;
+  --text-secondary: #d4d4d8;
+  --text-muted: #a1a1aa;
+  --surface-rgb: 255, 255, 255;
+  --surface-glass-hover: rgba(var(--surface-rgb), 0.1);
+  --border-subtle: rgba(var(--surface-rgb), 0.1);
+  /* Alpha only — see the note in the prefers-color-scheme block above. */
+  --shadow-alpha-subtle: 0.3;
+  --shadow-alpha-medium: 0.4;
+}
+
+/* =============================================================================
+   MOBILE-FIRST FOUNDATION TOKENS — new, appended by the mobile-first upgrade.
+   ============================================================================= */
+
+:root {
+  /* Safe areas — 0px everywhere except notched/home-bar devices */
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+
+  /* Software keyboard height, published by services/viewport.js */
+  --kb-height: 0px;
+
+  /* Touch sizing */
+  --touch-min: 44px;
+  --touch-nav: 48px;
+  --bottom-nav-h: 56px;
+
+  /* Header control geometry. Every control in .app-header — the command pill,
+     the segmented view tabs, the Kontext toggle and the ⋯ button — derives its
+     height, radius and spacing from these three, so a new control cannot
+     silently disagree with the row it joins.
+
+     The radius is deliberately off the --radius-* scale (4/8/12). The
+     segmented control's track and its buttons must share one radius (see the
+     comment on .view-seg in shell.css for why the track carries no padding),
+     and 9px is the value that relationship was tuned at. */
+  --header-control-height: var(--touch-min);
+  --header-control-radius: 9px;
+  --header-gap: var(--space-sm);
+
+  /* Fluid typography. Editor body stays >= 17px on phones; every focusable
+     input is >= 16px so iOS never zooms on focus. */
+  --text-body: clamp(1.0625rem, 1rem + 0.3vw, 1.125rem);
+  --text-ui: clamp(0.875rem, 0.85rem + 0.15vw, 0.9375rem);
+  --text-input-min: 1rem;
+
+  /* Z-index scale — replaces the ad-hoc 9000/10000 values scattered today */
+  --z-rail: 100;
+  --z-nav: 500;
+  --z-overlay: 900;
+  --z-sheet: 1000;
+
+  /* Between --z-sheet and --z-toast: for BLOCKING dialogs only (the
+     toast.prompt()/toast.confirm() analog of native prompt()/confirm() —
+     full-screen inset:0, modal, demands an answer before the user can do
+     anything else). It must sit above --z-sheet so a sheet's backdrop can
+     never occlude it — that is a functional deadlock, since a sheet can
+     stay open indefinitely and the user has no way to reach the dialog's
+     buttons. It stays below --z-toast deliberately: --z-toast is this
+     app's single "you must not miss this" channel (autosave failures,
+     background job results) that can fire at any moment with no user
+     action; a toast is small, corner-anchored, and self-dismissing within
+     seconds, so briefly sitting under an open prompt is a cosmetic
+     footnote, whereas letting a prompt bury it would let that toast run
+     its whole lifecycle and disappear completely unseen. Do not reuse this
+     token for anchored/caret popups (those belong at --z-overlay) or for
+     anything dismissible by clicking outside it. */
+  --z-prompt: 1050;
+  --z-toast: 1100;
+}
+
+/* =============================================================================
+   VIEWPORT-CONDITIONAL COMPOSITING — phone pays less, desktop is unchanged.
+   ============================================================================= */
+
+/* `backdrop-filter: blur()` is expensive on mid-range Android GPUs, and there
+   are fourteen live sites using it. Rather than wrapping each declaration in
+   its own media query — fourteen chances to strand a `-webkit-` line on its
+   own or to break node-hover-card.js's `@supports not (...)` fallback, both of
+   which the plan flags as easy to lose — each site keeps its declaration and
+   asks for a token. `none` is a valid backdrop-filter, so the phone simply
+   composites nothing.
+
+   The radii below are the exact values the sites used, one token per distinct
+   value, so desktop rendering is unchanged by construction. A new blur should
+   reuse one of these rather than adding a literal: phone-blur-guard.test.js
+   fails on a literal blur() outside a min-width: 1024px block. */
+:root {
+  --blur-scrim-sm: none;   /* command palette scrim */
+  --blur-scrim: none;      /* modal scrims */
+  --blur-panel: none;      /* floating panels, toolbars, graph HUD */
+  --blur-card: none;       /* node hover card, with saturate */
+  --blur-glass: none;      /* the heavy glass surfaces */
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --blur-scrim-sm: blur(3px);
+    --blur-scrim: blur(4px);
+    --blur-panel: blur(10px);
+    --blur-card: blur(14px) saturate(1.2);
+    --blur-glass: blur(20px);
+
+    /* Restores the pre-mobile shadow geometry, and the light theme's alpha
+       with it. The dark blocks earlier in this file set alpha only and
+       out-specify this rule, so dark desktop lands on this geometry with
+       0.3/0.4 — the values it had before. */
+    --shadow-geo-subtle: 0 4px 20px;
+    --shadow-geo-medium: 0 8px 32px;
+    --shadow-alpha-subtle: 0.08;
+    --shadow-alpha-medium: 0.12;
+
+    /* A mouse does not need a 44px target, and the desktop header is denser. */
+    --header-control-height: 40px;
+    --header-gap: var(--space-md);
+  }
+}
